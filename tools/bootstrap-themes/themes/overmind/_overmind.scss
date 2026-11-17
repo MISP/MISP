@@ -16,6 +16,38 @@
   }
 }
 
+// Highlighted rows are a surface, like the subtle backgrounds.
+@include table-variant("secondary", shift-color($overmind-secondary-soft, $table-bg-scale));
+
+// The light slate reads on the dark surfaces where the dark one would not.
+@include color-mode(dark, true) {
+  --#{$prefix}secondary: #{$overmind-secondary-soft};
+  --#{$prefix}secondary-rgb: #{to-rgb($overmind-secondary-soft)};
+  --misp-tone-gray-solid: #{$overmind-secondary-soft};
+}
+// :where() keeps a class's own weight, so a component restyling these
+// buttons (.ifp-btn...) still wins in dark mode.
+:where([data-bs-theme="dark"]) {
+  .btn-secondary {
+    @include button-variant($overmind-secondary-soft, $overmind-secondary-soft);
+  }
+  .btn-outline-secondary {
+    @include button-outline-variant($overmind-secondary-soft);
+  }
+  .text-bg-secondary {
+    color: color-contrast($overmind-secondary-soft) !important;
+  }
+  .badge.bg-secondary {
+    --#{$prefix}badge-color: #{color-contrast($overmind-secondary-soft)};
+  }
+  .link-secondary:hover,
+  .link-secondary:focus {
+    $hover: tint-color($overmind-secondary-soft, $link-shade-percentage);
+    color: RGBA(#{to-rgb($hover)}, var(--#{$prefix}link-opacity, 1)) !important;
+    text-decoration-color: RGBA(#{to-rgb($hover)}, var(--#{$prefix}link-underline-opacity, 1)) !important;
+  }
+}
+
 .dropdown-menu {
   --misp-dropdown-icon: #4d7886;
   --misp-dropdown-hover-icon: #13718e;
