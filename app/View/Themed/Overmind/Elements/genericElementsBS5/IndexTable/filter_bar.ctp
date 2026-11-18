@@ -794,7 +794,10 @@ if ($explicitActive !== null) {
             // Paged by "is there a next one" (the attribute index): no total.
             $openEnded = !empty($pageParams['nextPage'])
                 && (int)($pageParams['pageCount'] ?? 0) <= (int)($pageParams['page'] ?? 1);
-            if ($pagingOk && $openEnded) {
+            // `count_html`: the index's own line, markup it has escaped.
+            if (isset($filter_bar['count_html'])) {
+                echo $filter_bar['count_html'];
+            } elseif ($pagingOk && $openEnded) {
                 echo sprintf(
                     __('%s shown, page %s'),
                     '<b>' . h(number_format($rowCount)) . '</b>',
