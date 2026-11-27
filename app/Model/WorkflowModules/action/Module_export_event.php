@@ -6,7 +6,7 @@ class Module_export_event extends WorkflowBaseActionModule
     public $id = 'export-event';
     public $name = 'Export event';
     public $version = '0.1';
-    public $description = 'Convert the event with a misp-modules export module. The result is stored in the roaming data under `_exports.<result key>` and the event itself is left untouched, so the following modules (such as `Webhook`) can use it. Only what the roaming data holds is exported: triggers about a single attribute, object or tag carry only that element, so place a `Reload full Event` module before this one to export the whole event. For large events, place it after a `Concurrent task` module.';
+    public $description = 'Convert the event with a misp-modules export module into `_exports.<result key>`, leaving the event untouched. Exports only what the roaming data holds (use `Reload full Event` first on single-element triggers); run large exports after a `Concurrent task`.';
     public $icon = 'file-export';
     public $inputs = 1;
     public $outputs = 1;
@@ -38,9 +38,9 @@ class Module_export_event extends WorkflowBaseActionModule
             ],
             [
                 'id' => 'result_key',
-                'label' => __('Result key (defaults to the module name)'),
+                'label' => __('Result key'),
                 'type' => 'input',
-                'placeholder' => 'cef_export',
+                'placeholder' => __('Defaults to the module name'),
             ],
         ];
     }

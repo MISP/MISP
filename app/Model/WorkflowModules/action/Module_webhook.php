@@ -36,8 +36,8 @@ class Module_webhook extends WorkflowBaseActionModule
                 'type' => 'select',
                 'default' => 'payload',
                 'options' => [
-                    'payload' => __('Payload, or the roaming data when empty'),
-                    'export' => __('An export from the Export event module'),
+                    'payload' => __('Payload / roaming data'),
+                    'export' => __('Export event result'),
                 ],
             ],
             [
