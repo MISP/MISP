@@ -271,7 +271,7 @@ class GraphWalker
 class WorkflowRoamingData
 {
     /** Keys that outlive a node replacing the whole data (reload, filter reset). */
-    const PRESERVED_KEYS = ['_env'];
+    const PRESERVED_KEYS = ['_env', '_exports'];
 
     private $workflow_user;
     private $initiator_user_id;
