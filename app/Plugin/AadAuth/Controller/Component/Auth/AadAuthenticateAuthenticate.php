@@ -418,7 +418,7 @@ class AadAuthenticateAuthenticate extends BaseAuthenticate
 		$httpSocket = new HttpSocket();
 		$proxy = Configure::read('Proxy');
 		if (isset($proxy['host']) && !empty($proxy['host'])) {
-			$httpSocket->configProxy($proxy['host'], $proxy['port'], $proxy['method'], $proxy['user'], $proxy['password']);
+			$httpSocket->configProxy($proxy['host'], $proxy['port'] ?? 3128, $proxy['method'] ?? null, $proxy['user'] ?? null, $proxy['password'] ?? null);
 		}
 
 		return $httpSocket;
