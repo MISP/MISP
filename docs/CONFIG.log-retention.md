@@ -2,7 +2,7 @@
 
 `MISP.audit_log_retention_days` accepts an integer from 0 (default, disabled) to 1825. Records older than local midnight minus the configured number of calendar days are deleted. Other logs are unaffected. Keep web, scheduler and worker PHP timezones consistent.
 
-Create a daily administrative retention task under **Administration → Scheduled Tasks**. Retention jobs inherit `MISP_SETTING_*` overrides from the default worker. Configure the worker service and restart it.
+When enabled, the native scheduler automatically creates a daily retention task starting at the next 03:00 (server time), provided an enabled site administrator exists. Adjust or disable it under **Administration → Scheduled Tasks**. Existing tasks are preserved; deleted tasks are recreated while retention is enabled. Automatic provisioning assumes a single scheduler. Retention jobs inherit `MISP_SETTING_*` overrides from the default worker. Configure both scheduler and worker services and restart them.
 
 To run manually: `app/Console/cake Admin enforceLogRetention`.
 

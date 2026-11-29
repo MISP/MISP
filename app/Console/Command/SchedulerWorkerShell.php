@@ -23,6 +23,8 @@ class SchedulerWorkerShell extends AppShell
 
     const LOOP_INTERVAL = 10;
 
+    const RETENTION_PROVISION_INTERVAL = 60;
+
     /** Upper bound of the back-off applied while the database is unreachable. */
     const MAX_DB_BACKOFF = 60;
 
@@ -77,12 +79,30 @@ class SchedulerWorkerShell extends AppShell
 
         CakeLog::info("[WORKER PID: {$this->worker->pid()}][{$this->worker->queue()}] - starting task scheduler...");
 
+        $retentionProvisionError = null;
+        $nextRetentionProvision = 0;
         while (true) {
             $this->checkMaxExecutionTime();
 
             if (!$this->ensureDatabaseConnection()) {
                 sleep($this->databaseBackoff());
                 continue;
+            }
+
+            $monotonicNow = hrtime(true) / 1e9;
+            if ($monotonicNow >= $nextRetentionProvision) {
+                $nextRetentionProvision = $monotonicNow + self::RETENTION_PROVISION_INTERVAL;
+                // Provision through a single native scheduler, not through every
+                // settings writer. Retry on later polls without blocking other tasks.
+                try {
+                    $this->Task->ensureAuditLogRetentionTask();
+                    $retentionProvisionError = null;
+                } catch (Throwable $e) {
+                    if ($retentionProvisionError !== $e->getMessage()) {
+                        CakeLog::error('Could not provision audit log retention task: ' . $e->getMessage());
+                        $retentionProvisionError = $e->getMessage();
+                    }
+                }
             }
 
             $now = time();
