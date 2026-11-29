@@ -270,6 +270,137 @@ paths:
         default:
           $ref: "#/components/responses/ApiErrorResponse"
 
+  /attributes/asyncLookup:
+    post:
+      summary: "Queue an asynchronous bulk IOC lookup"
+      operationId: asyncLookupAttributes
+      tags:
+        - Attributes
+      description: |
+        Requires `MISP.attribute_async_lookup_enable` and background jobs.
+        Every value gets one NDJSON result line, in submission order. Values
+        match attributes of every type except binary and free-text ones
+        (or of `types`): exact value1/value2 equality under the database
+        collation, in the spellings MISP stores (refanged, normalised per
+        type); composite inputs match both components; IP addresses also
+        match containing CIDR attributes; domains and URL hosts also match
+        parent `domain`/`domain|ip` attributes. Results follow the owner's
+        attributes/restSearch visibility when the job runs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  type: array
+                  description: "At most MISP.attribute_async_lookup_max_values values."
+                  items: {}
+                types:
+                  type: array
+                  items: {type: string}
+            example:
+              value: ["www.evil.com", "192.0.2.7", "evil[.]com"]
+      responses:
+        "202":
+          description: "Job queued."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncLookupStatus"
+        "400":
+          description: "Malformed body or unknown or excluded type."
+        "403":
+          description: "Feature disabled or authentication failed."
+        "413":
+          description: "Too many values or request body too large."
+        "429":
+          description: "Too many active jobs for this user, organisation or instance."
+        "503":
+          description: "Background jobs disabled or job could not be queued."
+        default:
+          $ref: "#/components/responses/ApiErrorResponse"
+
+  /attributes/asyncLookupStatus/{jobId}:
+    get:
+      summary: "Status of an asynchronous lookup job"
+      operationId: asyncLookupStatus
+      tags:
+        - Attributes
+      parameters:
+        - $ref: "#/components/parameters/asyncLookupJobId"
+      responses:
+        "200":
+          description: "Job status."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncLookupStatus"
+        "404":
+          $ref: "#/components/responses/NotFoundApiErrorResponse"
+        default:
+          $ref: "#/components/responses/ApiErrorResponse"
+
+  /attributes/asyncLookupResults/{jobId}:
+    get:
+      summary: "NDJSON results of an asynchronous lookup job"
+      operationId: asyncLookupResults
+      tags:
+        - Attributes
+      description: |
+        One line per submitted value, ordered by `index`: `status` is
+        `match` (with `matches`), `no_match`, `invalid` (with `reason`),
+        `duplicate` (with `of`, the index of the first occurrence) or
+        `error`. Page with `offset`; `X-Next-Offset` is the next offset.
+        The last page of a finished job ends with
+        `{"end": true, "status": ..., "counts": {...}}`.
+      parameters:
+        - $ref: "#/components/parameters/asyncLookupJobId"
+        - in: query
+          name: offset
+          schema: {type: integer, minimum: 0, default: 0}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 50000, default: 10000}
+      responses:
+        "200":
+          description: "Result lines."
+          headers:
+            X-Lookup-Status:
+              schema: {type: string}
+            X-Next-Offset:
+              schema: {type: integer}
+          content:
+            application/x-ndjson:
+              schema: {type: string}
+        "404":
+          $ref: "#/components/responses/NotFoundApiErrorResponse"
+        default:
+          $ref: "#/components/responses/ApiErrorResponse"
+
+  /attributes/asyncLookupCancel/{jobId}:
+    post:
+      summary: "Cancel an asynchronous lookup job or discard its results"
+      operationId: asyncLookupCancel
+      tags:
+        - Attributes
+      parameters:
+        - $ref: "#/components/parameters/asyncLookupJobId"
+      responses:
+        "200":
+          description: "Job status after cancellation. A site administrator cancelling another user's job gets only its id and status."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsyncLookupStatus"
+        "404":
+          $ref: "#/components/responses/NotFoundApiErrorResponse"
+        default:
+          $ref: "#/components/responses/ApiErrorResponse"
+
   /attributes/add/{eventId}:
     post:
       summary: "Add an attribute"
@@ -3138,6 +3269,44 @@ paths:
 
 components:
   schemas:
+    AsyncLookupStatus:
+      type: object
+      properties:
+        id: {type: string, pattern: '^[0-9a-f]{32}$'}
+        status:
+          type: string
+          enum: [queued, running, done, partial, failed, cancelled, expired]
+        total: {type: integer}
+        processed: {type: integer}
+        percent: {type: integer}
+        counts:
+          type: object
+          properties:
+            match: {type: integer}
+            no_match: {type: integer}
+            invalid: {type: integer}
+            duplicate: {type: integer}
+            error: {type: integer}
+            partial_chunks: {type: integer}
+        partial_reasons:
+          type: array
+          items: {type: string, enum: [ip_ranges, match_limit]}
+        failed_ranges:
+          type: array
+          items:
+            type: array
+            items: {type: integer}
+        error:
+          type: string
+          enum: [user_unavailable, input_expired, database_unavailable,
+            worker_unavailable]
+        submitted_at: {type: number}
+        started_at: {type: number, nullable: true}
+        finished_at: {type: number, nullable: true}
+        expires_at: {type: integer}
+        status_url: {type: string}
+        results_url: {type: string}
+
     # Analyst Data
     AnalystDataID:
       type: string
@@ -7159,6 +7328,12 @@ components:
         $ref: "#/components/schemas/CollectionElement"
 
   parameters:
+    asyncLookupJobId:
+      name: jobId
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[0-9a-f]{32}$'}
+
     eventIdParameter:
       name: eventId
       in: path
