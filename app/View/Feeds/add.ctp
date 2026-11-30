@@ -32,6 +32,12 @@ echo $this->element('genericElements/Form/genericForm', [
                 'type' => 'checkbox'
             ],
             [
+                'field' => 'Feed.settings.stream_large_events',
+                'label' => __('Stream large events'),
+                'title' => __('Download and parse individual feed events without buffering the full event in memory. Use this for feeds known to carry very large (100+ MB) individual events. Protected events still require the full event in memory for signature verification.'),
+                'type' => 'checkbox'
+            ],
+            [
                 'field' => 'lock_events',
                 'label' => __('Lock events'),
                 'title' => __('Lock events created from this feed (allows sync users to edit them)'),
