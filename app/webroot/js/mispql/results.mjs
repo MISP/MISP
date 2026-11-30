@@ -6,7 +6,7 @@
 import * as T from './tokens.mjs';
 import { highlightHTML } from './writer.mjs';
 import { addCondition, literal, fieldName, orderOf, setOrder, pagingOf, rewritePaging } from './rewrite.mjs';
-import { columnField, valueRows } from './suggest.mjs';
+import { columnField, valueRows, sortKeyOf } from './suggest.mjs';
 import { el, esc, fmtInt, ago, bytes, download, jsonHTML, copyText } from './util.mjs';
 
 var GRID_CAP = 500;
@@ -501,17 +501,11 @@ function sortNameOf(table, column) {
     if (!order) {
         return null;
     }
-    var direct = keyOf(order, column);
+    var direct = sortKeyOf(order, column);
     if (direct !== null) {
         return direct;
     }
     var lower = String(column).toLowerCase();
-    var names = Object.keys(order);
-    for (var i = 0; i < names.length; i++) {
-        if (String(order[names[i]]).toLowerCase() === lower) {
-            return names[i];
-        }
-    }
     var aliases = table.aliases || {};
     var alias = Object.keys(aliases).filter(function (a) {
         return String(aliases[a]).toLowerCase() === lower && keyOf(order, a) !== null;
@@ -519,11 +513,14 @@ function sortNameOf(table, column) {
     return alias ? keyOf(order, alias) : null;
 }
 
-/** Index in `keys` of the key sorting by the same server field as `name`, or -1. */
+/**
+ * Index in `keys` of the key sorting by the same server field as `name`, or
+ * -1; a key may be written with the server's own sort name.
+ */
 function keyIndex(table, keys, name) {
     var target = table.order_by[name];
     for (var i = 0; i < keys.length; i++) {
-        var k = keyOf(table.order_by, keys[i].name);
+        var k = sortKeyOf(table.order_by, keys[i].name);
         if (k !== null && table.order_by[k] === target) {
             return i;
         }

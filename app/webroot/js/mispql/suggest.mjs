@@ -307,6 +307,35 @@ function formatItems(pack, table) {
     return items;
 }
 
+/**
+ * The table's sort name a name after ORDER BY stands for: itself, or the one
+ * whose server name it is, as MISP also takes those; null for neither.
+ * Matched without regard to case, as an unquoted name reaches MISP
+ * lowercased.
+ */
+function sortKeyOf(order, name) {
+    if (!order || !name) {
+        return null;
+    }
+    if (Object.prototype.hasOwnProperty.call(order, name)) {
+        return name;
+    }
+    var lower = String(name).toLowerCase();
+    var names = Object.keys(order);
+    var i;
+    for (i = 0; i < names.length; i++) {
+        if (names[i].toLowerCase() === lower) {
+            return names[i];
+        }
+    }
+    for (i = 0; i < names.length; i++) {
+        if (String(order[names[i]]).toLowerCase() === lower) {
+            return names[i];
+        }
+    }
+    return null;
+}
+
 function sortItems(table) {
     return Object.keys(table.order_by).map(function (name) {
         var server = table.order_by[name];
@@ -878,8 +907,9 @@ function describeAt(text, offset, pack) {
                 span.from = sig[first + 2].start;
             }
             var name = parts.join('.');
-            var def = fieldDef(table, name);
-            if (!def || (scanned.state === 'order_field' && !table.order_by[name])) {
+            // After ORDER BY, the field a sort name or its server name stands for
+            var def = fieldDef(table, scanned.state === 'order_field' ? sortKeyOf(table.order_by, name) : name);
+            if (!def) {
                 return null;
             }
             return Object.assign({ kind: 'field', name: written(span.from), table: tableName, def: def }, span);
@@ -935,5 +965,6 @@ export {
     elementOnly,
     valueRows,
     lookupItems,
+    sortKeyOf,
     TYPE_DOC,
 };

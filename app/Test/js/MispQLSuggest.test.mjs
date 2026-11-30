@@ -425,6 +425,8 @@ const HOVER_FIXTURES = [
   ["SELECT * FROM attributes WHERE ty^pe = 'x'", { kind: 'field', name: 'type', table: 'attributes', written: 'type' }],
   ["SELECT * FROM attributes WHERE NOT (^type = 'x')", { kind: 'field', name: 'type', written: 'type' }],
   ['SELECT * FROM attributes ORDER BY ^timestamp DESC', { kind: 'field', name: 'timestamp' }],
+  ['SELECT * FROM events ORDER BY ^info DESC', { kind: 'field', name: 'info', table: 'events' }],
+  ['SELECT * FROM events ORDER BY ^eventinfo', { kind: 'field', name: 'eventinfo', table: 'events' }],
   ['SELECT * FROM attributes ORDER BY ^eventinfo', null],
   ['SELECT * FROM ^attributes', { kind: 'table', name: 'attributes', table: 'attributes' }],
   ['DESCRIBE ^events', { kind: 'table', name: 'events' }],

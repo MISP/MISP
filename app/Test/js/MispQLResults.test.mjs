@@ -355,6 +355,14 @@ describe('Header sort', () => {
         assert.deepEqual(nextOrder(events, [{ name: 'event_id', dir: null }], 'id', false), [{ name: 'event_id', dir: 'DESC' }]);
     });
 
+    test("a key written with the server's sort name is the column's key", () => {
+        assert.deepEqual(nextOrder(events, [{ name: 'info', dir: 'DESC' }], 'eventinfo', false), [{ name: 'info', dir: 'ASC' }]);
+        assert.deepEqual(nextOrder(attributes, [{ name: 'id', dir: null }, { name: 'Event.publish_timestamp', dir: 'DESC' }], 'publish_timestamp', true),
+            [{ name: 'id', dir: null }, { name: 'Event.publish_timestamp', dir: 'ASC' }]);
+        assert.deepEqual(nextOrder(attributes, [{ name: 'event.publish_timestamp', dir: 'ASC' }], 'publish_timestamp', true),
+            [{ name: 'event.publish_timestamp', dir: 'DESC' }]);
+    });
+
     test('Shift adds the column as the next key, or flips it where it stands', () => {
         assert.deepEqual(nextOrder(attributes, [{ name: 'timestamp', dir: 'DESC' }], 'value', true),
             [{ name: 'timestamp', dir: 'DESC' }, { name: 'value', dir: 'ASC' }]);
