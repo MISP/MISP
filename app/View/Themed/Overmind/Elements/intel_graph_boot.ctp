@@ -101,7 +101,8 @@ $config = [
     </template>
     <?= $this->element('genericElements/assetLoader', [
         'js' => ['intel-graph', 'intel-graph-thumb', 'intel-graph-thumbs', 'intel-graph-chooser', 'intel-graph-way-out', 'intel-graph-working', 'intel-graph-dock', 'intel-graph-actions'],
-        'css' => ['intel-graph-dock', 'intel-graph-thumbs', 'intel-graph-actions', 'intel-graph-working', 'intel-graph-way-out'],
+        // events-index-cards: the peek of a member's event (Events/peek_link's styles)
+        'css' => ['intel-graph-dock', 'intel-graph-thumbs', 'intel-graph-actions', 'intel-graph-working', 'intel-graph-way-out', 'events-index-cards'],
     ]) ?>
 <?php else: ?>
     <?= $this->element('genericElements/assetLoader', ['js' => ['intel-graph']]) ?>

@@ -18,7 +18,7 @@ if (empty($intelGraph)) {
     echo $this->element('intel_graph_boot', ['intelGraph' => ['active' => null], 'withDock' => false]);
     echo $this->element('genericElements/assetLoader', [
         'js' => ['intel-graph-way-out', 'intel-graph-working'],
-        'css' => ['intel-graph-working', 'intel-graph-way-out'],
+        'css' => ['intel-graph-working', 'intel-graph-way-out', 'events-index-cards'],
     ]);
 }
 ?>

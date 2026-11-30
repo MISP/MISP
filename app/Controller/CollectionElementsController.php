@@ -2,6 +2,7 @@
 App::uses('AppController', 'Controller');
 App::uses('ActiveWorkspaceTool', 'Tools');
 App::uses('AnalystData', 'Model');
+App::uses('Collection', 'Model');
 App::uses('CollectionToEvent', 'Model');
 App::uses('NewEventFormTool', 'Tools');
 
@@ -517,23 +518,119 @@ class CollectionElementsController extends AppController
         ]);
     }
 
+    /**
+     * A collection's members. `quickFilter` searches what their records show
+     * and why they are there, `element_type` keeps one kind and `event_id`
+     * the members an event gave; the page draws each by its kind.
+     *
+     * @param int $collection_id
+     */
     public function index($collection_id)
     {
         $this->set('menuData', array('menuList' => 'collections', 'menuItem' => 'index'));
-        if (!$this->CollectionElement->Collection->mayView($this->Auth->user('id'), intval($collection_id))) {
+        $user = $this->Auth->user();
+        $collectionId = (int)$collection_id;
+        if (!$this->CollectionElement->Collection->mayView($user['id'], $collectionId)) {
             throw new NotFoundException(__('Invalid collection or no access.'));
         }
+        $named = $this->request->params['named'] ?? [];
+        $pick = function ($name) use ($named) {
+            $value = $named[$name] ?? '';
+            return is_scalar($value) ? trim((string)$value) : '';
+        };
+        $search = $pick('quickFilter');
+        $kind = $pick('element_type');
+        $eventId = $pick('event_id');
+        $isRest = $this->IndexFilter->isRest();
+        $conditions = ['CollectionElement.collection_id' => $collectionId];
+        $selection = null;
+        // The search and the event read the records: the page needs them anyway for its facets
+        if (!$isRest || $search !== '' || $eventId !== '') {
+            $selection = $this->CollectionElement->indexSelection($user, $collectionId, $search, $kind, $eventId);
+            if ($search !== '' || $kind !== '' || $eventId !== '') {
+                $conditions['CollectionElement.id'] = $selection['ids'] ?: [0];
+            }
+        }
+        $collection = $this->CollectionElement->Collection->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Collection.id' => $collectionId],
+            'fields' => ['Collection.id', 'Collection.uuid', 'Collection.orgc_id'],
+        ])['Collection'];
         $params = [
-            'filters' => ['uuid', 'type', 'name'],
-            'quickFilters' => ['name'],
-            'conditions' => ['collection_id' => $collection_id]
+            'filters' => ['uuid', 'element_type'],
+            'conditions' => $conditions,
         ];
-        $this->loadModel('Event');
-        $this->set('distributionLevels', $this->Event->distributionLevels);
+        if (!$isRest) {
+            $params['afterFind'] = function (array $rows) use ($user, $collection) {
+                return $this->__indexRows($user, $collection, $rows);
+            };
+        }
         $this->CRUD->index($params);
-        if ($this->IndexFilter->isRest()) {
+        if ($isRest) {
             return $this->restResponsePayload;
         }
+        $this->set('collection', $collection);
+        $this->set('elementFacets', $selection);
+        $this->set('mayModify', $this->CollectionElement->Collection->mayModify($user['id'], $collectionId));
+    }
+
+    /**
+     * The page's rows unwrapped, each with `_target`, its record as
+     * AnalystData/target_ref draws it, and who added it where the user may
+     * see that.
+     *
+     * @param array $user
+     * @param array $collection
+     * @param array $rows
+     * @return array
+     */
+    private function __indexRows(array $user, array $collection, array $rows)
+    {
+        $elements = array_column($rows, 'CollectionElement');
+        $targets = [];
+        foreach ($elements as $element) {
+            $type = $element['element_type'];
+            if ($type !== 'StandaloneObject') {
+                $targets[] = ['type' => $type, 'address' => $element[AnalystData::addressColumn($type, 'element')]];
+            }
+        }
+        $described = empty($targets) ? [] : ClassRegistry::init('AnalystData')->describeTargets($user, $targets);
+        // What describeTargets() does not know: standalone records, and values in no event
+        $own = $this->CollectionElement->attachTargets($user, array_values(array_filter($elements, function ($element) {
+            return in_array($element['element_type'], ['StandaloneObject', 'AttributeValue'], true);
+        })));
+        $ownById = array_column($own, null, 'id');
+        foreach ($elements as $i => $element) {
+            $type = $element['element_type'];
+            $address = (string)$element[AnalystData::addressColumn($type, 'element')];
+            $target = $described[$address] ?? $described[strtolower($address)] ?? $described[strtoupper($address)] ?? null;
+            $record = $ownById[$element['id']][$type] ?? null;
+            if ($type === 'StandaloneObject' && !empty($record)) {
+                $target = ['label' => $record['name'], 'meta' => [], 'record' => $record];
+            } elseif ($type === 'AttributeValue' && $target === null && isset($record['value'])) {
+                $target = [
+                    'label' => mb_strimwidth((string)$record['value'], 0, 160, '…'),
+                    'meta' => [],
+                    'value' => (string)$record['value'],
+                    'held' => false,
+                ];
+            }
+            $elements[$i]['_target'] = $target;
+            $elements[$i]['origin'] = CollectionElement::decodedOrigin($element['origin'] ?? null);
+        }
+        if (!Collection::showsAdders($user, $collection)) {
+            return Collection::withoutAdders($elements);
+        }
+        $adderIds = array_values(array_unique(array_filter(array_column($elements, 'user_id'))));
+        $adders = empty($adderIds) ? [] : ClassRegistry::init('User')->find('list', [
+            'recursive' => -1,
+            'fields' => ['User.id', 'User.email'],
+            'conditions' => ['User.id' => $adderIds],
+        ]);
+        foreach ($elements as $i => $element) {
+            $elements[$i]['_adder'] = $adders[$element['user_id'] ?? 0] ?? null;
+        }
+        return $elements;
     }
 
     /**

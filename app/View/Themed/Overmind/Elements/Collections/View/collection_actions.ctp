@@ -93,6 +93,7 @@ if ($canWorkspace) {
         'icon' => 'misp-icon misp-icon-analyst-graph misp-simple',
         'label' => __('Make it my workspace'),
         'short' => __('Workspace'),
+        'entity' => 'analystGraph',
         'attributes' => ['data-intel-graph-workspace' => strtolower($data['Collection']['uuid'])],
     ];
 }
@@ -104,7 +105,8 @@ if ($isSiteAdmin || $mayModify) {
         'icon' => 'fas fa-file',
         'add' => true,
         'label' => __('Add Element to Collection'),
-        'short' => __('Add element')
+        'short' => __('Add element'),
+        'entity' => 'collection',
     ];
 
     $actions[] = [
@@ -112,7 +114,8 @@ if ($isSiteAdmin || $mayModify) {
         'onclick' => "event.preventDefault(); openModal('$baseurl/collections/edit/$collectiontId');",
         'icon' => 'fas fa-pen',
         'label' => __('Edit Collection'),
-        'short' => __('Edit')
+        'short' => __('Edit'),
+        'entity' => 'collection',
     ];
 
     $actions[] = [
