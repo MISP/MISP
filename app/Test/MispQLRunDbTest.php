@@ -304,6 +304,24 @@ class MispQLRunDbTest extends TestCase
             );
         }
         $this->assertSame([], $runner->run('SELECT id FROM attributes WHERE id > 0 LIMIT 5')['warnings']);
+
+        // Past the first page, restSearch would page by the role's limit
+        foreach (['attributes' => 30, 'events' => 3] as $table => $allowed) {
+            try {
+                $runner->run("SELECT id FROM $table WHERE id > 0 LIMIT 50 OFFSET 50");
+                $this->fail("$table: the statement ran");
+            } catch (MispQLErrors $e) {
+                $this->assertSame(
+                    [['bad_clause', "the role's restSearch limit allows at most $allowed rows per request "
+                        . "(LIMIT 50 asked); use LIMIT $allowed or smaller with OFFSET"]],
+                    array_map(function ($error) {
+                        return [$error['code'], $error['message']];
+                    }, $e->errors),
+                    $table
+                );
+            }
+        }
+        $this->assertSame('search', $runner->run('SELECT id FROM attributes WHERE id > 0 LIMIT 30 OFFSET 30')['kind']);
     }
 
     public function testTheEndpointsAndEachTableKeepTheirAcl()

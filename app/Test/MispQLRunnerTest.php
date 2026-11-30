@@ -433,6 +433,44 @@ class MispQLRunnerTest extends TestCase
         $this->assertSame([], $this->runner->run("SELECT id FROM attributes WHERE type = 'x'")['warnings']);
     }
 
+    public function testAnOffsetUnderTheRoleLimitIsRefused()
+    {
+        $this->backend->onSearch = function () {
+            return self::reply(self::attributes(1, 20), 100, 20);
+        };
+        $text = 'SELECT id FROM attributes LIMIT 100 OFFSET 200';
+        $errors = $this->refused(function () use ($text) {
+            $this->runner->run($text);
+        });
+        $this->assertSame([[
+            'statement' => 0,
+            'start' => 0,
+            'end' => strlen($text),
+            'code' => 'bad_clause',
+            'message' => "the role's restSearch limit allows at most 20 rows per request (LIMIT 100 asked); "
+                . 'use LIMIT 20 or smaller with OFFSET',
+        ]], $errors);
+
+        // Within the first page too: the rows past the role's limit are not read
+        $this->backend->searches = [];
+        $this->refused(function () {
+            $this->runner->run('SELECT id FROM attributes LIMIT 100 OFFSET 5');
+        });
+        $this->assertCount(1, $this->backend->searches);
+
+        // Nor is a MISP format handed back to be sent
+        $this->refused(function () {
+            $this->runner->run('SELECT * FROM attributes LIMIT 100 OFFSET 200 FORMAT csv');
+        });
+
+        // At the role's limit an OFFSET pages as asked, and without one the first page runs
+        $this->assertSame([], $this->runner->run('SELECT id FROM attributes LIMIT 20 OFFSET 40')['warnings']);
+        $this->assertSame(
+            ["the role's restSearch limit stopped this search at 20 rows"],
+            $this->runner->run('SELECT id FROM attributes LIMIT 100')['warnings']
+        );
+    }
+
     public function testDescribeShowTablesAndWhoami()
     {
         $reply = $this->decoded($this->runner->run('DESCRIBE events'));

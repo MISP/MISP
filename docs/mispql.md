@@ -349,7 +349,7 @@ split into statements past it.
 | `unknown_table` | no such table |
 | `wrong_table` | a field qualified with another table than the one queried |
 | `not_sortable` | not a sort name of this table, or a table that cannot be sorted |
-| `bad_clause` | a clause the statement cannot take, such as `COUNT(*)` with a `LIMIT`, or a column list with one of MISP's formats |
+| `bad_clause` | a clause the statement cannot take, such as `COUNT(*)` with a `LIMIT`, a column list with one of MISP's formats, or an `OFFSET` with a `LIMIT` above the role's restSearch limit |
 | `missing_clause` | a clause the statement needs: a search without `WHERE` or `LIMIT`, `COUNT(*)` without `WHERE`, `OFFSET` without `LIMIT` |
 | `limit_exceeded` | past one of the [limits](#limits) |
 | `client_statement` | `USE` or `SHOW DATABASES`, which run in mispql |
@@ -843,7 +843,9 @@ one another. Past any limit, the statement is refused with `limit_exceeded`,
 placed on the text.
 
 The role's restSearch limit also applies: when it ends a search before the
-statement's `LIMIT` does, `/mispql/run` adds a warning.
+statement's `LIMIT` does, `/mispql/run` adds a warning. restSearch then pages
+by the role's limit, so a statement with an `OFFSET` and a `LIMIT` above it is
+refused (`bad_clause`), naming the limit: use that `LIMIT` or a smaller one.
 
 ## Large events and performance
 

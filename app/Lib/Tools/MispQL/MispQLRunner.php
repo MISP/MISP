@@ -17,6 +17,10 @@ class MispQLRunner
 
     const ONE_STATEMENT = 'run takes one statement';
 
+    /** The role's limit, the LIMIT asked, the role's limit again. */
+    const ROLE_LIMIT = "the role's restSearch limit allows at most %d rows per request (LIMIT %d asked); "
+        . 'use LIMIT %d or smaller with OFFSET';
+
     /** The label a collection member shows, by record type. */
     const LABELS = [
         'Attribute' => 'value',
@@ -210,14 +214,17 @@ class MispQLRunner
     private function search(array $plan)
     {
         if ($plan['output'] === 'verbatim') {
+            $run = $this->execute($plan, $plan['body']);
+            self::checkPageLimit($plan, $run);
             return [
                 'kind' => 'export',
                 'scope' => $this->tables->scope($plan['table']),
-                'run' => $this->execute($plan, $plan['body']),
+                'run' => $run,
             ];
         }
         $table = $this->tables->get($plan['table']);
         $run = $this->execute($plan, $plan['body']);
+        self::checkPageLimit($plan, $run);
         $rows = self::rows($run, $table['rowKey']);
         $warnings = self::capped($plan, $run, count($rows));
         if ($plan['skip'] > 0) {
@@ -254,6 +261,30 @@ class MispQLRunner
             'warnings' => $warnings,
             'request' => self::request($plan['endpoint'], $plan['body']),
         ]);
+    }
+
+    /**
+     * restSearch pages by the role's limit when it is below the LIMIT asked,
+     * so past the first page, or past the first rows of it, the rows read are
+     * not the ones the OFFSET asks for.
+     *
+     * @throws MispQLErrors for a statement with an OFFSET under that limit
+     */
+    private static function checkPageLimit(array $plan, array $run)
+    {
+        $allowed = (int)($run['filters']['limit'] ?? 0);
+        $asked = $plan['body']['limit'] ?? null;
+        if ($allowed <= 0 || $asked === null || $allowed >= $asked) {
+            return;
+        }
+        if ($plan['skip'] > 0 || $plan['body']['page'] > 1) {
+            throw new MispQLErrors([self::located(
+                0,
+                [$plan['start'], $plan['end']],
+                MispQLException::BAD_CLAUSE,
+                sprintf(self::ROLE_LIMIT, $allowed, $asked, $allowed)
+            )]);
+        }
     }
 
     /**
