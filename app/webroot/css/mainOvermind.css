@@ -1213,6 +1213,11 @@ th .sort-icon::before {
     border-bottom: 1px solid var(--bs-border-color-translucent);
     transition: box-shadow .15s;
 }
+
+/* A menu dropped from the page header lies over the tab strip, still under the navbar. */
+.ov-page-actions .dropdown-menu {
+    z-index: 1025;
+}
 .ov-view-tabs::-webkit-scrollbar {
     display: none;
 }
