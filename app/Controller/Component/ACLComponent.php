@@ -30,6 +30,8 @@ class ACLComponent extends Component
             'indexMinimal' => ['*'],
             'pushAnalystData' => ['perm_sync'],
             'pushAnalystDataBatch' => ['perm_sync'],
+            'queryDescribe' => ['perm_complex_query'],
+            'restSearch' => ['perm_complex_query'],
             'view' => ['*'],
             'viewForObject' => ['theming_enabled'],
         ],
@@ -41,6 +43,22 @@ class ACLComponent extends Component
             'index' => array(),
             'massDelete' => array(),
         ),
+        'analystGraphs' => [
+            'addNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'data' => ['*'],
+            'edges' => ['*'],
+            'editable' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'export' => ['*'],
+            'fork' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'forTarget' => ['*'],
+            'hideNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'import' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'removeNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'save' => ['AND' => ['perm_add', 'perm_analyst_data']],
+            'thumbnail' => ['*'],
+            'view' => ['*'],
+            'working' => ['*'],
+        ],
         'api' => [
             'rest' => ['perm_auth'],
             'viewDeprecatedFunctionUse' => [],
@@ -61,6 +79,7 @@ class ACLComponent extends Component
             'deleteSelection' => array('AND' => ['theming_enabled', 'perm_add']),
             'deleteSelected' => array('perm_add'),
             'describeTypes' => array('*'),
+            'queryDescribe' => array('perm_complex_query'),
             'download' => array('*'),
             'downloadAttachment' => array('*'),
             'downloadSample' => array('*'),
@@ -135,27 +154,45 @@ class ACLComponent extends Component
             'view' => []
         ],
         'collections' => [
+            'active' => ['perm_modify'],
             'add' => ['perm_modify'],
+            'analysis' => ['perm_modify'],
             // Sync push-receive upload endpoint → Collection::captureCollection sink.
             'captureCollection' => ['perm_sync'],
             'delete' => ['perm_modify'],
             'deleteSelection' => ['AND'=> ['perm_modify', 'theming_enabled']],
             'edit' => ['perm_modify'],
+            'editable' => ['perm_modify'],
             // Sync push-receive dedup handshake (returns the UUIDs the local side wants).
             'filterCollectionsForPush' => ['perm_sync'],
             // Read-only JSON endpoint used by beta Event view to list collection memberships.
             'getCollectionsForElement' => ['*'],
             'getCollectionsForElements' => ['*'],
+            'holding' => ['*'],
             'index' => ['*'],
             'indexMinimal' => ['*'],
+            'peek' => ['*'],
+            'publish' => ['AND' => ['perm_modify', 'perm_publish']],
+            'queryDescribe' => ['perm_complex_query'],
+            'quickAdd' => ['perm_modify'],
+            'restSearch' => ['perm_complex_query'],
+            'shareAlong' => ['perm_modify'],
+            'unpublish' => ['AND' => ['perm_modify', 'perm_publish']],
             'view' => ['*']
         ],
         'collectionElements' => [
             'add' => ['perm_modify'],
             'addElementToCollection' => ['perm_modify'],
+            'addItems' => ['perm_modify'],
+            'contains' => ['perm_modify'],
             'delete' => ['perm_modify'],
             'deleteSelection' => ['AND'=> ['perm_modify', 'theming_enabled']],
-            'index' => ['*']
+            'describe' => ['perm_modify'],
+            'eventChoices' => ['AND' => ['perm_add', 'perm_modify']],
+            'eventPlan' => ['AND' => ['perm_add', 'perm_modify']],
+            'index' => ['*'],
+            'removeItems' => ['perm_modify'],
+            'toEvent' => ['AND' => ['perm_add', 'perm_modify']],
         ],
         'correlationExclusions' => [
             'add' => [],
@@ -337,6 +374,8 @@ class ACLComponent extends Component
             'aiExtractIndicators' => array('perm_ai_tools'),
             'aiSummarize' => array('perm_ai_tools'),
             'index' => array('*'),
+            'queryDescribe' => array('perm_complex_query'),
+            'restSearch' => array('perm_complex_query'),
             'getProxyMISPElements' => array('*'),
             'extractAllFromReport' => array('perm_add'),
             'extractFromReport' => array('perm_add'),
@@ -438,6 +477,7 @@ class ACLComponent extends Component
             'pushEventToZMQ' => array('perm_publish_zmq'),
             'pushEventToKafka' => array('perm_publish_kafka'),
             'pushProposals' => array('perm_sync'),
+            'queryDescribe' => array('perm_complex_query'),
             'queryEnrichment' => array('perm_add'),
             'recorrelateEvent' => [],
             'removePivot' => array('*'),
@@ -574,12 +614,13 @@ class ACLComponent extends Component
             'index' => array('*'),
             'pickerSearch' => array('*'),
             'publish' => array('AND' => ['perm_galaxy_editor', 'perm_publish']),
+            'queryDescribe' => array('perm_complex_query'),
             'railCard' => array('*'),
             'restore' => array('perm_galaxy_editor'),
             'relatedClusters' => array('*'),
             'restSearch' => array('*'),
             'search' => array('*'),
-            'unpublish' => array('perm_galaxy_editor'),
+            'unpublish' => array('AND' => ['perm_galaxy_editor', 'perm_publish']),
             'updateCluster' => array('perm_galaxy_editor'),
             'view' => array('*'),
             'viewGalaxyMatrix' => array('*'),
@@ -628,6 +669,11 @@ class ACLComponent extends Component
             'admin_request' => [],
             'admin_queryLog' => [],
         ],
+        'mispql' => [
+            'explain' => ['perm_complex_query'],
+            'index' => ['perm_complex_query'],
+            'run' => ['perm_complex_query'],
+        ],
         'modules' => array(
             'index' => array('perm_auth'),
             'queryEnrichment' => array('perm_auth'),
@@ -661,6 +707,7 @@ class ACLComponent extends Component
             'index' => array('*'),
             'indexCard' => array('*'),
             'orphanedObjectDiagnostics' => array(),
+            'queryDescribe' => array('perm_complex_query'),
             'editField' => array('perm_add'),
             'fetchEditForm' => array('perm_add'),
             'fetchViewValue' => array('*'),
@@ -730,7 +777,9 @@ class ACLComponent extends Component
             'getOrgLogo' => array('*'),
             'index' => ['organisation_index'],
             'pickerSearch' => array('*'),
+            'queryDescribe' => ['AND' => ['perm_complex_query', 'organisation_index']],
             'railCard' => array('*'),
+            'restSearch' => ['AND' => ['perm_complex_query', 'organisation_index']],
             'view' => array('*'),
         ),
         'pages' => array(
@@ -921,8 +970,10 @@ class ACLComponent extends Component
             'pickerScopes' => array('*'),
             'pickerSearch' => array('*'),
             'pickerTree' => array('*'),
+            'queryDescribe' => array('perm_complex_query'),
             'quickAdd' => array('perm_tag_editor'),
             'removeTagFromObject' => array('perm_tagger'),
+            'restSearch' => array('perm_complex_query'),
             'search' => array('*'),
             'selectTag' => array('perm_tagger'),
             'selectTaxonomy' => array('perm_tagger'),
@@ -1210,21 +1261,6 @@ class ACLComponent extends Component
             'update' => [],
             'view' => [],
         ],
-        'workspaces' => [
-            'active' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'addNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'data' => ['*'],
-            'edges' => ['*'],
-            'editable' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'export' => ['*'],
-            'fork' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'forTarget' => ['*'],
-            'import' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'removeNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'save' => ['AND' => ['perm_add', 'perm_analyst_data']],
-            'thumbnail' => ['*'],
-            'view' => ['*'],
-        ],
         'eventGraph' => array(
             'view' => array('*'),
             'viewPicture' => array('*'),
@@ -1316,6 +1352,9 @@ class ACLComponent extends Component
         if ($user['Role']['perm_site_admin']) {
             return true;
         }
+        if ($this->isProtectedFromSyncUser($user, $event)) {
+            return false;
+        }
         if ($user['Role']['perm_modify_org'] && $event['Event']['orgc_id'] == $user['org_id']) {
             return true;
         }
@@ -1323,6 +1362,17 @@ class ACLComponent extends Component
             return true;
         }
         return false;
+    }
+
+    /**
+     * @param array $user
+     * @param array $event
+     * @return bool
+     * @see Event::isProtectedFromSyncUser()
+     */
+    private function isProtectedFromSyncUser(array $user, array $event)
+    {
+        return ClassRegistry::init('Event')->isProtectedFromSyncUser($user, $event);
     }
 
     /**
@@ -1340,6 +1390,9 @@ class ACLComponent extends Component
         if ($user['Role']['perm_site_admin']) {
             return true;
         }
+        if ($this->isProtectedFromSyncUser($user, $event)) {
+            return false;
+        }
         if ($user['Role']['perm_publish'] && $event['Event']['orgc_id'] == $user['org_id']) {
             return true;
         }
@@ -1348,6 +1401,8 @@ class ACLComponent extends Component
 
     /**
      * Returns true if user can add or remove tags for given event.
+     * The host org may set local tags on whatever is passed here: load the
+     * event or attribute with the user's visibility applied first.
      *
      * @param array $user
      * @param array $event
@@ -1370,7 +1425,11 @@ class ACLComponent extends Component
         if ($this->canModifyEvent($user, $event)) {
             return true; // full access
         }
-        if ($isTagLocal && $this->hostOrgId === (int)$user['org_id']) {
+        if (
+            $isTagLocal &&
+            $this->hostOrgId === (int)$user['org_id'] &&
+            !$this->isProtectedFromSyncUser($user, $event)
+        ) {
             return true;
         }
         return false;

@@ -85,14 +85,14 @@ $massOpen = function ($key, $size = 'xl') use ($filter_bar, $baseurl) {
         <?php endif; ?>
 
         <?php if (!empty($filter_bar['mass_graph'])): ?>
-            <button id="mass-graph-button"
-                    class="btn btn-analystGraph btn-sm d-none"
-                    title="<?= __('Add the selected to the active workspace') ?>"
-                    aria-label="<?= __('Add the selected to the active workspace') ?>"
-                    onclick="addSelectedToGraph(this)">
-                <span class="misp-icon misp-icon-analyst-graph misp-simple text-white"></span>
-                <span class="text-white"> <?= __('Workspace') ?></span>
-            </button>
+            <?= $this->element('intel_graph_add', [
+                'id' => 'mass-graph-button',
+                'class' => 'd-none',
+                'variant' => 'short',
+                'btnClass' => 'btn-sm btn-analystGraph',
+                'title' => __('Add the selected to the workspace'),
+                'stateless' => true,
+            ]) ?>
         <?php endif; ?>
 
         <?php
@@ -227,6 +227,21 @@ $massOpen = function ($key, $size = 'xl') use ($filter_bar, $baseurl) {
                     title="<?= __('Disable selected items') ?>"
                     onclick="multiSelectItems('<?= h($massDisableUrl) ?>', '')">
                 <i class="fas fa-stop"></i> <?= __('Disable') ?>
+            </button>
+        <?php endif; ?>
+
+        <?php if (!empty($filter_bar['cache'])): ?>
+            <button id="mass-cache-enable-button"
+                    class="btn btn-outline-success btn-sm d-none"
+                    title="<?= __('Enable caching for the selected items') ?>"
+                    onclick="multiSelectItems('<?= h($baseurl . $filter_bar['cache_enable_url']) ?>', '')">
+                <i class="fas fa-bolt"></i> <?= __('Enable caching') ?>
+            </button>
+            <button id="mass-cache-disable-button"
+                    class="btn btn-outline-danger btn-sm d-none"
+                    title="<?= __('Disable caching for the selected items') ?>"
+                    onclick="multiSelectItems('<?= h($baseurl . $filter_bar['cache_disable_url']) ?>', '')">
+                <i class="fas fa-bolt"></i> <?= __('Disable caching') ?>
             </button>
         <?php endif; ?>
 

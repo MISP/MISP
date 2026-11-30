@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('ComplexQueryTool', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -82,6 +83,18 @@ class TagsController extends AppController
             throw new NotFoundException(__('Invalid taxonomy.'));
         }
         return $this->RestResponse->viewData($tree, 'json');
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        $tool = new ComplexQueryTool($this->Tag, ComplexQueryTool::limitsFromConfig(), Tag::QUERY_FIELDS);
+        return $this->RestResponse->viewData(
+            $tool->discovery('tags', '/tags/restSearch', Tag::REST_SEARCH_ORDER_FIELDS, 'Tag'),
+            'json'
+        );
     }
 
     public function index()
@@ -195,7 +208,7 @@ class TagsController extends AppController
         if (!empty($passedArgsArray['exclude_statistics'])) {
             $this->set('exclude_statistics', true);
         }
-        $this->set('passedArgs', json_encode($this->passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('passedArgsArray', $passedArgsArray);
         $this->set('list', $this->viewVars['data']);
         $this->set('favouritesOnly', !empty($passedArgsArray['favouritesOnly']));
@@ -707,11 +720,13 @@ class TagsController extends AppController
             $object['Event']['orgc_id'] != $this->Auth->user('org_id')
         ) {
             $message = __('Cannot alter the tags of this data, only the organisation that has created the data (orgc) can modify global tags.');
-            if ($this->Auth->user('org_id') === Configure::read('MISP.host_org_id')) {
+            if ((int)$this->Auth->user('org_id') === (int)Configure::read('MISP.host_org_id')) {
                 $message .= ' ' . __('Please consider using local tags if you are in the host organisation of the instance.');
             }
             throw new ForbiddenException($message);
         }
+        // Every caller attaches or removes a tag, local ones included.
+        $this->Tag->EventTag->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $object);
         return $object;
     }
 

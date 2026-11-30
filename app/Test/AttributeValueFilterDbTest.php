@@ -448,11 +448,12 @@ class AttributeValueFilterDbTest extends TestCase
         return $objects;
     }
 
-    private function objectIds(array $params, array $objects)
+    private function objectIds(array $params, array $objects, ?array $user = null)
     {
+        $user = $user ?? $this->user;
         $object = $this->attribute->Event->Object;
-        $conditions = $object->buildFilterConditions($params);
-        $found = $object->fetchObjects($this->user, [
+        $conditions = $object->buildFilterConditions($user, $params);
+        $found = $object->fetchObjects($user, [
             'conditions' => ['AND' => [['Object.id' => $objects], $conditions]],
             'metadata' => 1,
         ]);
@@ -636,6 +637,31 @@ class AttributeValueFilterDbTest extends TestCase
         $this->assertSame([$a, $objects[2]], $this->objectIds(['wildcard' => "$t-info"], $objects));
     }
 
+    public function testTheObjectScopeWildcardMatchesOnlyTheAttributesAnObjectShows()
+    {
+        $t = $this->token;
+        list($first) = $this->events;
+        $objects = $this->createObjects();
+        $this->addFixtures([
+            'hidden' => [$first, 'domain', "{$t}hidden.example"],
+            'gone' => [$first, 'domain', "{$t}gone.example"],
+        ]);
+        $this->exec(sprintf('UPDATE attributes SET object_id = %d, distribution = 0 WHERE id = %d', $objects[0], $this->ids['hidden']));
+        $this->exec(sprintf('UPDATE attributes SET object_id = %d, deleted = 1 WHERE id = %d', $objects[0], $this->ids['gone']));
+        $this->exec(sprintf('UPDATE events SET distribution = 1, published = 1 WHERE id = %d', $first));
+        $owner = (int)$this->exec(sprintf('SELECT org_id FROM events WHERE id = %d', $first))[0]['org_id'];
+        // The ACL reads only the org and the role, so no outsider account is needed
+        $outsider = $this->user;
+        $outsider['org_id'] = (int)$this->exec(sprintf('SELECT id FROM organisations WHERE id != %d ORDER BY id LIMIT 1', $owner))[0]['id'];
+        $outsider['Role']['perm_site_admin'] = false;
+        $outsider['Role']['perm_sync'] = false;
+
+        $this->assertSame([$objects[0]], $this->objectIds(['wildcard' => "%{$t}obj%"], $objects, $outsider));
+        $this->assertSame([], $this->objectIds(['wildcard' => "%{$t}hidden%"], $objects, $outsider));
+        $this->assertSame([], $this->objectIds(['wildcard' => "%{$t}gone%"], $objects, $outsider));
+        $this->assertSame([$objects[0]], $this->objectIds(['wildcard' => "%{$t}hidden%"], $objects));
+    }
+
     public function testAShortEventidListBoundsTheAttributeScopeValuePattern()
     {
         $t = $this->token;
@@ -691,6 +717,97 @@ class AttributeValueFilterDbTest extends TestCase
         $this->assertSame($this->ids(...array_keys($this->ids)), $ids);
         $this->assertGreaterThanOrEqual(3, count($this->statements('/`attributes` AS `Attribute`.* LIMIT 2$/s')));
         $this->assertSame(1, $this->resolvedPatterns());
+    }
+
+    public function testComplexSearchKeepsItsPageAndCountsInOneQuery()
+    {
+        $ids = $this->ids(...array_keys($this->ids));
+        $memoryLimit = ini_get('memory_limit');
+        $coefficient = Configure::read('MISP.default_attribute_memory_coefficient');
+        try {
+            ini_set('memory_limit', '1024M');
+            Configure::write('MISP.default_attribute_memory_coefficient', 2 / 1024);
+            $paging = ['limit' => 4, 'page' => 2];
+            $query = ['id' => ['IN' => $ids]];
+            $tmp = $this->attribute->restSearch($this->user, 'json', $paging,
+                false, false, $count, $renderView, $skipped, $query);
+            $this->clearLog();
+            $total = $this->attribute->restSearch($this->user, 'count', $paging,
+                false, false, $count, $renderView, $skipped, $query);
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
+            Configure::write('MISP.default_attribute_memory_coefficient', $coefficient);
+        }
+        $rows = json_decode($tmp->intoString(), true)['response']['Attribute'];
+        $this->assertSame(array_slice($ids, 4, 4), array_map('intval', array_column($rows, 'id')));
+        $this->assertSame(count($ids), (int)$total->intoString());
+        $this->assertSame(count($ids), $count);
+        $this->assertCount(1, $this->statements('/SELECT COUNT\(\*\) AS `count` FROM .*`attributes` AS `Attribute`/s'));
+        $this->assertSame([], $this->statements('/`attributes` AS `Attribute`.* LIMIT \d+$/s'));
+    }
+
+    public function testBatchingGoesOnPastTheRowsAWarninglistDrops()
+    {
+        $t = $this->token;
+        // In batches of two: [domain, composite] [tick, object] [other, regkey]
+        $ids = $this->ids(...array_keys($this->ids));
+        $warninglist = ClassRegistry::init('Warninglist');
+        $this->attribute->Warninglist = $warninglist;
+        $enabled = new ReflectionProperty('Warninglist', 'enabledCache');
+        $entries = new ReflectionProperty('Warninglist', 'entriesCache');
+        $enabled->setValue($warninglist, [[
+            'Warninglist' => ['id' => 0, 'name' => $t, 'type' => 'string', 'category' => 'false_positive'],
+            'types' => ['ALL'],
+        ]]);
+        // The end of the first batch, and the whole second one
+        $entries->setValue($warninglist, [0 => array_fill_keys(["{$t}a.example", "{$t}`tick", "{$t}obj.example.org"], true)]);
+        $memoryLimit = ini_get('memory_limit');
+        $coefficient = Configure::read('MISP.default_attribute_memory_coefficient');
+        $search = function (array $paging) use ($ids) {
+            $tmp = $this->attribute->restSearch($this->user, 'json', $paging + ['enforceWarninglist' => 1],
+                false, false, $count, $renderView, $skipped, ['id' => ['IN' => $ids]]);
+            $rows = json_decode($tmp->intoString(), true)['response']['Attribute'];
+            return [array_map('intval', array_column($rows, 'id')), $count, $skipped];
+        };
+        try {
+            ini_set('memory_limit', '1024M');
+            Configure::write('MISP.default_attribute_memory_coefficient', 2 / 1024);
+            $export = $search([]);
+            $first = $search(['limit' => 4, 'page' => 1]);
+            $second = $search(['limit' => 4, 'page' => 2]);
+            // A warninglist drops rows after the fetch: counted by walking them
+            $counted = $this->attribute->restSearch($this->user, 'count', ['enforceWarninglist' => 1],
+                false, false, $count, $renderView, $skipped, ['id' => ['IN' => $ids]]);
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
+            Configure::write('MISP.default_attribute_memory_coefficient', $coefficient);
+            $enabled->setValue($warninglist, null);
+            $entries->setValue($warninglist, []);
+        }
+        // Every row kept, counted as the rows read, and the dropped ones of every batch
+        $this->assertSame([$this->ids('domain', 'other', 'regkey'), 6, 3], $export);
+        $this->assertSame([$this->ids('domain'), 4, 3], $first);
+        $this->assertSame([$this->ids('other', 'regkey'), 2, 0], $second);
+        $this->assertSame(3, (int)$counted->intoString());
+    }
+
+    public function testIdBreaksTheTiesOfAnOrder()
+    {
+        $ids = $this->ids(...array_keys($this->ids));
+        $this->exec(sprintf('UPDATE attributes SET timestamp = 1700000000 WHERE id IN (%s)', implode(', ', $ids)));
+        $this->clearLog();
+        $paged = [];
+        foreach ([1, 2, 3] as $page) {
+            $tmp = $this->attribute->restSearch($this->user, 'json', ['limit' => 2, 'page' => $page, 'order' => 'timestamp desc'],
+                false, false, $count, $renderView, $skipped, ['id' => ['IN' => $ids]]);
+            $rows = json_decode($tmp->intoString(), true)['response']['Attribute'];
+            $paged = array_merge($paged, array_map('intval', array_column($rows, 'id')));
+        }
+        $this->assertSame(array_reverse($ids), $paged);
+        $this->assertCount(3, $this->statements('/ORDER BY `Attribute`\.`timestamp` desc, `Attribute`\.`id` desc\s+LIMIT/'));
+        // An order that sorts by id already is left alone
+        $params = $this->attribute->restSearch($this->user, 'json', ['order' => ['type', 'id desc']], true);
+        $this->assertSame(['Attribute.type asc', 'Attribute.id desc'], $params['order']);
     }
 
     public function testAFetchReadsTheValuesOfItsCorrelationsAtOnce()

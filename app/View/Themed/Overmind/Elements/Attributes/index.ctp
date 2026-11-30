@@ -1,4 +1,6 @@
 <?php
+App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
+
 // Title of the index displayed in the header section, leaving it empty will fallback to controller name
 $headerTitle = __('');
 
@@ -40,12 +42,12 @@ $galaxyOptions = isset($galaxyOptions) ? $galaxyOptions : null;
  * Fields specific to actions:
  *
  * - type           : modal | navigate | toggle | copy | divider | intelGraph
- * - items          : intelGraph only: fn($row) → the records "Add to workspace" sends
+ * - items          : intelGraph only: fn($row) → the records the add control acts on
  * - label          : Displayed text
  * - label_on/off   : Text for toggle
  * - icon           : FontAwesome icon
  * - icon_on/off    : Toggle icon
- * - url            : URL (supports %id% and %action%)
+ * - url            : URL (supports %id% and %action%), or fn($row) → URL
  * - data_path      : Value to copy (for type = copy)
  * - copy_message   : Toast text shown after copy (for type = copy)
  * - class          : CSS class
@@ -58,8 +60,7 @@ $model      = !empty($firstRow['Attribute']) ? 'Attribute' : null;
 $_canModify = !empty($mayModify);
 $_canPropose = !empty($me['Role']['perm_add']);
 $_canAnalystData = !empty($me['Role']['perm_analyst_data']);
-$_canGraph = $this->Acl->canAccess('workspaces', 'addNodes');
-$_canCollect = $this->Acl->canAccess('collectionElements', 'addElementToCollection');
+$_canGraph = $this->Acl->canAccess('collectionElements', 'addItems');
 // Enrichment / Cortex expansion (misp-modules): the "Enrich" actions are only
 // offered when the matching services plugin is enabled and the user can add data.
 $_enrichmentEnabled = (bool)Configure::read('Plugin.Enrichment_services_enable');
@@ -151,6 +152,24 @@ $fields = array_merge($fields, [
         'card_section' => 'value',
         'display_in' => ['table', 'card']
     ],
+]);
+
+// Object attributes listed among the standalone ones say which object holds them.
+$flattened = $inEventView && !empty($flatten);
+if ($flattened) {
+    $fields[] = [
+        'name' => __('Object'),
+        'data_path' => $path('Object'),
+        'element' => 'attribute_object',
+        'relation_path' => $path('object_relation'),
+        'uuid_path' => $path('uuid'),
+        'event_id_path' => $path('event_id'),
+        'card_section' => 'relation',
+        'display_in' => ['table', 'card'],
+    ];
+}
+
+$fields = array_merge($fields, [
     [
         'name' => __('Category'),
         'sort' => $path('category'),
@@ -265,6 +284,19 @@ $fields = array_merge($fields, [
         'data_path' => 'Attribute.id',
         'card_section' => 'actions',
         'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('Open value intelligence'),
+                'icon' => 'misp-icon misp-icon-value-intelligence misp-simple',
+                'url' => function ($row) use ($path, $baseurl) {
+                    return $baseurl . '/values/view/'
+                        . ValueUrlTool::address(Hash::get($row, $path('value')));
+                },
+                'requirement' => function ($row) use ($path) {
+                    return empty($row['is_proposal'])
+                        && (string)Hash::get($row, $path('value')) !== '';
+                }
+            ],
             [
                 'type' => 'copy',
                 'label' => __('Copy UUID'),
@@ -394,25 +426,12 @@ $fields = array_merge($fields, [
             ],
             [
                 'type' => 'divider',
-                'requirement' => function($row) use ($_canGraph, $_canCollect) {
-                    return ($_canGraph || $_canCollect) && empty($row['deleted']) && empty($row['is_proposal']);
-                }
-            ],
-            [
-                'type' => 'modal',
-                'label' => __('Add to collection'),
-                'icon' => 'folder-plus',
-                'url' => $baseurl . '/collectionElements/addElementToCollection/Attribute/%uuid%',
-                'url_params_data_paths' => ['uuid' => $path('uuid')],
-                'size' => 'xl',
-                'requirement' => function($row) use ($_canCollect) {
-                    return $_canCollect && empty($row['deleted']) && empty($row['is_proposal']);
+                'requirement' => function($row) use ($_canGraph) {
+                    return $_canGraph && empty($row['deleted']) && empty($row['is_proposal']);
                 }
             ],
             [
                 'type' => 'intelGraph',
-                'label' => __('Add to workspace'),
-                'icon' => 'text-analystGraph misp-icon misp-icon-analyst-graph misp-simple',
                 'items' => function ($row) use ($path) {
                     return [['type' => 'Attribute', 'uuid' => Hash::get($row, $path('uuid')), 'label' => Hash::get($row, $path('value'))]];
                 },
@@ -607,6 +626,22 @@ if (empty($show_event_id) && !empty($event['Event']['id'])) {
     );
     $deletedUrl  = $tabState->url(['deleted' => $toggleDeleted ?: null]);
     $proposalUrl = $tabState->url(['proposal' => $toggleProposal ?: null]);
+    if (!$flattened && empty($tabState->filters())) {
+        $emptyMessage = __('No standalone attributes. Switch on Object attributes to list those held in objects.');
+    }
+
+    $children[] = [
+        'type' => 'button',
+        'in_bar' => true,
+        'url' => $tabState->url(['flatten' => $flattened ? null : 1]),
+        'id' => 'attr-flatten-toggle',
+        'icon' => 'misp-icon misp-icon-object misp-simple',
+        'label' => __('Object attributes'),
+        'title' => $flattened
+            ? __('List the standalone attributes only')
+            : __('Also list the attributes held in objects'),
+        'pressed' => $flattened,
+    ];
 
     $children[] = [
         'type'  => 'button',
@@ -647,6 +682,8 @@ $filterBar = [
             'deleted' => ['1' => __('included'), '2' => __('only')],
             'proposal' => ['1' => __('only')],
         ],
+        // Its own switch on the bar says it, and "Clear all" keeps it
+        'scope' => ['flatten'],
     ],
 ];
 if ($inEventView) {
@@ -738,6 +775,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 ]);
             },
             'filter_bar' => $filterBar + $massActions,
+            'empty_message' => $emptyMessage ?? null,
             'before_results' => $valueNotice,
             'fields' => $fields,
         ]

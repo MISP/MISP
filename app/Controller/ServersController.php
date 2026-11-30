@@ -42,11 +42,14 @@ class ServersController extends AppController
 
         parent::beforeFilter();
         $this->Security->unlockedActions[] = 'cspReport';
-        // updateJSON and aiDryRun are only ever reached by the settings page's
-        // hand-built AJAX, which has no rendered form behind it to produce the
-        // field hash _validatePost() compares against. They send the page's
-        // CSRF token in the X-CSRF-Token header instead.
-        $this->_csrfTokenHeaderOnly(['updateJSON', 'aiDryRun']);
+        // Only reached by hand-built AJAX, which has no rendered form behind it
+        // to produce the field hash _validatePost() compares against. They send
+        // the page's CSRF token in the X-CSRF-Token header instead.
+        $this->_csrfTokenHeaderOnly([
+            'updateJSON',
+            'aiDryRun',
+            'queryAvailableSyncFilteringRules',
+        ]);
         // permit reuse of CSRF tokens on some pages.
         switch ($this->request->params['action']) {
             case 'push':
@@ -213,7 +216,7 @@ class ServersController extends AppController
         $this->set('shortDist', $shortDist);
         $this->set('id', $id);
         $this->set('urlparams', $urlparams);
-        $this->set('passedArgs', json_encode($passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
         $this->set('server', $server);
     }
@@ -1409,14 +1412,7 @@ class ServersController extends AppController
     public function serverSettingsReloadSetting($setting, $id)
     {
         $pathToSetting = explode('.', $setting);
-        if (
-            strpos($setting, 'Plugin.Enrichment') !== false ||
-            strpos($setting, 'Plugin.Import') !== false ||
-            strpos($setting, 'Plugin.Export') !== false ||
-            strpos($setting, 'Plugin.Cortex') !== false ||
-            strpos($setting, 'Plugin.Action') !== false ||
-            strpos($setting, 'Plugin.Workflow') !== false
-        ) {
+        if ($this->Server->isDynamicSetting($setting)) {
             $settingObject = $this->Server->getCurrentServerSettings();
         } else {
             $settingObject = $this->Server->serverSettings;
@@ -1608,7 +1604,7 @@ class ServersController extends AppController
 
             $redisInfo = $this->Server->redisInfo();
 
-            $moduleTypes = array('Enrichment', 'Import', 'Export', 'Cortex', 'AI');
+            $moduleTypes = array('Enrichment', 'Import', 'Export', 'Gathering', 'Cortex', 'AI');
             foreach ($moduleTypes as $type) {
                 $moduleStatus[$type] = $this->Server->moduleDiagnostics($diagnostic_errors, $type);
             }
@@ -1954,7 +1950,7 @@ class ServersController extends AppController
                     'advanced_attachments' => $advancedAttachments,
                 ));
             case 'modules':
-                $moduleTypes = array('Enrichment', 'Import', 'Export', 'Cortex', 'AI');
+                $moduleTypes = array('Enrichment', 'Import', 'Export', 'Gathering', 'Cortex', 'AI');
                 $moduleStatus = array();
                 foreach ($moduleTypes as $type) {
                     $moduleStatus[$type] = $this->Server->moduleDiagnostics($errors, $type);
@@ -2706,8 +2702,9 @@ class ServersController extends AppController
             'request_encoding' => $this->CompressedRequestHandler->supportedEncodings(),
             'filter_sightings' => true, // check if Sightings::filterSightingUuidsForPush method is supported
             'collection_sync' => true, // check if Collection sync (indexMinimal/fetch/capture) is supported
-            'workspace' => true, // analyst data sync carries the Workspace type
+            'analyst_graph' => true, // analyst data sync carries the Graph type
             'analyst_data_batch_push' => true, // analyst_data/pushAnalystDataBatch takes a list of records
+            'standalone_objects' => true, // collections carry objects MISP does not hold, with their records
         ];
         return $this->RestResponse->viewData($response, 'json');
     }

@@ -31,7 +31,7 @@ class OvermindPages
         'analystData' => array(
             'index', 'add', 'edit', 'view', 'delete', 'deleteSelection'
         ),
-        'workspaces' => array('view'),
+        'analystGraphs' => array('view'),
 
         // Taxonomy, galaxies and templates
         'tags' => array('index', 'add', 'edit', 'viewGraph'),
@@ -151,6 +151,7 @@ class OvermindPages
             'index', 'add', 'edit', 'view', 'delete', 'deleteSelection'
         ),
         'api' => array('openapi', 'rest'),
+        'mispql' => array('index'),
         // One entry covers every documentation page, including the
         // administration ones — they all route through Pages::display().
         'pages' => array('display'),

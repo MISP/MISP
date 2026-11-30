@@ -3,6 +3,9 @@ App::uses('AppModel', 'Model');
 App::uses('ServerSyncTool', 'Tools');
 App::uses('SyncTool', 'Tools');
 App::uses('Validation', 'Utility');
+App::uses('ComplexQueryTool', 'Tools');
+App::uses('TmpFileTool', 'Tools');
+App::uses('JsonTool', 'Tools');
 
 class AnalystData extends AppModel
 {
@@ -27,7 +30,7 @@ class AnalystData extends AppModel
         'Organisation',
         'SharingGroup',
         'Collection',
-        'Workspace',
+        'Graph',
         'AttributeValue',
     ];
 
@@ -43,7 +46,7 @@ class AnalystData extends AppModel
     const NOTE = 0,
         OPINION = 1,
         RELATIONSHIP = 2,
-        WORKSPACE = 3;
+        GRAPH = 3;
 
     // The types embedded in the records they are attached to
     const ANALYST_DATA_TYPES = [
@@ -56,7 +59,7 @@ class AnalystData extends AppModel
         'Note',
         'Opinion',
         'Relationship',
-        'Workspace',
+        'Graph',
     ];
 
     // A graph pull fetches at most this many bytes, or graphs, per request
@@ -75,6 +78,22 @@ class AnalystData extends AppModel
         'sharing_group_id',
     ];
     public const EDITABLE_FIELDS = [];
+
+    /** The restSearch `query` fields of a type beyond those every type has (queryFields()) */
+    const QUERY_FIELDS = [];
+
+    const REST_SEARCH_ORDER_FIELDS = [];
+
+    const REST_SEARCH_CHUNK = 1000;
+
+    const SHARING_GROUP_FIELDS = [
+        'id', 'name', 'uuid', 'releasability', 'description', 'org_id', 'active', 'roaming', 'local'
+    ];
+
+    public $validFormats = [
+        'json' => ['json', 'JsonExport', 'json'],
+        'count' => ['txt', 'CountExport', 'txt'],
+    ];
 
     /** @var object|null */
     protected $Note;
@@ -436,6 +455,151 @@ class AnalystData extends AppModel
         return $conditions;
     }
 
+    /**
+     * The fields of the restSearch `query` tree (ComplexQueryTool): those every
+     * type has, then the type's own QUERY_FIELDS. The target is matched by its
+     * address only, as the target's own ACL is not part of the visible set.
+     *
+     * @return array
+     */
+    public function queryFields(): array
+    {
+        $alias = $this->alias;
+        $exact = ComplexQueryTool::EXACT_STRING_OPS;
+        $fields = [
+            'id' => ['kind' => 'int', 'column' => "$alias.id"],
+            'uuid' => ['kind' => 'string', 'column' => "$alias.uuid", 'ops' => $exact],
+            'object_type' => ['kind' => 'string', 'column' => "$alias.object_type", 'ops' => $exact],
+            'object_uuid' => ['kind' => 'string', 'column' => "$alias.object_uuid", 'nullable' => "$alias.object_uuid", 'ops' => $exact],
+            'object_sha256' => [
+                'kind' => 'string', 'column' => "$alias.object_sha256", 'nullable' => "$alias.object_sha256",
+                'lower' => 'value', 'ops' => $exact,
+            ],
+            'authors' => ['kind' => 'string', 'column' => "$alias.authors", 'nullable' => "$alias.authors"],
+            // $this->Orgc is the shared Organisation model, not an aliased association
+            'org' => [
+                'kind' => 'string', 'column' => ['Organisation.name', 'Organisation.uuid'], 'lower' => true,
+                'via' => ['Orgc', "$alias.orgc_uuid", 'uuid'], 'ops' => $exact,
+            ],
+            'org_uuid' => ['kind' => 'string', 'column' => "$alias.org_uuid", 'ops' => $exact],
+            'orgc_uuid' => ['kind' => 'string', 'column' => "$alias.orgc_uuid", 'ops' => $exact],
+            'created' => ['kind' => 'datetime', 'column' => "$alias.created"],
+            'modified' => ['kind' => 'datetime', 'column' => "$alias.modified"],
+            'distribution' => ['kind' => 'int', 'column' => "$alias.distribution"],
+            'locked' => ['kind' => 'bool', 'column' => "$alias.locked"],
+        ] + static::QUERY_FIELDS;
+        foreach ($fields as &$def) {
+            $def['level'] = [Inflector::underscore($alias)];
+        }
+        return $fields;
+    }
+
+    /**
+     * Takes only `query`, paging, `order` and `returnFormat` (json or count).
+     *
+     * @param array|null $complexQuery the `query` tree, checked and passed only by AppController::restSearch()
+     */
+    public function restSearch(array $user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0, $complexQuery = null)
+    {
+        if (!isset($this->validFormats[$returnFormat])) {
+            throw new NotFoundException('Invalid output format.');
+        }
+        $alias = $this->alias;
+        $tool = new ComplexQueryTool($this, ComplexQueryTool::limitsFromConfig(), $this->queryFields());
+        $order = [];
+        if (!empty($filters['order'])) {
+            $tool->validateOrder($filters['order'], static::REST_SEARCH_ORDER_FIELDS, $alias);
+            $order = $this->findOrder($filters['order'], $alias, static::REST_SEARCH_ORDER_FIELDS[$alias]) ?? [];
+        }
+        // a unique last key, or OFFSET paging can repeat or skip rows
+        if (!preg_grep("/^$alias\.id /", $order)) {
+            $order[] = "$alias.id asc";
+        }
+        $limit = (int)($filters['limit'] ?? 0);
+        if ($limit < 0) {
+            throw new BadRequestException(__('The limit must be a positive integer.'));
+        }
+        $conditions = $this->buildConditions($user);
+        if ($complexQuery !== null) {
+            $conditions['AND'][] = $tool->compile($tool->validate($complexQuery));
+        }
+        // beforeFind still withholds what a pre-3.0 requester may not receive
+        $find = ['conditions' => $conditions, 'recursive' => -1, 'callbacks' => 'before'];
+        $tmpfile = new TmpFileTool();
+        if ($returnFormat === 'count') {
+            $elementCounter = $this->find('count', $find);
+            $tmpfile->write((string)$elementCounter);
+            return $tmpfile;
+        }
+        $offset = $this->restSearchOffset($filters, $limit);
+        $elementCounter = 0;
+        $separator = '';
+        $tmpfile->write('{"response": [');
+        do {
+            $size = $limit ? min(self::REST_SEARCH_CHUNK, $limit - $elementCounter) : self::REST_SEARCH_CHUNK;
+            $rows = $this->find('all', $find + [
+                'order' => $order,
+                'limit' => $size,
+                'offset' => $offset + $elementCounter,
+            ]);
+            foreach ($this->restSearchRows($user, $rows) as $row) {
+                $tmpfile->write($separator . JsonTool::encode($row));
+                $separator = ',';
+            }
+            $elementCounter += count($rows);
+        } while (count($rows) === $size && (!$limit || $elementCounter < $limit));
+        $tmpfile->write(']}' . PHP_EOL);
+        return $tmpfile;
+    }
+
+    /**
+     * Rows as the REST index returns them (afterFind), with one organisation
+     * lookup for all instead of two per row.
+     *
+     * @param array $user
+     * @param array $rows
+     * @return array
+     */
+    protected function restSearchRows(array $user, array $rows)
+    {
+        $alias = $this->alias;
+        $records = array_column($rows, $alias);
+        if (empty($records)) {
+            return [];
+        }
+        $orgs = $this->Orgc->find('all', [
+            'conditions' => ['uuid' => array_values(array_unique(array_merge(
+                array_column($records, 'orgc_uuid'),
+                array_column($records, 'org_uuid')
+            )))],
+            'fields' => ['id', 'name', 'uuid'],
+            'recursive' => -1,
+        ]);
+        $orgs = Hash::combine($orgs, '{n}.' . $this->Orgc->alias . '.uuid', '{n}.' . $this->Orgc->alias);
+        $sharingGroups = [];
+        $out = [];
+        foreach ($records as $record) {
+            $record['note_type'] = $this->current_type_id;
+            $record['note_type_name'] = $this->current_type;
+            foreach (['Orgc' => 'orgc_uuid', 'Org' => 'org_uuid'] as $key => $column) {
+                if (isset($orgs[$record[$column]])) {
+                    $record[$key] = $orgs[$record[$column]];
+                }
+            }
+            if ($record['distribution'] == 4) {
+                $id = $record['sharing_group_id'];
+                if (!array_key_exists($id, $sharingGroups)) {
+                    $sharingGroups[$id] = $this->SharingGroup->fetchSG($id, $user, true);
+                }
+                if (!empty($sharingGroups[$id])) {
+                    $record['SharingGroup'] = array_intersect_key($sharingGroups[$id]['SharingGroup'], array_flip(self::SHARING_GROUP_FIELDS));
+                }
+            }
+            $out[] = [$alias => $record];
+        }
+        return $out;
+    }
+
     protected function setUser()
     {
         if (empty($this->current_user)) {
@@ -492,14 +656,7 @@ class AnalystData extends AppModel
                     $this->SharingGroup = ClassRegistry::init('SharingGroup');
                     $sg = $this->SharingGroup->fetchSG($analystData[$this->alias]['sharing_group_id'], $user, true);
                     if (!empty($sg)) {
-                        $sgData = array_intersect_key(
-                            $sg['SharingGroup'], array_flip(
-                                [
-                                    'id', 'name', 'uuid', 'releasability', 'description', 'org_id',
-                                    'active', 'roaming', 'local'
-                                ]
-                            )
-                        );
+                        $sgData = array_intersect_key($sg['SharingGroup'], array_flip(self::SHARING_GROUP_FIELDS));
                         $analystData[$this->alias]['SharingGroup'] = $sgData;
                     }
                 } else {
@@ -714,7 +871,7 @@ class AnalystData extends AppModel
             'Organisation' => ['Organisation', ['name', 'type'], 'name', ['id', 'uuid']],
             'SharingGroup' => ['SharingGroup', ['name'], 'name', ['id']],
             'Collection' => ['Collection', ['name', 'type'], 'name', ['id']],
-            'Workspace' => ['Workspace', ['name'], 'name', ['id']],
+            'Graph' => ['Graph', ['name'], 'name', ['id']],
         ];
         $visible = $this->existingTargets($user, $targets);
         $uuidsByType = [];
@@ -1222,21 +1379,13 @@ class AnalystData extends AppModel
             return $results;
         }
 
-        if (!isset($analystData[$type]['orgc_uuid']) && !isset($analystData[$type]['Orgc'])) {
+        if (!$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
+            // Only sync users and site admins create analyst data on behalf of other organisations;
+            // captureOrganisationAndSG() would take the creator from Orgc
+            unset($analystData[$type]['Orgc']);
             $analystData[$type]['orgc_uuid'] = $analystData[$type]['org_uuid'];
-        } else {
-            if (!isset($analystData[$type]['Orgc'])) {
-                if (isset($analystData[$type]['orgc_uuid']) && $analystData[$type]['orgc_uuid'] != $user['Organisation']['uuid'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $analystData[$type]['orgc_uuid'] = $analystData[$type]['org_uuid']; // Only sync user can create analyst data on behalf of other users
-                }
-            } else {
-                if ($analystData[$type]['Orgc']['uuid'] != $user['Organisation']['uuid'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $analystData[$type]['orgc_uuid'] = $analystData[$type]['org_uuid']; // Only sync user can create analyst data on behalf of other users
-                }
-            }
-            if (isset($analystData[$type]['orgc_uuid']) && $analystData[$type]['orgc_uuid'] != $user['Organisation']['uuid'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                $analystData[$type]['orgc_uuid'] = $analystData[$type]['org_uuid']; // Only sync user can create analyst data on behalf of other users
-            }
+        } elseif (!isset($analystData[$type]['orgc_uuid']) && !isset($analystData[$type]['Orgc'])) {
+            $analystData[$type]['orgc_uuid'] = $analystData[$type]['org_uuid'];
         }
 
         if (!Configure::check('MISP.enableOrgBlocklisting') || Configure::read('MISP.enableOrgBlocklisting') !== false) {
@@ -1272,14 +1421,8 @@ class AnalystData extends AppModel
             $analystModel->create();
             $saveSuccess = $analystModel->save($analystData);
         } else {
-            // DPT-4: a regular (non-sync, non-site-admin) caller - the web
-            // add/edit afterSave, or analyst data nested in an object/
-            // attribute/report/event capture - must not be able to overwrite
-            // an existing record it could not edit directly. The incoming
-            // orgc_uuid was already force-rewritten to the caller's own org
-            // above, so authorise against the EXISTING (DB) record's orgc.
-            // The sync/pull path (perm_sync) is intentionally exempt and keeps
-            // its locked + timestamp semantics below.
+            // A regular caller may only overwrite a record it could edit directly, judged on the
+            // stored record; sync keeps the locked + timestamp rules below.
             if (
                 !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin'] &&
                 !$analystModel->canEditAnalystData($user, $existingAnalystData, $type)
@@ -1385,10 +1528,11 @@ class AnalystData extends AppModel
      * 
      * @param array $user
      * @param ServerSyncTool $serverSync
+     * @param array|null $only [type => conditions]: these records alone, as a collection's publish sends them
      * @return array
      * @throws Exception
      */
-    public function push(array $user, ServerSyncTool $serverSync): array
+    public function push(array $user, ServerSyncTool $serverSync, ?array $only = null): array
     {
         $server = $serverSync->server();
 
@@ -1400,12 +1544,17 @@ class AnalystData extends AppModel
         $serverSync->debug("Starting Analyst Data sync");
 
         $types = self::ANALYST_DATA_TYPES;
-        // A peer that predates workspaces fails its whole analyst-data push on
-        // the key
-        if ($serverSync->isSupported(ServerSyncTool::FEATURE_WORKSPACE)) {
-            $types[] = 'Workspace';
+        // A peer that predates graphs fails its whole analyst-data push on the key
+        if ($serverSync->isSupported(ServerSyncTool::FEATURE_ANALYST_GRAPH)) {
+            $types[] = 'Graph';
         }
-        $analystData = $this->collectDataForPush($serverSync->server(), $types);
+        if ($only !== null) {
+            $types = array_values(array_intersect($types, array_keys($only)));
+            if (empty($types)) {
+                return [];
+            }
+        }
+        $analystData = $this->collectDataForPush($serverSync->server(), $types, $only ?? []);
         if (!$serverSync->isSupported(ServerSyncTool::FEATURE_VALUE_TARGETS)) {
             $analystData = self::withoutValueTargets($analystData);
         }
@@ -1450,9 +1599,10 @@ class AnalystData extends AppModel
      *
      * @param array $server
      * @param array $types
+     * @param array $only [type => conditions] narrowing what each type collects
      * @return array
      */
-    public function collectDataForPush(array $server, array $types = self::ANALYST_DATA_TYPES): array
+    public function collectDataForPush(array $server, array $types = self::ANALYST_DATA_TYPES, array $only = []): array
     {
         $sgIDs = $this->collectValidSharingGroupIDs($server);
         $options = [
@@ -1475,9 +1625,12 @@ class AnalystData extends AppModel
             ],
         ];
         $typeOptions = [];
-        if (in_array('Workspace', $types, true)) {
+        if (in_array('Graph', $types, true)) {
             // Content is read at upload, for the graphs the remote accepts
-            $typeOptions['Workspace']['fields'] = ClassRegistry::init('Workspace')->metadataFields();
+            $typeOptions['Graph']['fields'] = ClassRegistry::init('Graph')->metadataFields();
+        }
+        foreach ($only as $type => $conditions) {
+            $typeOptions[$type]['conditions'] = ['AND' => [$options['conditions'], $conditions]];
         }
         $dataForPush = $this->getAllAnalystData('all', $options, $types, $typeOptions);
         $this->Event = ClassRegistry::init('Event');
@@ -1536,7 +1689,7 @@ class AnalystData extends AppModel
             }
             $dataForPush[$type] = array_values($dataForPush[$type]);
         }
-        return $dataForPush;
+        return ClassRegistry::init('Collection')->withoutHeldBack($dataForPush);
     }
 
     /**
@@ -1702,7 +1855,7 @@ class AnalystData extends AppModel
      * @param array $user
      * @param array $filters
      * @param array $types
-     * @return array [type => [uuid => modified]]; a Workspace entry is
+     * @return array [type => [uuid => modified]]; a Graph entry is
      *               {modified, size}, its content size in bytes
      */
     public function indexMinimal(array $user, $filters = [], array $types = self::ANALYST_DATA_TYPES): array
@@ -1717,14 +1870,25 @@ class AnalystData extends AppModel
             ],
             'fields' => ['uuid', 'modified', 'locked']
         ];
-        $tmp = $this->getAllAnalystData('all', $options, $types, [
-            'Workspace' => ['fields' => ['uuid', 'modified', 'locked', 'content_size']],
-        ]);
+        $typeOptions = ['Graph' => ['fields' => ['uuid', 'modified', 'locked', 'content_size']]];
+        // Another instance gets nothing a withheld collection holds back
+        $toMisp = SyncTool::requesterIsMisp();
+        if ($toMisp) {
+            $typeOptions['Graph']['fields'] = array_merge($typeOptions['Graph']['fields'], ['orgc_uuid', 'object_type', 'object_uuid']);
+            $typeOptions['Relationship']['fields'] = [
+                'uuid', 'modified', 'locked', 'orgc_uuid', 'object_uuid', 'object_sha256',
+                'related_object_uuid', 'related_object_sha256',
+            ];
+        }
+        $tmp = $this->getAllAnalystData('all', $options, $types, $typeOptions);
+        if ($toMisp) {
+            $tmp = ClassRegistry::init('Collection')->withoutHeldBack($tmp);
+        }
         $allData = [];
         foreach ($tmp as $type => $entries) {
             foreach ($entries as $i => $entry) {
                 $entry = $entry[$type];
-                if ($type === 'Workspace') {
+                if ($type === 'Graph') {
                     $allData[$type][$entry['uuid']] = [
                         'modified' => $entry['modified'],
                         'size' => (int)$entry['content_size'],
@@ -1859,15 +2023,15 @@ class AnalystData extends AppModel
      */
     private function prepareEntryForUpload($type, array $analystData, array $server)
     {
-        if ($type === 'Workspace') {
-            $Workspace = ClassRegistry::init('Workspace');
-            $analystData = $Workspace->attachContent($analystData);
+        if ($type === 'Graph') {
+            $Graph = ClassRegistry::init('Graph');
+            $analystData = $Graph->attachContent($analystData);
             if ($analystData === null) {
-                return __('The workspace was deleted before it could be pushed.');
+                return __('The graph was deleted before it could be pushed.');
             }
-            if (is_array($analystData['Workspace']['content'])) {
-                $analystData['Workspace']['content'] = ClassRegistry::init('AnalystGraphData')
-                    ->documentForServer($analystData['Workspace']['content'], $server);
+            if (is_array($analystData['Graph']['content'])) {
+                $analystData['Graph']['content'] = ClassRegistry::init('AnalystGraphData')
+                    ->documentForServer($analystData['Graph']['content'], $server);
             }
         }
         return $this->prepareForPushToServer($type, $analystData, $server);
@@ -2098,7 +2262,7 @@ class AnalystData extends AppModel
             if (empty($entries)) {
                 continue;
             }
-            if ($type === 'Workspace') {
+            if ($type === 'Graph') {
                 $chunks = self::sizedBatches($entries, self::GRAPH_PULL_BATCH_BYTES, self::GRAPH_PULL_BATCH_COUNT);
             } else {
                 $chunks = array_chunk(array_keys($entries), 100);

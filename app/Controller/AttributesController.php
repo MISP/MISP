@@ -192,7 +192,7 @@ class AttributesController extends AppController
         $conditions = $this->paginate['conditions'];
         $subqueryElements = $this->MispAttribute->Event->harvestSubqueryElements($filters);
         $filters = $this->MispAttribute->Event->addFiltersFromSubqueryElements($filters, $subqueryElements, $user);
-        $roleLimit = $this->User->getUserRestLimit($this->Auth->user(), $this);
+        $roleLimit = $this->User->getUserRestLimit($this->Auth->user(), $this->name);
         if (empty($filters['limit']) || ($roleLimit != 0 && $filters['limit'] >= $roleLimit)) {
             $filters['limit'] = $roleLimit;
         }
@@ -364,6 +364,7 @@ class AttributesController extends AppController
                 'scope' => $scope,
                 'pop' => $pop,
                 'context' => 'Attribute',
+                'user' => $this->Auth->user(),
             ]);
         }
         return $conditions;
@@ -2694,7 +2695,7 @@ class AttributesController extends AppController
                 if ($temp['name'] === $type) {
                     $found = true;
                     $format = isset($temp['mispattributes']['format']) ? $temp['mispattributes']['format'] : 'simplified';
-                    $options = Module::moduleConfig($temp);
+                    $options = $this->Module->getModuleConfig($temp, 'Enrichment', $this->Auth->user());
                     break;
                 }
             }
@@ -2779,6 +2780,19 @@ class AttributesController extends AppController
         $this->set('results', $resultArray);
         $this->layout = false;
         $this->render('ajax/hover_enrichment');
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        App::uses('ComplexQueryTool', 'Tools');
+        $tool = new ComplexQueryTool($this->MispAttribute, ComplexQueryTool::limitsFromConfig());
+        return $this->RestResponse->viewData(
+            $tool->discovery('attributes', '/attributes/restSearch', MispAttribute::REST_SEARCH_ORDER_FIELDS, 'Attribute'),
+            'json'
+        );
     }
 
     public function describeTypes()
@@ -2899,6 +2913,14 @@ class AttributesController extends AppController
             $toRemoveLocal  = array_diff(array_keys($currentLocal),  $desiredLocal);
 
             $AttributeTag = $this->MispAttribute->AttributeTag;
+            $attachable = $AttributeTag->Tag->attachableTagIdsForUser(
+                $user, array_merge($toAddGlobal, $toAddLocal));
+            $toAddGlobal = array_filter($toAddGlobal, function ($tagId) use ($attachable) {
+                return isset($attachable[$tagId]) && !$attachable[$tagId];
+            });
+            $toAddLocal = array_filter($toAddLocal, function ($tagId) use ($attachable) {
+                return isset($attachable[$tagId]);
+            });
             foreach ($toAddGlobal as $tagId) {
                 $AttributeTag->attachTagToAttribute($attributeId, $eventId, $tagId, false);
             }
@@ -3881,11 +3903,9 @@ class AttributesController extends AppController
                 }
                 $tag_id = $this->request->data['tag'];
             }
-            $attribute = $this->MispAttribute->find('first', [
-                'recursive' => -1,
+            $attribute = $this->MispAttribute->fetchAttributeSimple($this->Auth->user(), [
                 'conditions' => ['Attribute.id' => $id],
                 'fields' => ['Attribute.deleted', 'Attribute.event_id', 'Attribute.id', 'Attribute.object_id', 'Attribute.type', 'Attribute.disable_correlation', 'Attribute.value', 'Event.orgc_id', 'Event.user_id'],
-                'contain' => ['Event'],
             ]);
             if (empty($attribute) || $attribute['Attribute']['deleted']) {
                 throw new NotFoundException(__('Invalid attribute'));

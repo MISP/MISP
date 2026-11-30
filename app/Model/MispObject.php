@@ -66,7 +66,8 @@ class MispObject extends AppModel
 
     public $validFormats = array(
         'json' => ['json', 'JsonExport', 'json'],
-        'stix2' => ['json', 'Stix2Export', 'json']
+        'stix2' => ['json', 'Stix2Export', 'json'],
+        'count' => ['txt', 'CountExport', 'txt']
     );
 
     public $shortDist = array(0 => 'Organisation', 1 => 'Community', 2 => 'Connected', 3 => 'All', 4 => ' Sharing Group', 5 => 'Inherit');
@@ -169,7 +170,7 @@ class MispObject extends AppModel
         return self::$hasLiveObjectIndex ? 'idx_event_deleted_name' : null;
     }
 
-    public function buildFilterConditions(&$params)
+    public function buildFilterConditions(array $user, &$params)
     {
         $conditions = [];
         if (isset($params['wildcard'])) {
@@ -177,10 +178,10 @@ class MispObject extends AppModel
             $subQueryOptions = array(
                 'fields' => ['Attribute.object_id'],
                 'recursive' => -1,
-                'conditions' => array(
+                'conditions' => $this->Event->visibleElementConditions($user, 'Attribute', array(
                     'Attribute.object_id NOT' => 0,
                     'OR' => $this->Event->wildcardAttributeConditions($params['wildcard'])
-                )
+                ))
             );
             $conditions['AND'][] = array('OR' => array(
                 array('Event.info LIKE' => $params['wildcard']),
@@ -239,17 +240,18 @@ class MispObject extends AppModel
                             'filter' => $param,
                             'scope' => $scope,
                             'pop' => !empty($simple_param_scoped[$param]['pop']),
-                            'context' => 'Object'
+                            'context' => 'Object',
+                            'user' => $user
                         );
                         if ($scope === 'Attribute') {
                             $subQueryOptions = array(
                                 'fields' => ['Attribute.object_id'],
                                 'group' => 'Attribute.object_id',
                                 'recursive' => -1,
-                                'conditions' => array(
+                                'conditions' => $this->Event->visibleElementConditions($user, 'Attribute', array(
                                     'Attribute.object_id NOT' => 0,
                                     $this->Event->{$simple_param_scoped[$param]['function']}($params, $conditions, $options)
-                                )
+                                ))
                             );
                             $conditions['AND'][] = $this->subQueryGenerator($this->Attribute, $subQueryOptions, 'Object.id');
                         } else {
@@ -265,7 +267,8 @@ class MispObject extends AppModel
                     'filter' => 'value',
                     'scope' => 'Attribute',
                     'pop' => false,
-                    'context' => 'Object'
+                    'context' => 'Object',
+                    'user' => $user
                 );
                 $conditions = $this->Event->set_filter_value($params, $conditions, $options);
             }
@@ -274,7 +277,8 @@ class MispObject extends AppModel
                     'filter' => 'value_cidr',
                     'scope' => 'Attribute',
                     'pop' => false,
-                    'context' => 'Object'
+                    'context' => 'Object',
+                    'user' => $user
                 );
                 $conditions = $this->Event->set_filter_value_cidr($params, $conditions, $options);
             }
@@ -283,7 +287,8 @@ class MispObject extends AppModel
                     'filter' => 'value_search',
                     'scope' => 'Attribute',
                     'pop' => false,
-                    'context' => 'Object'
+                    'context' => 'Object',
+                    'user' => $user
                 );
                 $conditions = $this->Event->set_filter_value_search($params, $conditions, $options);
             }
@@ -648,6 +653,26 @@ class MispObject extends AppModel
                     ]
                 ]
             ]
+        ];
+    }
+
+    /**
+     * buildConditions() for the objects of one event the user can already see:
+     * the event's owner org and site admins see all of them.
+     */
+    public function buildConditionsInEvent(array $user, $eventOrgId)
+    {
+        if ($user['Role']['perm_site_admin'] || $eventOrgId == $user['org_id']) {
+            return [];
+        }
+        return [
+            'OR' => [
+                'Object.distribution' => [1, 2, 3, 5],
+                'AND' => [
+                    'Object.distribution' => 4,
+                    'Object.sharing_group_id' => $this->SharingGroup->authorizedIds($user),
+                ],
+            ],
         ];
     }
 
@@ -1153,6 +1178,10 @@ class MispObject extends AppModel
         if (isset($options['conditions'])) {
             $params['conditions']['AND'][] = $options['conditions'];
         }
+        if (!empty($options['count'])) {
+            unset($params['contain']['Attribute'], $params['fields']);
+            return $this->find('count', $params);
+        }
         if (isset($options['order'])) {
             $params['order'] = $options['order'];
         }
@@ -1173,6 +1202,9 @@ class MispObject extends AppModel
             if (isset($options['page'])) {
                 $params['page'] = $options['page'];
             }
+            if (isset($options['offset'])) {
+                $params['offset'] = $options['offset'];
+            }
         }
         $results = $this->find('all', $params);
         if ($options['enforceWarninglist'] && !isset($this->Warninglist)) {
@@ -1184,8 +1216,15 @@ class MispObject extends AppModel
             }
         }
         if (empty($options['metadata'])) {
+            $blockedTags = array_flip(array_filter($options['blockedAttributeTags'] ?? [], function ($tagId) {
+                return is_int($tagId) || is_string($tagId);
+            }));
             foreach ($results as $key => $object) {
                 foreach ($object['Attribute'] as $key2 => $attribute) {
+                    if ($blockedTags && array_intersect_key(array_flip(array_column($attribute['AttributeTag'] ?? [], 'tag_id')), $blockedTags)) {
+                        unset($results[$key]['Attribute'][$key2]);
+                        continue;
+                    }
                     if ($options['enforceWarninglist'] && !$this->Warninglist->filterWarninglistAttribute($attribute)) {
                         unset($results[$key]['Attribute'][$key2]);
                         continue;
@@ -2429,8 +2468,15 @@ class MispObject extends AppModel
         );
     }
 
-    public function restSearch($user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false)
+    /**
+     * @param array|null $complexQuery the `query` tree, checked and passed only by AppController::restSearch()
+     */
+    public function restSearch($user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0, $complexQuery = null)
     {
+        // other callers pass filters straight from the request
+        if (isset($filters['query'])) {
+            throw new BadRequestException(__('The query parameter is only accepted by the restSearch endpoints.'));
+        }
         if (!isset($this->validFormats[$returnFormat][1])) {
             throw new NotFoundException('Invalid output format.');
         }
@@ -2468,7 +2514,18 @@ class MispObject extends AppModel
         $subqueryElements = $this->Event->harvestSubqueryElements($filters);
         $filters = $this->Event->addFiltersFromSubqueryElements($filters, $subqueryElements, $user);
         $filters = $this->Event->addFiltersFromUserSettings($user, $filters);
-        $conditions = $this->buildFilterConditions($filters);
+        $conditions = $this->buildFilterConditions($user, $filters);
+        $blockedTagIds = [];
+        if ($complexQuery !== null) {
+            App::uses('ComplexObjectQueryTool', 'Tools');
+            $tool = new ComplexObjectQueryTool($this->Attribute, $user, ComplexQueryTool::limitsFromConfig());
+            if (!empty($filters['order'])) {
+                // objects cannot be sorted
+                $tool->validateOrder($filters['order'], []);
+            }
+            $conditions['AND'][] = $tool->conditions($complexQuery);
+            $blockedTagIds = $tool->blockedTagIds();
+        }
         // Same rules as fetchAttributes(); fetchObjects() itself keeps
         // returning soft-deleted objects to its other callers
         if (isset($filters['deleted']) && $filters['deleted'] === 'only') {
@@ -2478,6 +2535,13 @@ class MispObject extends AppModel
             }
         } elseif (!$user['Role']['perm_sync'] || empty($filters['deleted'])) {
             $conditions['AND'][] = ['Object.deleted' => 0];
+        }
+        if ($returnFormat === 'count' && !$paramsOnly) {
+            // counted in the database: CountExport only counts attributes and events
+            $elementCounter = $this->fetchObjects($user, ['conditions' => $conditions, 'count' => true]);
+            $tmpfile = new TmpFileTool();
+            $tmpfile->write((string)$elementCounter);
+            return $tmpfile;
         }
         $params = array(
             'conditions' => $conditions,
@@ -2501,6 +2565,10 @@ class MispObject extends AppModel
         if (isset($filters['limit'])) {
             $params['limit'] = $filters['limit'];
             if (!isset($filters['page'])) {
+                // Cake keeps an offset on page 1; only next to a limit, as without one the fetch loop steps by page
+                if ((int)$filters['limit'] > 0 && isset($filters['offset'])) {
+                    $params['offset'] = $this->restSearchOffset($filters, (int)$filters['limit']);
+                }
                 $filters['page'] = 1;
             }
         }
@@ -2525,6 +2593,9 @@ class MispObject extends AppModel
         }
         if (!empty($filters['metadata'])) {
             $params['metadata'] = $filters['metadata'];
+        }
+        if (!empty($blockedTagIds)) {
+            $params['blockedAttributeTags'] = $blockedTagIds;
         }
         if ($paramsOnly) {
             return $params;

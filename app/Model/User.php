@@ -219,7 +219,9 @@ class User extends AppModel
             'finderQuery' => '',
             'counterQuery' => ''
         ),
-        'UserSetting',
+        'UserSetting' => array(
+            'dependent' => true
+        ),
         'UserLoginProfile'
         // 'AuthKey' - readd once the initial update storm is over
     );
@@ -280,8 +282,9 @@ class User extends AppModel
 
         // bind AuthKey just when authkey table already exists. This is important for updating from old versions
         if (in_array('auth_keys', $this->getDataSource()->listSources(), true)) {
+            // dependent: a deleted user's keys would otherwise pass to a user given its id again
             $this->bindModel([
-                'hasMany' => ['AuthKey']
+                'hasMany' => ['AuthKey' => ['dependent' => true]]
             ], false);
         }
     }
@@ -2192,13 +2195,7 @@ class User extends AppModel
         }
 
         list($cutoff, $allcutoff) = $redis->mGet(['misp:session_destroy:' . $id, 'misp:session_destroy:all']);
-        if (
-            empty($cutoff) ||
-            (
-                !empty($allcutoff) &&
-                $allcutoff < $cutoff
-            )
-        ) {
+        if (empty($cutoff) || (!empty($allcutoff) && $allcutoff > $cutoff)) {
             $cutoff = $allcutoff;
         }
         if ($cutoff && $sessionCreationTimestamp < $cutoff) {
@@ -2253,9 +2250,16 @@ class User extends AppModel
         if (empty($user)) {
             return false;
         }
+        $baseurl = Configure::read('MISP.external_baseurl');
+        if (empty($baseurl) && !Configure::read('BaseurlFromRequest')) {
+            $baseurl = Configure::read('MISP.baseurl');
+        }
+        if (empty($baseurl)) {
+            $this->log('Password reset needs MISP.baseurl or MISP.external_baseurl to be set, no reset mail was sent.', LOG_ERR);
+            return false;
+        }
         $token = RandomTool::random_str(true, 40);
         RedisTool::init()->set('misp:forgot:' . $token, $user['User']['id'], ['nx', 'ex' => 600]);
-        $baseurl = Configure::check('MISP.external_baseurl') ? Configure::read('MISP.external_baseurl') : Configure::read('MISP.baseurl');
         $default_forgot_email = [];
         $default_forgot_email['enc'] = Configure::read('MISP.forgotPasswordText') ? 
             Configure::read('MISP.forgotPasswordText') :
@@ -2454,7 +2458,12 @@ class User extends AppModel
         return ['ip' => $ip, 'User' => $user];
     }
 
-    public function getUserRestLimit($user, $Controller)
+    /**
+     * @param array $user
+     * @param string $controllerName the limit is divided for Objects and Events
+     * @return int
+     */
+    public function getUserRestLimit($user, $controllerName)
     {
         $divisors = [
             'Attributes' => 1,
@@ -2464,7 +2473,6 @@ class User extends AppModel
         if (!empty($user['Role'])){
             $role = $user['Role'];
         } else {
-            $Controller->loadModel('Role');
             $role = $this->Role->find('first', [
                 'conditions' => ['Role.id' => $user['role_id']],
                 'recursive' => -1,
@@ -2476,8 +2484,8 @@ class User extends AppModel
         } else {
             $roleLimit = $role['perm_site_admin'] ? 0 : (int) Configure::read('MISP.default_restsearch_limit');
         }
-        if ($roleLimit > 0 && isset($divisors[$Controller->name])) {
-            $roleLimit = (int)ceil($roleLimit / $divisors[$Controller->name]);
+        if ($roleLimit > 0 && isset($divisors[$controllerName])) {
+            $roleLimit = (int)ceil($roleLimit / $divisors[$controllerName]);
         }
         return $roleLimit;
     }

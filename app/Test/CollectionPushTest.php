@@ -1,6 +1,6 @@
 <?php
 /**
- * Collection::push() chain unit tests (T4.5 — PRD §9).
+ * Collection::push() chain unit tests.
  *
  * The push-side companion to CollectionPullTest / CollectionCaptureTest. Covers
  * the push orchestration and its helpers:
@@ -8,14 +8,14 @@
  *     {uuid: modified} candidate -> remote filter -> per-wanted upload loop; the
  *     ['response'] unwrap; the Success count;
  *   - filterCollectionsForPush(): the RECEIVE-side dedup (missing / locked=1+newer
- *     wanted; locked=0 authoritative-local and equal/older dropped — D6);
+ *     wanted; locked=0 authoritative-local and equal/older dropped);
  *   - isPushableForServerSyncRules(): orgc OR/NOT push-rules;
  *   - prepareForPushToServer(): id strip, NO downgrade (RAW passthrough — the
  *     remote sink owns it), dist=4 SG-membership 403, checkDistributionForPush 403;
  *   - collectDataForPush(): post-find filtering (checkDistributionForPush +
  *     push-rules) and the Orgc/SharingGroup/CollectionElement corpus nesting.
  *     (The SQL-level dist eligibility lives in the find() WHERE and is exercised
- *     live at T4.4/T6.1, not here — the find() is stubbed with injected rows.)
+ *     live, not here — the find() is stubbed with injected rows.)
  *
  * Pure PHPUnit, no CakePHP bootstrap, no DB (convention: see CollectionCaptureTest /
  * CollectionPullTest). Framework classes are stubbed at the top (guarded), the real
@@ -144,6 +144,9 @@ if (!class_exists('AppModel', false)) {
 }
 
 require_once __DIR__ . '/../Lib/Tools/ServerSyncTool.php';
+require_once __DIR__ . '/../Lib/Tools/SyncTool.php';
+require_once __DIR__ . '/../Model/CollectionElement.php';
+require_once __DIR__ . '/../Lib/Tools/ComplexQueryTool.php';
 require_once __DIR__ . '/../Model/Collection.php';
 
 use PHPUnit\Framework\TestCase;
@@ -282,18 +285,23 @@ class CollectionPushTestable extends Collection
     public $uploadResults = null;              // queue of return strings; null ⇒ real method
     public $uploadCalls = array();
     public $lastException = null;
+    public $findOptions = array();
 
     public function find($type, $options = array())
     {
+        $this->findOptions[] = $options;
         return $this->findAllResult;
     }
 
-    public function collectDataForPush(array $server): array
+    public $collectedOnly = array();
+
+    public function collectDataForPush(array $server, $onlyId = null): array
     {
+        $this->collectedOnly[] = $onlyId;
         if ($this->collectDataForPushReturn !== null) {
             return $this->collectDataForPushReturn;
         }
-        return parent::collectDataForPush($server);
+        return parent::collectDataForPush($server, $onlyId);
     }
 
     public function uploadCollectionToServer(array $collection, array $server, ServerSyncTool $serverSync, array $user)
@@ -328,6 +336,14 @@ class CollectionPushFakeLog
     }
 }
 
+class CollectionPushFakeElement
+{
+    public function withRecords(array $elements)
+    {
+        return $elements;
+    }
+}
+
 class CollectionPushTest extends TestCase
 {
     private $collection;
@@ -338,6 +354,7 @@ class CollectionPushTest extends TestCase
         Configure::reset();
         ClassRegistry::reset();
         $this->collection = new CollectionPushTestable();
+        $this->collection->CollectionElement = new CollectionPushFakeElement();
         $this->sync = new CollectionPushTestServerSync();
     }
 
@@ -376,10 +393,33 @@ class CollectionPushTest extends TestCase
         $this->assertSame(0, $this->collection->push($this->user(), $this->sync));
     }
 
+    public function testAPublishPushesThatCollectionAlone(): void
+    {
+        $this->collection->collectDataForPushReturn = array();
+        $this->collection->push($this->user(), $this->sync, 42);
+        $this->collection->push($this->user(), $this->sync);
+
+        $this->assertSame(array(42, null), $this->collection->collectedOnly);
+    }
+
+    public function testCollectForOneCollectionNarrowsTheQuery(): void
+    {
+        ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
+        ClassRegistry::$instances['SharingGroup'] = new CollectionPushFakeSharingGroup();
+        $this->collection->findAllResult = array();
+
+        $this->collection->collectDataForPush($this->collectServer(), 42);
+        $this->collection->collectDataForPush($this->collectServer());
+
+        $this->assertSame(42, $this->collection->findOptions[0]['conditions']['Collection.id']);
+        $this->assertTrue($this->collection->findOptions[0]['conditions']['Collection.published'], 'still published ones only');
+        $this->assertArrayNotHasKey('Collection.id', $this->collection->findOptions[1]['conditions']);
+    }
+
     public function testPushRemoteWantsNothingReturnsZero(): void
     {
         $this->collection->collectDataForPushReturn = array($this->nested('u1', '2026-01-01 00:00:00'));
-        $this->sync->wanted = array();                 // remote already has it (D6 drop)
+        $this->sync->wanted = array();                 // remote already has it (drop)
         $this->collection->uploadResults = array();    // record uploads, default Success
 
         $this->assertSame(0, $this->collection->push($this->user(), $this->sync));
@@ -435,7 +475,7 @@ class CollectionPushTest extends TestCase
         $this->assertNotNull($this->collection->lastException);
     }
 
-    // ============ filterCollectionsForPush() — receive dedup (D6) ============
+    // ============ filterCollectionsForPush() — receive dedup ============
 
     public function testFilterMissingLocallyIsWanted(): void
     {
@@ -505,7 +545,7 @@ class CollectionPushTest extends TestCase
         $this->assertSame(array('l1new', 'missing'), $keys);
     }
 
-    // ============ isCandidateValidForPush() (D6 gate, via reflection) ============
+    // ============ isCandidateValidForPush() (gate, via reflection) ============
 
     private function candidateValid($candidateModified, array $existing)
     {
@@ -598,6 +638,18 @@ class CollectionPushTest extends TestCase
         $this->assertSame(2, $prepared['Collection']['distribution'], 'distribution NOT downgraded on push (RAW)');
     }
 
+    public function testPrepareKeepsWhoAddedAMemberAtHome(): void
+    {
+        $collection = array('Collection' => array('id' => 111, 'uuid' => 'u1', 'distribution' => 2, 'CollectionElement' => array(
+            array('uuid' => 'e1', 'element_type' => 'Event', 'user_id' => 3, 'created' => '2026-10-28 10:00:00', 'published' => true),
+        )));
+        $prepared = $this->prepare($collection, $this->server());
+
+        $this->assertArrayNotHasKey('user_id', $prepared['Collection']['CollectionElement'][0], 'who stays here');
+        $this->assertArrayNotHasKey('published', $prepared['Collection']['CollectionElement'][0], 'whether partners hold it too');
+        $this->assertSame('2026-10-28 10:00:00', $prepared['Collection']['CollectionElement'][0]['created'], 'when travels');
+    }
+
     public function testPrepareBlockedByCheckDistribution(): void
     {
         ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
@@ -669,6 +721,17 @@ class CollectionPushTest extends TestCase
         $this->assertSame('ev1', $c['CollectionElement'][0]['element_uuid']);
     }
 
+    public function testCollectLeavesWithheldCollectionsHome(): void
+    {
+        ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
+        ClassRegistry::$instances['SharingGroup'] = new CollectionPushFakeSharingGroup();
+        $this->collection->findAllResult = array();
+
+        $this->collection->collectDataForPush($this->collectServer());
+
+        $this->assertTrue($this->collection->findOptions[0]['conditions']['Collection.published'], 'only published collections leave');
+    }
+
     public function testCollectExcludedByCheckDistribution(): void
     {
         $event = new CollectionPushFakeEvent();
@@ -716,20 +779,42 @@ class CollectionPushTest extends TestCase
         $this->assertArrayHasKey('SharingGroupServer', $sgOut, 'SG carries the full org/server struct for remote captureSG');
     }
 
-    // ============ push() — value elements by remote version ============
+    public function testCollectDropsSharingGroupBelowDist4(): void
+    {
+        ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
+        $sg = new CollectionPushFakeSharingGroup();
+        $sg->firstResult = array(
+            'SharingGroup' => array('id' => 55, 'uuid' => 'sg-uuid', 'name' => 'SG'),
+            'Organisation' => array('id' => 3, 'uuid' => 'org-uuid'),
+            'SharingGroupOrg' => array(),
+            'SharingGroupServer' => array(array('server_id' => 7)),
+        );
+        ClassRegistry::$instances['SharingGroup'] = $sg;
+
+        $row = $this->corpusRow('u1', array('distribution' => 2, 'sharing_group_id' => 55));
+        $row['SharingGroup'] = array('id' => 55, 'uuid' => 'sg-uuid', 'name' => 'SG');
+        $this->collection->findAllResult = array($row);
+
+        $out = $this->collection->collectDataForPush($this->collectServer());
+
+        $this->assertCount(1, $out);
+        $this->assertArrayNotHasKey('SharingGroup', $out[0]['Collection'], 'a stale SG never travels below dist=4');
+    }
+
+    // ============ push() — elements by remote version ============
 
     public function valueVersionProvider()
     {
         return array(
             'MISP 2.5' => array('2.5.50', array('mixed' => array('e-event', 'e-cluster'), 'values-only' => array())),
-            'MISP 3.0' => array('3.0.0', array('mixed' => array('e-event', 'e-value', 'e-cluster'), 'values-only' => array('e-value-2'))),
+            'MISP 3.0' => array('3.0.0', array('mixed' => array('e-event', 'e-value', 'e-attribute', 'e-object', 'e-cluster'), 'values-only' => array('e-value-2'))),
         );
     }
 
     /**
      * @dataProvider valueVersionProvider
      */
-    public function testPushLeavesValueElementsOutForAMispOlderThan30($version, $expected): void
+    public function testPushSendsAMispOlderThan30OnlyEventAndClusterElements($version, $expected): void
     {
         $this->sync = new CollectionPushVersionedServerSync();
         $this->sync->version = $version;
@@ -741,6 +826,8 @@ class CollectionPushTest extends TestCase
             $this->nested('mixed', '2026-01-01 00:00:00', array('CollectionElement' => array(
                 $element('e-event', 'Event', 'b2c3d4e5-f607-4182-93a4-b5c6d7e8f922', null),
                 $element('e-value', 'AttributeValue', null, $value),
+                $element('e-attribute', 'Attribute', 'd4e5f607-1829-43a4-b5c6-d7e8f90a1b44', null),
+                $element('e-object', 'Object', 'e5f60718-293a-44b5-c6d7-e8f90a1b2c55', null),
                 $element('e-cluster', 'GalaxyCluster', 'c3d4e5f6-0718-4293-a4b5-c6d7e8f90a33', null),
             ))),
             $this->nested('values-only', '2026-01-01 00:00:00', array('CollectionElement' => array(
@@ -756,5 +843,15 @@ class CollectionPushTest extends TestCase
             $uploaded[$collection['Collection']['uuid']] = array_column($collection['Collection']['CollectionElement'], 'uuid');
         }
         $this->assertSame($expected, $uploaded);
+    }
+
+    public function testAMispOlderThan30IsServedOnlyEventAndClusterElements(): void
+    {
+        $onlyHeld = array('conditions' => array('CollectionElement.element_type' => array('Event', 'GalaxyCluster')));
+        foreach (array('2.4.155' => $onlyHeld, '2.5.50' => $onlyHeld, '3.0.0' => array(), '' => array()) as $version => $expected) {
+            Configure::write('CurrentRequesterMispVersion', $version === '' ? null : (string)$version);
+            $this->assertSame($expected, Collection::servedElementOptions(), $version ?: 'an API client');
+        }
+        Configure::write('CurrentRequesterMispVersion', null);
     }
 }

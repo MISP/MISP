@@ -42,12 +42,26 @@ class SyncTool
             }
         }
 
-        return $this->createHttpSocket($params);
+        return $this->withoutCurlRedirects($this->createHttpSocket($params));
     }
 
     public function setupHttpSocketFeed()
     {
-        return $this->createHttpSocket(['compress' => true]);
+        return $this->withoutCurlRedirects($this->createHttpSocket(['compress' => true]));
+    }
+
+    /**
+     * libcurl would follow redirects unseen. Sync stays on the configured URL
+     * and feeds vet every hop themselves, so neither lets curl do it.
+     * @param HttpSocketExtended $HttpSocket
+     * @return HttpSocketExtended
+     */
+    private function withoutCurlRedirects($HttpSocket)
+    {
+        if ($HttpSocket instanceof CurlClient) {
+            $HttpSocket->setFollowRedirects(false);
+        }
+        return $HttpSocket;
     }
 
     /**
@@ -129,6 +143,17 @@ class SyncTool
     public static function valueTargetsWithheld()
     {
         return self::requesterBelow30();
+    }
+
+    /**
+     * Another instance is not served the saved graphs and relationships an
+     * unpublished collection holds back.
+     *
+     * @return bool Whether a MISP instance is making the request
+     */
+    public static function requesterIsMisp()
+    {
+        return Configure::read('CurrentRequesterMispVersion') !== null;
     }
 
     /**
