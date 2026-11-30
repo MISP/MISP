@@ -375,9 +375,10 @@ class AuditLog extends AppModel
     /**
      * Delete expired audit records using independent batch transactions.
      */
-    public function enforceRetention($days, ?int &$deleted = null): int
+    public function enforceRetention($days, ?int &$deleted = null, ?string &$cutoff = null): int
     {
         $deleted = 0;
+        $cutoff = null;
         $days = self::parseRetentionDays($days);
         if ($days === 0) {
             return 0;

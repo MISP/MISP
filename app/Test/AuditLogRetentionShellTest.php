@@ -44,15 +44,17 @@ class AuditLogRetentionShellTest extends TestCase
     }
 
     /** @dataProvider successCases */
-    public function testSuccess(int $days, int $deleted = 7, bool $emailDisabled = false, bool $cooldown = false, bool $redisFails = false): void
+    public function testSuccess(int $days, int $deleted = 7, bool $emailDisabled = false, bool $cooldown = false, bool $redisFails = false, bool $scheduled = true, bool $auditFails = false, bool $newAudit = true): void
     {
         Configure::$days = $days;
         Configure::$emailDisabled = $emailDisabled;
         ClassRegistry::$deleted = $deleted;
         RedisTool::$claimed = $cooldown;
         RedisTool::$fails = $redisFails;
+        ClassRegistry::$auditFails = $auditFails;
+        Configure::$newAudit = $newAudit;
         $shell = new AdminShell();
-        $shell->args = ['42'];
+        $shell->args = $scheduled ? ['42'] : [];
         $shell->Job = new class {
             public $saved;
             public function saveProgress(...$args) {}
@@ -61,10 +63,12 @@ class AuditLogRetentionShellTest extends TestCase
         $shell->User = $this->notificationUser();
         $shell->enforceLogRetention();
         $this->assertNull($shell->exitCode);
-        $this->assertSame(42, $shell->Job->saved[0]);
+        $this->assertSame($scheduled ? 42 : null, $shell->Job->saved[0]);
         $this->assertTrue($shell->Job->saved[1]);
         $this->assertSame($days ? [$days] : [], ClassRegistry::$calls);
         $this->assertStringContainsString($days ? "$deleted records deleted" : 'disabled', $shell->Job->saved[2]);
+        $this->assertAuditOutcome($days > 0, $newAudit, $deleted, $scheduled, true);
+        $this->assertSame($auditFails, strpos(implode("\n", CakeLog::$messages), 'Could not record audit log retention outcome') !== false);
         $advisory = $days !== 0 && $deleted >= 100000;
         $this->assertSame($advisory, strpos(implode("\n", CakeLog::$messages), 'OPTIMIZE TABLE audit_logs;') !== false);
         $this->assertSame($advisory && !$emailDisabled && !$cooldown && !$redisFails ? [1, 2, 3] : [], $shell->User->attempts);
@@ -73,16 +77,52 @@ class AuditLogRetentionShellTest extends TestCase
         }
     }
 
+    private function assertAuditOutcome(bool $expected, bool $newAudit, int $deleted, bool $scheduled, bool $success): void
+    {
+        $this->assertCount($expected && $newAudit ? 1 : 0, ClassRegistry::$auditEntries);
+        $this->assertCount($expected && !$newAudit ? 1 : 0, ClassRegistry::$legacyEntries);
+        if (!$expected) {
+            return;
+        }
+        $outcome = $success ? 'completed' : 'failed';
+        if ($newAudit) {
+            $entry = ClassRegistry::$auditEntries[0];
+            $this->assertSame(AuditLog::ACTION_DELETE, $entry['action']);
+            $this->assertSame('AuditLog', $entry['model']);
+            $this->assertSame(0, $entry['user_id']);
+            $this->assertSame(0, $entry['org_id']);
+            $this->assertSame(AuditLog::REQUEST_TYPE_CLI, $entry['request_type']);
+            $this->assertSame([
+                'retention_days' => 30,
+                'cutoff' => '2026-10-31 00:00:00',
+                'deleted' => $deleted,
+                'job_id' => $scheduled ? 42 : null,
+                'outcome' => $outcome,
+            ], $entry['change']);
+            $title = $entry['model_title'];
+        } else {
+            $entry = ClassRegistry::$legacyEntries[0];
+            $this->assertSame(['SYSTEM', 'delete', 'AuditLog', 0], array_slice($entry, 0, 4));
+            $title = $entry[4];
+        }
+        $this->assertStringContainsString($outcome, $title);
+        $this->assertStringContainsString((string)$deleted, $title);
+        $this->assertStringContainsString('retention: 30 days, cutoff: 2026-10-31 00:00:00', $title);
+        $this->assertStringContainsString('job: ' . ($scheduled ? '42' : 'manual'), $title);
+    }
+
     public function successCases(): array
     {
-        return [[0], [30], [30, 99999], [30, 100000], [30, 100001], [30, 100000, true], [30, 100000, false, true], [30, 100000, false, false, true]];
+        return [[0], [30], [30, 99999], [30, 100000], [30, 100001], [30, 100000, true], [30, 100000, false, true], [30, 100000, false, false, true], [30, 0, false, false, false, false], [30, 7, false, false, false, true, true], [30, 7, false, false, false, true, false, false], [30, 0, false, false, false, false, false, false], [30, 7, false, false, false, true, true, false], [0, 0, false, false, false, true, false, false]];
     }
 
     /** @dataProvider notificationCases */
-    public function testFailureReporting(bool $emailDisabled, bool $jobThrows, bool $scheduled, bool $enforcementFails = false, int $committed = 0): void
+    public function testFailureReporting(bool $emailDisabled, bool $jobThrows, bool $scheduled, bool $enforcementFails = false, int $committed = 0, bool $newAudit = true, bool $auditFails = false): void
     {
         Configure::$emailDisabled = $emailDisabled;
         Configure::$days = $enforcementFails ? 30 : 'invalid';
+        Configure::$newAudit = $newAudit;
+        ClassRegistry::$auditFails = $auditFails;
         RedisTool::$claimed = true;
         ClassRegistry::$fails = $enforcementFails;
         ClassRegistry::$deleted = $committed;
@@ -105,6 +145,8 @@ class AuditLogRetentionShellTest extends TestCase
         $shell->User = $this->notificationUser();
         $shell->enforceLogRetention();
         $this->assertSame(1, $shell->exitCode);
+        $this->assertAuditOutcome($committed > 0, $newAudit, $committed, $scheduled, false);
+        $this->assertSame($auditFails && $committed > 0, strpos(implode("\n", CakeLog::$messages), 'Could not record audit log retention outcome') !== false);
         $this->assertSame($scheduled ? 42 : null, $shell->Job->saved[0]);
         $this->assertFalse($shell->Job->saved[1]);
         $this->assertSame($enforcementFails ? [30] : [], ClassRegistry::$calls);
@@ -155,7 +197,7 @@ class AuditLogRetentionShellTest extends TestCase
 
     public function notificationCases(): array
     {
-        return [[false, false, true], [false, true, true], [true, false, true], [false, false, false], [false, false, true, true], [false, false, true, true, 100000]];
+        return [[false, false, true], [false, true, true], [true, false, true], [false, false, false], [false, false, true, true], [false, false, true, true, 100000], [false, false, false, true, 10000, false], [false, false, true, true, 10000, true, true], [false, false, true, true, 10000, false, true], [false, false, true, true, 0, false]];
     }
 }
 
@@ -181,11 +223,15 @@ class AuditRetentionShellBase
 class AuditRetentionShellConfig
 {
     public static $emailDisabled;
+    public static $newAudit = true;
     public static $days = 'invalid';
     public static function read($key)
     {
         if ($key === 'MISP') {
             return ['audit_log_retention_days' => self::$days];
+        }
+        if ($key === 'MISP.log_new_audit') {
+            return self::$newAudit;
         }
         if ($key === 'MISP.baseurl') {
             return 'https://misp.example.test';
@@ -204,9 +250,27 @@ class AuditRetentionShellRegistry
     public static $calls = [];
     public static $fails = false;
     public static $deleted = 7;
-    public static function init($name) { return new self(); }
-    public function enforceRetention($days, &$deleted = null)
+    public static $auditEntries = [];
+    public static $legacyEntries = [];
+    public static $auditFails = false;
+    public function insert(array $entry)
     {
+        self::$auditEntries[] = $entry;
+        if (self::$auditFails) {
+            throw new RuntimeException('injected audit failure');
+        }
+    }
+    public static function init($name) { return new self(); }
+    public function createLogEntry(...$args)
+    {
+        self::$legacyEntries[] = $args;
+        if (self::$auditFails) {
+            throw new RuntimeException('injected legacy audit failure');
+        }
+    }
+    public function enforceRetention($days, &$deleted = null, &$cutoff = null)
+    {
+        $cutoff = '2026-10-31 00:00:00';
         self::$calls[] = $days;
         $deleted = self::$deleted;
         if (self::$fails) {

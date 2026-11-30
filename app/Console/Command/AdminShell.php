@@ -818,6 +818,9 @@ class AdminShell extends AppShell
             $this->error(__('Invalid retention job ID.'));
         }
         $deleted = 0;
+        $cutoff = null;
+        $days = 0;
+        $recorded = false;
         try {
             $settings = Configure::read('MISP') ?: [];
             $days = AuditLog::parseRetentionDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
@@ -825,7 +828,10 @@ class AdminShell extends AppShell
                 $message = __('Audit log retention disabled.');
             } else {
                 $this->Job->saveProgress($jobId, __('Applying audit log retention.'), 0);
-                $deleted = ClassRegistry::init('AuditLog')->enforceRetention($days, $deleted);
+                $auditLog = ClassRegistry::init('AuditLog');
+                $deleted = $auditLog->enforceRetention($days, $deleted, $cutoff);
+                $this->recordAuditRetentionOutcome($days, $cutoff, $deleted, $jobId, true);
+                $recorded = true;
                 $message = __('Audit log retention completed: %s records deleted (retention: %s days).', $deleted, $days);
             }
             CakeLog::write('info', $message);
@@ -835,6 +841,9 @@ class AdminShell extends AppShell
             $message = __('Audit log retention failed: %s. Previously committed batches are retained.', $e->getMessage());
             CakeLog::write('error', $message);
             $this->err($message);
+            if (!$recorded && $deleted > 0) {
+                $this->recordAuditRetentionOutcome($days, $cutoff, $deleted, $jobId, false);
+            }
             // A Job reporting failure must not prevent administrator notification.
             try {
                 if ($this->Job->saveStatus($jobId, false, $message) === false) {
@@ -852,6 +861,39 @@ class AdminShell extends AppShell
         $advisory = $this->auditRetentionMaintenanceAdvisory($deleted);
         if ($advisory !== null && $this->claimRetentionAdvisory()) {
             $this->notifyAuditRetentionAdmins($jobId, __('Audit log database maintenance recommended'), $advisory);
+        }
+    }
+
+    private function recordAuditRetentionOutcome(int $days, string $cutoff, int $deleted, ?int $jobId, bool $success): void
+    {
+        // Audit reporting is independent of the already committed deletions.
+        try {
+            $title = $success
+                ? __('Audit log retention completed: %s records deleted (retention: %s days, cutoff: %s, job: %s).', $deleted, $days, $cutoff, $jobId ?? __('manual'))
+                : __('Audit log retention failed after %s committed deletions (retention: %s days, cutoff: %s, job: %s).', $deleted, $days, $cutoff, $jobId ?? __('manual'));
+            if (Configure::read('MISP.log_new_audit')) {
+                ClassRegistry::init('AuditLog')->insert([
+                    'action' => AuditLog::ACTION_DELETE,
+                    'model' => 'AuditLog',
+                    'model_id' => 0,
+                    'model_title' => $title,
+                    'user_id' => 0,
+                    'org_id' => 0,
+                    'authkey_id' => 0,
+                    'request_type' => AuditLog::REQUEST_TYPE_CLI,
+                    'change' => [
+                        'retention_days' => $days,
+                        'cutoff' => $cutoff,
+                        'deleted' => $deleted,
+                        'job_id' => $jobId,
+                        'outcome' => $success ? 'completed' : 'failed',
+                    ],
+                ]);
+            } else {
+                ClassRegistry::init('Log')->createLogEntry('SYSTEM', 'delete', 'AuditLog', 0, $title);
+            }
+        } catch (Throwable $auditError) {
+            CakeLog::write('error', __('Could not record audit log retention outcome in the audit trail: %s', $auditError->getMessage()));
         }
     }
 

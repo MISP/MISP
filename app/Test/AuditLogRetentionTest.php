@@ -74,7 +74,11 @@ class AuditLogRetentionTest extends TestCase
         $this->withDatabase(function ($model, $pdo, $table) {
             $this->assertSame(0, $model->enforceRetention(0));
             $this->assertSame(10004, (int)$pdo->query("SELECT COUNT(*) FROM $table")->fetchColumn());
-            $this->assertSame(10002, $model->enforceRetention(30));
+            $deleted = 0;
+            $actualCutoff = null;
+            $this->assertSame(10002, $model->enforceRetention(30, $deleted, $actualCutoff));
+            $this->assertSame(10002, $deleted);
+            $this->assertSame((new DateTimeImmutable('today'))->modify('-30 days')->format('Y-m-d H:i:s'), $actualCutoff);
             $this->assertSame([1, 10001], array_map('intval', $pdo->query("SELECT id FROM $table ORDER BY id")->fetchAll(PDO::FETCH_COLUMN)));
             $this->assertSame(0, $model->enforceRetention(30));
         });
