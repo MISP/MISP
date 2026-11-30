@@ -22,7 +22,7 @@ class Module_attach_enrichment extends WorkflowBaseActionModule
     {
         parent::__construct();
         $this->Module = ClassRegistry::init('Module');
-        $modules = $this->Module->getModules('Enrichment');
+        $modules = $this->Module->getModulesReusingListing('Enrichment');
         if (is_array($modules)) {
             $this->allModulesByName = Hash::combine($modules, '{n}.name', '{n}');
         }
