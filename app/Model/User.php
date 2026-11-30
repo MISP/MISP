@@ -1407,13 +1407,7 @@ class User extends AppModel
             $fieldsResult = "Password changed.";
         }
 
-        $result = $this->loadLog()->createLogEntry($user, $action, 'User', $modelId, $description, $fieldsResult);
-        // write to syslogd as well
-        if ($result) {
-            App::import('Lib', 'SysLog.SysLog');
-            $syslog = new SysLog();
-            $syslog->write(LOG_NOTICE, "$description -- $action" . (empty($fieldsResult) ? '' : ' -- ' . $result['Log']['change']));
-        }
+        $this->loadLog()->createLogEntry($user, $action, 'User', $modelId, $description, $fieldsResult);
     }
 
     /**
