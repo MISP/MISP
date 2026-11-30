@@ -19,6 +19,15 @@ $this->set('headerActions', [
         'type' => 'navigate',
         'icon' => 'terminal',
     ],
+    [
+        'url' => 'https://github.com/MISP/MISP/blob/3.0_wip/docs/mispql.md',
+        'label' => __('Language guide'),
+        'type' => 'navigate',
+        'icon' => 'book',
+        'title' => __('The MispQL language reference, on GitHub'),
+        'standalone' => true,
+        'attributes' => ['target' => '_blank', 'rel' => 'noopener noreferrer'],
+    ],
 ]);
 
 // A tag cell is an events index lane: its chips, +N and popover
