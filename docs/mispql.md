@@ -512,8 +512,10 @@ WHERE is_galaxy = FALSE ORDER BY name LIMIT 20 FORMAT table
 
 `ORDER BY` takes one or more fields, each `ASC` (the default) or `DESC`. Each
 table sorts by a fixed set of names, listed in [Tables](#tables) and by
-`DESCRIBE`; objects cannot be sorted. A name the table does not sort by is
-refused (`not_sortable`) before anything runs.
+`DESCRIBE`; objects cannot be sorted. The name restSearch's `order` gives
+each of them works too, as written or in lower case: `ORDER BY info` on
+events, `ORDER BY Event.publish_timestamp` on attributes. A name the table
+does not sort by is refused (`not_sortable`) before anything runs.
 
 ```sql
 SELECT * FROM events WHERE published = TRUE

@@ -193,4 +193,18 @@ class MispQLCompilerTest extends TestCase
             }
         }
     }
+
+    public function testOrderByAlsoTakesTheServerSortNames()
+    {
+        $tables = MispQLFixtures::tables();
+        $this->assertSame('info', $tables->sortName('events', 'eventinfo'));
+        $this->assertSame('info', $tables->sortName('events', 'info'));
+        $this->assertSame('Event.publish_timestamp', $tables->sortName('attributes', 'publish_timestamp'));
+        $this->assertSame('Event.publish_timestamp', $tables->sortName('attributes', 'Event.publish_timestamp'));
+        // An unquoted name reaches the compiler lowercased; a quoted one as written.
+        $this->assertSame('Event.publish_timestamp', $tables->sortName('attributes', 'event.publish_timestamp'));
+        $this->assertNull($tables->sortName('attributes', 'EVENT.PUBLISH_TIMESTAMP'));
+        $this->assertNull($tables->sortName('tags', 'colour'));
+        $this->assertNull($tables->sortName('objects', 'id'));
+    }
 }

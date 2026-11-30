@@ -302,8 +302,8 @@ class MispQLCompiler
                     $item['end']
                 );
             }
-            $name = $this->field($item['field']);
-            if (!array_key_exists($name, $sortable)) {
+            $target = $this->tables->sortName($this->tableName, $this->field($item['field']));
+            if ($target === null) {
                 throw new MispQLException(
                     'cannot sort this table by that field; use ' . implode(', ', array_keys($sortable)),
                     MispQLException::NOT_SORTABLE,
@@ -312,7 +312,7 @@ class MispQLCompiler
                 );
             }
             $this->spans["order[$i]"] = [$item['start'], $item['end']];
-            $rules[] = $sortable[$name] . ($item['descending'] ? ' desc' : ' asc');
+            $rules[] = $target . ($item['descending'] ? ' desc' : ' asc');
         }
         return $rules;
     }

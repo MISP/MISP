@@ -837,24 +837,6 @@
     "source": "test_compiler.py::test_errors"
   },
   {
-    "statement": "SELECT * FROM events ORDER BY info LIMIT 1",
-    "code": "not_sortable",
-    "start": 30,
-    "end": 34,
-    "fragment": "info",
-    "mispql_message": "cannot sort events by info; use id, event_id, eventinfo, analysis, threat_level_id, distribution, timestamp, event_timestamp, publish_timestamp",
-    "source": "test_compiler.py::test_errors"
-  },
-  {
-    "statement": "SELECT * FROM attributes ORDER BY Event.publish_timestamp LIMIT 1",
-    "code": "not_sortable",
-    "start": 34,
-    "end": 57,
-    "fragment": "Event.publish_timestamp",
-    "mispql_message": "cannot sort attributes by event.publish_timestamp; use id, event_id, object_id, type, category, value, distribution, timestamp, object_relation, publish_timestamp",
-    "source": "test_compiler.py::test_errors"
-  },
-  {
     "statement": "SELECT * FROM attributes ORDER BY attributes.id, events.id LIMIT 1",
     "code": "wrong_table",
     "start": 49,
@@ -972,12 +954,12 @@
     "source": "test_compiler.py::test_errors"
   },
   {
-    "statement": "SELECT * FROM events WHERE info = '🦠' ORDER BY info LIMIT 1",
+    "statement": "SELECT * FROM tags WHERE name = '🦠' ORDER BY colour LIMIT 1",
     "code": "not_sortable",
-    "start": 47,
+    "start": 45,
     "end": 51,
-    "fragment": "info",
-    "mispql_message": "cannot sort events by info; use id, event_id, eventinfo, analysis, threat_level_id, distribution, timestamp, event_timestamp, publish_timestamp",
+    "fragment": "colour",
+    "mispql_message": "cannot sort tags by colour; use id, name, numerical_value",
     "source": "test_compiler.py::test_errors"
   },
   {

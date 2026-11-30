@@ -10,6 +10,7 @@
  * of the table's own model sorts under its own name, except those listed in
  * `sortExcept`, and `sortAliases` adds names for fields spelled otherwise in
  * a statement. A sort alias whose target the model does not list is ignored.
+ * ORDER BY also takes the server's own name for each of them (sortName()).
  */
 class MispQLTables
 {
@@ -550,5 +551,26 @@ class MispQLTables
             }
         }
         return $this->sortable[$name] = $sortable;
+    }
+
+    /**
+     * @param string $table
+     * @param string $name a name after ORDER BY
+     * @return string|null the server sort name it stands for: a name of
+     *   sortable(), else a server sort name as written or lowercased (as an
+     *   unquoted name reaches the compiler); null for neither
+     */
+    public function sortName($table, $name)
+    {
+        $sortable = $this->sortable($table);
+        if (isset($sortable[$name])) {
+            return $sortable[$name];
+        }
+        foreach ($sortable as $target) {
+            if ($name === $target || $name === strtolower($target)) {
+                return $target;
+            }
+        }
+        return null;
     }
 }
