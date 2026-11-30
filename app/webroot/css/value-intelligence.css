@@ -7343,6 +7343,9 @@ tr.vp-rel-k-external > td:first-child {
 }
 
 .vp-e-res-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
     margin-left: auto;
 }
 

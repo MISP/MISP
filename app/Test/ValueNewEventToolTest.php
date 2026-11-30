@@ -151,4 +151,45 @@ class ValueNewEventToolTest extends TestCase
         $this->assertSame('External analysis', $attribute['category'], 'a refused category keeps the module\'s own');
         $this->assertFalse($attribute['to_ids']);
     }
+
+    public function testAPickedObjectJoinsACollectionAsTheStandaloneObjectItsPickNames(): void
+    {
+        $object = $this->object([
+            ['relation' => 'queried-domain', 'type' => 'domain', 'value' => 'dns.google', 'category' => 'Network activity'],
+            ['relation' => 'a-record', 'type' => 'ip-dst', 'value' => '8.8.8.8', 'to_ids' => true],
+        ]);
+        $item = ValueNewEventTool::memberItem($object, 'object', 'reversedns', 'ip-dst', '8.8.8.8', 1700000000);
+        $this->assertSame('StandaloneObject', $item['type']);
+        $this->assertSame('reversedns', $item['module']);
+        $this->assertSame('dns-record', $item['label']);
+        $errors = [];
+        $content = AnalystGraphDocumentTool::normaliseObjectContent($item['content'], $errors);
+        $this->assertSame([], $errors);
+        $this->assertSame(
+            ValueNewEventTool::fingerprint($object, 'object', 'reversedns'),
+            AnalystGraphDocumentTool::answerUuid($content, 'reversedns'),
+            'the collection keys the object by the uuid its pick is named by'
+        );
+        $this->assertTrue($content['attributes'][1]['to_ids']);
+    }
+
+    public function testAPickedAttributeOrElementJoinsAsAValueWithItsOrigin(): void
+    {
+        $attribute = ValueNewEventTool::memberItem(['type' => 'domain', 'value' => 'dns.google'], 'attribute', 'dns', 'ip-dst', '8.8.8.8', 1700000000);
+        $element = ValueNewEventTool::memberItem(['types' => ['hostname', 'text'], 'value' => 'dns.google'], 'element', 'dns', 'ip-dst', '8.8.8.8', 1700000000);
+        foreach ([$attribute, $element] as $item) {
+            $this->assertSame(['type' => 'Value', 'value' => 'dns.google', 'label' => 'dns.google'], array_diff_key($item, ['origin' => 1]));
+            $error = null;
+            $this->assertSame(
+                ['module' => 'dns', 'type' => 'ip-dst', 'value' => '8.8.8.8', 'ran_at' => 1700000000],
+                AnalystGraphDocumentTool::normaliseMemberOrigin($item['origin'], $error)
+            );
+        }
+    }
+
+    public function testNoOriginWithoutTheTypeTheModuleWasAsked(): void
+    {
+        $item = ValueNewEventTool::memberItem(['type' => 'domain', 'value' => 'dns.google'], 'attribute', 'dns', null, '8.8.8.8', 1700000000);
+        $this->assertArrayNotHasKey('origin', $item);
+    }
 }
