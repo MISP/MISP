@@ -17,16 +17,12 @@ $analysisStops = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>">
-                <i class="fas fa-folder-open text-primary me-1"></i><?= __('Collection') ?>
-            </div>
-            <?php if ($description !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($description)) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $description,
+                'label' => __('Collection'),
+                'icon' => 'fas fa-folder-open text-primary',
+                'editUrl' => $canEdit ? $baseurl . '/collections/edit/' . (int)($collection['id'] ?? 0) : null,
+            ]) ?>
         </div>
 
         <div>

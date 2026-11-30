@@ -19,16 +19,14 @@ $isDefault = !empty($blueprint['default']);
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>">
-                <i class="fas fa-diagram-project text-primary me-1"></i><?= __('Workflow blueprint') ?>
-            </div>
-            <?php if ($description !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($description), false) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $description,
+                'label' => __('Workflow blueprint'),
+                'icon' => 'fas fa-diagram-project text-primary',
+                'editUrl' => $this->Acl->canAccess('workflowBlueprints', 'edit')
+                    ? $baseurl . '/workflowBlueprints/edit/' . (int)($blueprint['id'] ?? 0)
+                    : null,
+            ]) ?>
         </div>
 
         <div class="row row-cols-1 row-cols-sm-2 g-2">

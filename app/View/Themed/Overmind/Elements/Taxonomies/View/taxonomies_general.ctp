@@ -43,23 +43,12 @@ $flags = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="fas fa-sitemap text-primary me-1"></i><?= __('Taxonomy') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                        v<?= h((int)($data['version'] ?? 0)) ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($data['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($data['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $data['description'] ?? '',
+                'label' => __('Taxonomy'),
+                'icon' => 'fas fa-sitemap text-primary',
+                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($data['version'] ?? 0)) . '</span>',
+            ]) ?>
         </div>
 
         <div>
