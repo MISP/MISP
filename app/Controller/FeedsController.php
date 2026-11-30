@@ -78,8 +78,7 @@ class FeedsController extends AppController
                 );
             }
         }
-        $host_org_id = (int)Configure::read('MISP.host_org_id');
-        if (!$this->_isSiteAdmin() && $this->Auth->user('org_id') !== $host_org_id) {
+        if ($this->__limitedToLookupVisibleFeeds()) {
             $conditions[] =  ['Feed.lookup_visible' => 1];
         }
         $loggedUser = $this->Auth->user();
@@ -1737,8 +1736,7 @@ class FeedsController extends AppController
 
     public function compareFeeds($id = false)
     {
-        $limited = !$this->_isSiteAdmin() && $this->Auth->user('org_id') !== (int)Configure::read('MISP.host_org_id');
-        $feeds = $this->Feed->compareFeeds($limited);
+        $feeds = $this->Feed->compareFeeds($this->__limitedToLookupVisibleFeeds());
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($feeds, $this->response->type());
         } else {
@@ -1773,13 +1771,23 @@ class FeedsController extends AppController
                     $count++;
                 }
             }
-            if ($count > 0) {
-                $this->Flash->success($count . ' feeds ' . array('disabled', 'enabled')[$enable] . '.');
-                $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+            if ($cache) {
+                $done = $enable
+                    ? __('Caching enabled for %s feed(s).', $count)
+                    : __('Caching disabled for %s feed(s).', $count);
+                $noop = $enable
+                    ? __('All selected feeds already have caching enabled, nothing to update.')
+                    : __('All selected feeds already have caching disabled, nothing to update.');
             } else {
-                $this->Flash->info('All selected feeds are already ' . array('disabled', 'enabled')[$enable] . ', nothing to update.');
-                $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+                $done = $count . ' feeds ' . array('disabled', 'enabled')[$enable] . '.';
+                $noop = 'All selected feeds are already ' . array('disabled', 'enabled')[$enable] . ', nothing to update.';
             }
+            if ($count > 0) {
+                $this->Flash->success($done);
+            } else {
+                $this->Flash->info($noop);
+            }
+            $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
         } else {
             $this->set('feedList', $feedList);
             $this->set('enable', $enable);
@@ -1815,9 +1823,7 @@ class FeedsController extends AppController
         if (!empty($this->params['named']['value'])) {
             $value = $this->params['named']['value'];
         }
-        $host_org_id = (int)Configure::read('MISP.host_org_id');
-        $limited = !$this->_isSiteAdmin() && $this->Auth->user('org_id') !== $host_org_id;
-        $hits = $this->Feed->searchCaches($value, $limited);
+        $hits = $this->Feed->searchCaches($value, $this->__limitedToLookupVisibleFeeds());
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($hits, $this->response->type());
         } else {
@@ -1832,5 +1838,17 @@ class FeedsController extends AppController
         $this->set('urlparams', $urlparams);
         $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
+    }
+
+    /**
+     * Users outside the host organisation, site admins aside, only see lookup-visible feeds.
+     * Both sides are cast: org ids arrive as strings with PDO::ATTR_STRINGIFY_FETCHES.
+     *
+     * @return bool
+     */
+    private function __limitedToLookupVisibleFeeds()
+    {
+        return !$this->_isSiteAdmin() &&
+            (int)$this->Auth->user('org_id') !== (int)Configure::read('MISP.host_org_id');
     }
 }
