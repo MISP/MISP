@@ -25,7 +25,6 @@ App::uses('ValueFactsTool', 'Tools/ValueIntelligence');
 App::uses('ValueContextTool', 'Tools/ValueIntelligence');
 App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventReportDigestTool', 'Tools');
-App::uses('ModuleLocality', 'Tools');
 App::uses('ModuleRole', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('GalaxyCategory', 'Tools');
@@ -15359,7 +15358,6 @@ class ValueIntelligence extends AppModel
             $entries[$row['name']] = array(
                 'module' => $row['name'],
                 'type' => $row['stored']['type'],
-                'locality' => $row['locality'],
                 'pending' => null,
                 /*
                  * A row whose payload will not inflate is not an
@@ -15390,7 +15388,6 @@ class ValueIntelligence extends AppModel
             $entries[$one['module']] = array(
                 'module' => $one['module'],
                 'type' => $one['type'],
-                'locality' => $one['locality'],
                 'pending' => $one['disposition'],
                 'state' => null,
                 'age' => $one['age'],
@@ -15707,9 +15704,6 @@ class ValueIntelligence extends AppModel
         $resolved['name'] = is_array($profile) && isset($profile['name'])
             ? $profile['name']
             : null;
-        $resolved['leaving'] = ValueEnrichmentTool::leavingCount(
-            $resolved
-        );
         /*
          * **The plan, and it travels with the panel that acts on it.**
          * One disposition per declared `auto` module — fire it, wait
@@ -15830,10 +15824,6 @@ class ValueIntelligence extends AppModel
      * is the value's most common because `typesFor` orders by
      * occurrence count descending and this walks it in that order.
      *
-     * Since phase 7 each row also carries whether **asking it leaves
-     * the instance** (`ModuleLocality`), which is what lets the tray
-     * price a selection in the only currency that has a source.
-     *
      * @param array|string $enabled `getEnabledModules` output
      * @param array $types `typesFor` output
      * @param array $plan From `ValueEnrichmentTool::planFor`
@@ -15874,15 +15864,12 @@ class ValueIntelligence extends AppModel
             if ($module === null || !ModuleRole::isEnrichment($name, $roles)) {
                 continue;
             }
-            $locality = ModuleLocality::resolve($name);
             $rows[] = array(
                 'name' => $name,
                 'kinds' => array_keys($meta['kinds']),
                 'types' => $meta['types'],
                 'type' => key($meta['types']),
                 'format' => $this->enrichmentFormat($module),
-                'locality' => $locality['locality'],
-                'locality_source' => $locality['source'],
                 'description' => isset($module['meta']['description'])
                     ? $module['meta']['description']
                     : null,

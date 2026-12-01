@@ -1,9 +1,9 @@
 <?php
 /**
  * The Enrichment tab's module list: select-all and Run on top, then "All
- * answers" and one entry per module (its state dot, description, where the
- * value goes, last answer, whether the profile preselected it), then the
- * modules the profile names that an administrator turned off.
+ * answers" and one entry per module (its state dot, description, last
+ * answer, whether the profile preselected it), then the modules the profile
+ * names that an administrator turned off.
  *
  * The checkbox stages a module for Run; the entry itself opens it on the
  * right. value-intelligence.js keeps the dot, the state and the counts.
@@ -57,7 +57,7 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
             <span class="vp-e-railrow-foot" data-vp-e-allsub>
                 <?= h($heldCount > 0
                     ? sprintf(__n('%s answer', '%s answers', $heldCount), number_format($heldCount))
-                    : __('Nothing run yet')) ?>
+                    : __('No answers yet')) ?>
             </span>
         </button>
     </div>
@@ -66,7 +66,6 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
         <?php
         $mine = isset($picked[$module['name']]);
         $runType = $mine ? $picked[$module['name']] : $module['type'];
-        $local = isset($module['locality']) && $module['locality'] === 'local';
         $stored = isset($module['stored']) ? $module['stored'] : null;
         $inFlight = $stored !== null && !$stored['held'];
         ?>
@@ -75,7 +74,6 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
                 <input type="checkbox" class="form-check-input"
                        data-vp-e-select="<?= h($module['name']) ?>"
                        data-vp-e-seltype="<?= h($runType) ?>"
-                       data-vp-e-external="<?= $local ? '0' : '1' ?>"
                        <?= $mine ? 'checked' : '' ?>
                        <?= $canRun ? '' : 'disabled' ?>
                        aria-label="<?= h(sprintf(__('Select %s'), $module['name'])) ?>">
@@ -90,15 +88,6 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
                     <span class="vp-e-railrow-desc" title="<?= h($module['description']) ?>"><?= h($module['description']) ?></span>
                 <?php endif; ?>
                 <span class="vp-e-railrow-foot">
-                    <?php if ($local): ?>
-                        <span class="vp-e-where is-local" title="<?= h(__('The module answers from data on this instance.')) ?>">
-                            <i class="fas fa-house" aria-hidden="true"></i><?= h(__('local')) ?>
-                        </span>
-                    <?php else: ?>
-                        <span class="vp-e-where is-out" title="<?= h(__('Running it sends the value outside this instance.')) ?>">
-                            <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i><?= h(__('leaves the instance')) ?>
-                        </span>
-                    <?php endif; ?>
                     <span class="vp-e-railrow-state" data-vp-e-state>
                         <?php if ($inFlight): ?>
                             <?= h(__('being asked')) ?>

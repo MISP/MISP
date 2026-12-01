@@ -208,31 +208,15 @@ $headerExtra .= $service['reachable']
      data-vp-e-n-many="<?= h(__('%s elements')) ?>"
      data-vp-e-n-capped="<?= h(__('%1$s of %2$s')) ?>"
      data-vp-e-of="<?= h(__('%1$s of %2$s')) ?>"
-     <?php
-     /*
-      * The merged pane's two sentences for the state this tab can now
-      * open in: answers held and nothing opened. Built from a format
-      * string the server hands over, like the Overview panel's count,
-      * so the wording is translated once and the browser cannot
-      * invent a second phrasing of it.
-      */
-     ?>
+     <?php // All answers' wording, handed over so it is translated once. ?>
+     data-vp-e-a-none="<?= h(__('No answers yet')) ?>"
      data-vp-e-a-one="<?= h(__('%s answer')) ?>"
      data-vp-e-a-many="<?= h(__('%s answers')) ?>"
-     data-vp-e-a-drawn-one="<?= h(__('%s answer, drawn here.')) ?>"
-     data-vp-e-a-drawn-many="<?= h(__('%s answers, drawn here.')) ?>"
-     <?php
-     /*
-      * And what a held answer nothing draws says in the merged pane.
-      * It is there so the count of answers in this pane is the count
-      * of answers in the store, rather than the count of the ones
-      * that happened to have a renderer.
-      */
-     ?>
-     data-vp-e-a-rows="<?= h(__('Answered in rows — open this module'
-        . ' to read them.')) ?>"
-     data-vp-e-a-open="<?= h(__('Open')) ?>"
-     data-vp-e-a-more="<?= h(__('%s more in this module\'s own pane.')) ?>"
+     data-vp-e-a-title-one="<?= h(__('Answer from %s module')) ?>"
+     data-vp-e-a-title-many="<?= h(__('Answers from %s modules')) ?>"
+     data-vp-e-a-rows="<?= h(__('No summary for this answer. Open the'
+        . ' module to see what it returned.')) ?>"
+     data-vp-e-a-open="<?= h(__('View findings')) ?>"
      <?php
      /*
       * **The plan travels with the panel that acts on it** (phase 11
@@ -245,8 +229,8 @@ $headerExtra .= $service['reachable']
       * endpoint, which is the whole point of that mode: it serves a
       * kept answer when there is one and asks the module when there is
       * not, so the page never has to decide which of those it is
-      * about to get. A `fresh` request sends nothing outside the
-      * instance and comes back in about a tenth of a second.
+      * about to get. A `fresh` request asks no module and comes back
+      * in about a tenth of a second.
       *
       * Without this the tab that the Overview has already filled would
       * open on *Nothing has been queried* while the store held every
@@ -333,7 +317,6 @@ $headerExtra .= $service['reachable']
                     'This says nothing about which modules exist or'
                     . ' whether they would have anything to report —'
                     . ' the list itself is what could not be read.'
-                    . ' Nothing has been sent anywhere.'
                 )) ?>
             </div>
             <?php if (!empty($service['error'])): ?>
@@ -354,8 +337,8 @@ $headerExtra .= $service['reachable']
             <div class="vp-et-inline-prose">
                 <?= h(__(
                     'Modules are matched on an attribute type, and MISP could'
-                    . ' not read one from this value. Pick the type you mean:'
-                    . ' that lists the modules taking it, and sends nothing.'
+                    . ' not read one from this value. Pick the type you mean'
+                    . ' to list the modules that take it.'
                 )) ?>
             </div>
             <?= $this->element(
@@ -378,7 +361,6 @@ $headerExtra .= $service['reachable']
                     'Enrichment modules accept attribute types. You hold'
                     . ' no occurrence of this value to take one from, and'
                     . ' MISP could not read one from the value itself.'
-                    . ' Nothing has been sent anywhere.'
                 )) ?>
             </div>
         </div>
@@ -421,8 +403,8 @@ $headerExtra .= $service['reachable']
                     <div class="vp-e-detail">
                         <div class="vp-e-d-title"><?= h(__('Pick a module')) ?></div>
                         <div class="vp-e-d-desc"><?= h(__(
-                            'Opening a module on the left shows where the value would go and what it said, if it was asked. '
-                            . 'Nothing has been sent for this value yet; an answer is kept for your organisation, so opening this value again does not ask again.'
+                            'Pick a module on the left to run it or read its last answer. '
+                            . 'Answers are kept for your organisation, so coming back to this value does not ask the module again.'
                         )) ?></div>
                     </div>
                 </div>
@@ -431,10 +413,10 @@ $headerExtra .= $service['reachable']
                     <div class="vp-e-detail">
                         <div class="vp-e-d-head">
                             <div>
-                                <div class="vp-e-d-title" data-vp-e-allhead><?= h(__('Nothing has been opened here yet.')) ?></div>
+                                <div class="vp-e-d-title" data-vp-e-allhead><?= h(__('No answers yet')) ?></div>
                                 <div class="vp-e-d-desc"><?= h(__(
-                                    'Every answer your organisation holds for this value, side by side. '
-                                    . 'Open a module for the attributes and objects it found.'
+                                    'A summary of what each module returned for this value. '
+                                    . 'Open a module to see every attribute and object it found.'
                                 )) ?></div>
                             </div>
                             <?php if ($this->Acl->canAccess('values', 'newEvent')): ?>

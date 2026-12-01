@@ -1,6 +1,5 @@
 <?php
 
-App::uses('ModuleLocality', 'Tools');
 
 /**
  * The profile's enrichment declaration, met with what the instance
@@ -59,22 +58,6 @@ App::uses('ModuleLocality', 'Tools');
  * filing `virustotal` under `ip-dst` said which question they wanted
  * asked. It falls back to the row's own default type when the
  * declaration cannot be honoured.
- *
- * ## Locality is a badge, not a gate
- *
- * `ModuleLocality` says whether asking a module tells somebody outside
- * the instance, and the tab shows it per module, because a reader
- * deciding whether to press run is owed that. It withholds nothing.
- *
- * **There is no locality posture.** A posture would gate the one thing
- * that never needs gating: a module not marked `auto` runs only on a
- * press, so a module arriving unticked and a module arriving ticked
- * both send exactly nothing until the reader acts, and the setting
- * would buy a whole vocabulary of refusal in exchange for saving a
- * click. `never` is the reader refusing a module outright, and it is
- * enforced where a run happens. A stored `locality_posture` or
- * `cost_posture` key is ignored rather than migrated: it selects
- * nothing, so there is nothing to carry.
  *
  * ## `max_age_hours` is the reuse window
  *
@@ -627,8 +610,7 @@ class ValueEnrichmentTool
                 __(
                     'The modules service did not answer, so none of'
                     . ' these could be checked against what this'
-                    . ' instance offers. Nothing has been selected and'
-                    . ' nothing has been sent anywhere.'
+                    . ' instance offers. Nothing has been selected.'
                 )
             );
             return $out;
@@ -660,7 +642,6 @@ class ValueEnrichmentTool
                 );
                 continue;
             }
-            $locality = self::localityOf($eligible[$name], $name);
             $runType = self::runType($eligible[$name], $decTypes);
             $state = self::stateFor($plan, $name, $runType);
             $entry = array(
@@ -668,8 +649,6 @@ class ValueEnrichmentTool
                 'type' => $runType,
                 'declared_for' => $decTypes,
                 'state' => $state,
-                'locality' => $locality['locality'],
-                'locality_source' => $locality['source'],
             );
             if ($state === self::STATE_NEVER) {
                 $out['refused'][] = $entry;
@@ -948,36 +927,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * The row's locality, and only the map's when the row has none.
-     *
-     * **One fact, one producer.** The catalogue row already carries
-     * this — the rail chips it and the tray counts it — and computing
-     * it a second time here would be the page's oldest hazard in a new
-     * place: a number in one part of the frame fed by a different code
-     * path from the panel it summarises. So the chip on the
-     * rail and the count in the tray are literally the same value.
-     *
-     * The fall-back is for a caller with no catalogue — the editor
-     * resolves a declaration against no value at all.
-     *
-     * @param array $row A catalogue row
-     * @param string $name
-     * @return array
-     */
-    private static function localityOf(array $row, $name)
-    {
-        if (!empty($row['locality'])) {
-            return array(
-                'locality' => $row['locality'],
-                'source' => isset($row['locality_source'])
-                    ? $row['locality_source']
-                    : ModuleLocality::SOURCE_UNKNOWN,
-            );
-        }
-        return ModuleLocality::resolve($name);
-    }
-
-    /**
      * The type a selection would run under: the declared one where the
      * module accepts it, else the row's own default.
      *
@@ -1142,7 +1091,6 @@ class ValueEnrichmentTool
             $out[] = array(
                 'module' => $entry['name'],
                 'type' => $entry['type'],
-                'locality' => $entry['locality'],
                 'disposition' => $how,
                 /*
                  * Age and counts, never `user_id`. The Overview
@@ -1466,31 +1414,6 @@ class ValueEnrichmentTool
         return isset($facts[$key]) && is_array($facts[$key])
             ? $facts[$key]
             : array();
-    }
-
-    /**
-     * How much of what arrived ticked would leave the instance if the
-     * reader pressed run.
-     *
-     * Used by the strip, and separate from `resolve()` because it is a
-     * statement about the **selection** rather than about the
-     * declaration: a selection that is entirely local has nothing to
-     * warn about, and one carrying an external module is where the
-     * tray's own "queries leave this instance" line is the whole
-     * warning.
-     *
-     * @param array $resolved From resolve
-     * @return int How many pre-selected modules leave the instance
-     */
-    public static function leavingCount(array $resolved)
-    {
-        $n = 0;
-        foreach ($resolved['selected'] as $entry) {
-            if ($entry['locality'] !== ModuleLocality::LOCAL) {
-                $n++;
-            }
-        }
-        return $n;
     }
 
     /**

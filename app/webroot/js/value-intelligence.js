@@ -4608,22 +4608,8 @@
     }
 
     /**
-     * What the current selection commits to.
-     *
-     * Phase 12 priced it in quota and third-party exposure; **neither
-     * has any source** — module introspection carries a name, its
-     * accepted types, a description, its kinds and its config keys,
-     * and nothing about money or rate limits. So the tray states the
-     * one cost that is knowable and is the same thing the reader is
-     * agreeing to: how many separate queries leave the building.
-     *
-     * **Phase 7 made that number per module rather than per
-     * selection.** `ModuleLocality` says which modules answer without
-     * anything leaving the instance, so three local selections no
-     * longer claim three outbound queries. A box reads `0` only for a
-     * module known to answer from inside: everything else is presumed
-     * to leave, which is what an enrichment module does unless
-     * somebody has established otherwise.
+     * Keep the selection's counts, the Run button and the select-all box
+     * in step with the ticked rows.
      *
      * @param {Element} panel
      */
@@ -4636,12 +4622,6 @@
             }
         });
 
-        /*
-         * The tray's cost line went in 2026-09-21 — the panel header
-         * already says how many of the selection would leave the
-         * instance, and every rail row carries its own locality — so
-         * what is kept in step here is the two counts and the button.
-         */
         setText(panel, '[data-vp-e-picked]', picked);
         setText(panel, '[data-vp-e-runcount]', picked);
 
@@ -4659,9 +4639,6 @@
             all.indeterminate = picked > 0 && picked < boxes.length;
         }
     }
-
-    // Rows of one module the merged pane copies, as many as a pane opens on.
-    var ENRICH_MERGED_ROWS = 200;
 
     /**
      * @param {Element} root
@@ -4699,26 +4676,12 @@
     }
 
     /**
-     * Rebuild the merged pane from the answers already on the page.
+     * Rebuild All answers from the widgets the module panes hold.
      *
-     * `E2`'s one addition to the direction it came from: the rail
-     * costs the reader cross-module reading and this buys it back. It
-     * clones what the module panes hold rather than asking for
-     * anything, so it costs no request and **cannot disagree with the
-     * panes it merges**.
-     *
-     * It used to say *this visit*, which was exact while the tab had
-     * no memory and became a lie in phase 11: a pane can now hold an
-     * answer a colleague fetched yesterday, and the merged view says
-     * *open on this page* because that is the span it actually
-     * describes. Which of them was queried just now is the profile
-     * strip's sentence, not this one's.
-     *
-     * **And it runs once on load**, because the panes are no longer
-     * empty when they arrive: every held answer is drawn into its own
-     * pane server-side, so there is something to merge before a reader
-     * has pressed anything. That is what lets this be the pane the tab
-     * opens on rather than a pane that fills as they work.
+     * It is the digest: widgets only, never the returned rows, which
+     * stay in each module's own pane. It clones rather than asks, so it
+     * costs no request and cannot disagree with the panes. It runs on
+     * load too, since held answers arrive drawn.
      *
      * @param {Element} panel
      */
@@ -4729,7 +4692,6 @@
         }
         body.innerHTML = '';
         var groups = 0;
-        var elements = 0;
         panel.querySelectorAll('[data-vp-e-pane]').forEach(function (pane) {
             var name = pane.dataset.vpEPane;
             if (name === '__none' || name === '__all') {
@@ -4748,9 +4710,8 @@
                 return;
             }
             var shapes = pane.querySelectorAll('[data-vp-e-shape]');
-            var items = pane.querySelectorAll('[data-vp-e-item]');
             var held = pane.hasAttribute('data-vp-e-held');
-            if (!shapes.length && !items.length && !held) {
+            if (!shapes.length && !result && !held) {
                 return;
             }
             groups++;
@@ -4766,21 +4727,22 @@
             open.type = 'button';
             open.className = 'vp-e-allopen';
             open.dataset.vpEPick = name;
-            open.textContent = panel.dataset.vpEAOpen || 'Open';
+            open.textContent = panel.dataset.vpEAOpen || 'View findings';
             group.appendChild(open);
             body.appendChild(group);
 
-            if (!shapes.length && !items.length) {
+            if (!shapes.length) {
                 /*
-                 * An answer nothing draws and nobody has opened. It is
-                 * named rather than dropped, because the tab's badge
-                 * counts answers in the store and this pane would
-                 * otherwise be short by exactly this one.
+                 * An answer no widget draws. It is named rather than
+                 * dropped, because the tab's badge counts answers in
+                 * the store and this pane would otherwise be short by
+                 * exactly this one.
                  */
                 var note = document.createElement('div');
                 note.className = 'vp-e-cold-prose vp-e-allnote';
                 note.textContent = panel.dataset.vpEARows
-                    || 'Answered in rows — open this module to read them.';
+                    || 'No summary for this answer. Open the module to'
+                        + ' see what it returned.';
                 body.appendChild(note);
             }
             if (shapes.length) {
@@ -4859,63 +4821,52 @@
                         }
                     });
             }
-            // A pane showing everything kept is not copied whole: the
-            // merge would hold its thousands of rows a second time.
-            var merged = Array.prototype.slice.call(items, 0, ENRICH_MERGED_ROWS);
-            merged.forEach(function (item) {
-                elements++;
-                body.appendChild(item.cloneNode(true));
-            });
-            if (items.length > merged.length) {
-                var rest = document.createElement('div');
-                rest.className = 'vp-e-cold-prose vp-e-allnote';
-                rest.textContent = (panel.dataset.vpEAMore
-                    || '%s more in this module\'s own pane.').replace(
-                    '%s',
-                    (items.length - merged.length).toLocaleString('en-US')
-                );
-                body.appendChild(rest);
-            }
         });
 
+        var d = panel.dataset;
         var sub = panel.querySelector('[data-vp-e-allsub]');
         var head = panel.querySelector('[data-vp-e-allhead]');
         if (groups === 0) {
-            if (sub) { sub.textContent = 'Nothing open yet'; }
-            if (head) {
-                head.textContent = 'Nothing has been opened here yet.';
-            }
+            var none = d.vpEANone || 'No answers yet';
+            if (sub) { sub.textContent = none; }
+            if (head) { head.textContent = none; }
             return;
         }
-        /*
-         * Two sentences for two states, because they answer different
-         * questions. Before anything is opened this pane is every
-         * answer the store holds, drawn, and counting *0 elements*
-         * over five widgets would be counting the wrong thing. Once
-         * rows are open it is the cross-module reading the rail costs,
-         * which is what the element count is for.
-         */
-        if (elements === 0) {
-            var drawn = (groups === 1
-                ? panel.dataset.vpEADrawnOne
-                : panel.dataset.vpEADrawnMany) || '%s answers, drawn here.';
-            var label = (groups === 1
-                ? panel.dataset.vpEAOne
-                : panel.dataset.vpEAMany) || '%s answers';
-            if (sub) { sub.textContent = label.replace('%s', groups); }
-            if (head) { head.textContent = drawn.replace('%s', groups); }
-            return;
-        }
-        var summary = elements + (elements === 1
-            ? ' element across ' : ' elements across ')
-            + groups + (groups === 1 ? ' module' : ' modules');
-        if (sub) {
-            sub.textContent = summary;
-        }
-        if (head) {
-            head.textContent = summary + ', open here.';
-        }
+        var label = (groups === 1 ? d.vpEAOne : d.vpEAMany) || '%s answers';
+        var title = (groups === 1 ? d.vpEATitleOne : d.vpEATitleMany)
+            || 'Answers from %s modules';
+        if (sub) { sub.textContent = label.replace('%s', groups); }
+        if (head) { head.textContent = title.replace('%s', groups); }
     }
+
+    /**
+     * Load the stored answers whose rows are not on the page yet, as
+     * *Show the answer* does: no module is asked. One at a time, since
+     * each request spends the use-once token the previous one returned.
+     *
+     * @param {Element} panel
+     * @return {Promise}
+     */
+    function loadStoredAnswers(panel) {
+        var buttons = [...panel.querySelectorAll('[data-vp-e-pane][data-vp-e-held]')]
+            .filter(function (pane) {
+                return !pane.querySelector('[data-vp-e-result]');
+            })
+            .map(function (pane) {
+                return pane.querySelector('[data-vp-e-run][data-vp-e-mode="stored"]');
+            })
+            .filter(function (button) {
+                return button && !button.disabled;
+            });
+        return buttons.reduce(function (chain, button) {
+            return chain.then(function () {
+                return enrichAsk(panel, button.dataset.vpERun,
+                    button.dataset.vpEType, 'stored');
+            });
+        }, Promise.resolve());
+    }
+    window.VP = window.VP || {};
+    window.VP.enrich = { loadStored: loadStoredAnswers };
 
     /**
      * Open or shut one object's attribute table: an object drawn as the
@@ -6031,8 +5982,8 @@
     /**
      * Fire the modules the profile marked `auto`.
      *
-     * **The one place on this page where a query leaves the instance
-     * without a press**, and it takes two separate acts to reach: an
+     * **The one place on this page where a module is asked without a
+     * press**, and it takes two separate acts to reach: an
      * analyst marking a module `auto` in their Analyst Profile, and an
      * administrator setting
      * `Plugin.ValueIntelligence_enrichment_auto_run` to something other

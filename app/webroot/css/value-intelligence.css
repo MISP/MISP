@@ -7039,26 +7039,6 @@ tr.vp-rel-k-external > td:first-child {
     cursor: help;
 }
 
-/* Where the value goes when the module runs. */
-.vp-e-where {
-    display: inline-flex;
-    align-items: center;
-    gap: .3rem;
-    font-weight: 600;
-}
-
-.vp-e-where > i {
-    font-size: .68rem;
-}
-
-.vp-e-where.is-local {
-    color: var(--vp-e-ok-ink);
-}
-
-.vp-e-where.is-out {
-    color: var(--bs-warning-text-emphasis);
-}
-
 .vp-e-railoff {
     display: flex;
     gap: .45rem;
@@ -7242,14 +7222,6 @@ tr.vp-rel-k-external > td:first-child {
     border: 1px solid var(--bs-border-color);
     border-radius: .375rem;
     background: var(--bs-body-bg);
-}
-
-.vp-e-flow-node.is-local > i {
-    color: var(--vp-e-ok-ink);
-}
-
-.vp-e-flow-node.is-out > i {
-    color: var(--bs-warning-text-emphasis);
 }
 
 .vp-e-flow-value {

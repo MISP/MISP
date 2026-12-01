@@ -92,62 +92,124 @@
             return false;
         }
 
-        // A Pick all covers its answer, or its pane, less the rows a filter hides.
-        function rowsFor(btn) {
-            var scope = btn.closest('[data-vp-e-result]') || btn.closest('[data-vp-e-pane]');
-            if (!scope) {
-                return [];
-            }
-            var seen = Object.create(null);
-            return Array.prototype.filter.call(scope.querySelectorAll('[data-vp-ne-fp]'), function (row) {
-                var fp = row.getAttribute('data-vp-ne-fp');
-                if (seen[fp] || hiddenWithin(row, scope)) {
+        // All answers shows widgets only, so its Pick all reads every module's own pane.
+        function allPanel(btn) {
+            return btn.closest('[data-vp-e-pane="__all"]') ? btn.closest('[data-vp-enrich]') : null;
+        }
+
+        // A stored answer whose rows are not on the page yet, and that can be loaded.
+        function unloaded(panel) {
+            return Array.prototype.some.call(panel.querySelectorAll('[data-vp-e-pane][data-vp-e-held]'), function (pane) {
+                if (pane.querySelector('[data-vp-e-result]')) {
                     return false;
                 }
-                seen[fp] = true;
-                return true;
+                var show = pane.querySelector('[data-vp-e-run][data-vp-e-mode="stored"]');
+                return !!(show && !show.disabled);
             });
         }
 
+        // A Pick all covers its answer, or its pane, less the rows a filter hides.
+        function rowsFor(btn) {
+            var panel = allPanel(btn);
+            var scopes;
+            if (panel) {
+                scopes = Array.prototype.filter.call(panel.querySelectorAll('[data-vp-e-pane]'), function (pane) {
+                    var name = pane.getAttribute('data-vp-e-pane');
+                    return name !== '__all' && name !== '__none';
+                });
+            } else {
+                var scope = btn.closest('[data-vp-e-result]') || btn.closest('[data-vp-e-pane]');
+                scopes = scope ? [scope] : [];
+            }
+            var seen = Object.create(null);
+            var rows = [];
+            scopes.forEach(function (scope) {
+                scope.querySelectorAll('[data-vp-ne-fp]').forEach(function (row) {
+                    var fp = row.getAttribute('data-vp-ne-fp');
+                    if (!seen[fp] && !hiddenWithin(row, scope)) {
+                        seen[fp] = true;
+                        rows.push(row);
+                    }
+                });
+            });
+            return rows;
+        }
+
         function paintPickAll(btn, set) {
+            if (btn.hasAttribute('data-vp-ne-busy')) {
+                return;
+            }
             var rows = rowsFor(btn);
-            var on = rows.length > 0 && rows.every(function (row) {
+            var panel = allPanel(btn);
+            var more = panel !== null && unloaded(panel);
+            var on = !more && rows.length > 0 && rows.every(function (row) {
                 return set[row.getAttribute('data-vp-ne-fp')] === true;
             });
-            btn.classList.toggle('d-none', rows.length === 0);
+            btn.classList.toggle('d-none', rows.length === 0 && !more);
             btn.classList.toggle('btn-primary', on);
             btn.classList.toggle('btn-outline-primary', !on);
             btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            btn.title = fmt(on ? d.unpickAllTitle : d.pickAllTitle, rows.length);
+            if (panel === null) {
+                btn.title = fmt(on ? d.unpickAllTitle : d.pickAllTitle, rows.length);
+            } else if (more) {
+                btn.title = d.pickEveryTitle;
+            } else {
+                btn.title = fmt(on ? d.unpickEveryTitle : d.pickEveryTitleN, rows.length);
+            }
             var icon = btn.querySelector('i');
             if (icon) {
                 icon.className = 'fas ' + (on ? 'fa-check' : 'fa-plus');
             }
             var label = btn.querySelector('[data-vp-ne-pick-all-label]');
             if (label) {
-                label.textContent = on ? d.allPicked : d.pickAll;
+                label.textContent = on ? d.allPicked
+                    : (panel !== null && !more ? fmt(d.pickAllN, rows.length) : d.pickAll);
             }
         }
 
+        function addRows(rows) {
+            var set = pickedSet();
+            rows.forEach(function (row) {
+                var fp = row.getAttribute('data-vp-ne-fp');
+                if (!set[fp] && picks.length < max) {
+                    picks.push(entry(row));
+                    set[fp] = true;
+                }
+            });
+            save();
+        }
+
         function togglePickAll(btn) {
+            if (btn.hasAttribute('data-vp-ne-busy')) {
+                return;
+            }
+            var panel = allPanel(btn);
+            if (panel !== null && unloaded(panel) && window.VP && window.VP.enrich) {
+                btn.setAttribute('data-vp-ne-busy', '');
+                btn.disabled = true;
+                var label = btn.querySelector('[data-vp-ne-pick-all-label]');
+                if (label) {
+                    label.textContent = d.pickAllLoading;
+                }
+                window.VP.enrich.loadStored(panel).then(function () {
+                    btn.removeAttribute('data-vp-ne-busy');
+                    btn.disabled = false;
+                    addRows(rowsFor(btn));
+                });
+                return;
+            }
             var rows = rowsFor(btn);
             var set = pickedSet();
             var every = rows.every(function (row) {
                 return set[row.getAttribute('data-vp-ne-fp')] === true;
             });
-            if (every) {
-                var drop = Object.create(null);
-                rows.forEach(function (row) { drop[row.getAttribute('data-vp-ne-fp')] = true; });
-                picks = picks.filter(function (p) { return !drop[p.fp]; });
-            } else {
-                rows.forEach(function (row) {
-                    var fp = row.getAttribute('data-vp-ne-fp');
-                    if (!set[fp] && picks.length < max) {
-                        picks.push(entry(row));
-                        set[fp] = true;
-                    }
-                });
+            if (!every) {
+                addRows(rows);
+                return;
             }
+            var drop = Object.create(null);
+            rows.forEach(function (row) { drop[row.getAttribute('data-vp-ne-fp')] = true; });
+            picks = picks.filter(function (p) { return !drop[p.fp]; });
             save();
         }
 
