@@ -54,6 +54,9 @@ class AttributeValueValueFieldDbTest extends TestCase
     /** @var bool */
     private $fullDebug;
 
+    /** @var array */
+    private $admin;
+
     /** @var array spl_object_id => the virtual fields it had */
     private $virtualFields = [];
 
@@ -68,6 +71,7 @@ class AttributeValueValueFieldDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AppModel', 'Model');
             App::uses('AttributeValue', 'Model');
@@ -85,11 +89,9 @@ class AttributeValueValueFieldDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->db->begin();
         $this->token = 'avvf' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $fixture = new DbFixture();
+        $this->admin = $fixture->admin();
+        $this->event = $fixture->event($this->admin);
         $this->createFixture();
         $this->hideTextColumnsAndValueField();
         $this->db->fullDebug = true;
@@ -354,7 +356,7 @@ class AttributeValueValueFieldDbTest extends TestCase
 
     public function testFetchAttributesSortsAndReadsTheDictionary()
     {
-        $user = ClassRegistry::init('User')->getAuthUser(1);
+        $user = $this->admin;
 
         $results = $this->attribute->fetchAttributes($user, [
             'conditions' => ['Attribute.id' => $this->attributeIds()],
@@ -489,7 +491,7 @@ class AttributeValueValueFieldDbTest extends TestCase
 
     public function testFetchEventRowsHoldTheKeysOf2x()
     {
-        $user = ClassRegistry::init('User')->getAuthUser(1);
+        $user = $this->admin;
 
         $events = $this->attribute->Event->fetchEvent($user, ['eventid' => $this->event['id']]);
 

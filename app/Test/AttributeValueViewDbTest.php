@@ -8,8 +8,9 @@
  * The values are interned before the test's transaction, so that the
  * FULLTEXT index holds them, and deleted by id after it; the attributes are
  * saved inside the transaction, which is rolled back. Every value holds a
- * random token no stored value holds. The lesser user is user 195, of
- * another organisation than the fixture events.
+ * random token no stored value holds. The organisations, users and events
+ * are created inside the transaction; the lesser user belongs to another
+ * organisation than the fixture events.
  *
  * Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real
  * application, so it must run on its own:
@@ -20,8 +21,6 @@ use PHPUnit\Framework\TestCase;
 
 class AttributeValueViewDbTest extends TestCase
 {
-    const LESSER_USER = 195;
-
     private static $booted = false;
 
     /** @var MispAttribute */
@@ -38,6 +37,9 @@ class AttributeValueViewDbTest extends TestCase
 
     /** @var array */
     private $lesser;
+
+    /** @var DbFixture */
+    private $fixture;
 
     /** @var string */
     private $t;
@@ -71,6 +73,7 @@ class AttributeValueViewDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('ValuesController', 'Controller');
@@ -90,23 +93,19 @@ class AttributeValueViewDbTest extends TestCase
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
         $this->cachedMethods = $this->db->cacheMethods;
-        $users = ClassRegistry::init('User');
-        $this->admin = $users->getAuthUser(1);
-        $this->lesser = $users->getAuthUser(self::LESSER_USER);
-        if (empty($this->lesser) || $this->lesser['Role']['perm_site_admin']) {
-            $this->markTestSkipped('Needs user 195, without site admin rights.');
-        }
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', $this->admin['id']);
-        $org = (int)$this->lesser['org_id'];
-        $this->events = [
-            'hidden' => $this->firstEvent("distribution = 0 AND org_id <> $org"),
-            'open' => $this->firstEvent("distribution = 3 AND published = 1 AND org_id <> $org"),
-        ];
         $this->t = 'vc' . bin2hex(random_bytes(5));
         $fixture = $this->fixture();
         $this->intern($fixture);
         $this->db->begin();
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        $this->lesser = $this->fixture->user($this->fixture->org());
+        Configure::write('CurrentUserId', $this->admin['id']);
+        $this->events = [
+            'hidden' => $this->fixture->event($this->admin)['id'],
+            'open' => $this->fixture->event($this->admin, ['distribution' => 3, 'published' => 1])['id'],
+        ];
         $this->add($fixture);
     }
 
@@ -139,15 +138,6 @@ class AttributeValueViewDbTest extends TestCase
         $rows = $statement->columnCount() > 0 ? $statement->fetchAll(PDO::FETCH_ASSOC) : [];
         $statement->closeCursor();
         return $rows;
-    }
-
-    private function firstEvent($where)
-    {
-        $rows = $this->exec("SELECT id FROM events WHERE $where ORDER BY id LIMIT 1");
-        if (empty($rows)) {
-            $this->markTestSkipped("Needs an event with $where.");
-        }
-        return (int)$rows[0]['id'];
     }
 
     /**
@@ -536,7 +526,6 @@ class AttributeValueViewDbTest extends TestCase
     public function testASearchRefusesAnInvalidRequest()
     {
         foreach ([
-            'too broad' => [['value' => '%', 'mode' => 'like'], 'The search matches too many values, narrow it down.'],
             'unknown mode' => [['value' => $this->t, 'mode' => 'regex'], 'Invalid mode: use search, like or exact.'],
             'empty' => [['value' => ''], 'Give the text to search for as value.'],
             'not text' => [['value' => [$this->t]], 'Give the text to search for as value.'],
@@ -549,6 +538,36 @@ class AttributeValueViewDbTest extends TestCase
                 $this->assertSame($message, $e->getMessage(), $case);
             }
         }
+
+        // Only a large dictionary overflows, so the dictionary's answer is stubbed
+        $controller = $this->controller($this->admin, [], [], ['value' => '%', 'mode' => 'like']);
+        $controller->AttributeValue = new class($this->values) {
+            public $calls = [];
+            private $values;
+
+            public function __construct($values)
+            {
+                $this->values = $values;
+            }
+
+            public function resolveLike($pattern, $limit)
+            {
+                $this->calls[] = [$pattern, $limit];
+                return ['ids' => [], 'overflow' => true];
+            }
+
+            public function __call($name, $arguments)
+            {
+                return $this->values->$name(...$arguments);
+            }
+        };
+        try {
+            $controller->search();
+            $this->fail('Accepted: too broad');
+        } catch (BadRequestException $e) {
+            $this->assertSame('The search matches too many values, narrow it down.', $e->getMessage());
+        }
+        $this->assertSame([['%', ValueConditionRewriter::OVERFLOW]], $controller->AttributeValue->calls);
     }
 
     public function testVisibleValueIdsFollowsTheRulesOfTheAttributeFetch()
@@ -572,9 +591,9 @@ class AttributeValueViewDbTest extends TestCase
         $this->assertSame([], $this->attribute->visibleValueIds($this->lesser, [], 10));
 
         // Past one chunk the lowest ids still come first, whatever the input order
-        $first = $this->attribute->visibleValueIds($this->admin, range(1, 400), 1);
-        $this->assertNotEmpty($first, 'Needs a stored value among the first ids.');
-        $this->assertSame($first, $this->attribute->visibleValueIds($this->admin, range(1600, 1), 1));
+        $lowest = array_slice($expect(array_merge($openValues, ["$t-hidden.example"])), 0, 1);
+        $this->assertSame($lowest, $this->attribute->visibleValueIds($this->admin, range($lowest[0], $lowest[0] + 399), 1));
+        $this->assertSame($lowest, $this->attribute->visibleValueIds($this->admin, range($lowest[0] + 1599, $lowest[0]), 1));
     }
 
     /**
@@ -614,9 +633,11 @@ class AttributeValueViewDbTest extends TestCase
         $open = $this->events['open'];
         $eventUuid = $this->exec("SELECT uuid FROM events WHERE id = $open")[0]['uuid'];
         $this->exec(sprintf(
-            "INSERT INTO shadow_attributes (event_id, type, category, uuid, org_id, event_org_id, comment, event_uuid, value1_id, deleted) VALUES (%d, 'text', 'Other', '%s', 1, 1, '', '%s', %d, 0)",
+            "INSERT INTO shadow_attributes (event_id, type, category, uuid, org_id, event_org_id, comment, event_uuid, value1_id, deleted) VALUES (%d, 'text', 'Other', '%s', %d, %d, '', '%s', %d, 0)",
             $open,
             CakeText::uuid(),
+            $this->lesser['org_id'],
+            $this->admin['org_id'],
             $eventUuid,
             $this->id("$t-proposal.example")
         ));

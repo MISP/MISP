@@ -56,6 +56,7 @@ class AttributeValueEngineDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('ValueFacetTool', 'Tools');
@@ -67,7 +68,6 @@ class AttributeValueEngineDbTest extends TestCase
         $this->db = $this->attribute->getDataSource();
         $this->mysql = $this->db instanceof Mysql;
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', 1);
         $this->t = 've' . bin2hex(random_bytes(5));
     }
 
@@ -209,11 +209,13 @@ class AttributeValueEngineDbTest extends TestCase
 
     public function testAFindMatchesThroughTheRewriter()
     {
-        $event = (int)$this->exec('SELECT MIN(id) AS id FROM events')[0]['id'];
-        $this->assertGreaterThan(0, $event);
         $value = "$this->t-Rewritten.example";
         $this->db->begin();
         try {
+            $fixture = new DbFixture();
+            $admin = $fixture->admin();
+            Configure::write('CurrentUserId', $admin['id']);
+            $event = $fixture->event($admin)['id'];
             $this->attribute->create();
             $this->assertNotFalse($this->attribute->save(['Attribute' => [
                 'event_id' => $event,
@@ -238,7 +240,6 @@ class AttributeValueEngineDbTest extends TestCase
             $this->assertSame($stored, $row['Attribute']['value']);
             // A raw statement: its row nests differently on the two drivers
             $valueId = $this->values->idsOf([$stored])[$stored];
-            $admin = ClassRegistry::init('User')->getAuthUser(1);
             $this->assertSame([$valueId], $this->attribute->visibleValueIds($admin, [$valueId], 10));
         } finally {
             $this->db->rollback();

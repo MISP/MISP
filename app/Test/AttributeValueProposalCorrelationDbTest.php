@@ -5,8 +5,9 @@
  * proposal as uncorrelated, and the recorrelation action, job and command are
  * gone.
  *
- * The event-delete test creates its own event, attribute and proposal in a
- * transaction that is rolled back, then deletes what it created by id.
+ * The acting admin is created outside any transaction and deleted by id after
+ * the test; the event-delete test creates its own event, attribute and
+ * proposal in a transaction that is rolled back, then deletes them by id.
  * Skipped unless ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real
  * application, so it must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValueProposalCorrelationDbTest.php
@@ -34,6 +35,12 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
     /** @var int|null */
     private $eventId = null;
 
+    /** @var DbFixture */
+    private $fixture;
+
+    /** @var array */
+    private $admin;
+
     /** @var bool */
     private $fullDebug;
 
@@ -47,6 +54,7 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -54,7 +62,6 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
             AttributeValue::$strictConditions = true;
             self::$booted = true;
         }
-        Configure::write('CurrentUserId', 1);
         $this->event = ClassRegistry::init('Event');
         $this->db = $this->event->getDataSource();
         if (!($this->db instanceof Mysql)) {
@@ -64,12 +71,16 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
         }
         $this->fullDebug = $this->db->fullDebug;
         $this->token = 'avpc' . bin2hex(random_bytes(4));
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        Configure::write('CurrentUserId', $this->admin['id']);
     }
 
     protected function tearDown(): void
     {
         if ($this->db) {
             $this->db->fullDebug = $this->fullDebug;
+            $this->fixture->cleanup();
         }
     }
 
@@ -98,13 +109,9 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
     {
         $this->db->begin();
         try {
-            $uuid = CakeText::uuid();
-            $this->exec(sprintf(
-                "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id) VALUES (1, 1, 1, CURDATE(), 'AV-505 fixture %s', '%s', 0, 0, 0, 4)",
-                $this->token,
-                $uuid
-            ));
-            $this->eventId = (int)$this->exec("SELECT id FROM events WHERE uuid = '$uuid'")[0]['id'];
+            $created = $this->fixture->event($this->admin, ['info' => "fixture $this->token"]);
+            $this->eventId = $created['id'];
+            $uuid = $created['uuid'];
             $attribute = ClassRegistry::init('MispAttribute');
             $attribute->create();
             $this->assertNotFalse($attribute->save(['Attribute' => [
@@ -121,8 +128,8 @@ class AttributeValueProposalCorrelationDbTest extends TestCase
             $this->assertNotFalse($proposal->save(['ShadowAttribute' => [
                 'event_id' => $this->eventId,
                 'event_uuid' => $uuid,
-                'event_org_id' => 1,
-                'org_id' => 1,
+                'event_org_id' => $created['org_id'],
+                'org_id' => $created['org_id'],
                 'old_id' => 0,
                 'type' => 'ip-dst',
                 'category' => 'Network activity',

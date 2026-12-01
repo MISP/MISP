@@ -6,7 +6,8 @@
  * exclusions and over-correlating values hide their whole group; a save
  * leaves out every spelling an exclusion matches; purging an
  * exclusion removes what the exclusion matches; the remap moves 2.x rows from
- * correlation_values to their groups. The tests create their own events, hide
+ * correlation_values to their groups. The tests create their own organisation,
+ * user and events, hide
  * the text columns from every attribute model and point the stored text away
  * from the dictionary.
  *
@@ -46,6 +47,12 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
     /** @var array name => event id */
     private $events = [];
 
+    /** @var DbFixture */
+    private $fixture;
+
+    /** @var int the organisation of the fixture events */
+    private $org;
+
     /** @var array name => attribute id */
     private $ids = [];
 
@@ -84,6 +91,7 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -109,6 +117,7 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->token = 'avcg' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
         $this->createFixture();
     }
 
@@ -130,6 +139,7 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
             $this->db->rollback();
         } finally {
             $this->deleteFixture();
+            $this->fixture->cleanup();
             ClassRegistry::init('OverCorrelatingValue')->cleanCache();
         }
     }
@@ -156,7 +166,6 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
         if (!empty($this->events)) {
             $events = implode(', ', array_map('intval', $this->events));
             $this->exec("DELETE FROM attributes WHERE event_id IN ($events)");
-            $this->exec("DELETE FROM events WHERE id IN ($events)");
         }
         if ($this->createdCorrelationValues) {
             $this->exec('DROP TABLE IF EXISTS correlation_values');
@@ -194,15 +203,10 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
+        $admin = $this->fixture->admin();
+        $this->org = (int)$admin['org_id'];
         foreach (['source', 'target', 'target2'] as $name) {
-            $uuid = CakeText::uuid();
-            $this->exec(sprintf(
-                "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, disable_correlation) VALUES (1, 1, 1, CURDATE(), 'AV-504 fixture %s %s', '%s', 0, 0, 0, 4, 0)",
-                $t,
-                $name,
-                $uuid
-            ));
-            $this->events[$name] = (int)$this->exec("SELECT id FROM events WHERE uuid = '$uuid'")[0]['id'];
+            $this->events[$name] = $this->fixture->event($admin, ['info' => "fixture $t $name"])['id'];
         }
         $long = "$t-" . str_repeat('L', 200);
         // Targets first: the first spelling saved holds a group's lowest id
@@ -569,11 +573,12 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
         }
         $insert = function ($a, $b, $valueId) use ($table) {
             $this->exec(sprintf(
-                'INSERT INTO %s (attribute_id, object_id, event_id, org_id, distribution, object_distribution, event_distribution, 1_attribute_id, 1_object_id, 1_event_id, 1_org_id, 1_distribution, 1_object_distribution, 1_event_distribution, value_id) VALUES (%d, 0, 0, 1, 5, 0, 0, %d, 0, 0, 1, 5, 0, 0, %d)',
+                'INSERT INTO %1$s (attribute_id, object_id, event_id, org_id, distribution, object_distribution, event_distribution, 1_attribute_id, 1_object_id, 1_event_id, 1_org_id, 1_distribution, 1_object_distribution, 1_event_distribution, value_id) VALUES (%2$d, 0, 0, %5$d, 5, 0, 0, %3$d, 0, 0, %5$d, 5, 0, 0, %4$d)',
                 $table,
                 $this->ids[$a],
                 $this->ids[$b],
-                $valueId
+                $valueId,
+                $this->org
             ));
             return (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];
         };

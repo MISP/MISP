@@ -32,6 +32,9 @@ class AttributeValueUniquenessDbTest extends TestCase
     private $event;
 
     /** @var array */
+    private $admin;
+
+    /** @var array */
     private $validate;
 
     protected function setUp(): void
@@ -45,6 +48,7 @@ class AttributeValueUniquenessDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('CakeText', 'Utility');
@@ -62,11 +66,9 @@ class AttributeValueUniquenessDbTest extends TestCase
         $this->validate = $this->attribute->validate;
         $this->db->begin();
         $this->token = 'avunique' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $fixture = new DbFixture();
+        $this->admin = $fixture->admin();
+        $this->event = $fixture->event($this->admin);
     }
 
     protected function tearDown(): void
@@ -139,7 +141,7 @@ class AttributeValueUniquenessDbTest extends TestCase
 
     private function user()
     {
-        return ClassRegistry::init('User')->getAuthUser(1);
+        return $this->admin;
     }
 
     /**

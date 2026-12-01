@@ -4,13 +4,13 @@
  * ids: one self-join per pair of value columns, through the dictionary for the
  * case variants, each distinct value of the event looked up once, with no
  * temporary table and the text from the dictionary.
- * The tests create their own events, hide the text columns from every
+ * The tests create their own organisation, user and events, hide the text columns from every
  * attribute model and point the stored text away from the dictionary, so a
  * read left on them finds the wrong rows.
  *
  * Every test runs in a transaction that is rolled back, then deletes the
- * events, attributes, exclusions and dictionary values it created by id, in
- * case something committed the transaction. Skipped unless
+ * organisation, events, attributes, exclusions and dictionary values it
+ * created by id, in case something committed the transaction. Skipped unless
  * ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real application, so it
  * must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValueOnDemandDbTest.php
@@ -44,6 +44,9 @@ class AttributeValueOnDemandDbTest extends TestCase
     /** @var array name => event id */
     private $events = [];
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var array name => attribute id */
     private $ids = [];
 
@@ -70,6 +73,7 @@ class AttributeValueOnDemandDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -93,6 +97,7 @@ class AttributeValueOnDemandDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->token = 'avod' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
         $this->createFixture();
         $this->db->fullDebug = true;
     }
@@ -115,6 +120,7 @@ class AttributeValueOnDemandDbTest extends TestCase
             $this->db->rollback();
         } finally {
             $this->deleteFixture();
+            $this->fixture->cleanup();
         }
     }
 
@@ -134,7 +140,6 @@ class AttributeValueOnDemandDbTest extends TestCase
         if (!empty($this->events)) {
             $events = implode(', ', array_map('intval', $this->events));
             $this->exec("DELETE FROM attributes WHERE event_id IN ($events)");
-            $this->exec("DELETE FROM events WHERE id IN ($events)");
         }
         $this->exec(sprintf("DELETE FROM correlation_exclusions WHERE comment = '%s'", $this->token));
         if (!empty($this->newValues)) {
@@ -168,16 +173,9 @@ class AttributeValueOnDemandDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
+        $admin = $this->fixture->admin();
         foreach (['source' => 0, 'target' => 0, 'target2' => 0, 'disabled' => 1] as $name => $disabled) {
-            $uuid = CakeText::uuid();
-            $this->exec(sprintf(
-                "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, disable_correlation) VALUES (1, 1, 1, CURDATE(), 'AV-502 fixture %s %s', '%s', 0, 0, 0, 4, %d)",
-                $t,
-                $name,
-                $uuid,
-                $disabled
-            ));
-            $this->events[$name] = (int)$this->exec("SELECT id FROM events WHERE uuid = '$uuid'")[0]['id'];
+            $this->events[$name] = $this->fixture->event($admin, ['disable_correlation' => $disabled, 'info' => "fixture $t $name"])['id'];
         }
         $prefix = vsprintf('2001:db8:%x:%x', [random_int(4096, 65535), random_int(4096, 65535)]);
         $ip = "$prefix::7";

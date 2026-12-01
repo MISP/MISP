@@ -46,6 +46,9 @@ class AttributeValueFilterDbTest extends TestCase
     /** @var array */
     private $user;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var int[] */
     private $events;
 
@@ -75,6 +78,7 @@ class AttributeValueFilterDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('CakeText', 'Utility');
@@ -93,15 +97,15 @@ class AttributeValueFilterDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->db->begin();
         $this->token = 'avflt' . bin2hex(random_bytes(4));
-        $this->user = ClassRegistry::init('User')->getAuthUser(1);
+        $this->fixture = new DbFixture();
+        $this->user = $this->fixture->admin();
         // The analyst data behaviour reads the request's user from here
         $this->currentUserId = Configure::read('CurrentUserId');
         Configure::write('CurrentUserId', $this->user['id']);
-        $this->events = array_map('intval', $this->event->find('column', [
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-            'limit' => 2,
-        ]));
+        $this->events = [
+            $this->fixture->event($this->user)['id'],
+            $this->fixture->event($this->user)['id'],
+        ];
         $this->createFixture();
         $this->hideTextColumnsAndValueField();
         $this->db->fullDebug = true;
@@ -649,12 +653,7 @@ class AttributeValueFilterDbTest extends TestCase
         $this->exec(sprintf('UPDATE attributes SET object_id = %d, distribution = 0 WHERE id = %d', $objects[0], $this->ids['hidden']));
         $this->exec(sprintf('UPDATE attributes SET object_id = %d, deleted = 1 WHERE id = %d', $objects[0], $this->ids['gone']));
         $this->exec(sprintf('UPDATE events SET distribution = 1, published = 1 WHERE id = %d', $first));
-        $owner = (int)$this->exec(sprintf('SELECT org_id FROM events WHERE id = %d', $first))[0]['org_id'];
-        // The ACL reads only the org and the role, so no outsider account is needed
-        $outsider = $this->user;
-        $outsider['org_id'] = (int)$this->exec(sprintf('SELECT id FROM organisations WHERE id != %d ORDER BY id LIMIT 1', $owner))[0]['id'];
-        $outsider['Role']['perm_site_admin'] = false;
-        $outsider['Role']['perm_sync'] = false;
+        $outsider = $this->fixture->user($this->fixture->org());
 
         $this->assertSame([$objects[0]], $this->objectIds(['wildcard' => "%{$t}obj%"], $objects, $outsider));
         $this->assertSame([], $this->objectIds(['wildcard' => "%{$t}hidden%"], $objects, $outsider));
@@ -1098,11 +1097,8 @@ class AttributeValueFilterDbTest extends TestCase
         ]);
         $this->exec(sprintf('UPDATE attributes SET object_id = %d, distribution = 0 WHERE id = %d', $objects[0], $this->ids['hidden']));
         $this->exec(sprintf('UPDATE attributes SET object_id = %d, deleted = 1 WHERE id = %d', $objects[0], $this->ids['gone']));
-        $owner = (int)$this->exec(sprintf('SELECT org_id FROM events WHERE id = %d', $first))[0]['org_id'];
-        $outsider = ClassRegistry::init('User')->getAuthUser($this->exec(sprintf(
-            'SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.perm_site_admin = 0 AND r.perm_sync = 0 AND u.disabled = 0 AND u.org_id != %d ORDER BY u.id LIMIT 1',
-            $owner
-        ))[0]['id']);
+        $this->exec(sprintf('UPDATE events SET distribution = 1, published = 1 WHERE id = %d', $first));
+        $outsider = $this->fixture->user($this->fixture->org());
         $search = function (array $user, $searchFor, $deleted = 0) use ($first) {
             $page = $this->event->fetchPaginatedObjects($user, $first, ['searchFor' => $searchFor, 'deleted' => $deleted]);
             return array_map('intval', array_column($page['Object'], 'id'));

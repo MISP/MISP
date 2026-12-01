@@ -9,7 +9,8 @@
  * attribute model and point the stored text away from the dictionary, so a
  * read left on them records the wrong value or finds nothing.
  *
- * Every test runs in a transaction that is rolled back. Skipped unless
+ * The tests create their own organisation, user and events. Every test runs in a
+ * transaction that is rolled back. Skipped unless
  * ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real application, so it
  * must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValueCorrelationDbTest.php
@@ -43,6 +44,9 @@ class AttributeValueCorrelationDbTest extends TestCase
     /** @var int[] source event, target event */
     private $events;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var array name => attribute id */
     private $ids = [];
 
@@ -69,6 +73,7 @@ class AttributeValueCorrelationDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('Correlation', 'Model');
@@ -92,11 +97,12 @@ class AttributeValueCorrelationDbTest extends TestCase
         $this->db->begin();
         $this->token = 'avcor' . bin2hex(random_bytes(4));
         $this->ip = vsprintf('2001:db8:%x:%x::7', [random_int(4096, 65535), random_int(4096, 65535)]);
-        $this->events = array_map('intval', $this->attribute->Event->find('column', [
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-            'limit' => 2,
-        ]));
+        $this->fixture = new DbFixture();
+        $admin = $this->fixture->admin();
+        $this->events = [
+            $this->fixture->event($admin)['id'],
+            $this->fixture->event($admin)['id'],
+        ];
         $this->createFixture();
         $this->db->fullDebug = true;
     }

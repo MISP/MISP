@@ -32,6 +32,9 @@ class AttributeValueLogDbTest extends TestCase
     /** @var array */
     private $event;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var AuditLogBehavior */
     private $audit;
 
@@ -63,6 +66,7 @@ class AttributeValueLogDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             AttributeValue::$strictConditions = true;
@@ -80,11 +84,8 @@ class AttributeValueLogDbTest extends TestCase
         $this->fullDebug = $this->db->fullDebug;
         $this->db->begin();
         $this->token = 'avlog' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $this->fixture = new DbFixture();
+        $this->event = $this->fixture->event($this->fixture->admin());
 
         // The behaviour reads its switch once per process
         $this->audit = $this->attribute->Behaviors->AuditLog;
