@@ -5928,7 +5928,7 @@ components:
       nullable: true
 
     SharingGroupId:
-      oneOf:
+      anyOf:
         - $ref: "#/components/schemas/SharingGroupIntId"
         - $ref: "#/components/schemas/SharingGroupUuidId"
 
