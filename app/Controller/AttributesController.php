@@ -1999,7 +1999,7 @@ class AttributesController extends AppController
                 $this->Galaxy->detachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
             }
             foreach ($clusters_ids_add as $cluster_id) {
-                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
+                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute + ['Event' => $event['Event']], $cluster_id);
             }
         }
 
