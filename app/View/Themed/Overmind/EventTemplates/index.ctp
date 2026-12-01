@@ -43,29 +43,27 @@ $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
+// Only the owning org (or a site admin) may switch a template on or off.
+$mayToggle = $this->Acl->canAccess('eventTemplates', 'enable');
+$canToggle = function ($row) use ($mayToggle, $isSiteAdmin, $me) {
+    return $mayToggle && ($isSiteAdmin
+        || (int)$row['EventTemplate']['org_id'] === (int)$me['org_id']);
+};
+
 $fields = [
     [
         'element' => 'checkbox',
         'data_path' => 'EventTemplate.id',
         'card_section' => 'selector',
     ],
+    // The card view draws its own card (eventTemplates/index_card).
     [
         'name' => __('ID'),
         'sort' => 'EventTemplate.id',
         'data_path' => 'EventTemplate.id',
         'element' => 'id',
         'url' => $baseurl . '/event_templates/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('UUID'),
-        'sort' => 'EventTemplate.uuid',
-        'data_path' => 'EventTemplate.uuid',
-        'element' => 'uuid',
-        'url' => $baseurl . '/event_templates/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
@@ -73,74 +71,41 @@ $fields = [
         'data_path' => 'EventTemplate',
         'element' => 'event_template_name',
         'url' => $baseurl . '/event_templates/view/%id%',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Distribution'),
-        'sort' => 'EventTemplate.distribution',
-        'data_path' => 'EventTemplate.distribution',
-        'element' => 'distribution',
-        'card_section' => 'top',
-        'display_in' => ['card'],
-    ],
-    [
-        'name' => __('Organisation'),
-        'sort' => 'Organisation.name',
-        'data_path' => 'Organisation',
-        'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Active'),
-        'sort' => 'EventTemplate.active',
-        'data_path' => 'EventTemplate.active',
-        'element' => 'active',
-        'title_off' => __('Inactive templates are hidden from the "From template" picker'),
-        'card_section' => 'top',
-        'display_in' => ['card'],
-    ],
-    [
-        'name' => __('Version'),
-        'sort' => 'EventTemplate.version',
-        'data_path' => 'EventTemplate.version',
-        'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Source'),
         'sort' => 'EventTemplate.misp_default',
         'data_path' => 'EventTemplate.misp_default',
         'element' => 'library_managed',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Sections'),
+        'name' => __('Version'),
+        'sort' => 'EventTemplate.version',
+        'data_path' => 'EventTemplate.version',
+        'element' => 'version',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Structure'),
         'data_path' => 'EventTemplate.definition.structure',
-        'element' => 'event_template_element_count',
-        'count_type' => 'section',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'element' => 'event_template_structure',
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Elements'),
-        'data_path' => 'EventTemplate.definition.structure',
-        'element' => 'event_template_element_count',
-        'count_type' => 'non_section',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'name' => __('Organisation'),
+        'sort' => 'Organisation.name',
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Modified'),
-        'sort' => 'EventTemplate.modified',
-        'data_path' => 'EventTemplate.modified',
-        'element' => 'datetime',
-        'mode' => 'modified',
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'name' => __('Enabled'),
+        'sort' => 'EventTemplate.active',
+        'data_path' => 'EventTemplate.active',
+        'element' => 'enabled',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -186,7 +151,30 @@ $fields = [
             [
                 'type' => 'divider',
                 'url' => '#',
-                'requirement' => $this->Acl->canAccess('eventTemplates', 'delete'),
+                'requirement' => $this->Acl->canAccess('eventTemplates', 'delete')
+                    || $this->Acl->canAccess('eventTemplates', 'enable'),
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Enable'),
+                'icon' => 'toggle-on',
+                'url' => $baseurl . '/event_templates/enable/%id%',
+                'size' => 'md',
+                'requirement' => function ($row) use ($canToggle) {
+                    return $canToggle($row)
+                        && empty($row['EventTemplate']['active']);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Disable'),
+                'icon' => 'toggle-off',
+                'url' => $baseurl . '/event_templates/disable/%id%',
+                'size' => 'md',
+                'requirement' => function ($row) use ($canToggle) {
+                    return $canToggle($row)
+                        && !empty($row['EventTemplate']['active']);
+                },
             ],
             [
                 'type' => 'modal',
@@ -250,11 +238,18 @@ if (empty($list) && !$filterActive) {
     return;
 }
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'event-templates-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+echo '<div class="dk-index etk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $list,
-            'cards_per_row' => ['' => 1, 'xxxl' => 2],
+            'cards_per_row' => 1,
+            'card_element' => 'eventTemplates/index_card',
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -277,3 +272,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/event_templates',
 ]);
+echo '</div>';

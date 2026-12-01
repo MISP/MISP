@@ -71,7 +71,7 @@ class EventTemplatesController extends AppController
             $populateSummary = $this->EventTemplate->populateIfEmpty($user);
             if (is_array($populateSummary) && !empty($populateSummary['installed'])) {
                 $this->Flash->info(__(
-                    'Loaded %d event template(s) from the bundled library. They are inactive by default — flip the active flag per template to expose them to your team.',
+                    'Loaded %d event template(s) from the bundled library. They are disabled by default — enable them one by one (Enable action) to offer them to your team.',
                     count($populateSummary['installed'])
                 ));
             }
@@ -118,6 +118,40 @@ class EventTemplatesController extends AppController
             1 => __('Community'),
         ));
         $this->set('list', $this->viewVars['data']);
+        $this->set(
+            'templateTagColours',
+            $this->__defaultTagColours($this->viewVars['data'])
+        );
+    }
+
+    /**
+     * Colours of the tags the listed templates put on a new event, for the
+     * index cards. One query for the whole page.
+     */
+    private function __defaultTagColours(array $rows)
+    {
+        $names = array();
+        foreach ($rows as $row) {
+            $tags = isset($row['EventTemplate']['definition']['event_defaults']['tags'])
+                ? (array)$row['EventTemplate']['definition']['event_defaults']['tags']
+                : array();
+            foreach ($tags as $tag) {
+                $name = is_array($tag)
+                    ? (string)(isset($tag['name']) ? $tag['name'] : '')
+                    : (string)$tag;
+                if ($name !== '') {
+                    $names[$name] = true;
+                }
+            }
+        }
+        if (empty($names)) {
+            return array();
+        }
+        return ClassRegistry::init('Tag')->find('list', array(
+            'recursive' => -1,
+            'conditions' => array('Tag.name' => array_keys($names)),
+            'fields' => array('Tag.name', 'Tag.colour'),
+        ));
     }
 
     /**
@@ -557,6 +591,67 @@ class EventTemplatesController extends AppController
             'duplicate',
             (int)$this->EventTemplate->id
         );
+    }
+
+    public function enable($id)
+    {
+        return $this->__setEnabled($id, true);
+    }
+
+    public function disable($id)
+    {
+        return $this->__setEnabled($id, false);
+    }
+
+    /**
+     * GET renders the confirmation modal, POST flips the flag. Saved through
+     * saveField so the template's content version is left alone.
+     */
+    private function __setEnabled($id, $enable)
+    {
+        $id = $this->__resolveId($id);
+        $template = $this->__fetchForWrite($id);
+        $action = $enable ? 'enable' : 'disable';
+
+        if (!$this->request->is('post') && !$this->request->is('put')) {
+            if ($this->IndexFilter->isRest()) {
+                throw new MethodNotAllowedException(
+                    __('This action requires POST.')
+                );
+            }
+            $this->set('template', $template['EventTemplate']);
+            $this->set('enable', $enable);
+            $this->layout = false;
+            return $this->render('ajax/eventTemplateToggleConfirmationForm');
+        }
+
+        $this->EventTemplate->id = $id;
+        $saved = $this->EventTemplate->saveField('active', $enable ? 1 : 0);
+        $name = $template['EventTemplate']['name'];
+        if (!$saved) {
+            $message = $enable
+                ? __('Could not enable event template "%s".', $name)
+                : __('Could not disable event template "%s".', $name);
+            if ($this->IndexFilter->isRest()) {
+                return $this->RestResponse->saveFailResponse(
+                    'EventTemplates', $action, $id, $message, 'json'
+                );
+            }
+            $this->Flash->error($message);
+            return $this->redirect($this->referer(array('action' => 'index')));
+        }
+
+        if ($this->IndexFilter->isRest()) {
+            $fresh = $this->EventTemplate->find('first', array(
+                'conditions' => array('EventTemplate.id' => $id),
+                'recursive' => -1,
+            ));
+            return $this->RestResponse->viewData($fresh, 'json');
+        }
+        $this->Flash->success($enable
+            ? __('Event template "%s" enabled.', $name)
+            : __('Event template "%s" disabled.', $name));
+        return $this->redirect($this->referer(array('action' => 'index')));
     }
 
     public function instantiate($id)

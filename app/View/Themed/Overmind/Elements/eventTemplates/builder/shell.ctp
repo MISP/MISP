@@ -31,7 +31,6 @@
         'name'         => $existing['name'] ?? '',
         'description'  => $existing['description'] ?? '',
         'distribution' => (int)($existing['distribution'] ?? 0),
-        'active'       => !empty($existing['active']) ? 1 : ($existing ? 0 : 1),
         'misp_default' => !empty($existing['misp_default']) ? 1 : 0,
         'exposed'      => !empty($existing['exposed']) ? 1 : 0,
     ];
@@ -293,15 +292,6 @@
                     ]) ?>
                     <div class="border rounded px-3 py-2 d-flex flex-wrap gap-3"
                         style="border-color:var(--misp-field-line, #d8dde3);">
-                        <div class="form-check form-switch mb-0">
-                            <input class="form-check-input" type="checkbox"
-                                id="et-envelope-active"
-                                x-model="envelope.active">
-                            <label class="form-check-label" for="et-envelope-active"
-                                style="font-size:.85rem;">
-                                <?= __('Active') ?>
-                            </label>
-                        </div>
                         <div class="form-check form-switch mb-0"
                             title="<?= h(__('When checked, the template is managed by the misp-event-templates submodule and library updates will overwrite it. Uncheck to fork — your edits will be preserved across library updates.')) ?>">
                             <input class="form-check-input" type="checkbox"

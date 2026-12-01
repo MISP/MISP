@@ -63,7 +63,7 @@ $renderRows = function ($rows) use ($baseurl) {
                 <?= $renderRows($installed) ?>
                 <?php if (!empty($installed)): ?>
                     <div class="card-footer text-muted small">
-                        <?= __('New rows are <code>active = 0</code> by default — flip the active flag on each row before your team uses them.') ?>
+                        <?= __('New templates are disabled by default — enable each one from the index or its page before your team uses it.') ?>
                     </div>
                 <?php endif; ?>
             </div>
@@ -79,7 +79,7 @@ $renderRows = function ($rows) use ($baseurl) {
                 <?= $renderRows($updated) ?>
                 <?php if (!empty($updated)): ?>
                     <div class="card-footer text-muted small">
-                        <?= __('Existing rows whose upstream content changed. Local id, ownership, and active flag preserved.') ?>
+                        <?= __('Existing rows whose upstream content changed. Local id, ownership, and enabled state preserved.') ?>
                     </div>
                 <?php endif; ?>
             </div>

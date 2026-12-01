@@ -116,7 +116,7 @@ echo $this->element('/genericElements/IndexTable/index_table', [
                 'element' => 'distribution_levels',
             ],
             [
-                'name' => __('Active'),
+                'name' => __('Enabled'),
                 'sort' => 'EventTemplate.active',
                 'class' => 'short',
                 'element' => 'boolean',

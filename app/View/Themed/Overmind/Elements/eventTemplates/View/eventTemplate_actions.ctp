@@ -1,7 +1,7 @@
 <?php
 $tpl = $data['EventTemplate'] ?? [];
 $templateId = (int)($tpl['id'] ?? 0);
-$isActive = (int)($tpl['active'] ?? 0) === 1;
+$isEnabled = (int)($tpl['active'] ?? 0) === 1;
 
 $actions = [];
 
@@ -17,7 +17,7 @@ if ($this->Acl->canAccess('eventTemplates', 'add')) {
 }
 
 
-if ($this->Acl->canAccess('eventTemplates', 'instantiate') && $isActive) {
+if ($this->Acl->canAccess('eventTemplates', 'instantiate') && $isEnabled) {
     $actions[] = [
         'url' => "$baseurl/event_templates/instantiate/$templateId",
         'onclick' => "event.preventDefault(); openModal('"
@@ -73,6 +73,24 @@ $actions[] = [
     'short' => __('Export'),
 ];
 
+$ownsTemplate = $isSiteAdmin
+    || (int)($tpl['org_id'] ?? 0) === (int)$me['org_id'];
+if ($ownsTemplate && $this->Acl->canAccess('eventTemplates', 'enable')) {
+    $toggleUrl = $baseurl . '/event_templates/'
+        . ($isEnabled ? 'disable' : 'enable') . '/' . $templateId;
+    $actions[] = [
+        'url' => $toggleUrl,
+        'onclick' => "event.preventDefault(); openModal('$toggleUrl', 'md');",
+        'icon' => $isEnabled ? 'fas fa-toggle-off' : 'fas fa-toggle-on',
+        'label' => $isEnabled
+            ? __('Disable template')
+            : __('Enable template'),
+        'short' => $isEnabled ? __('Disable') : __('Enable'),
+        'warning' => $isEnabled,
+        'success' => !$isEnabled,
+    ];
+}
+
 
 if ($this->Acl->canAccess('eventTemplates', 'delete')) {
     $actions[] = [
@@ -89,14 +107,14 @@ echo $this->element('genericElementsBS5/Cards/card_launch_bar', [
     'actions' => $actions,
 ]);
 
-// An inactive template cannot be instantiated — say why the button is missing.
-if (!$isActive && $this->Acl->canAccess('eventTemplates', 'instantiate')): ?>
+// A disabled template cannot be instantiated — say why the button is missing.
+if (!$isEnabled && $this->Acl->canAccess('eventTemplates', 'instantiate')): ?>
     <div class="card shadow-sm mb-3 border-0">
         <div class="card-body p-3 d-flex align-items-start gap-2 text-muted"
              style="font-size:.8rem;">
             <i class="fas fa-circle-info mt-1 text-secondary"></i>
             <div>
-                <?= __('This template is inactive, so it cannot be used to create an event.') ?>
+                <?= __('This template is disabled, so it cannot be used to create an event.') ?>
             </div>
         </div>
     </div>

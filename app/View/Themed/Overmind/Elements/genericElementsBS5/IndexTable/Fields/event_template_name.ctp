@@ -31,16 +31,6 @@ if (!empty($field['url']) && !empty($template['id'])) {
                     ]
                 ]
             );
-            echo $this->element(
-                '/genericElementsBS5/IndexTable/Fields/active',
-                [
-                    'row' => $row,
-                    'field' => [
-                        'data_path' => $basePath . '.active',
-                        'title_off' => __('Inactive templates are hidden from the "From template" picker'),
-                    ]
-                ]
-            );
         endif; ?>
 
         <p class="mb-0 fw-semibold" style="font-size: 1.2em;">

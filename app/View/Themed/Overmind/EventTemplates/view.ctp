@@ -33,8 +33,6 @@ foreach ($structure as $element) {
     }
 }
 
-$isActive = (int)($tpl['active'] ?? 0) === 1;
-
 $this->set('headerTitle', $tpl['name'] ?? __('Event Template'));
 $this->set('headerTimestamps', $tpl);
 $this->set('headerCountText', '');
