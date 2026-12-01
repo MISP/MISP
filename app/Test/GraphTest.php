@@ -2120,6 +2120,11 @@ class GraphTest extends TestCase
     const PUSH_ORG_ONLY = 'f5000000-0000-4000-8000-000000000065';
     const PUSH_GROUP = 'f6000000-0000-4000-8000-000000000066';
     const PUSH_IN_OBJECT = 'f7000000-0000-4000-8000-000000000067';
+    const PUSH_OTHER_GROUP = 'f8000000-0000-4000-8000-000000000068';
+    const PUSH_MISSING_GROUP = 'f9000000-0000-4000-8000-000000000069';
+    const PUSH_IN_ORG_EVENT = 'fa000000-0000-4000-8000-00000000006a';
+    const PUSH_IN_GROUP_EVENT = 'fb000000-0000-4000-8000-00000000006b';
+    const PUSH_IN_ORG_OBJECT = 'fc000000-0000-4000-8000-00000000006c';
 
     /**
      * Attributes as a push sees them: in an all-communities event, one
@@ -2133,6 +2138,12 @@ class GraphTest extends TestCase
             array('uuid' => self::PUSH_ORG_ONLY, 'event_id' => 1, 'object_id' => 0, 'distribution' => 0, 'sharing_group_id' => 0),
             array('uuid' => self::PUSH_GROUP, 'event_id' => 1, 'object_id' => 0, 'distribution' => 4, 'sharing_group_id' => 7),
             array('uuid' => self::PUSH_IN_OBJECT, 'event_id' => 1, 'object_id' => 3, 'distribution' => 5, 'sharing_group_id' => 0),
+            // Group 8 leaves server 2 out; group 9 is not found
+            array('uuid' => self::PUSH_OTHER_GROUP, 'event_id' => 1, 'object_id' => 0, 'distribution' => 4, 'sharing_group_id' => 8),
+            array('uuid' => self::PUSH_MISSING_GROUP, 'event_id' => 1, 'object_id' => 0, 'distribution' => 4, 'sharing_group_id' => 9),
+            array('uuid' => self::PUSH_IN_ORG_EVENT, 'event_id' => 2, 'object_id' => 0, 'distribution' => 5, 'sharing_group_id' => 0),
+            array('uuid' => self::PUSH_IN_GROUP_EVENT, 'event_id' => 3, 'object_id' => 0, 'distribution' => 5, 'sharing_group_id' => 0),
+            array('uuid' => self::PUSH_IN_ORG_OBJECT, 'event_id' => 1, 'object_id' => 4, 'distribution' => 5, 'sharing_group_id' => 0),
         );
         $this->fake('MispAttribute')->on('find', function ($type, $query) use ($attributes) {
             return array_map(function ($a) {
@@ -2141,9 +2152,21 @@ class GraphTest extends TestCase
                 return self::inList($a['uuid'], $query['conditions']['Attribute.uuid']);
             })));
         });
+        $byId = function (array $rows, $alias, array $ids) {
+            return array_values(array_filter(array_map(function ($row) use ($alias) {
+                return array($alias => $row);
+            }, $rows), function ($row) use ($alias, $ids) {
+                return in_array((string)$row[$alias]['id'], $ids, true);
+            }));
+        };
+        $events = array(
+            array('id' => 1, 'distribution' => 3, 'sharing_group_id' => 0),
+            array('id' => 2, 'distribution' => 0, 'sharing_group_id' => 0),
+            array('id' => 3, 'distribution' => 4, 'sharing_group_id' => 8),
+        );
         $this->fake('Event')
-            ->on('find', function () {
-                return array(array('Event' => array('id' => 1, 'distribution' => 3, 'sharing_group_id' => 0)));
+            ->on('find', function ($type, $query) use ($byId, $events) {
+                return $byId($events, 'Event', $query['conditions']['Event.id']);
             })
             ->on('checkDistributionForPush', function ($object, $server) {
                 $distribution = $object['Event']['distribution'];
@@ -2152,11 +2175,19 @@ class GraphTest extends TestCase
                 }
                 return $distribution >= 2;
             });
-        $this->fake('MispObject')->on('find', function () {
-            return array(array('Object' => array('id' => 3, 'distribution' => 1, 'sharing_group_id' => 0)));
+        $objects = array(
+            array('id' => 3, 'distribution' => 1, 'sharing_group_id' => 0),
+            array('id' => 4, 'distribution' => 0, 'sharing_group_id' => 0),
+        );
+        $this->fake('MispObject')->on('find', function ($type, $query) use ($byId, $objects) {
+            return $byId($objects, 'Object', $query['conditions']['Object.id']);
         });
-        $this->fake('SharingGroup')->on('find', function () {
-            return array(array('SharingGroup' => array('id' => 7, 'roaming' => 0), 'SharingGroupServer' => array(array('server_id' => 2, 'all_orgs' => 1))));
+        $this->fake('SharingGroup')->on('find', function ($type, $query) {
+            $groups = array(
+                7 => array('SharingGroup' => array('id' => 7, 'roaming' => 0), 'SharingGroupServer' => array(array('server_id' => 2, 'all_orgs' => 1))),
+                8 => array('SharingGroup' => array('id' => 8, 'roaming' => 0), 'SharingGroupServer' => array(array('server_id' => 5, 'all_orgs' => 1))),
+            );
+            return array_values(array_intersect_key($groups, array_flip(array_map('intval', $query['conditions']['SharingGroup.id']))));
         });
         $this->fake('Module')->on('canUse', function ($user, $family, $module) use (&$asked) {
             $asked[] = $user['org_id'];
@@ -2181,6 +2212,11 @@ class GraphTest extends TestCase
             self::answer('ip-dst', '192.0.2.4', array(self::origin('Attribute:' . self::PUSH_IN_OBJECT, 'domain', 'o.example'))),
             self::answer('ip-dst', '192.0.2.5', array(self::origin('Value:', 'domain', 'v.example'))),
             self::answer('ip-dst', '192.0.2.6', array(self::origin('Value:', 'domain', 'v.example')), 'reserved'),
+            self::answer('ip-dst', '192.0.2.10', array(self::origin('Attribute:' . self::PUSH_OTHER_GROUP, 'domain', 'other-group.example'))),
+            self::answer('ip-dst', '192.0.2.11', array(self::origin('Attribute:' . self::PUSH_MISSING_GROUP, 'domain', 'missing-group.example'))),
+            self::answer('ip-dst', '192.0.2.12', array(self::origin('Attribute:' . self::PUSH_IN_ORG_EVENT, 'domain', 'org-event.example'))),
+            self::answer('ip-dst', '192.0.2.13', array(self::origin('Attribute:' . self::PUSH_IN_GROUP_EVENT, 'domain', 'group-event.example'))),
+            self::answer('ip-dst', '192.0.2.14', array(self::origin('Attribute:' . self::PUSH_IN_ORG_OBJECT, 'domain', 'org-object.example'))),
             self::answer('domain', 'chain.example', array(self::origin('ModuleAnswer:', 'ip-dst', '192.0.2.2'))),
             self::answer('ip-dst', '192.0.2.8', array(
                 self::origin('Attribute:' . self::PUSH_ORG_ONLY, 'domain', 'secret.example'),
@@ -2200,6 +2236,9 @@ class GraphTest extends TestCase
         ), self::keys($pushed['nodes']), 'records as stored; answers whose origin goes there, never a reserved module\'s');
         $this->assertSame(array('Attribute:' . self::PUSH_COMMUNITY), array_column($pushed['nodes'][4]['origins'], 'node'));
         $this->assertStringNotContainsString('secret.example', json_encode($pushed));
+        foreach (array('other-group', 'missing-group', 'org-event', 'group-event', 'org-object') as $withheld) {
+            $this->assertStringNotContainsString("$withheld.example", json_encode($pushed), $withheld);
+        }
         $this->assertSame(array(9), array_values(array_unique($asked)), 'the module test is the remote organisation\'s');
         $this->assertInstanceOf('stdClass', $pushed['view']);
     }

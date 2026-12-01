@@ -333,11 +333,24 @@ class GraphSyncTestCollection
     }
 }
 
+/**
+ * Stands in for the push gate, which PushDistributionDbTest covers: refuses
+ * the uuids it is given and records what it was asked.
+ */
 class GraphSyncTestEvent
 {
+    public $asked = array();
+    private $refused;
+
+    public function __construct(array $refused = array())
+    {
+        $this->refused = $refused;
+    }
+
     public function checkDistributionForPush($object, $server, $context = 'Event')
     {
-        return $object[$context]['distribution'] >= 2;
+        $this->asked[] = array($context, $object[$context]['uuid']);
+        return !in_array($object[$context]['uuid'], $this->refused, true);
     }
 }
 
@@ -497,13 +510,13 @@ class GraphSyncTest extends TestCase
         );
     }
 
-    private function registerPushFakes(array $notes, array $graphs)
+    private function registerPushFakes(array $notes, array $graphs, array $refused = array())
     {
         ClassRegistry::$instances = array(
             'Collection' => new GraphSyncTestCollection(),
             'Server' => new GraphSyncTestServer(),
             'SharingGroup' => new GraphSyncTestSharingGroup(),
-            'Event' => new GraphSyncTestEvent(),
+            'Event' => new GraphSyncTestEvent($refused),
             'Note' => new GraphSyncTestModel('Note', $notes),
             'Opinion' => new GraphSyncTestModel('Opinion'),
             'Relationship' => new GraphSyncTestModel('Relationship'),
@@ -812,7 +825,8 @@ class GraphSyncTest extends TestCase
     {
         $this->registerPushFakes(
             array($this->noteRow(1001)),
-            array($this->graphRow(1, 2), $this->graphRow(2, 2), $this->graphRow(3, 1))
+            array($this->graphRow(1, 2), $this->graphRow(2, 2), $this->graphRow(3, 1)),
+            array($this->uuid(3))
         );
         $graph = ClassRegistry::$instances['Graph'];
         $graph->beforeContentRead = function ($graph) {
@@ -827,11 +841,22 @@ class GraphSyncTest extends TestCase
 
         $collect = $graph->finds[0][1];
         $this->assertNotContains('Graph.content', $collect['fields']);
+        $this->assertSame(array('OR' => array(
+            array('AND' => array(array('distribution >' => 0), array('distribution <' => 4))),
+            array('AND' => array('distribution' => 4, 'sharing_group_id' => array(-1))),
+        )), $collect['conditions'], 'only shareable graphs are read, and no sharing group includes the server');
+        $asked = ClassRegistry::$instances['Event']->asked;
+        $this->assertSame(
+            array(array('Note', $this->uuid(1001)), array('Graph', $this->uuid(1)), array('Graph', $this->uuid(2)), array('Graph', $this->uuid(3))),
+            array_slice($asked, 0, 4),
+            'every collected record goes through the push gate'
+        );
+        $this->assertNotContains(array('Graph', $this->uuid(3)), array_slice($asked, 4), 'a refused graph is not read again at upload');
         $filter = $sync->requestsOf('filter')[0][1];
         $this->assertSame(
             array($this->uuid(1) => '2026-10-01 10:00:00', $this->uuid(2) => '2026-10-01 10:00:00'),
             $filter['Graph'],
-            'community-only graph 3 is not offered'
+            'graph 3, which the push gate refuses, is not offered'
         );
 
         $uploads = array_column(array_filter($sync->requestsOf('push'), function ($request) {
@@ -908,7 +933,8 @@ class GraphSyncTest extends TestCase
     {
         $this->registerPushFakes(
             $this->notes(1001, 150),
-            array($this->graphRow(1, 2), $this->graphRow(2, 3), $this->graphRow(3, 1))
+            array($this->graphRow(1, 2), $this->graphRow(2, 3), $this->graphRow(3, 1)),
+            array($this->uuid(3))
         );
         $sync = new GraphSyncTestSync($this->info(true, true), $this->server);
 

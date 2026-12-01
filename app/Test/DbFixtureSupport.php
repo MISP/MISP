@@ -131,6 +131,73 @@ class DbFixture
     }
 
     /**
+     * A remote server whose organisation is the one given.
+     *
+     * @param int $remoteOrgId
+     * @param array $fields Server fields to set, e.g. internal or push_rules
+     * @return array the server as a push reads it, RemoteOrg included
+     */
+    public function server($remoteOrgId, array $fields = [])
+    {
+        $id = $this->save('Server', $fields + [
+            'name' => $this->name('server'),
+            'url' => 'https://' . $this->token . '.invalid',
+            'authkey' => str_repeat('a', 40),
+            'org_id' => $remoteOrgId,
+            'remote_org_id' => $remoteOrgId,
+            'push' => 1,
+            'pull' => 0,
+            'self_signed' => 0,
+            'pull_rules' => '[]',
+            'push_rules' => '[]',
+        ]);
+        return ClassRegistry::init('Server')->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Server.id' => $id],
+            'contain' => ['RemoteOrg'],
+        ]);
+    }
+
+    /**
+     * A sharing group of the owner's; the owner is a member too.
+     *
+     * @param int $ownerOrgId
+     * @param int[] $orgIds the other member organisations
+     * @param array $servers server id => all_orgs; 0 is this instance
+     * @param bool $roaming
+     * @return int
+     */
+    public function sharingGroup($ownerOrgId, array $orgIds = [], array $servers = [], $roaming = false)
+    {
+        $owner = ClassRegistry::init('Organisation')->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Organisation.id' => $ownerOrgId],
+            'fields' => ['Organisation.uuid'],
+        ]);
+        $now = date('Y-m-d H:i:s');
+        $id = $this->save('SharingGroup', [
+            'name' => $this->name('sharing group'),
+            'releasability' => '',
+            'description' => '',
+            'uuid' => CakeText::uuid(),
+            'organisation_uuid' => $owner['Organisation']['uuid'],
+            'org_id' => $ownerOrgId,
+            'active' => 1,
+            'local' => 1,
+            'roaming' => $roaming ? 1 : 0,
+            'created' => $now,
+            'modified' => $now,
+        ]);
+        foreach (array_unique(array_merge([$ownerOrgId], $orgIds)) as $orgId) {
+            $this->save('SharingGroupOrg', ['sharing_group_id' => $id, 'org_id' => $orgId, 'extend' => 0]);
+        }
+        foreach ($servers as $serverId => $allOrgs) {
+            $this->save('SharingGroupServer', ['sharing_group_id' => $id, 'server_id' => $serverId, 'all_orgs' => $allOrgs ? 1 : 0]);
+        }
+        return $id;
+    }
+
+    /**
      * @param array $fields Tag fields to set
      * @return int
      */
@@ -148,7 +215,7 @@ class DbFixture
      */
     public function cleanup()
     {
-        foreach (['Tag', 'Event', 'User', 'Role', 'Organisation'] as $name) {
+        foreach (['SharingGroupServer', 'SharingGroupOrg', 'SharingGroup', 'Server', 'Tag', 'Event', 'User', 'Role', 'Organisation'] as $name) {
             if (!empty($this->created[$name])) {
                 $model = ClassRegistry::init($name);
                 $model->deleteAll([$model->alias . '.id' => $this->created[$name]], false, false);
