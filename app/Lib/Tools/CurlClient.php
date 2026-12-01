@@ -366,7 +366,7 @@ class CurlClient extends HttpSocketExtended
 
         // Parse response headers
         $responseHeaders = [];
-        $options[CURLOPT_HEADERFUNCTION] = function ($curl, $header) use (&$responseHeaders){
+        $options[CURLOPT_HEADERFUNCTION] = static function ($curl, $header) use (&$responseHeaders) {
             $len = strlen($header);
             $header = explode(':', $header, 2);
             if (count($header) < 2) { // ignore invalid headers
@@ -450,8 +450,8 @@ class CurlClient extends HttpSocketExtended
 
         $code = curl_getinfo($this->ch, CURLINFO_HTTP_CODE);
 
-        // Try to release pointer to local function to avoid circular reference and releasing memory
-        // See https://github.com/php-mod/curl/issues/95
+        // Reset to drop option state; the callbacks are static so they hold no
+        // reference back to this client.
         curl_reset($this->ch);
 
         if ($validateRedirects) {
@@ -580,7 +580,7 @@ class CurlClient extends HttpSocketExtended
             $maxSize = $this->maxSize;
             $options[CURLOPT_MAXFILESIZE] = $maxSize;
             $options[CURLOPT_NOPROGRESS] = false;
-            $options[CURLOPT_PROGRESSFUNCTION] = function ($curl, $downloadSize, $downloaded, $uploadSize, $uploaded) use ($maxSize) {
+            $options[CURLOPT_PROGRESSFUNCTION] = static function ($curl, $downloadSize, $downloaded, $uploadSize, $uploaded) use ($maxSize) {
                 // Non-zero aborts the transfer. Checking the advertised size
                 // too stops a large body before the first byte arrives.
                 return ($downloaded > $maxSize || $downloadSize > $maxSize) ? 1 : 0;
