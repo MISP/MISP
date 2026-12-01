@@ -995,6 +995,29 @@ class ValueEnrichmentTool
     }
 
     /**
+     * How a stored outcome reads on the Enrichment tab: its dot class, its
+     * word's class and the word. value-intelligence.js's ENRICH_STATES
+     * draws the same after a run.
+     *
+     * @param string $state A stored row's `state`
+     * @return array `dot`, `cls`, `label`
+     */
+    public static function storedLook($state)
+    {
+        $looks = array(
+            'ok' => array('vp-e-dot-ok', 'is-ok', __('answered')),
+            'silent' => array('vp-e-dot-none', '', __('answered with nothing')),
+            'error' => array('vp-e-dot-err', 'is-warn', __('module error')),
+            'timeout' => array('vp-e-dot-timeout', 'is-warn', __('timed out')),
+            'refused' => array('vp-e-dot-err', 'is-warn', __('not sent')),
+            'unreachable' => array('vp-e-dot-err', 'is-warn', __('no service')),
+            self::RUN_RUNNING => array('vp-e-dot-run', '', __('being asked')),
+        );
+        $look = $looks[$state] ?? array('vp-e-dot-none', '', __('unknown'));
+        return array_combine(array('dot', 'cls', 'label'), $look);
+    }
+
+    /**
      * Whether a stored row is still inside a reuse window.
      *
      * The window is the *reader's*, read from their own profile, while

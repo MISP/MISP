@@ -159,6 +159,13 @@ abstract class ValueRendererBase
      */
     const PRODUCER_NONE = 'none';
 
+    /**
+     * The most rows a full drawing lists. prepare() keeps every row, so
+     * counts and the signals reading its data see the whole answer; the
+     * templates list this many and say how many they left out.
+     */
+    const LIST_CAP = 200;
+
     /** The shape id, unique across the instance. */
     public $id = 'to-override';
 

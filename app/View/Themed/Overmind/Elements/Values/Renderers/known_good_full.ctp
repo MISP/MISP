@@ -10,9 +10,10 @@
  *
  * @var array $data
  */
+$records = array_slice($data['records'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-known">
-    <?php foreach ($data['records'] as $record): ?>
+    <?php foreach ($records as $record): ?>
         <div class="vp-rf-block">
             <div class="vp-rf-head">
                 <?php if ($record['malicious'] !== null): ?>
@@ -43,4 +44,8 @@
             </dl>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($records),
+        'total' => count($data['records']),
+    )) ?>
 </div>

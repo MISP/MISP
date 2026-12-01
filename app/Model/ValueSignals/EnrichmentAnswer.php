@@ -509,11 +509,10 @@ class EnrichmentAnswer extends ValueSignalBase
      */
     private function verdictsIn(array $runs, array $thresholds)
     {
-        $drawn = ValueRendererTool::drawFor($runs);
+        $shapes = array('reputation', 'known-good', 'file-verdict');
+        $drawn = ValueRendererTool::drawFor($runs, array(), $shapes);
         $out = array();
-        foreach (array('reputation', 'known-good', 'file-verdict')
-            as $shape
-        ) {
+        foreach ($shapes as $shape) {
             if (!isset($drawn[$shape])) {
                 continue;
             }

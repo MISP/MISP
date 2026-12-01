@@ -27,6 +27,7 @@ $cap = 25;
 $breaches = $data['breaches'];
 $shown = array_slice($breaches, 0, $cap);
 $hidden = count($breaches) - count($shown);
+$shownAccounts = array_slice($data['accounts'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-acct">
     <?php if (!empty($data['accounts'])): ?>
@@ -42,7 +43,7 @@ $hidden = count($breaches) - count($shown);
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($data['accounts'] as $account): ?>
+                <?php foreach ($shownAccounts as $account): ?>
                     <tr>
                         <td><?= h($account['platform'] === null
                             ? '—' : $account['platform']) ?></td>
@@ -75,6 +76,10 @@ $hidden = count($breaches) - count($shown);
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <?= $this->element('Values/Renderers/list_cut', array(
+            'listed' => count($shownAccounts),
+            'total' => count($data['accounts']),
+        )) ?>
     <?php endif; ?>
 
     <?php if (!empty($breaches)): ?>

@@ -14622,10 +14622,11 @@ class ValueIntelligence extends AppModel
     const ENRICHMENT_ELEMENT_CAP = 200;
 
     /**
-     * How many elements of one answer are kept, for the Enrichment tab's
-     * *Show all*. Everything else reads the first `ENRICHMENT_ELEMENT_CAP`
-     * of them (`enrichmentView`). Measured on passive-dns objects: each
-     * renders ~9.5 KB and ~83 DOM nodes, so 2,000 is ~19 MB of pane.
+     * How many elements of one answer are kept. The widgets and the
+     * signals read all of them; a pane lists the first
+     * `ENRICHMENT_ELEMENT_CAP` until *Show all*. Measured on passive-dns
+     * objects: each renders ~9.5 KB and ~83 DOM nodes, so 2,000 is ~19 MB
+     * of pane.
      */
     const ENRICHMENT_KEEP_CAP = 2000;
 
@@ -14806,27 +14807,48 @@ class ValueIntelligence extends AppModel
      *
      * @param array $user
      * @param string $value
-     * @param array $options `module`, `type`
-     * @return array
+     * @param array $options `module`, `type`, `mode`; `all` for every kept
+     *     element rather than the first `ENRICHMENT_ELEMENT_CAP`; `shapes`
+     *     to draw the answer's widgets from the whole of it
+     * @return array `value`, `run`, `facts`, and `shapes` when asked
      */
     public function forEnrichmentRun(array $user, $value,
         array $options = array()
     ) {
-        $run = $this->enrichmentRun(
+        $whole = $this->enrichmentRun(
             $user,
             $value,
             isset($options['module']) ? $options['module'] : null,
             isset($options['type']) ? $options['type'] : null,
-            isset($options['mode']) ? $options['mode'] : null,
-            !empty($options['all'])
+            isset($options['mode']) ? $options['mode'] : null
         );
-        return array(
+        $ok = ($whole['state'] ?? null) === 'ok';
+        $facts = $ok
+            ? $this->rendererFacts($user, $value, array($whole))
+            : array();
+        $out = array(
             'value' => $value,
-            'run' => $run,
-            'facts' => ($run['state'] ?? null) === 'ok'
-                ? $this->rendererFacts($user, $value, array($run))
-                : array(),
+            'run' => $this->enrichmentKnown(
+                ValueEnrichmentTool::view(
+                    $whole,
+                    !empty($options['all']),
+                    self::ENRICHMENT_ELEMENT_CAP
+                ),
+                $user,
+                $value
+            ),
+            'facts' => $facts,
         );
+        // The pane's widgets read the whole answer; only its rows are cut.
+        if (!empty($options['shapes'])) {
+            $out['shapes'] = $ok
+                ? array_values(ValueRendererTool::drawFor(
+                    array($whole),
+                    $facts
+                ))
+                : array();
+        }
+        return $out;
     }
 
     /**
@@ -15527,7 +15549,8 @@ class ValueIntelligence extends AppModel
                 ? null
                 : ValueEnrichmentRun::unpack($held);
             if ($shaped !== null) {
-                $shaped = $this->enrichmentView($shaped);
+                // Whole: the widgets drawn from it count every element.
+                $shaped = $this->enrichmentView($shaped, true);
                 /*
                  * `pack()` drops the two fields that are about *now*
                  * rather than about then, so the stamp is put back
@@ -15893,16 +15916,19 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * Run one module and shape what came back.
+     * Run one module and shape what came back: the whole answer, every
+     * kept element in template field order, before any cut and before
+     * the *already in MISP* marks.
      *
      * @param array $user
      * @param string $value
      * @param string|null $name
      * @param string|null $type
+     * @param string|null $mode
      * @return array
      */
     private function enrichmentRun(array $user, $value, $name, $type,
-        $mode = null, $all = false
+        $mode = null
     ) {
         /*
          * Two callers, and the difference between them is the whole
@@ -16064,8 +16090,7 @@ class ValueIntelligence extends AppModel
                     $plan['max_age_hours']
                 )
             ) {
-                return $this->enrichmentFromStore($held, $user, $value,
-                    $run, $all);
+                return $this->enrichmentFromStore($held, $run);
             }
             if ($typed) {
                 $run['state'] = 'auto_typed';
@@ -16097,8 +16122,7 @@ class ValueIntelligence extends AppModel
                 $run['state'] = 'expired';
                 return $run;
             }
-            return $this->enrichmentFromStore($held, $user, $value, $run,
-                $all);
+            return $this->enrichmentFromStore($held, $run);
         }
 
 
@@ -16199,20 +16223,16 @@ class ValueIntelligence extends AppModel
         );
         $store->record($user, $value, $shaped);
 
-        return $this->enrichmentKnown(
-            $this->enrichmentView($shaped, $all),
-            $user,
-            $value
-        );
+        return $this->enrichmentView($shaped, true);
     }
 
     /**
      * Serve a stored answer instead of asking the module again.
      *
      * The row holds the shaped run as it was, minus the chips; this
-     * puts back the two things that are about *now* rather than about
-     * then — how old the answer is, and what MISP currently holds that
-     * this reader can see.
+     * puts back how old the answer is. What MISP currently holds that
+     * this reader can see is marked by the caller, on the elements it
+     * shows.
      *
      * A payload that will not inflate is not an error: the row still
      * says a module was asked and when, so the answer is *"asked, no
@@ -16220,14 +16240,11 @@ class ValueIntelligence extends AppModel
      * a purge has been through.
      *
      * @param array $held The stored row
-     * @param array $user
-     * @param string $value
      * @param array $run The shell built by the caller
-     * @return array
+     * @return array The whole answer
      */
-    private function enrichmentFromStore(array $held, array $user, $value,
-        array $run, $all = false
-    ) {
+    private function enrichmentFromStore(array $held, array $run)
+    {
         $stored = ValueEnrichmentRun::unpack($held);
         $age = max(0, time() - (int)$held['last_run']);
         if ($stored === null) {
@@ -16239,11 +16256,7 @@ class ValueIntelligence extends AppModel
         $stored['timeout'] = $run['timeout'];
         $stored['from_store'] = true;
         $stored['age'] = $age;
-        return $this->enrichmentKnown(
-            $this->enrichmentView($stored, $all),
-            $user,
-            $value
-        );
+        return $this->enrichmentView($stored, true);
     }
 
     /**
@@ -17339,7 +17352,7 @@ class ValueIntelligence extends AppModel
             if ($shaped === null) {
                 continue;
             }
-            $shaped = $this->enrichmentView($shaped);
+            $shaped = $this->enrichmentView($shaped, true);
             $shaped['ran_at'] = (int)$row['last_run'];
             $runs[] = $shaped;
             $factors[$row['module']] = ValueTrustTool::moduleFactor(

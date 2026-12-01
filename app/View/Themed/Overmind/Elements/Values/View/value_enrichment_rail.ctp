@@ -13,6 +13,7 @@
  * @var string $noRun
  * @var int $heldCount
  */
+App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 $modules = $enrichment['modules'];
 $picked = array();
 if (!empty($enrichment['profile']['selected'])) {
@@ -68,6 +69,9 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
         $runType = $mine ? $picked[$module['name']] : $module['type'];
         $stored = isset($module['stored']) ? $module['stored'] : null;
         $inFlight = $stored !== null && !$stored['held'];
+        $look = $stored === null
+            ? array('dot' => 'vp-e-dot-none', 'cls' => '', 'label' => __('never asked'))
+            : ValueEnrichmentTool::storedLook($stored['state']);
         ?>
         <div class="vp-e-railrow" data-vp-e-row="<?= h($module['name']) ?>">
             <label class="vp-e-selbox">
@@ -80,7 +84,7 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
             </label>
             <button type="button" class="vp-e-railbody" data-vp-e-pick="<?= h($module['name']) ?>" aria-pressed="false">
                 <span class="vp-e-railrow-name">
-                    <span class="vp-e-dot <?= $stored !== null && !$inFlight ? 'vp-e-dot-ok' : 'vp-e-dot-none' ?>" data-vp-e-dot></span>
+                    <span class="vp-e-dot <?= $look['dot'] ?>" data-vp-e-dot></span>
                     <span class="vp-e-railrow-label"><?= h($module['name']) ?></span>
                     <span class="vp-e-railrow-n d-none" data-vp-e-count></span>
                 </span>
@@ -88,14 +92,9 @@ $heldCount = isset($heldCount) ? (int)$heldCount : 0;
                     <span class="vp-e-railrow-desc" title="<?= h($module['description']) ?>"><?= h($module['description']) ?></span>
                 <?php endif; ?>
                 <span class="vp-e-railrow-foot">
-                    <span class="vp-e-railrow-state" data-vp-e-state>
-                        <?php if ($inFlight): ?>
-                            <?= h(__('being asked')) ?>
-                        <?php elseif ($stored !== null): ?>
-                            <?= h(__('answered')) ?> <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $stored['age'])) ?>
-                        <?php else: ?>
-                            <?= h(__('never asked')) ?>
-                        <?php endif; ?>
+                    <span class="vp-e-railrow-state<?= $look['cls'] === '' ? '' : ' ' . $look['cls'] ?>" data-vp-e-state>
+                        <?= h($look['label']) ?><?php if ($stored !== null && !$inFlight): ?><?= $stored['state'] === 'ok' ? ' ' : ' · ' ?><?=
+                            $this->element('Values/View/value_enrichment_age', array('askedAge' => $stored['age'])) ?><?php endif; ?>
                     </span>
                     <?php if ($mine): ?>
                         <span class="vp-e-railrow-mine" title="<?= h(__('Preselected by your Analyst Profile. Nothing runs until you press Run.')) ?>"><?= h(__('profile')) ?></span>

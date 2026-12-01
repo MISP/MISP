@@ -458,13 +458,11 @@ $manyObjects = count($run['objects']) > 1;
      * question. The pane is a module's own pane and a widget here
      * carrying somebody else's data would be answering a question the
      * rail did not ask.
+     *
+     * Drawn by the model from the whole answer, before the rows below
+     * were cut to the first 200.
      */
-    $drawn = $state === 'ok'
-        ? ValueRendererTool::drawFor(
-            array($run),
-            $valueIntelligence['facts'] ?? array()
-        )
-        : array();
+    $drawn = $state === 'ok' ? ($valueIntelligence['shapes'] ?? array()) : array();
     ?>
     <?php foreach ($drawn as $shape): ?>
         <?= $this->element('Values/View/value_enrichment_shape', array(

@@ -1631,6 +1631,7 @@ class ValuesController extends AppController
                 'mode' => $this->__runParam('mode'),
                 // Every element kept rather than the first 200.
                 'all' => $this->__runParam('all') === '1',
+                'shapes' => true,
             )
         );
     }

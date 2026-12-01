@@ -19,6 +19,7 @@ $readingLabel = function ($reading) {
     }
     return __('no opinion');
 };
+$verdicts = array_slice($data['verdicts'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-rep">
     <?php if ($data['split']): ?>
@@ -30,7 +31,7 @@ $readingLabel = function ($reading) {
         )) ?></p>
     <?php endif; ?>
 
-    <?php foreach ($data['verdicts'] as $verdict): ?>
+    <?php foreach ($verdicts as $verdict): ?>
         <?php
         $mark = $verdict['reading'] === 'threat'
             ? 'mal'
@@ -78,4 +79,8 @@ $readingLabel = function ($reading) {
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($verdicts),
+        'total' => count($data['verdicts']),
+    )) ?>
 </div>

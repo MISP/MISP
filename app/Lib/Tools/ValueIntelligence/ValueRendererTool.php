@@ -163,12 +163,18 @@ class ValueRendererTool
      *     every `prepare()`: `value`, `first_report`, `now` and
      *     `thresholds` (renderer id => that renderer's). Empty where the
      *     caller has none, and a renderer must draw without it.
+     * @param array|null $only Shape ids to draw, for a caller reading a
+     *     few of them; null draws every shape
      * @return array shape id => the drawing
      */
-    public static function drawFor(array $runs, array $facts = array())
-    {
+    public static function drawFor(array $runs, array $facts = array(),
+        $only = null
+    ) {
         $renderers = self::renderers();
         $byTemplate = self::byTemplate();
+        if ($only !== null) {
+            $byTemplate = array_intersect($byTemplate, $only);
+        }
         $grouped = array();
         $loose = array();
         $cuts = array();

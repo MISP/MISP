@@ -14,6 +14,7 @@
  * @var string $noRun
  * @var string $value
  */
+App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 $stored = isset($module['stored']) ? $module['stored'] : null;
 $inFlight = $stored !== null && !$stored['held'];
 $runType = $stored !== null && !$inFlight ? $stored['type'] : $module['type'];
@@ -39,8 +40,12 @@ $sends = $module['format'] === 'misp_standard'
             <b><?= h(__('Being asked')) ?></b>
             <span><?= h(__('Somebody in your organisation is running it right now. Its answer will be kept and shown here.')) ?></span>
         <?php elseif ($stored !== null): ?>
-            <b><?= h(__('Answered')) ?> <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $stored['age'])) ?></b>
-            <span><?= h(sprintf(__('Asked as %s; the answer was kept.'), $stored['type'])) ?></span>
+            <?php $answered = in_array($stored['state'], array('ok', 'silent'), true); ?>
+            <b><?= h(ucfirst(ValueEnrichmentTool::storedLook($stored['state'])['label'])) ?>
+                <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $stored['age'])) ?></b>
+            <span><?= h(sprintf($answered
+                ? __('Asked as %s; the answer was kept.')
+                : __('Asked as %s; the module did not answer.'), $stored['type'])) ?></span>
         <?php else: ?>
             <b><?= h(__('Never asked')) ?></b>
             <span><?= h(__('Not run for this value yet.')) ?></span>

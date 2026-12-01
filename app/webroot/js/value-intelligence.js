@@ -4308,6 +4308,9 @@
         expired: {dot: 'vp-e-dot-none', cls: '', label: 'no longer kept'}
     };
 
+    // Outcomes the store keeps, so the row also says when, as value_enrichment_rail.ctp does.
+    var ENRICH_AGED = {silent: true, error: true, timeout: true, refused: true, unreachable: true};
+
     // Never `ok`: a row that cannot name what happened must not claim the best outcome.
     var ENRICH_UNKNOWN = {dot: 'vp-e-dot-none', cls: '', label: 'unknown'};
 
@@ -4374,6 +4377,8 @@
         var age = result ? result.querySelector('.vp-e-res-age') : null;
         if (state === 'ok' && age) {
             spec = {dot: spec.dot, cls: spec.cls, label: 'answered ' + age.textContent.trim()};
+        } else if (age && ENRICH_AGED[state]) {
+            spec = {dot: spec.dot, cls: spec.cls, label: spec.label + ' · ' + age.textContent.trim()};
         }
         setEnrichCount(panel, row, state, result);
 
