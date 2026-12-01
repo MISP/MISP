@@ -377,7 +377,23 @@ class AsyncLookupTestDatasource
             }
         }
         $rows = [];
-        if (preg_match('/`Attribute`.`(value[12])` LIKE \'%\/%\'/', $where, $like)) {
+        if (preg_match_all("/`Attribute`.`(value[12])` LIKE CONVERT\\('([^']*)'/", $where, $likes, PREG_SET_ORDER)) {
+            $column = $likes[0][1];
+            foreach ($visible as $row) {
+                $value = (string)$row[$column];
+                foreach ($likes as [, , $pattern]) {
+                    $prefix = rtrim($pattern, '%');
+                    $like = $prefix === $pattern ? strcasecmp($value, $pattern) === 0 : stripos($value, $prefix) === 0;
+                    if (strpos($value, '/') === false && $like) {
+                        $rows[] = self::fields($row);
+                        break;
+                    }
+                }
+            }
+            usort($rows, function ($a, $b) use ($column) {
+                return [strtolower($a[$column]), (int)$a['id']] <=> [strtolower($b[$column]), (int)$b['id']];
+            });
+        } elseif (preg_match('/`Attribute`.`(value[12])` LIKE \'%\/%\'/', $where, $like)) {
             foreach ($visible as $id => $row) {
                 if (strpos((string)$row[$like[1]], '/') !== false) {
                     $rows[] = ['id' => (string)$id, 'cidr' => $row[$like[1]]];

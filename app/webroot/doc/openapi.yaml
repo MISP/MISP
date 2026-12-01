@@ -283,9 +283,15 @@ paths:
         (or of `types`): exact value1/value2 equality under the database
         collation, in the spellings MISP stores (refanged, normalised per
         type); composite inputs match both components; IP addresses also
-        match containing CIDR attributes; domains and URL hosts also match
-        parent `domain`/`domain|ip` attributes. Results follow the owner's
-        attributes/restSearch visibility when the job runs.
+        match containing CIDR attributes; CIDRs also match overlapping CIDR
+        attributes and the addresses inside them (at most 10000 values
+        read per CIDR, for the first
+        `MISP.attribute_async_lookup_max_cidr_scans` networks of a job;
+        CIDRs broader than
+        `MISP.attribute_async_lookup_min_prefix_ipv4`/`_ipv6` are invalid);
+        domains and URL hosts also match parent `domain`/`domain|ip`
+        attributes. Results follow the owner's attributes/restSearch
+        visibility when the job runs.
       requestBody:
         required: true
         content:
@@ -354,7 +360,14 @@ paths:
         One line per submitted value, ordered by `index`: `status` is
         `match` (with `matches`), `no_match`, `invalid` (with `reason`),
         `duplicate` (with `of`, the index of the first occurrence) or
-        `error`. Page with `offset`; `X-Next-Offset` is the next offset.
+        `error`. A match's `via` is `exact`, `ip_range`, `cidr_overlap`
+        (stored CIDRs, listed in `ip_ranges`), `cidr_contains` (stored
+        addresses, listed in `addresses`) or `domain` (listed in `domains`),
+        with the stored value in `stored`. `invalid` reasons: `non_string`,
+        `empty`, `too_long`, `invalid_utf8`, `control_characters`,
+        `malformed_ip`, `malformed_cidr`, `cidr_too_broad`. `incomplete`
+        lists `ip_ranges` or `cidr_contains` when those checks were skipped.
+        Page with `offset`; `X-Next-Offset` is the next offset.
         The last page of a finished job ends with
         `{"end": true, "status": ..., "counts": {...}}`.
       parameters:
@@ -3290,7 +3303,7 @@ components:
             partial_chunks: {type: integer}
         partial_reasons:
           type: array
-          items: {type: string, enum: [ip_ranges, match_limit]}
+          items: {type: string, enum: [ip_ranges, cidr_contains, match_limit]}
         failed_ranges:
           type: array
           items:

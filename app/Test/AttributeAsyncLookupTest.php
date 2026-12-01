@@ -123,6 +123,7 @@ class AttributeAsyncLookupTest extends TestCase
             'IPv4 prefix too long' => ['10.0.0.0/33', 'malformed_cidr', true],
             'IPv6 prefix too long' => ['2001:db8::/129', 'malformed_cidr', true],
             'prefix not a number' => ['10.0.0.0/x', 'malformed_cidr', true],
+            'prefix with a leading zero' => ['10.0.0.1/032', 'malformed_cidr', true],
         ];
     }
 
@@ -852,6 +853,473 @@ class AttributeAsyncLookupTest extends TestCase
                 }
                 $mode = $foldCase ? 'case-insensitive' : 'exact';
                 $this->assertTrue($covered, "$type stores \"$probe\" as \"$saved\" ($mode)");
+            }
+        }
+    }
+
+    private static function stored(array $line, string $via): array
+    {
+        $stored = [];
+        foreach ($line['matches'] ?? [] as $match) {
+            if ($match['via'] === $via) {
+                $stored[] = $match['stored'];
+            }
+        }
+        return $stored;
+    }
+
+    /** @dataProvider networks */
+    public function testACidrMatchesTheStoredAddressesInsideIt(string $input, array $inside, array $outside): void
+    {
+        $id = 0;
+        foreach ($inside as $address) {
+            $this->attribute->add(++$id, 'ip-dst', $address);
+        }
+        foreach ($outside as $address) {
+            $this->attribute->add(++$id, 'ip-src', $address);
+        }
+        [$line] = $this->lookup([$input]);
+        $this->assertSame($inside, self::stored($line, 'cidr_contains'));
+        $this->assertSame(count($inside), count($line['matches'] ?? []), 'No address outside the network.');
+        $this->assertSame($inside ? $inside : null, $line['addresses'] ?? null);
+        $this->assertArrayNotHasKey('truncated', $line);
+    }
+
+    public function networks(): array
+    {
+        return [
+            '/8' => ['10.0.0.0/8', ['10.0.0.0', '10.255.255.255', '10.1.2.3'], ['11.0.0.0', '9.255.255.255', '110.1.1.1', '1.10.0.1']],
+            '/16 with host bits' => ['192.168.77.1/16', ['192.168.0.1', '192.168.255.1'], ['192.169.0.1', '192.16.8.1', '19.168.0.1']],
+            '/24' => ['198.51.100.0/24', ['198.51.100.7'], ['198.51.101.7', '198.51.10.7']],
+            '/20 not octet aligned' => ['172.16.16.0/20', ['172.16.16.1', '172.16.31.255'], ['172.16.15.255', '172.16.32.0', '172.16.160.1']],
+            '/13 not octet aligned' => ['10.8.0.0/13', ['10.8.0.1', '10.15.255.255'], ['10.7.255.255', '10.16.0.0', '10.80.0.1']],
+            '/10 read as its /8' => ['100.64.0.0/10', ['100.64.0.1', '100.127.255.254'], ['100.128.0.1', '100.63.0.1']],
+            '/30' => ['203.0.113.4/30', ['203.0.113.4', '203.0.113.7'], ['203.0.113.3', '203.0.113.8', '203.0.113.40']],
+            'IPv6 /32' => ['2001:DB8::/32', ['2001:db8::1', '2001:db8:ffff::', '2001:db8:0:1::5'], ['2001:db9::1', '2001::db8', '2001:db80::1']],
+            'IPv6 /48, host bits' => ['2001:db8:1:ffff::1/48', ['2001:db8:1::1', '2001:db8:1:ffff::'], ['2001:db8:2::1', '2001:db8::1:0:0:1']],
+            'IPv6 /64 after a zero group' => ['2001:db8:0:5::/64', ['2001:db8:0:5::1', '2001:db8:0:5:1:2:3:4'], ['2001:db8::5:0:0:1', '2001:db8:0:6::1']],
+            'IPv6 /128 inside a /127' => ['2001:db8::/127', ['2001:db8::', '2001:db8::1'], ['2001:db8::2']],
+            'IPv6 leading zero groups' => ['0:0:1::/48', ['0:0:1::5', '::1:2:3:4:5:6'], ['::2:0:0:0:0:1', '::1']],
+            'IPv4-mapped' => ['::ffff:10.0.0.0/104', ['::ffff:10.1.2.3'], ['10.1.2.3', '::ffff:11.0.0.1', '::10.1.2.3']],
+            'IPv4 does not match IPv4-mapped' => ['10.0.0.0/8', ['10.9.9.9'], ['::ffff:10.1.2.3']],
+        ];
+    }
+
+    public function testCompositeAttributesAreMatchedOnTheirAddress(): void
+    {
+        $this->attribute->add(1, 'ip-src|port', '10.1.1.1', '443');
+        $this->attribute->add(2, 'ip-dst|port', '2001:db8::1', '80');
+        $this->attribute->add(3, 'domain|ip', 'evil.com', '10.2.2.2');
+        $this->attribute->add(4, 'domain|ip', '10.3.3.3', '11.0.0.1');
+        $this->attribute->add(5, 'filename|md5', '10.4.4.4', 'x');
+        $this->attribute->add(6, 'text', '10.5.5.5');
+        [$v4, $v6] = $this->lookup(['10.0.0.0/8', '2001:db8::/32']);
+        $this->assertSame(['uuid-1', 'uuid-3'], self::matched($v4), 'Only the address part of each type.');
+        $this->assertSame(['10.1.1.1', '10.2.2.2'], $v4['addresses']);
+        $this->assertSame(['uuid-2'], self::matched($v6));
+    }
+
+    public function testACidrMatchesOverlappingStoredCidrs(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.0/8');
+        $this->attribute->add(2, 'ip-dst', '10.1.0.0/16');
+        $this->attribute->add(3, 'ip-src', '10.1.2.0/24');
+        $this->attribute->add(4, 'ip-dst', '10.1.255.255/16');
+        $this->attribute->add(5, 'domain|ip', 'evil.com', '10.0.0.0/9');
+        $this->attribute->add(6, 'ip-dst', '10.2.0.0/16');
+        $this->attribute->add(7, 'ip-dst', '11.0.0.0/8');
+        $this->attribute->add(8, 'ip-dst', '2001:db8::/32');
+        $this->attribute->add(9, 'ip-dst', '2001:db8:1::/48');
+        $this->attribute->add(10, 'ip-dst', '2001::/16');
+        $this->attribute->add(11, 'ip-dst', '2001:db9::/32');
+        [$v4, $v6, $none] = $this->lookup(['10.1.0.0/16', '2001:DB8::/32', '12.0.0.0/8']);
+        $this->assertSame(['uuid-1', 'uuid-2', 'uuid-3', 'uuid-4', 'uuid-5'], self::matched($v4));
+        $this->assertSame(['cidr_overlap', 'exact', 'cidr_overlap', 'cidr_overlap', 'cidr_overlap'],
+            array_column($v4['matches'], 'via'), 'The identical string stays an exact match.');
+        $overlaps = ['10.0.0.0/8', '10.1.2.0/24', '10.1.255.255/16', '10.0.0.0/9'];
+        $this->assertSame($overlaps, self::stored($v4, 'cidr_overlap'));
+        $this->assertSame($overlaps, $v4['ip_ranges']);
+        $this->assertSame(['uuid-8', 'uuid-9', 'uuid-10'], self::matched($v6));
+        $this->assertSame(['exact', 'cidr_overlap', 'cidr_overlap'], array_column($v6['matches'], 'via'));
+        $this->assertSame('no_match', $none['status']);
+    }
+
+    public function testSlash32AndSlash128AreAddressesAsMispStoresThem(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.1');
+        $this->attribute->add(2, 'ip-dst', '10.0.0.0/8');
+        $this->attribute->add(3, 'ip-src', '2001:db8::1');
+        $this->attribute->add(4, 'ip-src', '::ffff:10.0.0.1');
+        [$v4, $v6, $mapped] = $this->lookup(['10.0.0.1/32', '2001:DB8:0::1/128', '::ffff:10.0.0.1/32']);
+        $this->assertSame(['exact', 'ip_range'], array_column($v4['matches'], 'via'));
+        $this->assertSame(['uuid-3'], self::matched($v6));
+        $this->assertSame(['uuid-4'], self::matched($mapped), 'MISP saves an IPv4-mapped /32 as the address.');
+        foreach ($this->attribute->db->queries as $sql) {
+            $this->assertStringNotContainsString('LIKE CONVERT', $sql, 'Addresses never scan.');
+        }
+    }
+
+    public function testCidrMatchesKeepTheLowestIdsAndAreCappedPerValue(): void
+    {
+        for ($i = 1; $i <= 250; ++$i) {
+            $this->attribute->add(1000 - $i, 'ip-dst', "10.0.0.$i");
+            $this->attribute->add(2000 - $i, 'ip-dst', "10.0.1.$i/32");
+        }
+        for ($i = 0; $i < 150; ++$i) {
+            $this->attribute->add(3000 + $i, 'ip-dst', sprintf('10.%d.0.0/16', 255 - $i));
+        }
+        [$addresses, $networks] = $this->lookup(['10.0.0.0/24', '10.0.0.0/8']);
+        $this->assertCount(100, $addresses['matches']);
+        $this->assertTrue($addresses['truncated']);
+        $this->assertSame(range(750, 849), array_map(function ($uuid) {
+            return (int)substr($uuid, 5);
+        }, self::matched($addresses)), 'The lowest IDs, not the first addresses read.');
+        $this->assertTrue($networks['truncated']);
+        $this->assertSame('uuid-750', $networks['matches'][0]['attribute_uuid']);
+        $this->assertSame(['cidr_contains'], array_values(array_unique(array_column($networks['matches'], 'via'))));
+    }
+
+    public function testCidrScansStopAtTheirRowBudget(): void
+    {
+        for ($i = 1; $i <= 30; ++$i) {
+            $this->attribute->add($i, 'ip-dst', "10.0.0.$i");
+            $this->attribute->add(100 + $i, 'ip-dst', "10.1.$i.0/24");
+        }
+        $this->attribute->add(200, 'ip-dst', '172.16.0.1');
+        $jobId = $this->submit(['10.0.0.0/8', '172.16.0.0/12', '10.0.0.0/28']);
+        $tool = $this->tool();
+        $tool->maxScanRows = 20;
+        $this->assertSame('done', $tool->run($jobId));
+        [$wide, $other, $narrow] = $this->lines($jobId);
+        $this->assertTrue($wide['truncated'], 'Over the budget of stored addresses and of stored networks.');
+        $this->assertCount(20, self::stored($wide, 'cidr_contains'));
+        $this->assertSame(['172.16.0.1'], self::stored($other, 'cidr_contains'));
+        $this->assertArrayNotHasKey('truncated', $other);
+        $this->assertSame(range(1, 15), array_map(function ($uuid) {
+            return (int)substr($uuid, 5);
+        }, self::matched($narrow)), 'A network under the budget is complete.');
+        $this->assertArrayNotHasKey('truncated', $narrow);
+        $scans = array_values(array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'LIKE CONVERT') !== false;
+        }));
+        $this->assertStringContainsString("'10.%'", $scans[0]);
+        $this->assertStringContainsString("'172.16.%'", $scans[0], 'One statement for the chunk first.');
+        $this->assertStringNotContainsString("'10.0.0.1'", $scans[0], 'Covered patterns are folded.');
+        $this->assertStringContainsString("'10.0.0.15'", end($scans), 'Exact addresses for a /28.');
+        $this->assertRegExp('/ LIMIT 21$/', $scans[0]);
+    }
+
+    public function testTheBatchDoesNotChangeTheResult(): void
+    {
+        for ($i = 1; $i <= 40; ++$i) {
+            $this->attribute->add($i, 'ip-dst', sprintf('10.%d.0.1', $i % 3));
+        }
+        $values = ['10.0.0.0/16', '10.1.0.0/16', '10.2.0.0/16', '10.0.0.0/8'];
+        $together = [];
+        $alone = [];
+        foreach ([5, 1000] as $budget) {
+            $this->redis = new AsyncLookupTestRedis();
+            $jobId = $this->submit($values);
+            $tool = $this->tool();
+            $tool->maxScanRows = $budget;
+            $tool->run($jobId);
+            $together[$budget] = $this->lines($jobId);
+            foreach ($values as $value) {
+                $this->redis = new AsyncLookupTestRedis();
+                $jobId = $this->submit([$value]);
+                $tool = $this->tool();
+                $tool->maxScanRows = $budget;
+                $tool->run($jobId);
+                $alone[$budget][] = $this->lines($jobId)[0]['matches'];
+            }
+        }
+        foreach ([5, 1000] as $budget) {
+            foreach ($values as $i => $value) {
+                $this->assertSame($alone[$budget][$i], $together[$budget][$i]['matches'], "$value, budget $budget");
+            }
+        }
+        $this->assertCount(13, $together[1000][0]['matches']);
+        $this->assertCount(5, $together[5][0]['matches']);
+    }
+
+    public function testOneNetworkSubmittedWithDifferentHostBitsIsReadOnce(): void
+    {
+        for ($i = 1; $i <= 30; ++$i) {
+            $this->attribute->add($i, 'ip-dst', "10.0.0.$i");
+        }
+        $jobId = $this->submit(['10.0.0.0/24', '10.0.0.77/24', '10.0.0.0/16']);
+        $tool = $this->tool();
+        $tool->maxScanRows = 10;
+        $tool->run($jobId);
+        [$a, $b, $c] = $this->lines($jobId);
+        $this->assertSame($a['matches'], $b['matches']);
+        $this->assertTrue($a['truncated'] && $b['truncated'] && $c['truncated']);
+        $scans = array_values(array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'LIKE CONVERT') !== false;
+        }));
+        $this->assertCount(5, $scans, 'The batch stops on value1, then one read per network and column.');
+        $this->assertStringContainsString('`Attribute` FORCE INDEX (`value1`)', $scans[0]);
+    }
+
+    public function testAScanCutOffBeforeAnyMatchIsNotAPlainNoMatch(): void
+    {
+        for ($i = 1; $i <= 30; ++$i) {
+            $this->attribute->add($i, 'ip-dst', "10.0.0.$i");
+        }
+        $this->attribute->add(100, 'ip-dst', '10.200.0.1');
+        $jobId = $this->submit(['10.128.0.0/9']);
+        $tool = $this->tool();
+        $tool->maxScanRows = 10;
+        $tool->run($jobId);
+        [$line] = $this->lines($jobId);
+        $this->assertSame(['no_match', true], [$line['status'], $line['truncated']], 'The /9 reads its /8 in address order.');
+    }
+
+    public function testDenseNetworksAreReadOncePerJobAndCountOnceAgainstTheCap(): void
+    {
+        for ($i = 1; $i <= 30; ++$i) {
+            $this->attribute->add($i, 'ip-dst', "10.0.0.$i");
+        }
+        $values = [];
+        for ($i = 0; $i < 250; ++$i) {
+            $values[] = "10.0.0.$i/24";
+        }
+        $values[] = '10.1.0.0/16';
+        $tool = $this->tool(null, ['max_cidr_scans' => 2]);
+        $jobId = $this->submit($values, null, self::OWNER, $tool);
+        $tool->maxScanRows = 10;
+        $this->assertSame('done', $tool->run($jobId));
+        $lines = $this->lines($jobId);
+        $end = array_pop($lines);
+        $this->assertSame([], $end['partial_reasons'], 'Host-bit variants of one network use one slot.');
+        $this->assertSame(1, count(array_unique(array_map(function ($line) {
+            return json_encode($line['matches']);
+        }, array_slice($lines, 0, 250)))));
+        $this->assertLessThanOrEqual(8, count(array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'LIKE CONVERT') !== false;
+        })), 'Three chunks, the truncated /24 read once.');
+    }
+
+    public function testWithoutTheValueIndexesScansRunWithoutTheHint(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.1');
+        $this->attribute->add(2, 'domain|ip', 'evil.com', '172.16.0.1');
+        $this->attribute->db->hook = function ($sql) {
+            if (strpos($sql, 'FORCE INDEX') !== false) {
+                throw new PDOException("SQLSTATE[42000]: Key 'value1' doesn't exist");
+            }
+        };
+        $jobId = $this->submit(['10.0.0.0/8', '172.16.0.0/12']);
+        $this->assertSame('done', $this->tool()->run($jobId));
+        [$a, $b] = $this->lines($jobId);
+        $this->assertSame([['uuid-1'], ['uuid-2']], [self::matched($a), self::matched($b)]);
+        $hinted = array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'FORCE INDEX') !== false;
+        });
+        $this->assertCount(1, $hinted, 'The hint is tried once per run.');
+        $this->assertStringContainsString('Index hint dropped', implode("\n", $this->logged));
+    }
+
+    public function testCidrScansAreScopedToTheOwner(): void
+    {
+        for ($i = 1; $i <= 150; ++$i) {
+            $this->attribute->add($i, 'ip-dst', "10.0.0.$i", '', ['orgs' => [8]]);
+            $this->attribute->add(200 + $i, 'ip-dst', "10.0.1.$i/32", '', ['orgs' => [8]]);
+        }
+        $this->attribute->add(400, 'ip-dst', '10.0.2.1');
+        $this->attribute->add(401, 'ip-dst', '10.0.2.2', '', ['deleted' => 1]);
+        $this->attribute->add(402, 'ip-dst', '10.0.3.0/24', '', ['deleted' => 1]);
+        $this->attribute->add(403, 'ip-dst', '10.0.4.0/24', '', ['orgs' => [8]]);
+        $jobId = $this->submit(['10.0.0.0/16']);
+        $tool = $this->tool();
+        $tool->maxScanRows = 100;
+        $tool->run($jobId);
+        [$line] = $this->lines($jobId);
+        $this->assertSame(['uuid-400'], self::matched($line));
+        $this->assertArrayNotHasKey('truncated', $line, 'Invisible attributes are not counted.');
+        $other = ['id' => 3, 'org_id' => 8, 'Role' => ['perm_site_admin' => false]];
+        $jobId = $this->submit(['10.0.0.0/16'], null, $other);
+        $this->tool()->run($jobId);
+        [$line] = $this->lines($jobId, $other);
+        $this->assertTrue($line['truncated']);
+        $this->assertNotContains('uuid-400', self::matched($line));
+        $this->assertSame([7, 8], array_values(array_unique(array_map(function ($user) {
+            return $user['org_id'];
+        }, $this->attribute->users))));
+    }
+
+    /** @dataProvider tooBroad */
+    public function testCidrsBroaderThanTheMinimumPrefixAreInvalid(string $value, array $limits, bool $accepted): void
+    {
+        $tool = $this->tool(null, AttributeAsyncLookupTool::limits($limits + self::LIMITS));
+        $jobId = $this->submit([$value], null, self::OWNER, $tool);
+        $this->tool()->run($jobId);
+        [$line] = $this->lines($jobId);
+        if ($accepted) {
+            $this->assertSame('no_match', $line['status']);
+            return;
+        }
+        $this->assertSame(['value' => $value, 'status' => 'invalid', 'reason' => 'cidr_too_broad'],
+            array_diff_key($line, ['index' => 1]));
+        $this->assertSame([], $this->attribute->db->queries);
+    }
+
+    public function tooBroad(): array
+    {
+        return [
+            'IPv4 /0' => ['0.0.0.0/0', [], false],
+            'IPv4 /7' => ['10.0.0.0/7', [], false],
+            'IPv4 /8' => ['10.0.0.0/8', [], true],
+            'defanged' => ['10[.]0[.]0[.]0/7', [], false],
+            'IPv6 /0' => ['::/0', [], false],
+            'IPv6 /31' => ['2001:db8::/31', [], false],
+            'IPv6 /32' => ['2001:db8::/32', [], true],
+            'IPv4-mapped is IPv6' => ['::ffff:10.0.0.0/104', ['min_prefix_ipv6' => 112], false],
+            'raised IPv4 minimum' => ['10.0.0.0/15', ['min_prefix_ipv4' => 16], false],
+            'minimum clamped to /8' => ['10.0.0.0/7', ['min_prefix_ipv4' => 0], false],
+            'minimum clamped to /16' => ['2001::/15', ['min_prefix_ipv6' => 1], false],
+        ];
+    }
+
+    public function testCidrsBeyondTheScanCapAreMarkedIncomplete(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.1');
+        $this->attribute->add(2, 'ip-dst', '10.0.0.0/8');
+        $this->attribute->add(3, 'ip-dst', '10.0.0.0/30');
+        $this->attribute->add(4, 'ip-dst', '10.0.0.0/24');
+        $tool = $this->tool(null, ['max_cidr_scans' => 1]);
+        $jobId = $this->submit(['10.0.0.0/24', '10.0.0.0/24', 'evil.com', '10.0.0.0/16', '10.0.0.5'], null, self::OWNER, $tool);
+        $this->assertSame('partial', $this->tool()->run($jobId));
+        [$first, $duplicate, , $capped, $ip, $end] = $this->lines($jobId);
+        $this->assertArrayNotHasKey('incomplete', $first, 'A duplicate does not use the cap.');
+        $this->assertSame(['uuid-1', 'uuid-2', 'uuid-3', 'uuid-4'], self::matched($first));
+        $this->assertSame('duplicate', $duplicate['status']);
+        $this->assertSame(['cidr_contains'], $capped['incomplete']);
+        $this->assertSame(['uuid-2'], self::matched($capped), 'Containing stored networks are still matched.');
+        $this->assertArrayNotHasKey('incomplete', $ip);
+        $this->assertSame(['cidr_contains'], $end['partial_reasons']);
+        $this->assertSame(2, count(array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'LIKE CONVERT') !== false;
+        })), 'value1 and value2 of the one network in the cap.');
+    }
+
+    public function testCidrLinesAreIncompleteWhenStoredCidrsAreSkipped(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.0/8');
+        $this->attribute->add(2, 'ip-dst', '11.0.0.0/8');
+        $this->attribute->add(3, 'ip-dst', '10.1.1.1');
+        $jobId = $this->submit(['10.1.0.0/16']);
+        $tool = $this->tool();
+        $tool->maxRanges = 1;
+        $this->assertSame('partial', $tool->run($jobId));
+        [$line, $end] = $this->lines($jobId);
+        $this->assertSame(['uuid-3'], self::matched($line), 'Stored addresses are still scanned.');
+        $this->assertSame(['ip_ranges'], $line['incomplete']);
+        $this->assertSame(['ip_ranges'], $end['partial_reasons']);
+    }
+
+    public function testAFailedCidrScanIsRetriedThenReportedAsAnError(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.1');
+        $this->attribute->add(2, 'ip-dst', '172.16.0.1');
+        $jobId = $this->submit(['10.0.0.0/8', '172.16.0.0/12', 'evil.com']);
+        $this->attribute->db->hook = function ($sql) {
+            if (strpos($sql, "CONVERT('10.%'") !== false) {
+                throw new PDOException('scan failed');
+            }
+        };
+        $this->assertSame('partial', $this->tool()->run($jobId));
+        [$failed, $other, $domain, $end] = $this->lines($jobId);
+        $this->assertSame(['error', 'lookup_failed'], [$failed['status'], $failed['reason']]);
+        $this->assertSame(['uuid-2'], self::matched($other));
+        $this->assertSame('no_match', $domain['status']);
+        $this->assertSame([[0, 3]], $end['failed_ranges']);
+    }
+
+    public function testAChunkRetriedValueByValueDoesNotScanAgain(): void
+    {
+        for ($id = 1; $id <= 60; ++$id) {
+            $this->attribute->add($id, 'filename', 'common.dll');
+        }
+        $this->attribute->add(100, 'ip-dst', '10.0.0.1');
+        $jobId = $this->submit(['10.0.0.0/8', '172.16.0.0/12', 'common.dll']);
+        $tool = $this->tool();
+        $tool->maxRows = 50;
+        $this->assertSame('done', $tool->run($jobId));
+        [$network, , $common] = $this->lines($jobId);
+        $this->assertSame(['uuid-100'], self::matched($network));
+        $this->assertCount(60, $common['matches']);
+        $this->assertCount(2, array_filter($this->attribute->db->queries, function ($sql) {
+            return strpos($sql, 'LIKE CONVERT') !== false;
+        }), 'One batch per column, kept for the retry.');
+    }
+
+    /** @dataProvider prefixes */
+    public function testLikePrefixes(string $cidr, array $expected): void
+    {
+        $this->assertSame($expected, AsyncLookupValueTool::likePrefixes(...AsyncLookupValueTool::cidr($cidr)));
+    }
+
+    public function prefixes(): array
+    {
+        $octets = function ($base, $from, $count, $suffix = '.%') {
+            return array_map(function ($i) use ($base, $suffix) {
+                return "$base$i$suffix";
+            }, range($from, $from + $count - 1));
+        };
+        return [
+            '/8' => ['10.0.0.0/8', ['10.%']],
+            '/9 widened to /8' => ['10.128.0.0/9', ['10.%']],
+            '/11' => ['10.32.0.0/11', $octets('10.', 32, 32)],
+            '/13' => ['10.8.0.0/13', $octets('10.', 8, 8)],
+            '/16' => ['10.1.0.0/16', ['10.1.%']],
+            '/20' => ['10.1.16.0/20', $octets('10.1.', 16, 16)],
+            '/24' => ['10.1.2.0/24', ['10.1.2.%']],
+            '/26 widened to /24' => ['10.1.2.64/26', ['10.1.2.%']],
+            '/27' => ['10.1.2.32/27', $octets('10.1.2.', 32, 32, '')],
+            '/31' => ['10.1.2.4/31', ['10.1.2.4', '10.1.2.5']],
+            'IPv6 /32' => ['2001:db8::/32', ['2001:db8:%']],
+            'IPv6 /20' => ['2001:db0::/20', ['2001:%']],
+            'IPv6 /64 with a zero group' => ['2001:db8:0:1::/64', ['2001:db8:%']],
+            'IPv6 /96 mapped' => ['::ffff:0:0/96', ['::ffff:%', '0:0:0:0:0:ffff:%']],
+            'IPv6 /112 mapped' => ['::ffff:10.1.0.0/112', ['::ffff:%', '0:0:0:0:0:ffff:%']],
+            'IPv6 leading zeros' => ['0:0:1::/48', ['::1:%', '0:0:1:%']],
+            'IPv6 all zero' => ['::/32', ['::%', '0:%']],
+        ];
+    }
+
+    /** Every address of a network, in its stored spelling, has one of the prefixes. */
+    public function testLikePrefixesCoverEveryStoredSpelling(): void
+    {
+        mt_srand(11328);
+        for ($n = 0; $n < 3000; ++$n) {
+            $v6 = $n % 2 === 1;
+            $bytes = '';
+            for ($i = 0; $i < ($v6 ? 16 : 4); ++$i) {
+                $bytes .= chr(mt_rand(0, 3) === 0 ? 0 : mt_rand(0, 255));
+            }
+            if ($v6 && $n % 6 === 1) {
+                $bytes = str_repeat("\0", 10) . "\xff\xff" . substr($bytes, 12);
+            }
+            $prefix = mt_rand($v6 ? 16 : 8, $v6 ? 127 : 31);
+            $network = AsyncLookupValueTool::masked($bytes, $prefix);
+            $last = AsyncLookupValueTool::last($network, $prefix);
+            $prefixes = AsyncLookupValueTool::likePrefixes($network, $prefix);
+            foreach ([$network, $last, $bytes] as $address) {
+                $text = inet_ntop($address);
+                $this->assertNotEmpty(array_filter($prefixes, function ($like) use ($text) {
+                    return substr($like, -1) === '%' ? strpos($text, substr($like, 0, -1)) === 0 : $text === $like;
+                }), "$text in " . inet_ntop($network) . "/$prefix: " . implode(' ', $prefixes));
+                $this->assertSame($network, AsyncLookupValueTool::masked($address, $prefix));
+            }
+            $this->assertSame($network, AsyncLookupValueTool::masked($last, $prefix));
+            if ($prefix < 8 * strlen($network) && strcmp($last, str_repeat("\xff", strlen($last))) < 0) {
+                $after = inet_pton(inet_ntop($last));
+                for ($i = strlen($after) - 1; $i >= 0 && $after[$i] === "\xff"; --$i) {
+                    $after[$i] = "\0";
+                }
+                $after[$i] = chr(ord($after[$i]) + 1);
+                $this->assertNotSame($network, AsyncLookupValueTool::masked($after, $prefix));
             }
         }
     }

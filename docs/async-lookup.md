@@ -15,7 +15,10 @@ background worker does the work, so each call returns quickly.
   `_max_jobs_per_org` (10 per organisation), `_max_jobs_total` (20 on the
   instance),
   `_ttl` (86400 seconds of retention after submission), `_chunk_size` (1000
-  values per worker commit).
+  values per worker commit), `_min_prefix_ipv4` (8, never below 8) and
+  `_min_prefix_ipv6` (32, never below 16) for submitted CIDRs,
+  `_max_cidr_scans` (1000 distinct submitted networks per job looked up
+  inside; host-bit variants of one network count once).
 
 Jobs live in the MISP Redis under `misp:async_lookup:`. Every key expires.
 No database schema is added.
@@ -58,18 +61,28 @@ Each submitted value gets exactly one line, in submission order:
 ```
 
 - `match`: at most 100 matches per value, lowest attribute IDs first, with
-  `truncated: true` when more exist. `via` is `exact`, `ip_range` (with the
-  CIDR in `stored`, also listed in `ip_ranges`) or `domain` (parent domain,
-  listed in `domains`).
+  `truncated: true` when more exist. `via` and the value in `stored`:
+  - `exact`;
+  - `ip_range`: an IP inside a stored CIDR, listed in `ip_ranges`;
+  - `cidr_overlap`: a submitted CIDR overlapping a stored one (equal,
+    containing or contained), listed in `ip_ranges`;
+  - `cidr_contains`: a stored address inside a submitted CIDR, listed in
+    `addresses`;
+  - `domain`: a parent domain, listed in `domains`.
 - `invalid` reasons: `non_string`, `empty`, `too_long` (over 4096 bytes),
-  `invalid_utf8`, `control_characters`, `malformed_ip`, `malformed_cidr`. The
-  value is echoed back unless it is not a string, too long or not UTF-8.
+  `invalid_utf8`, `control_characters`, `malformed_ip`, `malformed_cidr`,
+  `cidr_too_broad` (a prefix shorter than the minimum, not looked up at
+  all); a prefix with a leading zero (`/032`) is `malformed_cidr`. The value is echoed back unless it is not a string, too long or not
+  UTF-8.
 - `duplicate`: the same string as an earlier position. It is looked up once,
   and `of` points at the first position.
 - `error` (`lookup_failed`, `aborted`): the database failed for this value
   even after a retry.
-- An IP line carries `incomplete: ["ip_ranges"]` when CIDR containment was
-  skipped.
+- An IP or CIDR line carries `incomplete: ["ip_ranges"]` when the stored
+  CIDRs were skipped, and a CIDR line `incomplete: ["cidr_contains"]` when
+  its network came after the first `_max_cidr_scans` distinct networks of
+  the job: the stored addresses and the smaller stored networks inside it
+  were not looked up.
 
 The end marker follows the last line once the job is finished.
 
@@ -78,9 +91,10 @@ Job states: `queued`, `running`, `done`, `partial`, `failed` (with an
 `worker_unavailable`), `cancelled` and `expired` (past the TTL, or discarded).
 
 A job ends `partial` when some values got `error` lines, when the owner sees
-more than 100000 CIDR attributes (containment skipped), or when more than
-2000000 matches were stored (`match_limit`). Failed chunk ranges are listed
-in `failed_ranges`.
+more than 100000 CIDR attributes (`ip_ranges`: containment skipped), when
+CIDRs past `_max_cidr_scans` were not looked up inside (`cidr_contains`),
+or when more than 2000000 matches were stored (`match_limit`). Failed chunk
+ranges are listed in `failed_ranges`.
 
 ## Matching
 
@@ -113,6 +127,23 @@ Containment:
 - IP addresses also match the `ip-src`, `ip-dst`, `ip-*|port` and
   `domain|ip` CIDR attributes that contain them, IPv4 and IPv6, host bits
   ignored.
+- CIDRs also match the stored CIDRs of those types that overlap them, and
+  the stored addresses of those types inside them (the address part of the
+  composite types), host bits ignored. A `/32` or `/128` is an address, as
+  MISP stores it. IPv4 and IPv6 never match each other: an IPv4-mapped
+  address or network (`::ffff:10.0.0.0/104`) is IPv6.
+- Stored addresses are found through prefix ranges of the value indexes
+  (`LIKE '10.1.%'`, the whole address for /27 to /31, the leading IPv6 groups
+  in compressed form; on MySQL and MariaDB with an index hint, dropped for
+  the run when the `value1`/`value2` indexes are missing) and checked
+  numerically, so they must be stored in
+  MISP's spelling (dotted IPv4, compressed IPv6). A submitted CIDR reads at
+  most 10000 visible stored values, and 10000 stored networks, inside its
+  prefix ranges; past that the line is `truncated` (even with no match),
+  its matches the lowest IDs among those read. The ranges of up to 256
+  patterns share one statement, and are read one network at a time when
+  that statement would read more, so the result of a CIDR never depends on
+  the rest of the job. A truncated network is read once per job.
 - Domains, hostnames and URL hosts also match `domain` and `domain|ip`
   attributes of their parent domains, at label boundaries.
 
@@ -124,7 +155,8 @@ or resumes, a job. A disabled or deleted user, or one whose role lost
 changes made after submission apply. A job submitted with a read-only API
 key runs with the role that key grants, as restSearch would.
 
-Every query, including the CIDR scan, is scoped before it matches. It uses
+Every query, including the CIDR load and the address scans, is scoped
+before it matches, so invisible attributes never count against a cap. It uses
 the conditions `/attributes/restSearch` applies for that user:
 
 - `MispAttribute::buildConditions()`: event, attribute and object

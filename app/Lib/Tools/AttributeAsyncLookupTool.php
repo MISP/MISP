@@ -49,6 +49,9 @@ class AttributeAsyncLookupTool
         'max_jobs_total' => 20,
         'ttl' => 86400,
         'chunk_size' => 1000,
+        'min_prefix_ipv4' => 8,
+        'min_prefix_ipv6' => 32,
+        'max_cidr_scans' => 1000,
     ];
     const BOUNDS = [
         'max_values' => [1, 10000000],
@@ -58,6 +61,9 @@ class AttributeAsyncLookupTool
         'max_jobs_total' => [1, 1000],
         'ttl' => [600, 604800],
         'chunk_size' => [100, 5000],
+        'min_prefix_ipv4' => [8, 32],
+        'min_prefix_ipv6' => [16, 128],
+        'max_cidr_scans' => [0, 10000000],
     ];
     /** Job metadata outlives the results so a late poll can say "expired". */
     const GRACE = 86400;
@@ -72,6 +78,10 @@ class AttributeAsyncLookupTool
     const MAX_JOB_MATCHES = 2000000;
     const MAX_ROWS = 50000;
     const MAX_RANGES = 100000;
+    /** Stored addresses, or stored networks, read for one submitted CIDR. */
+    const MAX_SCAN_ROWS = 10000;
+    const MAX_SCAN_PREFIXES = 256;
+    const DENSE = 256;
     const MAX_STATEMENT_BYTES = 4194304;
     const MAX_FAILED_CHUNKS_IN_A_ROW = 3;
     const PROBE_CHUNKS = 10;
@@ -240,6 +250,7 @@ LUA;
     public $logger;
     public $maxRows = self::MAX_ROWS;
     public $maxRanges = self::MAX_RANGES;
+    public $maxScanRows = self::MAX_SCAN_ROWS;
 
     /** Per run */
     private $jobId;
@@ -247,6 +258,13 @@ LUA;
     private $values;
     private $sql;
     private $ranges;
+    /** @var array address length => sorted (network . chr(prefix)) records */
+    private $sorted;
+    /** @var array Scans of the current chunk, by position. */
+    private $scanned;
+    private $batchPatterns;
+    /** @var array Truncated scans kept for the run, by network. */
+    private $dense;
     private $reasons;
     private $jobMatches;
 
@@ -413,6 +431,7 @@ LUA;
         $this->reserve($jobId, $meta);
         $first = [];
         $batch = [];
+        $scans = [];
         try {
             foreach (array_values($values) as $index => $value) {
                 if (is_string($value) && isset($first[$value])) {
@@ -422,12 +441,29 @@ LUA;
                     if (is_string($value)) {
                         $first[$value] = $index;
                     }
+                    $cidr = $reason === null
+                        ? AsyncLookupValueTool::cidr(trim($value)) : null;
+                    if ($cidr !== null && $cidr[1] < $this->limits[
+                        strlen($cidr[0]) === 4 ? 'min_prefix_ipv4'
+                            : 'min_prefix_ipv6']) {
+                        $reason = 'cidr_too_broad';
+                    }
                     if ($reason === null) {
                         $entry = ['i' => $index, 'v' => $value];
+                        $network = $cidr === null ? null : implode('/', $cidr);
+                        if ($network !== null && !isset($scans[$network])) {
+                            if (count($scans)
+                                < $this->limits['max_cidr_scans']) {
+                                $scans[$network] = true;
+                            } else {
+                                $entry['n'] = 1;
+                            }
+                        }
                     } else {
                         $entry = ['i' => $index, 'r' => $reason];
                         if (in_array($reason, ['empty', 'control_characters',
-                            'malformed_ip', 'malformed_cidr'], true)) {
+                            'malformed_ip', 'malformed_cidr', 'cidr_too_broad'],
+                            true)) {
                             $entry['v'] = $value;
                         }
                     }
@@ -444,7 +480,7 @@ LUA;
                 $this->redis->rPush($inKey, ...$batch);
                 $this->redis->expireAt($inKey, $expires);
             }
-            unset($first, $batch);
+            unset($first, $batch, $scans);
             if ($this->enqueue !== null) {
                 ($this->enqueue)($jobId, $meta);
             }
@@ -569,7 +605,7 @@ LUA;
             'percent' => $total ? (int)floor(100 * $processed / $total) : 100,
             'counts' => $counts,
             'partial_reasons' => array_values(array_filter(
-                ['ip_ranges', 'match_limit'],
+                ['ip_ranges', 'cidr_contains', 'match_limit'],
                 function ($reason) use ($meta) {
                     return !empty($meta['reason_' . $reason]);
                 }
@@ -688,6 +724,9 @@ LUA;
             }
         ));
         $this->ranges = null;
+        $this->sorted = [];
+        $this->batchPatterns = self::MAX_SCAN_PREFIXES;
+        $this->dense = [];
         $this->reasons = [];
         $this->jobMatches = (int)$meta['matches'];
         $total = (int)$meta['total'];
@@ -741,6 +780,7 @@ LUA;
                 'database_unavailable');
         }
         $partial = (int)$meta['error'] > 0 || !empty($meta['reason_ip_ranges'])
+            || !empty($meta['reason_cidr_contains'])
             || !empty($meta['reason_match_limit']);
         return $this->finish($jobId, $token, $partial ? 'partial' : 'done', '');
     }
@@ -808,9 +848,11 @@ LUA;
         $inputs = [];
         foreach ($entries as $position => $entry) {
             if (isset($entry['v']) && !isset($entry['r'])) {
-                $inputs[$position] = $this->values->forms($entry['v']);
+                $inputs[$position] = $this->values->forms($entry['v'])
+                    + ['scan' => empty($entry['n'])];
             }
         }
+        $this->scanned = [];
         $found = [];
         $failed = [];
         if ($aborted) {
@@ -884,11 +926,17 @@ LUA;
     private function matchLine($found, array $forms, int &$matches): array
     {
         $line = [];
-        if ($forms['ip'] !== null && $this->ranges === false) {
-            $line['incomplete'] = ['ip_ranges'];
+        $network = $forms['ip'] !== null || $forms['cidr'] !== null;
+        if ($network && $this->ranges === false) {
+            $line['incomplete'][] = 'ip_ranges';
+        }
+        if ($forms['cidr'] !== null && !$forms['scan']) {
+            $line['incomplete'][] = 'cidr_contains';
+            $this->reasons['cidr_contains'] = true;
         }
         if (empty($found['rows'])) {
-            return ['status' => 'no_match'] + $line;
+            return ['status' => 'no_match'] + $line
+                + (empty($found['truncated']) ? [] : ['truncated' => true]);
         }
         $rows = $found['rows'];
         ksort($rows);
@@ -903,16 +951,17 @@ LUA;
         $this->jobMatches += count($rows);
         $matches += count($rows);
         $line = ['status' => 'match', 'matches' => array_values($rows)] + $line;
-        foreach (['ip_range' => 'ip_ranges', 'domain' => 'domains'] as $via
-            => $group) {
-            $stored = [];
-            foreach ($rows as $row) {
-                if ($row['via'] === $via) {
-                    $stored[$row['stored']] = true;
-                }
+        $groups = ['ip_range' => 'ip_ranges', 'cidr_overlap' => 'ip_ranges',
+            'cidr_contains' => 'addresses', 'domain' => 'domains'];
+        $stored = [];
+        foreach ($rows as $row) {
+            if (isset($groups[$row['via']])) {
+                $stored[$groups[$row['via']]][$row['stored']] = true;
             }
-            if ($stored) {
-                $line[$group] = array_keys($stored);
+        }
+        foreach (array_unique($groups) as $group) {
+            if (isset($stored[$group])) {
+                $line[$group] = array_keys($stored[$group]);
             }
         }
         if ($truncated) {
@@ -962,6 +1011,7 @@ LUA;
             'fields' => implode(', ', $fields),
             'types' => $types,
             'collations' => $collations,
+            'hint' => $mysql,
         ];
     }
 
@@ -993,6 +1043,7 @@ LUA;
     private function lookup(array $inputs, bool $single): array
     {
         $found = [];
+        $this->contained($found, $inputs);
         $rowLimit = $single ? self::MATCHES_PER_VALUE + 1 : $this->maxRows + 1;
         $value2Types = $this->values->value2Types();
         $columns = ['value1' => $this->sql['types'], 'value2' => $value2Types];
@@ -1038,7 +1089,7 @@ LUA;
                     return true;
                 });
         }
-        $this->ranges($found, $inputs, $rowLimit, $single);
+        $this->ranges($found, $inputs, $single);
         return $found;
     }
 
@@ -1121,9 +1172,13 @@ LUA;
         string $via, ?string $stored): void
     {
         $id = (int)$row['id'];
-        if (isset($found[$position]['rows'][$id])) {
-            return;
+        if (!isset($found[$position]['rows'][$id])) {
+            $found[$position]['rows'][$id] = self::match($row, $via, $stored);
         }
+    }
+
+    private static function match(array $row, string $via, ?string $stored)
+    {
         $match = [
             'via' => $via,
             'attribute_uuid' => $row['uuid'],
@@ -1136,20 +1191,37 @@ LUA;
         if ($stored !== null) {
             $match['stored'] = $stored;
         }
-        $found[$position]['rows'][$id] = $match;
+        return $match;
+    }
+
+    /** Adds to a set of the lowest attribute IDs, kept small. */
+    private static function keep(array &$set, int $id, $item): void
+    {
+        $set[$id] = $item;
+        if (count($set) > 2 * self::MATCHES_PER_VALUE) {
+            ksort($set);
+            $set = array_slice($set, 0, self::MATCHES_PER_VALUE + 1, true);
+        }
+    }
+
+    private static function lowest(array $set): array
+    {
+        ksort($set);
+        return array_slice($set, 0, self::MATCHES_PER_VALUE + 1, true);
     }
 
     /**
-     * IP containment in the owner's visible CIDR attributes. They are loaded
-     * once per run, under the owner's ACL, and indexed by masked network;
-     * candidates are re-read under the ACL so later edits are honoured.
+     * IP and CIDR inputs against the owner's visible CIDR attributes. They
+     * are loaded once per run, under the owner's ACL, and indexed by masked
+     * network; the lowest candidate IDs are re-read under the ACL so later
+     * edits are honoured.
      */
-    private function ranges(array &$found, array $inputs, int $rowLimit,
-        bool $single): void
+    private function ranges(array &$found, array $inputs, bool $single): void
     {
         $candidates = [];
+        $enumerated = 0;
         foreach ($inputs as $position => $input) {
-            if ($input['ip'] === null) {
+            if ($input['ip'] === null && $input['cidr'] === null) {
                 continue;
             }
             if ($this->ranges === null) {
@@ -1160,17 +1232,35 @@ LUA;
                 $this->reasons['ip_ranges'] = true;
                 return;
             }
-            $ip = $input['ip'];
-            $count = 0;
-            foreach ($this->ranges[strlen($ip)] ?? [] as $prefix => $networks) {
-                $network = AsyncLookupValueTool::masked($ip, $prefix);
-                foreach ($networks[$network] ?? [] as $id) {
-                    if (++$count > self::MATCHES_PER_VALUE) {
-                        $found[$position]['truncated'] = true;
-                        break 2;
-                    }
-                    $candidates[$id][] = $position;
+            [$address, $length] = $input['cidr']
+                ?? [$input['ip'], 8 * strlen($input['ip'])];
+            $ids = [];
+            foreach ($this->ranges[strlen($address)] ?? [] as $prefix
+                => $networks) {
+                if ($prefix > $length) {
+                    break;
                 }
+                $network = AsyncLookupValueTool::masked($address, $prefix);
+                foreach (array_slice($networks[$network] ?? [], 0,
+                    self::MATCHES_PER_VALUE + 1) as $id) {
+                    self::keep($ids, $id, true);
+                }
+            }
+            if ($input['cidr'] !== null && $input['scan']) {
+                if (++$enumerated % 100 === 0) {
+                    $this->renew();
+                }
+                if (!$this->inside($ids, $address, $length)) {
+                    $found[$position]['truncated'] = true;
+                }
+            }
+            $ids = self::lowest($ids);
+            if (count($ids) > self::MATCHES_PER_VALUE) {
+                $found[$position]['truncated'] = true;
+                array_pop($ids);
+            }
+            foreach ($ids as $id => $unused) {
+                $candidates[$id][] = $position;
             }
         }
         if (!$candidates) {
@@ -1190,22 +1280,245 @@ LUA;
                 $stored = (string)$row[$column];
                 $network = AsyncLookupValueTool::network($stored);
                 foreach ($candidates[(int)$row['id']] ?? [] as $position) {
-                    $ip = $inputs[$position]['ip'];
-                    if ($network === null || strlen($ip) !== strlen($network[0])
-                        || AsyncLookupValueTool::masked($ip, $network[1])
-                        !== $network[0]) {
+                    $input = $inputs[$position];
+                    [$address, $length] = $input['cidr']
+                        ?? [$input['ip'], 8 * strlen($input['ip'])];
+                    if ($network === null
+                        || strlen($address) !== strlen($network[0])) {
                         continue;
                     }
-                    if ($single && count($found[$position]['rows'] ?? [])
-                        >= self::MATCHES_PER_VALUE) {
-                        $found[$position]['truncated'] = true;
-                        continue;
+                    $bits = min($length, $network[1]);
+                    if (AsyncLookupValueTool::masked($address, $bits)
+                        === AsyncLookupValueTool::masked($network[0], $bits)) {
+                        $this->addMatch($found, $position, $row,
+                            $input['cidr'] === null ? 'ip_range'
+                                : 'cidr_overlap', $stored);
                     }
-                    $this->addMatch($found, $position, $row, 'ip_range',
-                        $stored);
                 }
             }
         }
+    }
+
+    /**
+     * Adds the stored networks lying inside a submitted one, lowest IDs
+     * first. False when more than maxScanRows networks had to be read.
+     */
+    private function inside(array &$ids, string $network, int $prefix): bool
+    {
+        $length = strlen($network);
+        if (!isset($this->sorted[$length])) {
+            $records = [];
+            foreach ($this->ranges[$length] ?? [] as $bits => $networks) {
+                foreach ($networks as $start => $unused) {
+                    $records[] = $start . chr($bits);
+                }
+            }
+            sort($records, SORT_STRING);
+            $this->sorted[$length] = implode('', $records);
+        }
+        $records = $this->sorted[$length];
+        $size = $length + 1;
+        $low = 0;
+        $high = intdiv(strlen($records), $size);
+        while ($low < $high) {
+            $middle = ($low + $high) >> 1;
+            if (strcmp(substr($records, $middle * $size, $length), $network)
+                < 0) {
+                $low = $middle + 1;
+            } else {
+                $high = $middle;
+            }
+        }
+        $last = AsyncLookupValueTool::last($network, $prefix);
+        for ($read = 0; $low * $size < strlen($records); ++$low) {
+            $start = substr($records, $low * $size, $length);
+            if (strcmp($start, $last) > 0) {
+                break;
+            }
+            if (++$read > $this->maxScanRows) {
+                return false;
+            }
+            $bits = ord($records[$low * $size + $length]);
+            foreach (array_slice($this->ranges[$length][$bits][$start], 0,
+                self::MATCHES_PER_VALUE + 1) as $id) {
+                self::keep($ids, $id, true);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Stored addresses inside the submitted networks, read under the ACL
+     * through text-prefix ranges of the value indexes and checked
+     * numerically. Networks share one statement per batch; when it reads
+     * more than maxScanRows rows each network is read alone, up to that many
+     * rows, so the result never depends on the batch. Batches shrink after
+     * such a fallback and grow back after a batch that fits.
+     */
+    private function contained(array &$found, array $inputs): void
+    {
+        $batch = [];
+        $size = 0;
+        $flush = function () use (&$batch, &$size) {
+            if (!$batch) {
+                return;
+            }
+            $sets = $this->scan($batch, $this->maxScanRows);
+            if ($sets === null) {
+                $this->batchPatterns = max(1, $this->batchPatterns >> 2);
+                $networks = [];
+                foreach ($batch as $position => [$network, $prefix]) {
+                    $networks[$network . chr($prefix)][$position]
+                        = [$network, $prefix];
+                }
+                $sets = [];
+                foreach ($networks as $targets) {
+                    $sets += $this->scan($targets, $this->maxScanRows);
+                }
+            } elseif (!array_filter(array_column($sets, 'truncated'))) {
+                $this->batchPatterns = min(self::MAX_SCAN_PREFIXES,
+                    2 * $this->batchPatterns);
+            }
+            foreach ($sets as $position => $set) {
+                $key = implode(chr(0), $batch[$position]);
+                if ($set['truncated'] && count($this->dense) < self::DENSE) {
+                    $this->dense[$key] = $set;
+                }
+            }
+            $this->scanned += $sets;
+            $batch = [];
+            $size = 0;
+        };
+        foreach ($inputs as $position => $input) {
+            if ($input['cidr'] === null || !$input['scan']
+                || isset($this->scanned[$position])) {
+                continue;
+            }
+            $key = implode(chr(0), $input['cidr']);
+            if (isset($this->dense[$key])) {
+                $this->scanned[$position] = $this->dense[$key];
+                continue;
+            }
+            $count = count(AsyncLookupValueTool::likePrefixes(
+                ...$input['cidr']));
+            if ($batch && $size + $count > $this->batchPatterns) {
+                $flush();
+            }
+            $batch[$position] = $input['cidr'];
+            $size += $count;
+        }
+        $flush();
+        foreach ($inputs as $position => $input) {
+            foreach ($this->scanned[$position]['rows'] ?? [] as $id => $match) {
+                if (!isset($found[$position]['rows'][$id])) {
+                    $found[$position]['rows'][$id] = $match;
+                }
+            }
+            if (!empty($this->scanned[$position]['truncated'])) {
+                $found[$position]['truncated'] = true;
+            }
+        }
+    }
+
+    /**
+     * @param array $targets position => [packed network, prefix]
+     * @return array|null position => ['rows' => [id => match],
+     *   'truncated' => bool]; null when more than one network was read and
+     *   that took more than $limit rows.
+     */
+    private function scan(array $targets, int $limit)
+    {
+        $index = [];
+        $texts = [];
+        $distinct = [];
+        foreach ($targets as [$network, $prefix]) {
+            $index[strlen($network)][$prefix][$network] = $network
+                . chr($prefix);
+            $distinct[$network . chr($prefix)] = true;
+            foreach (AsyncLookupValueTool::likePrefixes($network, $prefix)
+                as $text) {
+                $texts[$text] = true;
+            }
+        }
+        $texts = array_map('strval', array_keys($texts));
+        sort($texts, SORT_STRING);
+        $covering = [];
+        foreach ($texts as $text) {
+            $wider = $covering ? end($covering) : '';
+            if (substr($wider, -1) !== '%'
+                || strpos($text, substr($wider, 0, -1)) !== 0) {
+                $covering[] = $text;
+            }
+        }
+        $found = [];
+        $truncated = false;
+        $db = $this->db;
+        foreach ($this->values->ipColumns() as $column => $types) {
+            $name = $db->name('Attribute.' . $column);
+            $like = [];
+            foreach ($covering as $text) {
+                $like[] = $name . ' LIKE ' . $this->literal($text, $column);
+            }
+            $sql = function ($hint) use ($db, $column, $name, $like, $types,
+                $limit) {
+                return 'SELECT ' . $this->sql['fields'] . ' FROM '
+                    . $this->sql['table'] . ($hint ? ' FORCE INDEX ('
+                        . $db->name($column) . ')' : '')
+                    . $this->sql['from'] . ' WHERE ('
+                    . implode(' OR ', $like) . ') AND ' . $name
+                    . " NOT LIKE '%/%' AND " . $this->typeList($types)
+                    . ' AND ' . $this->sql['where'] . ' LIMIT ' . ($limit + 1);
+            };
+            try {
+                $rows = $this->rows($sql($this->sql['hint']));
+            } catch (Exception $e) {
+                if (!$this->sql['hint']) {
+                    throw $e;
+                }
+                ($this->logger)($this->jobId, 'Index hint dropped: '
+                    . $e->getMessage());
+                $this->sql['hint'] = false;
+                $rows = $this->rows($sql(false));
+            }
+            $read = 0;
+            foreach ($rows as $row) {
+                if (++$read > $limit) {
+                    if (count($distinct) > 1) {
+                        return null;
+                    }
+                    $truncated = true;
+                    break;
+                }
+                $stored = (string)$row[$column];
+                if (!filter_var($stored, FILTER_VALIDATE_IP)) {
+                    continue;
+                }
+                $address = inet_pton($stored);
+                foreach ($index[strlen($address)] ?? [] as $prefix
+                    => $networks) {
+                    $key = $networks[AsyncLookupValueTool::masked($address,
+                        $prefix)] ?? null;
+                    if ($key !== null) {
+                        $found[$key] = $found[$key] ?? [];
+                        self::keep($found[$key], (int)$row['id'],
+                            ['stored' => $stored] + $row);
+                    }
+                }
+            }
+            $this->renew();
+        }
+        foreach ($found as &$rows) {
+            $rows = array_map(function ($row) {
+                return self::match($row, 'cidr_contains', $row['stored']);
+            }, self::lowest($rows));
+        }
+        unset($rows);
+        $sets = [];
+        foreach ($targets as $position => [$network, $prefix]) {
+            $sets[$position] = ['rows' => $found[$network . chr($prefix)]
+                ?? [], 'truncated' => $truncated];
+        }
+        return $sets;
     }
 
     /** @return array|false [address length][prefix][network] => ids */
@@ -1241,16 +1554,28 @@ LUA;
         }
         foreach ($ranges as &$prefixes) {
             ksort($prefixes);
+            foreach ($prefixes as &$networks) {
+                foreach ($networks as &$ids) {
+                    sort($ids);
+                }
+            }
         }
+        unset($prefixes, $networks, $ids);
         return $ranges;
     }
 
+    /** Runs the statement now; its rows are read as the result is walked. */
     private function rows(string $sql): Generator
     {
         $statement = $this->db->rawQuery($sql);
         if (!is_object($statement)) {
             throw new RuntimeException('The lookup query failed.');
         }
+        return self::fetch($statement);
+    }
+
+    private static function fetch($statement): Generator
+    {
         try {
             while (($row = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
                 yield $row;

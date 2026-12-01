@@ -15,6 +15,8 @@ require_once __DIR__ . '/ComplexTypeTool.php';
 class AsyncLookupValueTool
 {
     const MAX_VALUE_BYTES = 4096;
+    /** More octet values than this are read as the enclosing octet. */
+    const MAX_OCTET_SPREAD = 32;
 
     /** Binary payloads and free-text, rule or key bodies. */
     const EXCLUDED_TYPES = [
@@ -232,7 +234,8 @@ class AsyncLookupValueTool
             if (filter_var($cidr[1], FILTER_VALIDATE_IP)) {
                 $bits = strpos($cidr[1], ':') === false ? 32 : 128;
                 if (!ctype_digit($cidr[2]) || strlen($cidr[2]) > 3
-                    || (int)$cidr[2] > $bits) {
+                    || (int)$cidr[2] > $bits
+                    || ($cidr[2] !== '0' && $cidr[2][0] === '0')) {
                     return 'malformed_cidr';
                 }
             }
@@ -250,10 +253,11 @@ class AsyncLookupValueTool
 
     /**
      * Lookup forms of one valid input.
-     * @return array{single: array, composite: array, ip: ?string, parents: string[]}
+     * @return array{single: array, composite: array, ip: ?string, cidr: ?array, parents: string[]}
      *   single: form => [family => true] ('*' accepts every type);
      *   composite: "v1|v2" => [v1, v2, [type => true]];
-     *   ip: packed address for CIDR containment; parents: domains to match.
+     *   ip: packed address for CIDR containment; cidr: [packed network,
+     *   prefix] of a network; parents: domains to match.
      */
     public function forms(string $value): array
     {
@@ -286,18 +290,97 @@ class AsyncLookupValueTool
             }
         }
         $ip = null;
+        $cidr = null;
         if ($this->ipLookups) {
             $address = $this->formOf('ip-src', $trimmed, $saved) ?? $identity;
             if (filter_var($address, FILTER_VALIDATE_IP)) {
                 $ip = inet_pton($address);
+            } else {
+                $cidr = self::cidr($trimmed);
             }
         }
         return [
             'single' => $single,
             'composite' => $composite,
             'ip' => $ip,
+            'cidr' => $cidr,
             'parents' => $ip === null ? $this->parents($trimmed, $saved) : [],
         ];
+    }
+
+    /**
+     * A network as MISP would store it, a /32 or /128 being an address.
+     * @return array|null [packed masked network, prefix]
+     */
+    public static function cidr(string $value)
+    {
+        if (strpos($value, '/') === false) {
+            return null;
+        }
+        $network = self::network(self::saved('ip-src', $value));
+        if ($network === null || $network[1] === strlen($network[0]) * 8) {
+            return null;
+        }
+        return $network;
+    }
+
+    /**
+     * LIKE patterns that every stored spelling (dotted IPv4, compressed
+     * IPv6) of an address in the network matches: text prefixes ending on
+     * a separator, or whole addresses. The addresses found still have to be
+     * checked numerically.
+     * @return string[]
+     */
+    public static function likePrefixes(string $network, int $prefix): array
+    {
+        if (strlen($network) === 4) {
+            $octets = array_values(unpack('C4', $network));
+            $fixed = intdiv($prefix, 8);
+            $spread = $prefix % 8 ? 1 << (8 - $prefix % 8) : 0;
+            if ($spread > self::MAX_OCTET_SPREAD) {
+                $spread = 0;
+            }
+            $base = $fixed ? implode('.', array_slice($octets, 0, $fixed)) . '.'
+                : '';
+            if ($spread === 0) {
+                return [$base . '%'];
+            }
+            $patterns = [];
+            for ($i = 0; $i < $spread; ++$i) {
+                $patterns[] = $base . ($octets[$fixed] + $i)
+                    . ($fixed === 3 ? '' : '.%');
+            }
+            return $patterns;
+        }
+        $groups = array_values(unpack('n8', $network));
+        $fixed = min(6, intdiv($prefix, 16));
+        if ($fixed === 0) {
+            return ['%'];
+        }
+        $zeros = 0;
+        while ($zeros < $fixed && $groups[$zeros] === 0) {
+            ++$zeros;
+        }
+        if ($zeros === $fixed) {
+            return ['::%', '0:%'];
+        }
+        $text = '';
+        for ($i = $zeros; $i < $fixed && $groups[$i] !== 0; ++$i) {
+            $text .= dechex($groups[$i]) . ':';
+        }
+        return $zeros ? ['::' . $text . '%', str_repeat('0:', $zeros) . $text
+            . '%'] : [$text . '%'];
+    }
+
+    /** The last address of a network. */
+    public static function last(string $network, int $prefix): string
+    {
+        $last = '';
+        for ($i = 0; $i < strlen($network); ++$i) {
+            $bits = max(0, min(8, $prefix - 8 * $i));
+            $last .= chr(ord($network[$i]) | (0xff >> $bits));
+        }
+        return $last;
     }
 
     /**
