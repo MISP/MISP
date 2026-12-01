@@ -5527,5 +5527,214 @@ class FeedIndexHostOrgUsers(unittest.TestCase):
         self.assertFalse(self._listed(self.outsider), 'an outsider saw a feed that is not lookup-visible')
 
 
+class ProposalSelectionIdList(unittest.TestCase):
+    """The bulk accept and discard actions take the proposal ids as a JSON list of integers and
+    refuse anything else with a 400.
+
+    The decoded value went straight into a find() condition: a JSON object became an object
+    that CakePHP spliced into the query as an unquoted expression instead of a list of ids.
+    """
+
+    ACTIONS = (('acceptSelected', 'ids_accept'), ('discardSelected', 'ids_discard'))
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.event_ids = []
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.owner_org = make_org(cls.admin, 'regression proposal owner org')
+            cls.proposer_org = make_org(cls.admin, 'regression proposer org')
+            cls.created_orgs = [cls.owner_org, cls.proposer_org]
+            cls.owner_user = make_user(cls.admin, cls.owner_org.id, role)
+            cls.proposer_user = make_user(cls.admin, cls.proposer_org.id, role)
+            cls.created_users = [cls.owner_user, cls.proposer_user]
+            cls.owner = PyMISP(url, cls.owner_user.authkey)
+            cls.proposer = PyMISP(url, cls.proposer_user.authkey)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _event_with_proposal(self):
+        event = send(self.owner, 'POST', 'events/add', data={
+            'info': 'regression proposal ids %s' % random(), 'distribution': 3,
+            'threat_level_id': 4, 'analysis': 0})['Event']
+        self.event_ids.append(int(event['id']))
+        value = '198.51.100.%d' % (int(random(), 16) % 250)
+        proposal = send(self.proposer, 'POST', 'shadow_attributes/add/%s' % event['id'],
+                        data={'type': 'ip-dst', 'value': value})['ShadowAttribute']
+        return int(event['id']), int(proposal['id']), value
+
+    def _proposal_ids(self, event_id):
+        response = self.admin._prepare_request(
+            'GET', 'shadow_attributes/index/%s/all:1.json' % event_id)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        rows = [row['ShadowAttribute'] if 'ShadowAttribute' in row else row
+                for row in response.json()]
+        return {int(row['id']) for row in rows if not int(row.get('deleted') or 0)}
+
+    def _attribute_values(self, event_id):
+        event = send(self.admin, 'GET', 'events/view/%s' % event_id)['Event']
+        return [a['value'] for a in event.get('Attribute', [])]
+
+    def _post(self, action, field, event_id, raw):
+        response = requests.post(
+            '%s/shadowAttributes/%s/%s' % (url, action, event_id),
+            json={'ShadowAttribute': {field: raw}}, allow_redirects=False,
+            headers={'Authorization': self.owner.key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+        return response.status_code
+
+    def test_valid_list(self):
+        for action, field in self.ACTIONS:
+            with self.subTest(action=action):
+                event_id, proposal_id, value = self._event_with_proposal()
+                status = self._post(action, field, event_id, json.dumps([proposal_id]))
+                self.assertEqual(200, status)
+                self.assertNotIn(proposal_id, self._proposal_ids(event_id),
+                                 'the proposal was not consumed')
+                if action == 'acceptSelected':
+                    self.assertIn(value, self._attribute_values(event_id))
+                else:
+                    self.assertNotIn(value, self._attribute_values(event_id))
+
+    def test_object_instead_of_list(self):
+        for action, field in self.ACTIONS:
+            with self.subTest(action=action):
+                event_id, proposal_id, value = self._event_with_proposal()
+                raw = json.dumps({'type': 'expression', 'value': str(proposal_id)})
+                status = self._post(action, field, event_id, raw)
+                self.assertIn(proposal_id, self._proposal_ids(event_id),
+                              'the object was honoured as part of the query')
+                self.assertNotIn(value, self._attribute_values(event_id))
+                self.assertEqual(400, status)
+
+    def test_malformed_lists(self):
+        for action, field in self.ACTIONS:
+            event_id, proposal_id, value = self._event_with_proposal()
+            for label, raw in (('nested', json.dumps([[proposal_id]])),
+                               ('non-numeric', json.dumps(['abc'])),
+                               ('empty', json.dumps([]))):
+                with self.subTest(action=action, kind=label):
+                    status = self._post(action, field, event_id, raw)
+                    self.assertIn(proposal_id, self._proposal_ids(event_id))
+                    self.assertNotIn(value, self._attribute_values(event_id))
+                    self.assertEqual(400, status)
+
+
+class AttributeMassEditIdLists(unittest.TestCase):
+    """The mass edit of attributes takes its tag and cluster id lists as JSON lists of integers
+    and refuses anything else with a 400.
+
+    The lists were decoded to objects when sent as JSON objects, and an element of that shape
+    reached a find() condition as an unquoted expression instead of an id.
+    """
+
+    FIELDS = ('tags_ids_remove', 'tags_ids_add', 'clusters_ids_remove', 'clusters_ids_add')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.event_ids = []
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.cluster_id = None
+            for galaxy in send(cls.admin, 'GET', 'galaxies/index'):
+                galaxy = galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy
+                clusters = send(cls.admin, 'GET', 'galaxy_clusters/index/%s' % galaxy['id'])
+                if clusters:
+                    cluster = clusters[0]
+                    cluster = cluster['GalaxyCluster'] if 'GalaxyCluster' in cluster else cluster
+                    cls.cluster_id = int(cluster['id'])
+                    cls.cluster_tag = cluster['tag_name']
+                    break
+            if cls.cluster_id is None:
+                raise unittest.SkipTest('no galaxy cluster on the instance')
+            cls.org = make_org(cls.admin, 'regression mass edit org')
+            cls.created_orgs = [cls.org]
+            cls.user = make_user(cls.admin, cls.org.id, role)
+            cls.created_users = [cls.user]
+            cls.owner = PyMISP(url, cls.user.authkey)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _attribute_with_cluster(self):
+        event = send(self.owner, 'POST', 'events/add', data={
+            'info': 'regression mass edit %s' % random(), 'distribution': 0,
+            'threat_level_id': 4, 'analysis': 0,
+            'Attribute': [{'type': 'ip-dst', 'category': 'Network activity',
+                           'value': '198.51.100.%d' % (int(random(), 16) % 250)}]})['Event']
+        self.event_ids.append(int(event['id']))
+        attribute_id = int(event['Attribute'][0]['id'])
+        send(self.owner, 'POST', 'galaxies/attachCluster/%d/attribute' % attribute_id,
+             {'Galaxy': {'target_id': self.cluster_id}})
+        self.assertTrue(self._attached(attribute_id), 'the cluster did not attach')
+        return int(event['id']), attribute_id
+
+    def _attached(self, attribute_id):
+        attribute = send(self.admin, 'GET', 'attributes/view/%d' % attribute_id)['Attribute']
+        return self.cluster_tag in [t['name'] for t in attribute.get('Tag', [])]
+
+    def _edit(self, event_id, attribute_id, **lists):
+        body = {'attribute_ids': json.dumps([attribute_id]), 'to_ids': 2, 'distribution': 6,
+                'comment': '', 'disable_correlation': 2}
+        for field in self.FIELDS:
+            body[field] = json.dumps(lists.get(field, []))
+        response = requests.post(
+            '%s/attributes/editSelected/%d' % (url, event_id),
+            json={'Attribute': body}, allow_redirects=False,
+            headers={'Authorization': self.owner.key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+        return response.status_code
+
+    def test_valid_list(self):
+        event_id, attribute_id = self._attribute_with_cluster()
+        status = self._edit(event_id, attribute_id, clusters_ids_remove=[self.cluster_id])
+        self.assertEqual(200, status)
+        self.assertFalse(self._attached(attribute_id), 'the cluster was not detached')
+
+    def test_object_element(self):
+        event_id, attribute_id = self._attribute_with_cluster()
+        status = self._edit(event_id, attribute_id, clusters_ids_remove=[
+            {'type': 'expression', 'value': str(self.cluster_id)}])
+        self.assertTrue(self._attached(attribute_id), 'the object was honoured as part of the query')
+        self.assertEqual(400, status)
+
+    def test_malformed_lists(self):
+        for label, lists in (('nested', {'clusters_ids_remove': [[self.cluster_id]]}),
+                             ('object', {'tags_ids_add': {'a': 1}})):
+            with self.subTest(kind=label):
+                event_id, attribute_id = self._attribute_with_cluster()
+                status = self._edit(event_id, attribute_id, **lists)
+                self.assertTrue(self._attached(attribute_id))
+                self.assertEqual(400, status)
+
+    def test_nothing_to_do(self):
+        event_id, attribute_id = self._attribute_with_cluster()
+        self.assertEqual(200, self._edit(event_id, attribute_id))
+        self.assertTrue(self._attached(attribute_id))
+
+
 if __name__ == '__main__':
     unittest.main()

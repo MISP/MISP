@@ -977,7 +977,7 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be discarded
         // check each of them and return a json object with the successful discards and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_discard']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_discard'] ?? null);
         if (!$this->_isSiteAdmin()) {
             $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
                 'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],
@@ -1020,7 +1020,7 @@ class ShadowAttributesController extends AppController
 
         // get a json object with a list of proposal IDs to be accepted
         // check each of them and return a json object with the successful accepts and the failed ones.
-        $ids = json_decode($this->request->data['ShadowAttribute']['ids_accept']);
+        $ids = $this->_jsonIdList($this->request->data['ShadowAttribute']['ids_accept'] ?? null);
         if (!$this->_isSiteAdmin()) {
             $event = $this->ShadowAttribute->Event->fetchSimpleEvent($this->Auth->user(), $id, [
                 'fields' => ['Event.id', 'Event.orgc_id', 'Event.user_id'],

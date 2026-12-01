@@ -1901,14 +1901,12 @@ class AttributesController extends AppController
             'recursive' => -1,
         ));
 
-        $tags_ids_remove = json_decode($requestData['tags_ids_remove']);
-        $tags_ids_add = json_decode($requestData['tags_ids_add']);
-        $clusters_ids_remove = json_decode($requestData['clusters_ids_remove']);
-        $clusters_ids_add = json_decode($requestData['clusters_ids_add']);
-        $changeInTagOrCluster = ($tags_ids_remove !== null && count($tags_ids_remove) > 0)
-            || ($tags_ids_add !== null && count($tags_ids_add) > 0)
-            || ($clusters_ids_remove !== null && count($clusters_ids_remove) > 0)
-            || ($clusters_ids_add !== null && count($clusters_ids_add) > 0);
+        $tags_ids_remove = $this->_jsonIdList($requestData['tags_ids_remove'] ?? null, true);
+        $tags_ids_add = $this->_jsonIdList($requestData['tags_ids_add'] ?? null, true);
+        $clusters_ids_remove = $this->_jsonIdList($requestData['clusters_ids_remove'] ?? null, true);
+        $clusters_ids_add = $this->_jsonIdList($requestData['clusters_ids_add'] ?? null, true);
+        $changeInTagOrCluster = !empty($tags_ids_remove) || !empty($tags_ids_add)
+            || !empty($clusters_ids_remove) || !empty($clusters_ids_add);
 
         $changeInAttribute = ($requestData['to_ids'] != 2) || ($requestData['distribution'] != 6) || ($requestData['comment'] != null) || ($requestData['disable_correlation'] != 2);
 

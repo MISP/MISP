@@ -1373,6 +1373,32 @@ class AppController extends Controller
         return $ids;
     }
 
+    /**
+     * Strict form of _massActionIdList() for a posted JSON id list: anything other
+     * than a list of integers or digit strings is refused, not filtered.
+     *
+     * @param mixed $json
+     * @param bool $allowEmpty Accept `[]` or an absent value as an empty list
+     * @return int[]
+     * @throws BadRequestException
+     */
+    protected function _jsonIdList($json, $allowEmpty = false)
+    {
+        if ($allowEmpty && ($json === null || $json === '')) {
+            return [];
+        }
+        $ids = is_string($json) ? json_decode($json, true) : null;
+        if (!is_array($ids) || (!$allowEmpty && empty($ids)) || !array_is_list($ids)) {
+            throw new BadRequestException(__('Invalid ID list.'));
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                throw new BadRequestException(__('Invalid ID list.'));
+            }
+        }
+        return array_map('intval', $ids);
+    }
+
     // checks if the currently logged user is an administrator (an admin that can manage the users and events of his own organisation)
     protected function _isAdmin()
     {
