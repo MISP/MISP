@@ -1615,27 +1615,34 @@
 .wb-lib .nav-pills .nav-link.active { color: #fff; }
 .wb-lib .nav-pills .nav-link.active .badge { background: rgba(255, 255, 255, .25) !important; color: #fff !important; }
 
-.wb-filter {
-    position: relative;
-    margin: 8px;
-}
-
-.wb-filter i {
-    position: absolute;
-    left: 11px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--bs-secondary-color);
-    font-size: 12px;
-}
-
-.wb-filter input { padding-left: 32px; }
-
 .wb-list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     padding: 0 6px 8px;
+}
+
+/* Side by side, the library and the result reach the bottom of the screen;
+   --wb-fill-h is what is left below their top (console.mjs). The rows view
+   shrinks into the card, its grid scrolling. */
+@media (min-width: 992px) {
+    .wb-layout:not(.is-narrow) .wb-lib {
+        height: var(--wb-fill-h, calc(100vh - 11rem));
+        max-height: none;
+    }
+    .wb-layout:not(.is-narrow) .wb-main { min-height: var(--wb-fill-h, calc(100vh - 11rem)); }
+    .wb-layout:not(.is-narrow) .wb-result { flex: 1 1 0; min-height: 24rem; }
+    .wb-layout:not(.is-narrow) .wb-result > .wb-empty { flex: 1 1 auto; justify-content: center; }
+    .wb-layout:not(.is-narrow) .wb-result > .cq-rows,
+    .wb-layout:not(.is-narrow) .wb-result .cq-rows > .cq-view {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    .wb-layout:not(.is-narrow) .wb-result .cq-view > :is(.cq-grid-wrap, .cq-json, .cq-csv) {
+        min-height: 0;
+        max-height: none;
+    }
 }
 
 .wb-group-label {

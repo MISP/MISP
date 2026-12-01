@@ -60,12 +60,12 @@ $noMatch = '<div class="d-none text-center text-body-secondary small p-4" data-r
     </div>
 
     <div class="p-2">
-        <div class="input-group input-group-sm">
-            <span class="input-group-text bg-body-tertiary"><i class="fas fa-magnifying-glass"></i></span>
-            <input type="search" class="form-control" id="rest-library-filter" autocomplete="off"
-                   placeholder="<?= __('Filter by path or name') ?>" aria-label="<?= __('Filter the library') ?>">
-            <span class="input-group-text bg-body-tertiary" title="<?= __('Press / to filter') ?>"><kbd class="small">/</kbd></span>
-        </div>
+        <?= $this->element('genericElementsBS5/IndexTable/filter_search', [
+            'id' => 'rest-library-filter',
+            'placeholder' => __('Filter by path or name'),
+            'label' => __('Filter the library'),
+            'clear' => 'data-rest-filter-clear',
+        ]) ?>
     </div>
 
     <div class="tab-content overflow-auto px-2 pb-2 rest-library-body">

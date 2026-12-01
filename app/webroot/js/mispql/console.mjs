@@ -679,7 +679,28 @@ function boot() {
             recall(listItems[Number(item.dataset.h)].statement);
         }
     });
-    filterEl.addEventListener('input', drawList);
+    filterEl.addEventListener('input', function () {
+        filterEl.closest('.ifp-query').classList.toggle('has-value', filterEl.value !== '');
+        drawList();
+    });
+    page.querySelector('[data-wb-filter-clear]').addEventListener('click', function () {
+        filterEl.value = '';
+        filterEl.dispatchEvent(new Event('input', { bubbles: true }));
+        filterEl.focus();
+    });
+    // `/` filters the side list, as on the indexes
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== '/' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) {
+            return;
+        }
+        const t = e.target;
+        if (t.isContentEditable || (t.closest && t.closest('input, textarea, select')) || document.querySelector('.modal.show')) {
+            return;
+        }
+        e.preventDefault();
+        filterEl.focus();
+        filterEl.select();
+    });
     const libTabs = Array.prototype.slice.call(page.querySelectorAll('[data-lib-tab]'));
     libTabs.forEach(function (b) {
         b.setAttribute('tabindex', b.classList.contains('active') ? '0' : '-1');
@@ -716,7 +737,6 @@ function boot() {
         writer.setValue(start);
     }
     statusLine(statusEl, writer, null);
-    writer.focus();
 
     // Beside the workspace dock the page can be narrower than its two columns need
     const wide = window.matchMedia('(min-width: 992px)');
@@ -725,6 +745,18 @@ function boot() {
             page.classList.toggle('is-narrow', wide.matches && entries[0].contentRect.width < NARROW);
         }).observe(page);
     }
+
+    // Side by side, the library and the result end at the bottom of the screen
+    const main = resultEl.parentElement;
+    const fill = function () {
+        const top = main.getBoundingClientRect().top + window.scrollY;
+        const gap = parseFloat(getComputedStyle(page).paddingBottom) || 0;
+        const height = Math.max(document.documentElement.clientHeight - top - gap, 0);
+        page.style.setProperty('--wb-fill-h', Math.floor(height) + 'px');
+    };
+    fill();
+    window.addEventListener('load', fill);
+    window.addEventListener('resize', fill);
 }
 
 if (document.readyState === 'loading') {
