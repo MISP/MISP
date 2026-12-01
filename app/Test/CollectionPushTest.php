@@ -175,6 +175,7 @@ class CollectionPushTestServerSync extends ServerSyncTool
     public $serverData = array('Server' => array('id' => 7, 'name' => 'Peer'));
     public $wanted = array();              // filterCollectionsForPush reply
     public $throwOnFilter = false;
+    public $throwOnPush = false;
     public $pushedCollections = array();   // recorded pushCollection() payloads
 
     public function __construct()
@@ -207,6 +208,9 @@ class CollectionPushTestServerSync extends ServerSyncTool
 
     public function pushCollection(array $collection)
     {
+        if ($this->throwOnPush) {
+            throw new Exception('boom-push');
+        }
         $this->pushedCollections[] = $collection;
         return new CollectionPushFakeResponse(array('saved' => true));
     }
@@ -263,9 +267,11 @@ class CollectionPushTestable extends Collection
     public $uploadResults = null;              // queue of return strings; null ⇒ real method
     public $uploadCalls = array();
     public $lastException = null;
+    public $findOptions = array();
 
     public function find($type, $options = array())
     {
+        $this->findOptions[] = $options;
         return $this->findAllResult;
     }
 
@@ -413,6 +419,70 @@ class CollectionPushTest extends TestCase
         $this->collection->uploadResults = array();
 
         $this->assertSame(0, $this->collection->push($this->user(), $this->sync));
+        $this->assertNotNull($this->collection->lastException);
+    }
+
+    // ============ push() through the real upload ============
+
+    private function pushForReal(array $collections, array $event = array())
+    {
+        ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
+        foreach ($event as $property => $value) {
+            ClassRegistry::$instances['Event']->$property = $value;
+        }
+        $this->collection->collectDataForPushReturn = $collections;
+        $wanted = array();
+        foreach ($collections as $collection) {
+            $wanted[$collection['Collection']['uuid']] = $collection['Collection']['modified'];
+        }
+        $this->sync->wanted = $wanted;
+        return $this->collection->push($this->user(), $this->sync);
+    }
+
+    public function testPushSendsTheCollectionWithoutItsLocalId(): void
+    {
+        $this->assertSame(1, $this->pushForReal(array($this->nested('u1', '2026-01-01 00:00:00'))));
+
+        $this->assertCount(1, $this->sync->pushedCollections);
+        $sent = $this->sync->pushedCollections[0]['Collection'];
+        $this->assertSame('u1', $sent['uuid']);
+        $this->assertArrayNotHasKey('id', $sent);
+    }
+
+    public function testPushSendsNothingTheDistributionCheckRefuses(): void
+    {
+        $collections = array($this->nested('u1', '2026-01-01 00:00:00'), $this->nested('u2', '2026-01-01 00:00:00'));
+
+        $this->assertSame(1, $this->pushForReal($collections, array('checkByUuid' => array('u2' => false))));
+        $this->assertSame(array('u1'), array_map(function ($c) {
+            return $c['Collection']['uuid'];
+        }, $this->sync->pushedCollections));
+    }
+
+    public function testPushSendsNoGroupCollectionToAServerOutsideTheGroup(): void
+    {
+        $outside = $this->nested('u1', '2026-01-01 00:00:00', array(
+            'distribution' => 4,
+            'SharingGroup' => array('id' => 3, 'roaming' => 0, 'SharingGroupServer' => array(array('server_id' => 99, 'all_orgs' => 1))),
+        ));
+
+        $this->assertSame(0, $this->pushForReal(array($outside)));
+        $this->assertSame(array(), $this->sync->pushedCollections);
+    }
+
+    public function testPushToAPeerWithoutSyncPermissionSendsNothing(): void
+    {
+        $this->sync->supportedFlags = array(ServerSyncTool::PERM_SYNC => false);
+
+        $this->assertSame(0, $this->pushForReal(array($this->nested('u1', '2026-01-01 00:00:00'))));
+        $this->assertSame(array(), $this->sync->pushedCollections);
+    }
+
+    public function testAFailedUploadIsNotCounted(): void
+    {
+        $this->sync->throwOnPush = true;
+
+        $this->assertSame(0, $this->pushForReal(array($this->nested('u1', '2026-01-01 00:00:00'))));
         $this->assertNotNull($this->collection->lastException);
     }
 
@@ -648,6 +718,28 @@ class CollectionPushTest extends TestCase
         $this->assertSame('orgc-uuid', $c['Orgc']['uuid'], 'Orgc nested under Collection');
         $this->assertArrayHasKey('CollectionElement', $c, 'element corpus nested under Collection');
         $this->assertSame('ev1', $c['CollectionElement'][0]['element_uuid']);
+    }
+
+    public function testCollectReadsOnlyWhatMayLeave(): void
+    {
+        ClassRegistry::$instances['Event'] = new CollectionPushFakeEvent();
+        $groups = new CollectionPushFakeSharingGroup();
+        $groups->allResult = array(array('SharingGroup' => array('id' => 3)), array('SharingGroup' => array('id' => 4)));
+        ClassRegistry::$instances['SharingGroup'] = $groups;
+        $where = function (array $sharingGroupIds) {
+            return array('OR' => array(
+                array('AND' => array(array('Collection.distribution >' => 0), array('Collection.distribution <' => 4))),
+                array('AND' => array('Collection.distribution' => 4, 'Collection.sharing_group_id' => $sharingGroupIds)),
+            ));
+        };
+
+        $groups->serverInSg = true;
+        $this->collection->collectDataForPush($this->collectServer());
+        $groups->serverInSg = false;
+        $this->collection->collectDataForPush($this->collectServer());
+
+        $this->assertSame($where(array(3, 4)), $this->collection->findOptions[0]['conditions']);
+        $this->assertSame($where(array(-1)), $this->collection->findOptions[1]['conditions'], 'no group includes the server');
     }
 
     public function testCollectExcludedByCheckDistribution(): void
