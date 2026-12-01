@@ -124,7 +124,8 @@ echo $this->element('genericElements/Form/genericForm', [
                     'updateNoticeLists' => 'Update Noticelists',
                     'updateObjectTemplates' => 'Update Object Templates',
                     'checkUserValidity' => 'Check User Validity (report only)',
-                    'blockInvalidUsers' => 'Check User Validity (disable invalid users)'
+                    'blockInvalidUsers' => 'Check User Validity (disable invalid users)',
+                    'enforceLogRetention' => __('Enforce audit log retention')
                 ],
                 'type' => 'dropdown',
                 'class' => 'span6',
