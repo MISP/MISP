@@ -177,7 +177,7 @@
     display: inline-flex; align-items: center; gap: .45rem; border: 0; background: none; padding: .1rem 0;
     font-weight: 700; font-size: .86rem; color: var(--bs-emphasis-color); text-align: left; cursor: pointer;
 }
-button.eo-group-name:hover, button.eo-group-name:focus-visible { color: var(--bs-link-color); text-decoration: underline; }
+button.eo-group-name:hover, button.eo-group-name:focus-visible { color: var(--bs-link-color); text-decoration: none; }
 .eo-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--eo-tone); flex-shrink: 0; }
 .eo-group-count { font-size: .8rem; color: var(--bs-secondary-color); padding-top: .15rem; }
 .eo-group-count b { color: var(--bs-emphasis-color); font-size: .9rem; }

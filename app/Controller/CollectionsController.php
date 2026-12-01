@@ -5,7 +5,7 @@ App::uses('AnalystData', 'Model');
 App::uses('AnalystGraphDocumentTool', 'Tools');
 App::uses('Collection', 'Model');
 App::uses('CollectionElement', 'Model');
-App::uses('CollectionRailCards', 'Tools/RailCards');
+App::uses('CollectionInventory', 'Tools');
 App::uses('SyncTool', 'Tools');
 App::uses('ComplexQueryTool', 'Tools');
 
@@ -880,7 +880,7 @@ class CollectionsController extends AppController
                 'conditions' => ['SharingGroupOrg.sharing_group_id' => $sharingGroupId],
             ]);
         }
-        $elements = $this->__elementsCard($user, $data['Collection']['CollectionElement'] ?? []);
+        $elements = $this->Collection->CollectionElement->attachTargets($user, $data['Collection']['CollectionElement'] ?? []);
         $data['Collection']['CollectionElement'] = $elements;
         $this->set('data', $data);
 
@@ -899,11 +899,8 @@ class CollectionsController extends AppController
         ];
 
         if ($this->theme === 'Overmind') {
-            $railCards = new CollectionRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->inventory($elements),
-                $railCards->sources($elements),
-            ]));
+            $inventory = new CollectionInventory();
+            $this->set('collectionContents', $inventory->contents($elements));
         }
 
         $this->set('id', $id);

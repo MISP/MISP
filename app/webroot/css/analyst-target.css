@@ -89,6 +89,8 @@
     line-height: 20px;
     color: var(--bs-secondary-color);
 }
+/* What the host says about the target, under its context */
+.adt-note { margin-top: .15rem; min-width: 0; }
 .adt-piece { white-space: nowrap; }
 .adt-text {
     min-width: 0;

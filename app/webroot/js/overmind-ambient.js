@@ -3,8 +3,7 @@
 
     var EVERY = 0;             // s; 0 for the dated schedule
     var KEY = 'oaNext';
-    var FROM = 0x4b1, TO = 0x4c8;
-    var RATE = [0.5, 3];
+    var GAPS = [[0x4b6, 120], [0x4c2, 60], [0x4c8, 30]];
     var SIDES = ['t', 'r', 'b', 'l'];
     var TURN = {b: 0, t: Math.PI, l: Math.PI / 2, r: -Math.PI / 2};
     var ENDS = ['oa-in', 'oa-fd'];
@@ -18,18 +17,20 @@
         '.oa-v--t{left:var(--oa-at);top:0;transform:translate(-50%,-100%) rotate(180deg)}',
         '.oa-v--l{left:0;top:var(--oa-at);transform:translate(-50%,-100%) rotate(90deg)}',
         '.oa-v--r{left:100%;top:var(--oa-at);transform:translate(-50%,-100%) rotate(-90deg)}',
-        '.oa-f{display:block;width:100%;height:100%;overflow:visible;',
+        '.oa-f{display:block;width:100%;height:100%;overflow:visible;transform-origin:50% 26.4%;',
         'filter:drop-shadow(0 2px 5px rgba(0,0,0,.22));touch-action:none;animation:oa-in 4.3s both}',
         '.oa-f *{pointer-events:visiblePainted;cursor:grab}',
         '@keyframes oa-in{',
-        '0%{transform:translateY(115%);animation-timing-function:cubic-bezier(.2,.8,.3,1)}',
-        '16%{transform:translateY(14%)}',
-        '86%{transform:translateY(14%);animation-timing-function:cubic-bezier(.55,0,.9,.45)}',
-        '100%{transform:translateY(115%)}}',
-        '.oa-v:not(.oa-free) .oa-g{visibility:hidden}',
-        '.oa-a{animation:oa-sw .5s ease-in-out .7s 6 alternate both}',
+        '0%{transform:translateY(115%) rotate(0);animation-timing-function:cubic-bezier(.2,.8,.3,1)}',
+        '16%{transform:translateY(71.2%) rotate(0)}',
+        '30%{transform:translateY(71.2%) rotate(-5deg)}',
+        '44%{transform:translateY(71.2%) rotate(4deg)}',
+        '58%{transform:translateY(71.2%) rotate(-4deg)}',
+        '72%{transform:translateY(71.2%) rotate(3deg)}',
+        '86%{transform:translateY(71.2%) rotate(0);animation-timing-function:cubic-bezier(.55,0,.9,.45)}',
+        '100%{transform:translateY(115%) rotate(0)}}',
+        '.oa-v:not(.oa-free) .oa-g,.oa-v:not(.oa-free) .oa-a{visibility:hidden}',
         '@keyframes oa-sw{from{transform:rotate(-12deg)}to{transform:rotate(14deg)}}',
-        '.oa-h{animation:oa-wr .25s ease-in-out .7s 12 alternate both}',
         '@keyframes oa-wr{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}',
         '.oa-v.oa-free .oa-f{transform:none;animation:none}',
         '.oa-v.oa-free .oa-a{animation:oa-sw .5s ease-in-out infinite alternate}',
@@ -41,7 +42,7 @@
         '.oa-v.oa-held .oa-f *{cursor:grabbing}',
         '@keyframes oa-kk{from{transform:rotate(-12deg)}to{transform:rotate(12deg)}}',
         '@media (max-width:576px){.oa-v{width:56px;height:88px}}',
-        '@media (prefers-reduced-motion:reduce){.oa-f{transform:translateY(14%);animation-name:oa-fd}',
+        '@media (prefers-reduced-motion:reduce){.oa-f{transform:translateY(71.2%);animation-name:oa-fd}',
         '.oa-v .oa-a,.oa-v .oa-h,.oa-v .oa-g{animation:none!important}}',
         '@keyframes oa-fd{0%,100%{opacity:0}16%,86%{opacity:1}}',
         '@media print{.oa-v{display:none}}'
@@ -121,10 +122,25 @@
     var md = (today.getMonth() + 1) * 100 + today.getDate();
     var slot = EVERY * 1000;
     if (!slot) {
-        if (md < FROM || md > TO) {
+        if (md < GAPS[0][0] || md > GAPS[GAPS.length - 1][0]) {
             return;
         }
-        slot = 3600000 / (RATE[0] * Math.pow(RATE[1] / RATE[0], (md - FROM) / (TO - FROM)));
+        slot = gap(md) * 60000;
+    }
+
+    // Smooth through every point, in log space so the gap shrinks evenly.
+    function gap(day) {
+        var log = 0;
+        GAPS.forEach(function (p, i) {
+            var w = 1;
+            GAPS.forEach(function (q, j) {
+                if (i !== j) {
+                    w *= (day - q[0]) / (p[0] - q[0]);
+                }
+            });
+            log += w * Math.log(p[1]);
+        });
+        return Math.exp(log);
     }
 
     var memory = null;
@@ -236,6 +252,12 @@
             }
             e.preventDefault();
             hold(0);
+            if (!state) {
+                var tilt = /matrix\(([^,]+),\s*([^,]+)/.exec(getComputedStyle(fig).transform);
+                if (tilt) {
+                    theta += Math.atan2(+tilt[2], +tilt[1]);
+                }
+            }
             var rect = fig.getBoundingClientRect();
             var w = el.offsetWidth, h = el.offsetHeight;
             var dx = e.clientX - (rect.left + rect.width / 2);

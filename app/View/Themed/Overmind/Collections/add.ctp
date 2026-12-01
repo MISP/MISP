@@ -95,6 +95,31 @@ echo $this->Form->create('Collection', [
             ]) ?>
         </div>
 
+        <?php if ($isEdit): ?>
+        <!-- ── ANALYSIS ────────────────────────────────────────── -->
+        <div class="w-100">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Analysis Level'),
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Forms/choice_slider', [
+                'field' => 'analysis',
+                'id' => 'CollectionAnalysisInput',
+                'value' => (int)($data['analysis'] ?? 0),
+                'class' => 'mw-100',
+                'ariaLabel' => __('Analysis level'),
+                'options' => [
+                    ['value' => 0, 'title' => __('Initial'), 'tone' => 'var(--misp-tone-blue-solid, #0d6efd)', 'sub' => __('Raw intelligence')],
+                    ['value' => 1, 'title' => __('Ongoing'), 'tone' => 'var(--misp-tone-orange-solid, #fd7e14)', 'sub' => __('Under investigation')],
+                    ['value' => 2, 'title' => __('Completed'), 'tone' => 'var(--misp-tone-green-solid, #198754)', 'sub' => __('Verified & closed')],
+                ],
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                'text' => __('How far the investigation went.'),
+            ]) ?>
+        </div>
+        <?php endif; ?>
+
         <!-- ── DISTRIBUTION / SHARING GROUP ───────────────────── -->
         <div class="w-100">
             <?= $this->element('genericElementsBS5/Forms/distribution_field', [

@@ -11,6 +11,8 @@
  * - histograms : field name => {histogram: ValueStatsTool::timeHistogram()
  *                plus its `scale`, or null when no row carries the date;
  *                unset: how many rows do not}
+ * - strip_label, strip_icon : the strip's heading, when not the child's own
+ * - strip_units : [one, many] naming what the bars count, `%s` the number
  *
  * @var array $child
  * @var IndexFilterState $state
@@ -65,14 +67,14 @@ if (empty($fields)) {
 $shown = $shown ?? $fields[0]['name'];
 ?>
 <div class="ifp-strip" data-ifp-swap="strip-<?= h($child['name']) ?>" data-ifp-strip="<?= h(json_encode([
-    'row' => __('1 row'),
-    'rows' => __('%s rows'),
+    'row' => $child['strip_units'][0] ?? __('1 row'),
+    'rows' => $child['strip_units'][1] ?? __('%s rows'),
     'kept' => __('%s · a click drops the period'),
 ], JSON_UNESCAPED_UNICODE)) ?>">
     <div class="ifp-strip-head">
         <span class="ifp-strip-k">
-            <?php if (!empty($child['icon'])): ?>
-                <i class="<?= h($child['icon']) ?>" aria-hidden="true"></i>
+            <?php if (!empty($child['strip_icon'] ?? $child['icon'] ?? null)): ?>
+                <i class="<?= h($child['strip_icon'] ?? $child['icon']) ?>" aria-hidden="true"></i>
             <?php endif; ?>
             <?= h($child['strip_label'] ?? $child['label']) ?>
         </span>

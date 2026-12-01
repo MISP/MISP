@@ -396,15 +396,16 @@
     }
 
     /* ── filters and order ── */
-    function matches(F, r) {
+    // `skip` leaves one filter out: what each of its options would keep beside the others
+    function matches(F, r, skip) {
         var f = F.f;
-        if (f.role !== 'all') {
+        if (f.role !== 'all' && skip !== 'role') {
             if (f.role === 'member' && r.role !== 'member') return false;
             if (f.role === 'missing' && !r.missing) return false;
             if (f.role === 'extra' && r.role !== 'extra') return false;
             if (f.role === 'hidden' && !r.hidden) return false;
         }
-        if (f.kind !== 'all' && r.kind !== f.kind) return false;
+        if (f.kind !== 'all' && skip !== 'kind' && r.kind !== f.kind) return false;
         if (f.q) {
             var hay = lower([r.value, r.typeLabel, r.data && r.data.comment, r.eventId ? '#' + r.eventId : '', r.eventInfo, r.who, r.when, r.why,
                              r.from && r.from.module, r.from && r.from.value].join(' '));
@@ -460,6 +461,15 @@
                           : '<span class="igw-why-hint">' + esc(t('whyHint')) + '</span>')
             + '</form>';
     }
+    // An event as everywhere (Events/peek_link): its id and icon, its peek on hover
+    function eventRef(r) {
+        var id = String(r.eventId);
+        return '<a href="' + esc(baseurl() + '/events/view/' + encodeURIComponent(id)) + '" class="ev-ref" data-ev-peek="' + esc(id) + '"'
+            + ' data-ev-peek-url="' + esc(baseurl() + '/events/peek/' + encodeURIComponent(id)) + '"'
+            + ' aria-label="' + esc(r.eventInfo ? t('eventNInfo', id, r.eventInfo) : t('eventN', id)) + '">'
+            + '<span class="ev-ref-id"><small>#</small>' + esc(id) + '</span>'
+            + '<span class="ev-peek"><i class="misp-icon misp-icon-event misp-simple"></i></span></a>';
+    }
     function rowHtml(F, r) {
         var picked = !!F.picks[r.rid];
         var cls = 'igw-row' + (picked ? ' is-picked' : '') + (F.current === r.rid ? ' is-current' : '')
@@ -478,15 +488,13 @@
                 + '" aria-label="' + esc(t('openObjectOf', r.value)) + '"><i class="fas fa-chevron-down" aria-hidden="true"></i></button>' : '')
             + '</span>';
         var meta = '<span>' + esc(r.typeLabel) + '</span>';
-        if (r.eventId && r.type !== 'Event') meta += '<span class="igw-n" title="' + esc(r.eventInfo || '') + '">' + esc(t('eventN', r.eventId)) + '</span>';
+        if (r.eventId && r.type !== 'Event') meta += '<span class="igw-n">' + eventRef(r) + '</span>';
         if (r.who) meta += '<span class="igw-n">' + esc(r.who) + '</span>';
         if (r.when) meta += '<span class="igw-n" title="' + esc(r.when) + '">' + esc(day(r.when)) + '</span>';
         if (chipHtml) meta += '<span class="igw-w">' + chipHtml + '</span>';
         html += '<span class="igw-meta">' + meta + '</span>';
         html += originHtml(r);
-        html += '<span class="igw-c-ev">' + (r.eventId
-            ? '<span class="igw-cell1">#' + esc(r.eventId) + '</span>' + (r.eventInfo && r.type !== 'Event' ? '<span class="igw-cell2" title="' + esc(r.eventInfo) + '">' + esc(r.eventInfo) + '</span>' : '')
-            : '') + '</span>';
+        html += '<span class="igw-c-ev">' + (r.eventId ? eventRef(r) : '') + '</span>';
         html += '<span class="igw-c-add">' + (r.who ? '<span class="igw-cell1" title="' + esc(r.who) + '">' + esc(r.who) + '</span>' : '')
             + (r.when ? '<span class="igw-cell2" title="' + esc(r.when) + '">' + esc(minute(r.when)) + '</span>' : '') + '</span>';
         var why = '';
@@ -521,6 +529,7 @@
             F.list.hidden = true;
             F.bulk.hidden = true;
             F.countEl.textContent = '';
+            renderFilters(F);
             return;
         }
         try {
@@ -578,10 +587,60 @@
             + (F.mode === 'graph' && picked ? ' · ' + t('selectedN', picked) : '');
         renderBulk(F);
         renderCols(F);
+        renderFilters(F);
         if (F.scrollTo) {
             var to = F.scrollTo;
             F.scrollTo = null;
             scrollToRow(F, to);
+        }
+    }
+    var ROLES = [
+        { value: 'all', key: 'showAll' },
+        { value: 'member', key: 'showMembers' },
+        { value: 'missing', key: 'showMissing' },
+        { value: 'extra', key: 'showExtras' },
+        { value: 'hidden', key: 'showHidden' }
+    ];
+    // Each choice with what it would keep beside the other filters
+    function renderFilters(F) {
+        var roles = { all: 0, member: 0, missing: 0, extra: 0, hidden: 0 }, kinds = {}, present = {};
+        F.rows.forEach(function (r) {
+            present[r.kind] = true;
+            if (matches(F, r, 'role')) {
+                roles.all++;
+                if (r.role === 'member') roles.member++;
+                if (r.missing) roles.missing++;
+                if (r.role === 'extra') roles.extra++;
+                if (r.hidden) roles.hidden++;
+            }
+            if (matches(F, r, 'kind')) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
+        });
+        var role = F.f.role;
+        F.pane.querySelector('[data-igw-show-label]').textContent = t((ROLES.filter(function (o) { return o.value === role; })[0] || ROLES[0]).key);
+        F.pane.querySelector('[data-igw-show]').classList.toggle('is-set', role !== 'all');
+        F.pane.querySelector('[data-igw-show-menu]').innerHTML = '<li><h6 class="dropdown-header">' + esc(t('show')) + '</h6></li>'
+            + ROLES.map(function (o) {
+                var on = o.value === role, n = roles[o.value];
+                return '<li><button type="button" class="dropdown-item igw-show-opt" data-igw-role-opt="' + o.value + '"'
+                    + (on ? ' aria-current="true"' : '') + (!n && !on && o.value !== 'all' ? ' disabled' : '') + '>'
+                    + '<i class="fas fa-check' + (on ? '' : ' invisible') + '" aria-hidden="true"></i><span>' + esc(t(o.key)) + '</span>'
+                    + '<b>' + n + '</b></button></li>';
+            }).join('');
+        var box = F.pane.querySelector('[data-igw-kinds]');
+        var focused = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-igw-kind-opt') : null;
+        var html = Object.keys(TYPES).filter(function (k) { return present[k] || F.f.kind === k; }).map(function (k) {
+            var on = F.f.kind === k, n = kinds[k] || 0;
+            return '<button type="button" class="igw-kind' + (n ? '' : ' is-empty') + '" data-igw-kind-opt="' + k + '" aria-pressed="' + on + '"'
+                + ' style="--igw-k:' + TYPES[k].color + '" title="' + esc(typeName(k, true)) + '">'
+                + '<i class="' + TYPES[k].icon + '" aria-hidden="true"></i><span>' + esc(typeName(k, true)) + '</span><b>' + n + '</b></button>';
+        }).join('');
+        if (F.f.q.trim() !== '' || role !== 'all' || F.f.kind !== 'all') {
+            html += '<button type="button" class="igw-unfilter" data-igw-unfilter>' + esc(t('clearFilters')) + '</button>';
+        }
+        box.innerHTML = html;
+        if (focused) {
+            var back = box.querySelector('[data-igw-kind-opt="' + focused + '"]');
+            if (back) back.focus({ preventScroll: true });
         }
     }
     function renderSoon(F) {
@@ -1420,17 +1479,14 @@
             + '</div>'
             + '<div class="igw-tools">'
             + '<div class="igw-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>'
-            + '<input type="search" class="form-control form-control-sm" data-igw-q placeholder="' + esc(t('filter')) + '" title="' + esc(t('filterTitle')) + '"'
+            + '<input type="search" class="form-control form-control-sm" data-igw-q placeholder="' + esc(t('filterPlaceholder')) + '" title="' + esc(t('filterTitle')) + '"'
             + ' aria-label="' + esc(t('filterLabel')) + '"></div>'
-            + '<select class="form-select form-select-sm" data-igw-role aria-label="' + esc(t('show')) + '">'
-            + '<option value="all">' + esc(t('showAll')) + '</option><option value="member">' + esc(t('showMembers')) + '</option>'
-            + '<option value="missing">' + esc(t('showMissing')) + '</option><option value="extra">' + esc(t('showExtras')) + '</option>'
-            + '<option value="hidden">' + esc(t('showHidden')) + '</option>'
-            + '</select>'
-            + '<select class="form-select form-select-sm" data-igw-kind aria-label="' + esc(t('type')) + '">'
-            + '<option value="all">' + esc(t('typeAll')) + '</option>'
-            + Object.keys(TYPES).map(function (k) { return '<option value="' + k + '">' + esc(typeName(k, true)) + '</option>'; }).join('')
-            + '</select></div>'
+            + '<div class="dropdown igw-show">'
+            + '<button type="button" class="igw-fbtn dropdown-toggle" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\''
+            + ' aria-expanded="false" data-igw-show title="' + esc(t('show')) + '"><i class="fas fa-eye" aria-hidden="true"></i><span data-igw-show-label></span></button>'
+            + '<ul class="dropdown-menu dropdown-menu-end igw-show-menu" data-igw-show-menu></ul></div>'
+            + '<div class="igw-kinds" role="group" aria-label="' + esc(t('type')) + '" data-igw-kinds></div>'
+            + '</div>'
             + '<div class="igw-bulk" data-igw-bulk hidden></div>'
             + '<div class="igw-cols" data-igw-cols>'
             + '<input type="checkbox" class="form-check-input" data-igw-all aria-label="' + esc(t('selectShown')) + '">'
@@ -1626,8 +1682,20 @@
             clearTimeout(qTimer);
             qTimer = setTimeout(function () { F.f.q = q.value; render(F); }, 120);
         });
-        F.pane.querySelector('[data-igw-role]').addEventListener('change', function (e) { F.f.role = e.target.value; render(F); });
-        F.pane.querySelector('[data-igw-kind]').addEventListener('change', function (e) { F.f.kind = e.target.value; render(F); });
+        F.pane.querySelector('[data-igw-show-menu]').addEventListener('click', function (e) {
+            var b = e.target.closest('[data-igw-role-opt]');
+            if (!b || b.disabled) return;
+            F.f.role = b.getAttribute('data-igw-role-opt');
+            render(F);
+        });
+        F.pane.querySelector('[data-igw-kinds]').addEventListener('click', function (e) {
+            if (e.target.closest('[data-igw-unfilter]')) { clearFilters(F); return; }
+            var b = e.target.closest('[data-igw-kind-opt]');
+            if (!b) return;
+            var kind = b.getAttribute('data-igw-kind-opt');
+            F.f.kind = F.f.kind === kind ? 'all' : kind;
+            render(F);
+        });
 
         F.pane.querySelector('[data-igw-cols]').addEventListener('click', function (e) {
             var b = e.target.closest('[data-igw-sort]');
@@ -1782,8 +1850,6 @@
     function clearFilters(F) {
         F.f = { q: '', role: 'all', kind: 'all' };
         F.pane.querySelector('[data-igw-q]').value = '';
-        F.pane.querySelector('[data-igw-role]').value = 'all';
-        F.pane.querySelector('[data-igw-kind]').value = 'all';
         render(F);
     }
 

@@ -11,6 +11,7 @@ App::uses('EventMatrixTool', 'Tools/EventOverview');
 App::uses('EventSeenTimelineTool', 'Tools/EventOverview');
 App::uses('GalaxyMatrixLayout', 'Tools');
 App::uses('SyncTool', 'Tools');
+App::uses('EventDateStrip', 'Tools');
 
 /**
  * @property Event $Event
@@ -36,6 +37,14 @@ class EventsController extends AppController
             'SharingGroup' => array('fields' => array('id', 'name', 'uuid'))
         )
     );
+
+    /**
+     * The index's Event date filter: from, to, and the keys of its
+     * conditions in the paginate conditions, which the date strip leaves out.
+     *
+     * @var array|null
+     */
+    private $eventDateFilter = null;
 
     // private
     const ACCEPTED_FILTERING_NAMED_PARAMS = array(
@@ -457,6 +466,22 @@ class EventsController extends AppController
                         continue 2;
                     }
                     $this->paginate['conditions']['AND'][] = array('Event.date <=' => $v);
+                    break;
+                case 'date':
+                    // A period [from, to] (the Event date strip) or a "since".
+                    $range = is_array($v) ? array_values($v) : [$v];
+                    $from = EventDateStrip::day($range[0] ?? '');
+                    $to = EventDateStrip::day($range[1] ?? '');
+                    if ($from === null && $to === null) {
+                        continue 2;
+                    }
+                    $this->eventDateFilter = ['from' => $from, 'to' => $to, 'keys' => []];
+                    foreach (['>=' => $from, '<=' => $to] as $operator => $day) {
+                        if ($day !== null) {
+                            $this->paginate['conditions']['AND'][] = ['Event.date ' . $operator => $day];
+                            $this->eventDateFilter['keys'][] = array_key_last($this->paginate['conditions']['AND']);
+                        }
+                    }
                     break;
                 case 'timestamp':
                     if ($v == "") {
@@ -1033,15 +1058,31 @@ class EventsController extends AppController
         $this->Event->includeAnalystData = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
         $this->paginate['includeAnalystData'] = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
         $withCards = $this->theme === 'Overmind';
-        if ($withCards) {
+        // ?stats=0: a page embedding the index shows its own figures instead.
+        $withStats = $withCards && $this->request->query('stats') !== '0';
+        if ($withStats) {
             $this->Event->Behaviors->load('EventIndexStats', [
                 'lastLogin' => (int)$this->Auth->user('last_login'),
             ]);
         }
         $events = $this->paginate();
-        if ($withCards) {
+        if ($withStats) {
             $this->set('indexStats', $this->Event->indexStats());
             $this->Event->Behaviors->unload('EventIndexStats');
+        }
+        // ?strip=date: the Event date strip in the filter bar, its figures in the count line.
+        if ($withCards && $this->request->query('strip') === 'date') {
+            $stripConditions = $this->paginate['conditions'] ?? [];
+            foreach ($this->eventDateFilter['keys'] ?? [] as $key) {
+                unset($stripConditions['AND'][$key]);
+            }
+            $this->set('indexDateStrip', EventDateStrip::build(
+                $this->Event,
+                $stripConditions,
+                $this->eventDateFilter['from'] ?? null,
+                $this->eventDateFilter['to'] ?? null,
+                date('Y-m-d')
+            ));
         }
 
         if (count($events) === 1 && isset($this->passedArgs['searchall'])) {

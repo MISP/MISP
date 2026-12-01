@@ -55,24 +55,17 @@ $flags = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="<?= h($iconClass) ?> me-1" style="color:<?= h($palette['tintIcon']) ?>;"></i><?= __('Galaxy') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                        v<?= h((int)($data['version'] ?? 0)) ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($data['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 rounded-end px-3 py-2 text-break"
-                     style="border-color:<?= h($palette['tintIcon']) ?> !important;background:<?= h($palette['sectionBg']) ?>;">
-                    <?= nl2br(h($data['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $data['description'] ?? '',
+                'label' => __('Galaxy'),
+                'icon' => $iconClass,
+                'iconStyle' => 'color:' . $palette['tintIcon'] . ';',
+                'tint' => $palette['tintIcon'],
+                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($data['version'] ?? 0)) . '</span>',
+                'editUrl' => !empty($galaxy) && $this->Acl->canModifyGalaxy($galaxy)
+                    ? $baseurl . '/galaxies/edit/' . (int)$data['id']
+                    : null,
+            ]) ?>
         </div>
 
         <div>

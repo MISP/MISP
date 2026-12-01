@@ -6,23 +6,32 @@ App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
  * event as its id and icon with its peek (Events/peek_link) and its title; an
  * attribute, an object or a report as itself, over the event it belongs to; a
  * cluster as its chip; the rest by name behind the kind's icon. A target the
- * user cannot open keeps its kind and address, without a link.
+ * user cannot open keeps its kind and address, without a link. A standalone
+ * object, and a value no event carries (`held` false), have no page.
  *
  * Parameters:
  *   type     string      the target's type (object_type, related_object_type)
  *   address  string      its uuid, or the SHA-256 of a value's text
  *   target   array|null  its entry in AnalystData::describeTargets(); null
  *                        when it is not on this instance or not visible
+ *   note     string      optional markup, a last line under the context:
+ *                        what the host says about the target
+ *   compact  bool        for a dense list: an event without its date and
+ *                        attribute count (its peek has them), a cluster as
+ *                        its chip with its galaxy, without its description
  */
 $type = (string)($type ?? '');
 $address = (string)($address ?? '');
 $target = $target ?? null;
 $record = $target['record'] ?? [];
+$note = (string)($note ?? '');
+$compact = !empty($compact);
 
 $kinds = [
     'Event' => ['misp-icon misp-icon-event misp-simple', 'event', __('Event')],
     'Attribute' => ['misp-icon misp-icon-attribute misp-simple', 'attribute', __('Attribute')],
     'Object' => ['misp-icon misp-icon-object misp-simple', 'object', __('Object')],
+    'StandaloneObject' => ['misp-icon misp-icon-object misp-simple', 'object', __('Standalone object')],
     'EventReport' => ['misp-icon misp-icon-report misp-simple', 'report', __('Event report')],
     'GalaxyCluster' => ['misp-icon misp-icon-galaxy misp-simple', 'galaxy', __('Galaxy cluster')],
     'Galaxy' => ['misp-icon misp-icon-galaxy misp-simple', 'galaxy', __('Galaxy')],
@@ -82,6 +91,7 @@ if ($target === null) {
                 <span class="adt-missing-note"><?= h($isValue ? __('unresolved') : __('not available here')) ?></span>
             </div>
             <div class="adt-sub"><span class="adt-address"><?= h($address) ?></span></div>
+            <?php if ($note !== ''): ?><div class="adt-note"><?= $note ?></div><?php endif; ?>
         </div>
     </div>
     <?php
@@ -99,9 +109,11 @@ switch ($type) {
             h($record['info']),
             h($record['info'])
         );
-        $count = (int)($record['attribute_count'] ?? 0);
-        $sub = $piece($record['date'] ?? '', 'adt-date')
-            . $piece(__n('%s attribute', '%s attributes', $count, $count));
+        if (!$compact) {
+            $count = (int)($record['attribute_count'] ?? 0);
+            $sub = $piece($record['date'] ?? '', 'adt-date')
+                . $piece(__n('%s attribute', '%s attributes', $count, $count));
+        }
         break;
 
     case 'Attribute':
@@ -131,6 +143,23 @@ switch ($type) {
         $sub .= $inEvent();
         break;
 
+    case 'StandaloneObject':
+        $attributes = $record['attributes'] ?? [];
+        $count = count($attributes);
+        $main = '<span class="adt-label ov-obj-name">'
+            . $this->element('Objects/meta_category', ['meta' => $record['meta_category'] ?? ''])
+            . '<span class="text-truncate">' . h($record['name']) . '</span></span>'
+            . '<span class="ov-obj-count" title="' . h(__n('%s attribute', '%s attributes', $count, $count)) . '">'
+            . '<span class="misp-icon misp-icon-attribute misp-simple"></span>' . $count . '</span>';
+        $first = $attributes[0] ?? null;
+        if ($first !== null) {
+            $sub = '<span class="ov-obj-first" title="' . h($first['relation'] . ': ' . $first['value']) . '">'
+                . '<span class="ov-obj-first-rel">' . h($first['relation']) . '</span>'
+                . '<span class="ov-obj-first-val">' . h($first['value']) . '</span></span>';
+        }
+        $sub .= $piece(empty($record['module']) ? __('in no event') : __('from %s', $record['module']));
+        break;
+
     case 'EventReport':
         $main = sprintf(
             '<a class="adt-label" href="%s" title="%s">%s</a>',
@@ -145,13 +174,20 @@ switch ($type) {
         $main = $this->element('genericElementsBS5/Badges/galaxy_cluster', [
             'cluster' => $record,
             'link' => true,
-            'showGalaxy' => false,
+            'showGalaxy' => $compact,
         ]);
-        $sub = $piece($record['Galaxy']['name'] ?? '')
-            . $piece(mb_strimwidth(trim((string)($record['description'] ?? '')), 0, 160, '…'), 'adt-text');
+        if (!$compact) {
+            $sub = $piece($record['Galaxy']['name'] ?? '')
+                . $piece(mb_strimwidth(trim((string)($record['description'] ?? '')), 0, 160, '…'), 'adt-text');
+        }
         break;
 
     case 'AttributeValue':
+        if (isset($target['held']) && !$target['held']) {
+            $main = sprintf('<span class="adt-label adt-mono" title="%s">%s</span>', h($target['value']), h($target['label']));
+            $sub = $piece($kindLabel) . $piece(__('not in MISP yet'));
+            break;
+        }
         $main = sprintf(
             '<a class="adt-label adt-mono" href="%s" title="%s">%s</a>',
             h($baseurl . '/values/view/' . ValueUrlTool::address($target['value'])),
@@ -225,6 +261,9 @@ switch ($type) {
         <div class="adt-main"><?= $main ?></div>
         <?php if ($sub !== ''): ?>
             <div class="adt-sub"><?= $sub ?></div>
+        <?php endif; ?>
+        <?php if ($note !== ''): ?>
+            <div class="adt-note"><?= $note ?></div>
         <?php endif; ?>
     </div>
 </div>

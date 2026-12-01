@@ -107,6 +107,8 @@ if (substr($currentAction, 0, 6) === 'admin_') {
                 ['value-palette', ['preload' => true]],
                 ['value-hover-card', ['preload' => true]],
                 ['tag-chips', ['preload' => true]],
+                // A record's description on its General card (Cards/description).
+                ['description-text', ['preload' => true]],
                 // Analyst data threads also arrive in modals, which bring no assets.
                 ['analyst-rail', ['preload' => true]],
                 empty($sidePanels) ? null : ['side-panel', ['preload' => true]],
@@ -315,6 +317,7 @@ if (substr($currentAction, 0, 6) === 'admin_') {
                 // After `mispOvermind`, which is where `baseurl` is set.
                 'value-hover-card',
                 'analyst-rail',
+                'description-text',
             ];
             if (!$isAuthPage) {
                 $bs5Js[] = $useRail ? 'overmind-rail' : 'overmind-navbar';

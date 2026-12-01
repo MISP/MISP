@@ -47,19 +47,19 @@ if ($canViewUsers) {
     ];
 }
 
-// Events created by this organisation.
+// Events created by this organisation: the Event date strip in the filter
+// bar and its figures in the count line, instead of the index's stat cards.
 $tabs[] = [
     'id'    => 'events',
     'title' => __('Events'),
     'icon'  => 'misp-icon misp-icon-event misp-simple',
     'left'  => [
         ['ajax' => sprintf(
-            '%s/events/index/searchorg:%s',
+            '%s/events/index/searchorg:%s?stats=0&strip=date',
             $baseurl,
             urlencode(h($orgId))
         )],
     ],
-    'right' => $this->RailCard->rail($railCards, ['org-activity'], 'events'),
 ];
 
 // Sharing groups this organisation is a member of.

@@ -75,7 +75,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
 ?>
 <div class="container-fluid pb-4 wb-layout" id="mql-console">
     <div class="row g-3 align-items-start">
-        <div class="col-lg-4 col-xxl-3 order-2 order-lg-1">
+        <div class="col-lg-4 col-xxl-3 order-2 order-lg-1 align-self-lg-stretch">
             <div class="card wb-lib">
                 <div class="p-2 pb-0">
                     <ul class="nav nav-pills nav-fill gap-1 small" role="tablist">
@@ -91,15 +91,19 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_
                         </li>
                     </ul>
                 </div>
-                <div class="wb-filter">
-                    <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                    <input type="search" class="form-control form-control-sm" id="wb-filter" placeholder="<?= __('Filter history') ?>" aria-label="<?= __('Filter') ?>">
+                <div class="p-2">
+                    <?= $this->element('genericElementsBS5/IndexTable/filter_search', [
+                        'id' => 'wb-filter',
+                        'placeholder' => __('Filter history'),
+                        'label' => __('Filter'),
+                        'clear' => 'data-wb-filter-clear',
+                    ]) ?>
                 </div>
                 <div class="wb-list" id="wb-list" role="tabpanel"></div>
             </div>
         </div>
 
-        <div class="col-lg-8 col-xxl-9 order-1 order-lg-2 d-flex flex-column gap-3">
+        <div class="col-lg-8 col-xxl-9 order-1 order-lg-2 d-flex flex-column gap-3 wb-main">
             <div class="card wb-writer-card">
                 <div class="card-body">
                     <div class="wb-writer-top">

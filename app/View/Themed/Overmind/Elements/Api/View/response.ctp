@@ -74,7 +74,7 @@ $codeBlock = function ($id, $text, $json = false) {
     </div>
 
     <?php if (!$hasResponse): ?>
-        <div class="card-body text-center text-body-secondary py-5">
+        <div class="card-body d-flex flex-column align-items-center justify-content-center text-center text-body-secondary py-5">
             <i class="fas fa-satellite-dish fa-2x text-body-tertiary mb-3"></i>
             <p class="mb-0 small">
                 <?= __('Send a request to see its status, body and headers here.') ?>
