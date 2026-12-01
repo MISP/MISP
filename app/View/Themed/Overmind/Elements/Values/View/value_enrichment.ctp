@@ -1,7 +1,8 @@
 <?php
 /**
- * The Enrichment tab: every module this value could be sent to, and
- * one module's answer beside it.
+ * The Enrichment tab, in three views: Summary (the answers drawn),
+ * Findings (what came back, one list across modules) and Sources (every
+ * module this value could be sent to, and one module's answer beside it).
  *
  * **The tab has a memory since phase 11.** `value_enrichment_runs`
  * records what a module last said about a value, per organisation, so
@@ -210,8 +211,6 @@ $headerExtra .= $service['reachable']
      data-vp-e-of="<?= h(__('%1$s of %2$s')) ?>"
      <?php // All answers' wording, handed over so it is translated once. ?>
      data-vp-e-a-none="<?= h(__('No answers yet')) ?>"
-     data-vp-e-a-one="<?= h(__('%s answer')) ?>"
-     data-vp-e-a-many="<?= h(__('%s answers')) ?>"
      data-vp-e-a-title-one="<?= h(__('Answer from %s module')) ?>"
      data-vp-e-a-title-many="<?= h(__('Answers from %s modules')) ?>"
      data-vp-e-a-rows="<?= h(__('No summary for this answer. Open the'
@@ -390,26 +389,85 @@ $headerExtra .= $service['reachable']
 
     <?php else: ?>
 
-        <div class="vp-e-split">
-            <?= $this->element('Values/View/value_enrichment_rail', array(
-                'enrichment' => $enrichment,
-                'canRun' => $canRun,
-                'noRun' => $noRun,
-                'heldCount' => count($held),
-            )) ?>
-            <div class="vp-e-pane">
-                <?php // Until a module is picked; the merged pane opens instead where answers are held. ?>
-                <div<?= empty($held) ? '' : ' class="d-none"' ?> data-vp-e-pane="__none">
-                    <div class="vp-e-detail">
-                        <div class="vp-e-d-title"><?= h(__('Pick a module')) ?></div>
-                        <div class="vp-e-d-desc"><?= h(__(
-                            'Pick a module on the left to run it or read its last answer. '
-                            . 'Answers are kept for your organisation, so coming back to this value does not ask the module again.'
-                        )) ?></div>
-                    </div>
+        <?php
+        /*
+         * The status line: what answered, what failed, how old the oldest
+         * answer is. Modules never asked are not failures.
+         */
+        $answered = $failed = 0;
+        $oldest = null;
+        foreach ($modules as $module) {
+            $stored = isset($module['stored']) ? $module['stored'] : null;
+            if ($stored === null || empty($stored['held'])) {
+                continue;
+            }
+            if (in_array($stored['state'], array('ok', 'silent'), true)) {
+                $answered++;
+                $oldest = $oldest === null ? (int)$stored['age'] : max($oldest, (int)$stored['age']);
+            } elseif (in_array($stored['state'], array('error', 'timeout', 'refused', 'unreachable'), true)) {
+                $failed++;
+            }
+        }
+        $findings = isset($profile['findings']) ? $profile['findings'] : array(
+            'rows' => array(), 'topics' => array(), 'modules' => array(), 'total' => 0,
+        );
+        $topicNames = array();
+        foreach ($findings['topics'] as $topic) {
+            $topicNames[$topic['id']] = $topic['kind'] === 'type'
+                ? $topic['name']
+                : ucfirst(str_replace('-', ' ', $topic['name']));
+        }
+        $startView = empty($held) ? 'sources' : 'summary';
+        ?>
+        <div class="vp-e-frame" data-vp-e-frame>
+            <div class="vp-e-bar">
+                <div class="vp-e-status" data-vp-e-status>
+                    <?php if ($answered === 0 && $failed === 0): ?>
+                        <span><?= h(__('No answers yet')) ?></span>
+                    <?php else: ?>
+                        <span class="vp-e-status-main"><?= h(sprintf(
+                            __('%1$s of %2$s answered'),
+                            number_format($answered),
+                            number_format(count($modules))
+                        )) ?></span>
+                        <?php if ($failed > 0): ?>
+                            <span class="vp-e-status-bad"><?= h(sprintf(
+                                __n('%s failed', '%s failed', $failed),
+                                number_format($failed)
+                            )) ?></span>
+                        <?php endif; ?>
+                        <?php if ($oldest !== null): ?>
+                            <span><?= h(__('oldest answer')) ?>
+                                <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $oldest)) ?></span>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
+                <div class="vp-seg vp-e-views" role="tablist" aria-label="<?= h(__('Enrichment views')) ?>">
+                    <?php
+                    $views = array(
+                        'summary' => array(__('Summary'), null),
+                        'findings' => array(__('Findings'), $findings['total']),
+                        'sources' => array(__('Sources'), count($modules)),
+                    );
+                    ?>
+                    <?php foreach ($views as $view => $spec): ?>
+                        <button type="button" role="tab"
+                                class="vp-seg-btn<?= $view === $startView ? ' active' : '' ?>"
+                                aria-selected="<?= $view === $startView ? 'true' : 'false' ?>"
+                                data-vp-e-view="<?= h($view) ?>">
+                            <?= h($spec[0]) ?>
+                            <?php if ($spec[1] !== null): ?>
+                                <span class="vp-e-view-n"<?= $view === 'findings' ? ' data-vp-ef-count' : '' ?>><?= h(number_format($spec[1])) ?></span>
+                            <?php endif; ?>
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+                <?php // The module control and Run. ?>
+                <div class="vp-e-control" data-vp-e-control></div>
+            </div>
 
-                <div<?= empty($held) ? ' class="d-none"' : '' ?> data-vp-e-pane="__all">
+            <div class="vp-e-viewpane<?= $startView === 'summary' ? '' : ' d-none' ?>" data-vp-e-viewpane="summary" role="tabpanel">
+                <div data-vp-e-pane="__all">
                     <div class="vp-e-detail">
                         <div class="vp-e-d-head">
                             <div>
@@ -426,38 +484,81 @@ $headerExtra .= $service['reachable']
                         <div data-vp-e-allbody></div>
                     </div>
                 </div>
+            </div>
 
-                <?php foreach ($modules as $module): ?>
-                    <div class="d-none"<?= isset($held[$module['name']]) ? ' data-vp-e-held' : '' ?>
-                         data-vp-e-pane="<?= h($module['name']) ?>">
-                        <div class="vp-e-detail">
-                            <div class="vp-e-d-head">
-                                <div>
-                                    <div class="vp-e-d-title"><?= h($module['name']) ?></div>
-                                    <?php if (!empty($module['description'])): ?>
-                                        <div class="vp-e-d-desc"><?= h($module['description']) ?></div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                            <div data-vp-e-slot>
-                                <?php if (!empty($held[$module['name']]['shapes'])): ?>
-                                    <div class="vp-e-heldshapes" data-vp-e-heldshapes>
-                                        <?php foreach ($held[$module['name']]['shapes'] as $shape): ?>
-                                            <?= $this->element('Values/View/value_enrichment_shape', array('shape' => $shape)) ?>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                                <?= $this->element('Values/View/value_enrichment_brief', array(
-                                    'module' => $module,
-                                    'service' => $service,
-                                    'canRun' => $canRun,
-                                    'noRun' => $noRun,
-                                    'value' => $profile['value'],
-                                )) ?>
+            <div class="vp-e-viewpane d-none" data-vp-e-viewpane="findings" role="tabpanel"
+                 data-vp-ef
+                 data-vp-ef-url="<?= h($baseurl . '/values/viewEnrichmentFinding/' . $valueB64) ?>"
+                 data-vp-ef-none="<?= h(__('No findings yet. Run a module to see what it returns.')) ?>"
+                 <?php if ($this->Acl->canAccess('values', 'newEvent')): ?>
+                 data-vp-ef-pick="<?= h(__('Pick')) ?>"
+                 <?php endif; ?>
+                 data-vp-ef-show-all="<?= h(__('Show all %s')) ?>"
+                 data-vp-ef-loading="<?= h(__('Loading…')) ?>"
+                 data-vp-ef-failed="<?= h(__('This finding could not be loaded.')) ?>">
+                <script type="application/json" data-vp-ef-data><?= json_encode(array(
+                    'value' => $profile['value'],
+                    'total' => $findings['total'],
+                    'topics' => array_map(function ($topic) use ($topicNames) {
+                        return $topic + array('label' => $topicNames[$topic['id']]);
+                    }, $findings['topics']),
+                    'modules' => $findings['modules'],
+                    'rows' => $findings['rows'],
+                ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+                <div class="vp-ef-root" data-vp-ef-root></div>
+            </div>
+
+            <div class="vp-e-viewpane<?= $startView === 'sources' ? '' : ' d-none' ?>" data-vp-e-viewpane="sources" role="tabpanel">
+                <div class="vp-e-split">
+                    <?= $this->element('Values/View/value_enrichment_rail', array(
+                        'enrichment' => $enrichment,
+                        'canRun' => $canRun,
+                        'noRun' => $noRun,
+                    )) ?>
+                    <div class="vp-e-pane">
+                        <div data-vp-e-pane="__none">
+                            <div class="vp-e-detail">
+                                <div class="vp-e-d-title"><?= h(__('Pick a module')) ?></div>
+                                <div class="vp-e-d-desc"><?= h(__(
+                                    'Pick a module on the left to run it or read its last answer. '
+                                    . 'Answers are kept for your organisation, so coming back to this value does not ask the module again.'
+                                )) ?></div>
                             </div>
                         </div>
+
+                        <?php foreach ($modules as $module): ?>
+                            <div class="d-none"<?= isset($held[$module['name']]) ? ' data-vp-e-held' : '' ?>
+                                 data-vp-e-pane="<?= h($module['name']) ?>">
+                                <div class="vp-e-detail">
+                                    <div class="vp-e-d-head">
+                                        <div>
+                                            <div class="vp-e-d-title"><?= h($module['name']) ?></div>
+                                            <?php if (!empty($module['description'])): ?>
+                                                <div class="vp-e-d-desc"><?= h($module['description']) ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <div data-vp-e-slot>
+                                        <?php if (!empty($held[$module['name']]['shapes'])): ?>
+                                            <div class="vp-e-heldshapes" data-vp-e-heldshapes>
+                                                <?php foreach ($held[$module['name']]['shapes'] as $shape): ?>
+                                                    <?= $this->element('Values/View/value_enrichment_shape', array('shape' => $shape)) ?>
+                                                <?php endforeach; ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <?= $this->element('Values/View/value_enrichment_brief', array(
+                                            'module' => $module,
+                                            'service' => $service,
+                                            'canRun' => $canRun,
+                                            'noRun' => $noRun,
+                                            'value' => $profile['value'],
+                                        )) ?>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                <?php endforeach; ?>
+                </div>
             </div>
         </div>
     <?php endif; ?>

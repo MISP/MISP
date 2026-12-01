@@ -6825,6 +6825,152 @@ tr.vp-rel-k-external > td:first-child {
 }
 
 /* ------------------------------------------------------------------
+ * The Enrichment tab's frame: the status line, the three views
+ * (Summary, Findings, Sources) and the module control, then one view.
+ * ------------------------------------------------------------------ */
+
+.vp-e-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .55rem .9rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    background: var(--bs-body-bg);
+}
+
+.vp-e-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 .9rem;
+    min-width: 0;
+    font-size: .8rem;
+    color: var(--bs-secondary-color);
+}
+
+.vp-e-status > span + span::before {
+    content: '·';
+    margin-right: .9rem;
+    color: var(--bs-secondary-color);
+}
+
+.vp-e-status-main {
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+
+.vp-e-status-bad {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.vp-e-views {
+    order: -1;
+}
+
+.vp-e-view-n {
+    margin-left: .35rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--bs-secondary-color);
+}
+
+.vp-seg-btn.active .vp-e-view-n {
+    color: inherit;
+    opacity: .75;
+}
+
+.vp-e-control {
+    margin-left: auto;
+}
+
+.vp-e-control:empty {
+    display: none;
+}
+
+/* The Findings list. */
+.vp-ef-topic {
+    padding: .25rem .9rem .75rem;
+}
+
+.vp-ef-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.vp-ef-line {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 13rem;
+    gap: .75rem;
+    min-width: 0;
+    padding: .35rem 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-size: .82rem;
+    color: inherit;
+}
+
+.vp-ef-line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-ef-key {
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+}
+
+.vp-ef-kind,
+.vp-ef-from,
+.vp-ef-when {
+    color: var(--bs-secondary-color);
+}
+
+.vp-ef-when {
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ef-detail-slot {
+    flex: 1 0 100%;
+    padding: 0 0 .75rem;
+    font-size: .82rem;
+}
+
+.vp-ef-source + .vp-ef-source {
+    margin-top: .75rem;
+}
+
+.vp-ef-source-head {
+    display: flex;
+    align-items: baseline;
+    gap: .6rem;
+    margin-bottom: .3rem;
+    font-size: .78rem;
+}
+
+.vp-ef-source-module {
+    font-weight: 600;
+    font-family: var(--bs-font-monospace);
+}
+
+.vp-ef-source-asked {
+    color: var(--bs-secondary-color);
+}
+
+.vp-ef-object {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .3rem;
+}
+
+/* ------------------------------------------------------------------
  * The modules beside the one opened
  * ------------------------------------------------------------------
  * The module list on the left, the opened module on the right. The
@@ -6965,10 +7111,6 @@ tr.vp-rel-k-external > td:first-child {
 .vp-e-railbody:focus-visible {
     outline: 2px solid var(--vp-e-accent);
     outline-offset: -2px;
-}
-
-.vp-e-railrow-all .vp-e-railbody {
-    padding-left: .75rem;
 }
 
 .vp-e-railrow-name {

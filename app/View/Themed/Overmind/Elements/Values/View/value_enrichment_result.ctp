@@ -633,27 +633,9 @@ $manyObjects = count($run['objects']) > 1;
                                         <?php if (empty($object['attributes'])): ?>
                                             <div class="vp-e-obj-empty"><?= h(__('The module returned this object with no attributes.')) ?></div>
                                         <?php else: ?>
-                                            <table class="table table-hover align-middle mb-0 ix-table vp-e-table">
-                                                <?= $attributeHead ?></tr></thead>
-                                                <tbody>
-                                                    <?php foreach ($object['attributes'] as $attribute): ?>
-                                                        <tr>
-                                                            <td class="text-break"><?= $valueCell($attribute, true) ?></td>
-                                                            <td>
-                                                                <div class="d-flex align-items-center gap-1">
-                                                                    <?= $this->element('genericElementsBS5/Badges/category', array(
-                                                                        'category' => $attribute['category'] ?? '',
-                                                                        'full' => (string)($attribute['relation'] ?? '') !== '',
-                                                                    )) ?>
-                                                                    <?= $this->element('genericElementsBS5/Badges/object_relation', array('relation' => $attribute['relation'] ?? '')) ?>
-                                                                </div>
-                                                            </td>
-                                                            <td><?= $this->element('genericElementsBS5/Badges/type', array('type' => $attribute['type'] ?? '')) ?></td>
-                                                            <td class="text-center"><?= $idsCell($attribute) ?></td>
-                                                        </tr>
-                                                    <?php endforeach; ?>
-                                                </tbody>
-                                            </table>
+                                            <?= $this->element('Values/View/value_enrichment_attributes', array(
+                                                'attributes' => $object['attributes'],
+                                            )) ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>

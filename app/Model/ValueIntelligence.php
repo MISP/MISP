@@ -16,6 +16,8 @@ App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 App::uses('ValueDictionaryStatsTool', 'Tools/ValueIntelligence');
 App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
 App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
+App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
+App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentRun', 'Model');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
@@ -14674,6 +14676,7 @@ class ValueIntelligence extends AppModel
     ) {
         $catalogue = $this->enrichmentCatalogue($user, $value, $options);
         $stored = $this->enrichmentStored($user, $value, $catalogue);
+        $runs = array_values(array_filter($stored));
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
@@ -14682,13 +14685,101 @@ class ValueIntelligence extends AppModel
                 $this->rendererFacts(
                     $user,
                     $value,
-                    array_values(array_filter($stored)),
+                    $runs,
                     array_key_exists('profile', $options)
                         ? $options['profile']
                         : false
                 )
             ),
+            'findings' => ValueFindingsTool::build(
+                $runs,
+                $value,
+                ValueRendererTool::byTemplate(),
+                $this->enrichmentShapeOrder($catalogue)
+            ),
         );
+    }
+
+    /**
+     * One finding's objects, as the module panes draw them: every object
+     * merged into the row, each with the module that returned it. Reads
+     * the store only.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options `row`, a finding's id
+     * @return array `value`, `row`, `sources` [`module`, `type`, `kind`,
+     *     `item`]
+     */
+    public function forEnrichmentFinding(array $user, $value,
+        array $options = array()
+    ) {
+        $rowId = isset($options['row']) ? (string)$options['row'] : '';
+        $out = array('value' => $value, 'row' => $rowId, 'sources' => array());
+        if (!preg_match('/^f[0-9a-f]{12}$/', $rowId)) {
+            return $out;
+        }
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        $picks = ValueFindingsTool::sourcesOf(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $rowId
+        );
+        if (empty($picks)) {
+            return $out;
+        }
+        $indexes = array();
+        foreach ($runs as $run) {
+            if (($run['state'] ?? null) === 'ok') {
+                $indexes[$run['module']] = ValueNewEventTool::index($run, $value);
+            }
+        }
+        $lists = array_flip(ValueNewEventTool::KINDS);
+        $found = array('attributes' => array(), 'objects' => array(),
+            'elements' => array());
+        foreach ($picks as $pick) {
+            $hit = $indexes[$pick['module']][$pick['fp']] ?? null;
+            if ($hit === null) {
+                continue;
+            }
+            $found[$lists[$hit['kind']]][] = $hit['item'];
+            $out['sources'][] = array(
+                'module' => $pick['module'],
+                'type' => $pick['type'],
+                'kind' => $hit['kind'],
+                'fp' => $pick['fp'],
+            );
+        }
+        // The same "in MISP already" marks the module's pane draws.
+        $known = $this->enrichmentKnown($found, $user, $value);
+        $at = array('attribute' => 0, 'object' => 0, 'element' => 0);
+        foreach ($out['sources'] as $i => $source) {
+            $list = $lists[$source['kind']];
+            $out['sources'][$i]['item'] = $known[$list][$at[$source['kind']]++];
+        }
+        return $out;
+    }
+
+    /**
+     * The order a value's shapes are read in: the profile's ranking, then
+     * the shipped order for the value's types.
+     *
+     * @param array $catalogue From `enrichmentCatalogue`
+     * @return array Shape ids
+     */
+    private function enrichmentShapeOrder(array $catalogue)
+    {
+        $ranked = isset($catalogue['profile']['shapes'])
+            ? (array)$catalogue['profile']['shapes']
+            : array();
+        return array_values(array_unique(array_merge(
+            $ranked,
+            ValueRendererTool::fallbackFor($catalogue['types'])
+        )));
     }
 
     /**

@@ -4270,8 +4270,15 @@
      * @param {string} key Module name, or `__all` for the merged pane
      */
     function pickEnrichModule(panel, key) {
+        if (key === '__all') {
+            showEnrichView(panel, 'summary');
+            return;
+        }
+        showEnrichView(panel, 'sources');
         panel.querySelectorAll('[data-vp-e-pane]').forEach(function (pane) {
-            pane.classList.toggle('d-none', pane.dataset.vpEPane !== key);
+            if (pane.dataset.vpEPane !== '__all') {
+                pane.classList.toggle('d-none', pane.dataset.vpEPane !== key);
+            }
         });
         panel.querySelectorAll('[data-vp-e-row]').forEach(function (row) {
             var on = row.dataset.vpERow === key;
@@ -4281,6 +4288,174 @@
                 body.setAttribute('aria-pressed', on ? 'true' : 'false');
             }
         });
+    }
+
+    /**
+     * Show one of the tab's views: Summary, Findings or Sources.
+     *
+     * @param {Element} panel
+     * @param {string} view
+     */
+    function showEnrichView(panel, view) {
+        panel.querySelectorAll('[data-vp-e-view]').forEach(function (button) {
+            var on = button.dataset.vpEView === view;
+            button.classList.toggle('active', on);
+            button.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        panel.querySelectorAll('[data-vp-e-viewpane]').forEach(function (pane) {
+            pane.classList.toggle('d-none', pane.dataset.vpEViewpane !== view);
+        });
+        if (view === 'summary') {
+            // Cells laid out while hidden measured nothing.
+            panel.querySelectorAll('[data-vp-e-allbody] .vp-e-shape')
+                .forEach(markEnrichCellMore);
+        } else if (view === 'findings') {
+            initFindings(panel);
+        }
+    }
+
+    /**
+     * The Findings view, drawn from the payload the fragment carries:
+     * per topic, each row's key value, kind, sources and dates; a row
+     * opens its objects and can be picked.
+     *
+     * @param {Element} panel
+     */
+    function initFindings(panel) {
+        var host = panel.querySelector('[data-vp-ef]');
+        var root = host ? host.querySelector('[data-vp-ef-root]') : null;
+        if (!root || root.dataset.vpEfReady === '1') {
+            return;
+        }
+        root.dataset.vpEfReady = '1';
+        var data;
+        try {
+            data = JSON.parse(host.querySelector('[data-vp-ef-data]').textContent);
+        } catch (e) {
+            return;
+        }
+        var s = host.dataset;
+        if (!data.rows.length) {
+            var none = document.createElement('div');
+            none.className = 'vp-e-cold-prose p-3';
+            none.textContent = s.vpEfNone || '';
+            root.appendChild(none);
+            return;
+        }
+        var asked = {};
+        data.modules.forEach(function (module) {
+            asked[module.module] = module.type;
+        });
+        var day = function (at) {
+            return at ? new Date(at * 1000).toISOString().slice(0, 10) : '';
+        };
+        var byTopic = {};
+        data.rows.forEach(function (row) {
+            (byTopic[row.topic] = byTopic[row.topic] || []).push(row);
+        });
+        data.topics.forEach(function (topic) {
+            var section = document.createElement('section');
+            section.className = 'vp-ef-topic';
+            var head = document.createElement('div');
+            head.className = 'vp-e-group';
+            head.textContent = topic.label + ' · ' + topic.total.toLocaleString();
+            section.appendChild(head);
+            var list = document.createElement('div');
+            list.className = 'vp-ef-list';
+            (byTopic[topic.id] || []).forEach(function (row, i) {
+                var item = document.createElement('div');
+                item.className = 'vp-ef-row' + (i >= 25 ? ' d-none' : '');
+                item.dataset.vpEfRow = row.id;
+                if (row.pick) {
+                    item.dataset.vpNeFp = row.pick.fp;
+                    item.dataset.vpNeModule = row.pick.module;
+                    item.dataset.vpNeType = asked[row.pick.module] || '';
+                }
+                var line = document.createElement('button');
+                line.type = 'button';
+                line.className = 'vp-ef-line';
+                line.dataset.vpEfOpen = row.id;
+                var key = document.createElement('span');
+                key.className = 'vp-ef-key';
+                key.textContent = row.key ? (row.key.label || row.key.value) : row.template;
+                var kind = document.createElement('span');
+                kind.className = 'vp-ef-kind';
+                kind.textContent = (row.template || row.kind || '')
+                    + (row.record ? ' · ' + row.record : '');
+                var from = document.createElement('span');
+                from.className = 'vp-ef-from';
+                from.textContent = row.sources.join(', ');
+                var when = document.createElement('span');
+                when.className = 'vp-ef-when';
+                when.textContent = row.first || row.last
+                    ? day(row.first) + ' → ' + day(row.last) : '';
+                line.append(key, kind, from, when);
+                item.appendChild(line);
+                if (s.vpEfPick) {
+                    var pick = document.createElement('button');
+                    pick.type = 'button';
+                    pick.className = 'btn btn-sm btn-outline-primary vp-ne-pick';
+                    pick.dataset.vpNePick = '';
+                    pick.innerHTML = '<i class="fas fa-plus" aria-hidden="true"></i>';
+                    var label = document.createElement('span');
+                    label.dataset.vpNePickLabel = '';
+                    label.textContent = s.vpEfPick;
+                    pick.appendChild(label);
+                    item.appendChild(pick);
+                }
+                list.appendChild(item);
+            });
+            section.appendChild(list);
+            if (topic.listed > 25) {
+                var all = document.createElement('button');
+                all.type = 'button';
+                all.className = 'btn btn-link vp-e-showall';
+                all.dataset.vpEfAll = '';
+                all.textContent = (s.vpEfShowAll || '%s').replace(
+                    '%s', topic.listed.toLocaleString()
+                );
+                section.appendChild(all);
+            }
+            root.appendChild(section);
+        });
+    }
+
+    /**
+     * Open or shut one finding's objects, fetched once from the store.
+     *
+     * @param {Element} button
+     */
+    function toggleFinding(button) {
+        var row = button.closest('[data-vp-ef-row]');
+        var host = button.closest('[data-vp-ef]');
+        if (!row || !host) {
+            return;
+        }
+        var detail = row.querySelector('.vp-ef-detail-slot');
+        if (detail) {
+            detail.classList.toggle('d-none');
+            return;
+        }
+        detail = document.createElement('div');
+        detail.className = 'vp-ef-detail-slot';
+        detail.textContent = host.dataset.vpEfLoading || '';
+        row.appendChild(detail);
+        fetch(host.dataset.vpEfUrl + '?row=' + encodeURIComponent(row.dataset.vpEfRow), {
+            credentials: 'same-origin',
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        })
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error(String(response.status));
+                }
+                return response.text();
+            })
+            .then(function (markup) {
+                detail.innerHTML = markup;
+            })
+            .catch(function () {
+                detail.textContent = host.dataset.vpEfFailed || '';
+            });
     }
 
     /**
@@ -4829,19 +5004,17 @@
         });
 
         var d = panel.dataset;
-        var sub = panel.querySelector('[data-vp-e-allsub]');
         var head = panel.querySelector('[data-vp-e-allhead]');
-        if (groups === 0) {
-            var none = d.vpEANone || 'No answers yet';
-            if (sub) { sub.textContent = none; }
-            if (head) { head.textContent = none; }
+        if (!head) {
             return;
         }
-        var label = (groups === 1 ? d.vpEAOne : d.vpEAMany) || '%s answers';
+        if (groups === 0) {
+            head.textContent = d.vpEANone || 'No answers yet';
+            return;
+        }
         var title = (groups === 1 ? d.vpEATitleOne : d.vpEATitleMany)
             || 'Answers from %s modules';
-        if (sub) { sub.textContent = label.replace('%s', groups); }
-        if (head) { head.textContent = title.replace('%s', groups); }
+        head.textContent = title.replace('%s', groups);
     }
 
     /**
@@ -6448,6 +6621,27 @@
         var foldAll = event.target.closest('[data-vp-e-fold-all]');
         if (foldAll) {
             toggleEnrichFoldAll(foldAll);
+            return true;
+        }
+
+        var view = event.target.closest('[data-vp-e-view]');
+        if (view) {
+            showEnrichView(view.closest('[data-vp-enrich]'), view.dataset.vpEView);
+            return true;
+        }
+
+        var finding = event.target.closest('[data-vp-ef-open]');
+        if (finding) {
+            toggleFinding(finding);
+            return true;
+        }
+
+        var findingsAll = event.target.closest('[data-vp-ef-all]');
+        if (findingsAll) {
+            findingsAll.closest('.vp-ef-topic')
+                .querySelectorAll('.vp-ef-row.d-none')
+                .forEach(function (row) { row.classList.remove('d-none'); });
+            findingsAll.remove();
             return true;
         }
 

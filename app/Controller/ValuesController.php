@@ -1556,6 +1556,24 @@ class ValuesController extends AppController
     }
 
     /**
+     * One finding of the Enrichment tab, drawn as the module panes draw
+     * its objects. Reads the stored answers; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFinding($b64value = null)
+    {
+        $row = $this->request->query('row');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFinding',
+            'value_enrichment_finding',
+            array('row' => is_string($row) ? $row : '')
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the

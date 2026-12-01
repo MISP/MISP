@@ -1166,6 +1166,7 @@ class ACLComponent extends Component
             'viewRelationThreats' => array('theming_enabled'),
             'viewRelationSettings' => array('theming_enabled'),
             'viewEnrichment' => array('theming_enabled'),
+            'viewEnrichmentFinding' => array('theming_enabled'),
             // Running a module is the one action on this page that
             // leaves the building, and MISP's own bar for querying one
             // at all is `perm_add` — both `attributes/hoverEnrichment`
