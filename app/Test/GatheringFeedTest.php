@@ -275,15 +275,26 @@ class GatheringFeedTest extends TestCase
     }
     public function invalidEntries()
     {
-        return [[['../outside.json' => '{}']], [['/absolute.json' => '{}']], [['nested/event.json' => '{}']],
-            [['manifest.json' => '{}', 'unexpected.exe' => 'payload']], [[self::UUID . '.json' => '{}']]];
+        // Every unsafe archive is complete otherwise, so only the name check can refuse it
+        $complete = ['manifest.json' => '{}', self::UUID . '.json' => '{}'];
+        $unsupported = 'Unsupported file or path in gathering ZIP.';
+        return [[$complete + ['../outside.json' => '{}'], $unsupported],
+            [$complete + ['../' . self::UUID . '.json' => '{}'], $unsupported],
+            [$complete + ['/absolute.json' => '{}'], $unsupported], [$complete + ['nested/event.json' => '{}'], $unsupported],
+            [$complete + ['unexpected.exe' => 'payload'], $unsupported],
+            [[self::UUID . '.json' => '{}'], 'Gathering ZIP has no manifest.json.']];
     }
     /** @dataProvider invalidEntries */
-    public function testUnsafeOrIncompleteArchivesAreRejected($entries)
+    public function testUnsafeOrIncompleteArchivesAreRejected($entries, $message)
     {
         $archive = $this->archive('1790856000', $entries);
-        $this->expectException(UnexpectedValueException::class);
-        GatheringFeedTool::extractArchive($archive, $this->temporary . '/feed');
+        try {
+            GatheringFeedTool::extractArchive($archive, $this->temporary . '/feed');
+            $this->fail('Accepted: ' . implode(', ', array_keys($entries)));
+        } catch (UnexpectedValueException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+        $this->assertSame([], glob($this->temporary . '/*.json'), 'A file was written outside the feed directory.');
     }
     public function testSymlinksAreRejected()
     {
