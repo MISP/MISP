@@ -2234,7 +2234,7 @@ class GalaxyCluster extends AppModel
         if ($response->code === '200') {
             $response = $this->HttpSocket->get($cycatUrl . '/relationships/' . $cluster['GalaxyCluster']['uuid'], array(), $request);
             if ($response->code === '200') {
-                $relationUUIDs = json_decode($response->body);
+                $relationUUIDs = json_decode($response->body, true);
                 if (!empty($relationUUIDs)) {
                     foreach ($relationUUIDs as $relationUUID) {
                         $response = $this->HttpSocket->get($cycatUrl . '/lookup/' . $relationUUID, array(), $request);

@@ -1154,7 +1154,7 @@ class FeedsController extends AppController
         }
         foreach ($filterParams as $k => $filter) {
             if (!empty($filter)) {
-                $filterParams[$k] = json_decode($filter);
+                $filterParams[$k] = json_decode($filter, true);
             }
         }
         if (!empty($filterParams['eventid'])) {
