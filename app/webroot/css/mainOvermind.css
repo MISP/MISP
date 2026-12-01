@@ -742,13 +742,52 @@ th .sort-icon::before {
 .rest-library-body {
     max-height: 28rem;
 }
+/* Side by side, the library and the request column reach the bottom of the
+   screen; --rest-fill-h is what is left below their top (restOvermind.js). */
 @media (min-width: 992px) {
     .rest-library {
         position: sticky;
-        top: 1rem;
+        top: calc(var(--rc-bar-h, 56px) + 1rem);
+        height: var(--rest-fill-h, calc(100vh - 10.5rem));
     }
     .rest-library-body {
-        max-height: calc(100vh - 14rem);
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+    }
+    #rest-client-container {
+        min-height: var(--rest-fill-h, calc(100vh - 10.5rem));
+    }
+    #rest-response {
+        flex: 1 1 0;
+        min-height: 12rem;
+    }
+    /* A response keeps at least the room its code had before */
+    #rest-response[data-rest-response] {
+        min-height: 38rem;
+    }
+    #rest-response > .tab-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    #rest-response > .tab-content > .active {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    #rest-response .rest-code {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        align-items: flex-start;
+    }
+    /* The block scrolls, not each pre: the line numbers follow the text */
+    #rest-response .rest-code > pre {
+        min-height: 100%;
     }
 }
 
@@ -1212,6 +1251,11 @@ th .sort-icon::before {
     border-top: 1px solid var(--bs-border-color-translucent);
     border-bottom: 1px solid var(--bs-border-color-translucent);
     transition: box-shadow .15s;
+}
+
+/* A menu dropped from the page header lies over the tab strip, still under the navbar. */
+.ov-page-actions .dropdown-menu {
+    z-index: 1025;
 }
 .ov-view-tabs::-webkit-scrollbar {
     display: none;
@@ -5949,6 +5993,11 @@ tr.evt-extension-row td:first-child { position: relative; }
 .ms-float .ms-clear { padding-left: 4px; padding-right: 4px; text-decoration: none; }
 .ms-float .ms-clear:hover { text-decoration: underline; }
 body.ms-float-open { padding-bottom: calc(var(--ms-float-h, 56px) + 32px); }
+/* On a phone the bar wraps: no separator left at a line's end */
+@media (max-width: 575.98px) {
+    .ms-float .ms-sep:has(+ .ms-clear) { display: none; }
+    .ms-float .ms-clear { margin-left: auto; }
+}
 
 /* Attribute values (Attributes/value_display.ctp, value_flags.ctp) */
 .om-value-text { white-space: pre-wrap; }

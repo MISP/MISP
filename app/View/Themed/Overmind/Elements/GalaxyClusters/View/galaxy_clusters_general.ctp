@@ -45,6 +45,10 @@ $usage = [
     ],
 ];
 
+// As galaxy_clusters_actions: the margin's Edit opens the same modal
+$canEdit = empty($data['default']) && (!empty($isSiteAdmin)
+    || (!empty($me['Role']['perm_galaxy_editor']) && ($data['org_id'] ?? null) == ($me['org_id'] ?? null)));
+
 $parent = $data['extended_from']['GalaxyCluster'] ?? null;
 $children = $data['extended_by'] ?? [];
 ?>
@@ -52,24 +56,21 @@ $children = $data['extended_by'] ?? [];
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="<?= h($iconClass) ?> me-1" style="color:<?= h($palette['tintIcon']) ?>;"></i><?= __('Cluster') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                        v<?= h((int)($data['version'] ?? 0)) ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($data['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 rounded-end px-3 py-2 text-break"
-                     style="border-color:<?= h($palette['tintIcon']) ?> !important;background:<?= h($palette['sectionBg']) ?>;">
-                    <?= nl2br(h($data['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $data['description'] ?? '',
+                'label' => __('Cluster'),
+                'icon' => $iconClass,
+                'iconStyle' => 'color:' . $palette['tintIcon'] . ';',
+                'tint' => $palette['tintIcon'],
+                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($data['version'] ?? 0)) . '</span>',
+                'selfUuid' => $data['uuid'] ?? null,
+                'source' => [
+                    'authors' => $authors,
+                    'url' => $sourceIsUrl ? $source : '',
+                    'name' => $sourceIsUrl ? '' : $source,
+                ],
+                'editUrl' => $canEdit ? $baseurl . '/galaxy_clusters/edit/' . (int)$data['id'] : null,
+            ]) ?>
         </div>
 
         <div>
@@ -86,32 +87,6 @@ $children = $data['extended_by'] ?? [];
                 <?php endif; ?>
             </div>
         </div>
-
-        <?php if ($source !== '' || $authors !== ''): ?>
-            <div>
-                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Source & authors') ?></div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <?php if ($source !== ''): ?>
-                        <?php if ($sourceIsUrl): ?>
-                            <a class="badge rounded-pill border bg-body text-body-secondary fw-normal text-decoration-none text-truncate" style="max-width:24rem;"
-                               href="<?= h($source) ?>" rel="noreferrer noopener" target="_blank" title="<?= h(__('Source')) ?>: <?= h($source) ?>">
-                                <i class="fas fa-arrow-up-right-from-square me-1 opacity-50"></i><?= h(parse_url($source, PHP_URL_HOST) ?: $source) ?>
-                            </a>
-                        <?php else: ?>
-                            <span class="badge rounded-pill border bg-body text-body-secondary fw-normal" title="<?= h(__('Source')) ?>">
-                                <i class="fas fa-book me-1 opacity-50"></i><?= h($source) ?>
-                            </span>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                    <?php if ($authors !== ''): ?>
-                        <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal text-truncate" style="max-width:24rem;"
-                              title="<?= h(__('Authors')) ?>: <?= h($authors) ?>">
-                            <i class="fas fa-user-pen me-1 opacity-50"></i><?= h($authors) ?>
-                        </span>
-                    <?php endif; ?>
-                </div>
-            </div>
-        <?php endif; ?>
 
         <div>
             <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Status & usage') ?></div>

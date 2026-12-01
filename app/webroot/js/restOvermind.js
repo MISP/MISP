@@ -33,7 +33,30 @@
         initResponse();
         initBookmarkModal();
         initShortcuts();
+        initFill();
     });
+
+
+    /* ── Layout ── */
+
+    /* The two columns end at the bottom of the screen: the CSS takes the
+       height left below their top, which the header above decides. */
+    function initFill() {
+        const layout = document.getElementById('rest-client-layout');
+        const column = document.getElementById('rest-client-container');
+        if (!layout || !column) {
+            return;
+        }
+        const fill = function () {
+            const top = column.getBoundingClientRect().top + window.scrollY;
+            const gap = parseFloat(getComputedStyle(layout.parentElement).paddingBottom) || 0;
+            const height = Math.max(document.documentElement.clientHeight - top - gap, 0);
+            layout.style.setProperty('--rest-fill-h', Math.floor(height) + 'px');
+        };
+        fill();
+        window.addEventListener('load', fill);
+        window.addEventListener('resize', fill);
+    }
 
 
     /* ── Request bar ── */
@@ -225,7 +248,16 @@
         library.addEventListener('show.bs.collapse', e => paintChevron(e.target, true));
         library.addEventListener('hide.bs.collapse', e => paintChevron(e.target, false));
 
-        document.getElementById('rest-library-filter').addEventListener('input', filterLibrary);
+        const filterInput = document.getElementById('rest-library-filter');
+        filterInput.addEventListener('input', function () {
+            filterInput.closest('.ifp-query').classList.toggle('has-value', filterInput.value !== '');
+            filterLibrary();
+        });
+        library.querySelector('[data-rest-filter-clear]').addEventListener('click', function () {
+            filterInput.value = '';
+            filterInput.dispatchEvent(new Event('input', { bubbles: true }));
+            filterInput.focus();
+        });
 
         library.addEventListener('click', function (e) {
             const info = e.target.closest('[data-rest-info]');
@@ -733,10 +765,12 @@
                 form.requestSubmit();
                 return;
             }
-            const typing = e.target.closest('input, textarea, select, [contenteditable="true"]');
-            if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const typing = e.target.isContentEditable || e.target.closest('input, textarea, select');
+            if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('.modal.show')) {
                 e.preventDefault();
-                document.getElementById('rest-library-filter').focus();
+                const filter = document.getElementById('rest-library-filter');
+                filter.focus();
+                filter.select();
             }
         });
     }

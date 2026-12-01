@@ -97,24 +97,18 @@ foreach ($facts as $fact) {
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="fas fa-people-group text-accent me-1"></i><?= __('Community') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge rounded-pill fw-normal <?= $vetted ? 'text-bg-success' : 'border bg-body text-body-secondary' ?>"
-                          title="<?= h($vetted ? __('The MISP project has vetted this community') : __('The MISP project has not vetted this community')) ?>">
-                        <i class="fas <?= $vetted ? 'fa-circle-check' : 'fa-circle-question' ?> me-1"></i><?= $vetted ? __('Vetted by the MISP project') : __('Not vetted') ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($data['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($data['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $data['description'] ?? '',
+                'label' => __('Community'),
+                'icon' => 'fas fa-people-group text-accent',
+                'end' => sprintf(
+                    '<span class="badge rounded-pill fw-normal %s" title="%s"><i class="fas %s me-1"></i>%s</span>',
+                    $vetted ? 'text-bg-success' : 'border bg-body text-body-secondary',
+                    h($vetted ? __('The MISP project has vetted this community') : __('The MISP project has not vetted this community')),
+                    $vetted ? 'fa-circle-check' : 'fa-circle-question',
+                    $vetted ? __('Vetted by the MISP project') : __('Not vetted')
+                ),
+            ]) ?>
             <?php if ($url !== ''): ?>
                 <div class="d-flex align-items-stretch border rounded-pill bg-body-tertiary font-monospace overflow-hidden lh-base mw-100 mt-2" style="width:fit-content;">
                     <?php if ($isLink): ?>

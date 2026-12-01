@@ -50,24 +50,17 @@ $flags = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="fas fa-triangle-exclamation me-1" style="color:var(--warninglist);"></i><?= __('Warninglist') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                        v<?= h((int)($warninglist['version'] ?? 0)) ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($warninglist['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 rounded-end px-3 py-2 text-break"
-                     style="border-color:var(--warninglist) !important;background:color-mix(in srgb, var(--warninglist) 7%, transparent);">
-                    <?= nl2br(h($warninglist['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $warninglist['description'] ?? '',
+                'label' => __('Warninglist'),
+                'icon' => 'fas fa-triangle-exclamation',
+                'iconStyle' => 'color:var(--warninglist);',
+                'tint' => 'var(--warninglist)',
+                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($warninglist['version'] ?? 0)) . '</span>',
+                'editUrl' => empty($warninglist['default']) && $this->Acl->canModifyWarninglist($data)
+                    ? $baseurl . '/warninglists/edit/' . (int)($warninglist['id'] ?? 0)
+                    : null,
+            ]) ?>
         </div>
 
         <?php if ($categoryKey !== ''): ?>

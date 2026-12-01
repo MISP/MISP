@@ -1,5 +1,13 @@
 $primary:   #1892B1;
-$secondary: #95A3B3;
+// A lighter slate fell under 3:1 on white and made active buttons look
+// disabled. The dark palette and the subtle surfaces keep that lighter one.
+$secondary:              #5C6B7A;
+$overmind-secondary-soft: #95A3B3;
+
+$secondary-text-emphasis: shade-color($overmind-secondary-soft, 60%);
+$secondary-bg-subtle:     tint-color($overmind-secondary-soft, 80%);
+$secondary-border-subtle: tint-color($overmind-secondary-soft, 60%);
+$secondary-text-emphasis-dark: tint-color($overmind-secondary-soft, 40%);
 
 // Colours whose buttons carry white text. Teal and the rest are too light for
 // white to reach 4.5:1, so the button background alone is darkened until it
@@ -22,8 +30,8 @@ $border-color-translucent-dark: rgba($body-color-dark, .17);
 
 $primary-bg-subtle-dark:       mix($primary, $body-bg-dark, 20%);
 $primary-border-subtle-dark:   mix($primary, $body-bg-dark, 45%);
-$secondary-bg-subtle-dark:     mix($secondary, $body-bg-dark, 16%);
-$secondary-border-subtle-dark: mix($secondary, $body-bg-dark, 40%);
+$secondary-bg-subtle-dark:     mix($overmind-secondary-soft, $body-bg-dark, 16%);
+$secondary-border-subtle-dark: mix($overmind-secondary-soft, $body-bg-dark, 40%);
 $success-bg-subtle-dark:       mix(#198754, $body-bg-dark, 20%);
 $success-border-subtle-dark:   mix(#198754, $body-bg-dark, 45%);
 $info-bg-subtle-dark:          mix(#0dcaf0, $body-bg-dark, 16%);

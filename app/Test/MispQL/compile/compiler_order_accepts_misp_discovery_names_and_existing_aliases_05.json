@@ -1,0 +1,30 @@
+{
+  "statements": [
+    {
+      "kind": "search",
+      "start": 0,
+      "end": 72,
+      "table": "attributes",
+      "endpoint": "/attributes/restSearch",
+      "body": {
+        "returnFormat": "json",
+        "limit": 1,
+        "page": 1,
+        "order": [
+          "Event.publish_timestamp desc"
+        ]
+      },
+      "output": "default",
+      "columns": null,
+      "skip": 0,
+      "spans": {
+        "order[0]": {
+          "start": 34,
+          "end": 64,
+          "fragment": "`Event.publish_timestamp` DESC"
+        }
+      }
+    }
+  ],
+  "source": "test_compiler.py::test_order_accepts_misp_discovery_names_and_existing_aliases"
+}

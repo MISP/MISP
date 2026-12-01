@@ -104,10 +104,45 @@
 .igw-tools { display: flex; flex-wrap: wrap; gap: .375rem; padding: 0 .75rem .5rem 1rem; flex: 0 0 auto; }
 .igw-search { position: relative; flex: 1 1 6rem; min-width: 6rem; }
 .igw-search > i { position: absolute; left: .6rem; top: 50%; transform: translateY(-50%); font-size: .7rem; color: var(--bs-secondary-color); pointer-events: none; }
-.igw-tools .form-control, .igw-tools .form-select { font-size: .8125rem; }
+.igw-tools .form-control { font-size: .8125rem; }
 .igw-search .form-control { padding-left: 1.65rem; }
-.igw-tools .form-select { flex: 0 1 7.5rem; width: auto; min-width: 0; text-overflow: ellipsis; }
-.igw-tools [data-igw-kind] { flex-basis: 7.5rem; }
+/* What the list shows: one choice, its count beside each */
+.igw-show { flex: 0 0 auto; }
+.igw-fbtn {
+    display: inline-flex; align-items: center; gap: .4rem; height: 100%; min-height: calc(1.5em + .5rem + 2px); padding: 0 .6rem;
+    border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); background: var(--bs-body-bg);
+    font-size: .8125rem; color: var(--bs-body-color); white-space: nowrap;
+}
+.igw-fbtn > i { font-size: .7rem; color: var(--bs-secondary-color); }
+.igw-fbtn:hover, .igw-fbtn:focus-visible, .igw-fbtn[aria-expanded="true"] { border-color: var(--bs-primary-border-subtle); outline: 0; }
+.igw-fbtn.is-set { background: var(--bs-primary-bg-subtle); border-color: var(--bs-primary-border-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; }
+.igw-fbtn.is-set > i { color: inherit; }
+.igw-show-menu { --bs-dropdown-zindex: 1085; min-width: 15rem; font-size: .8125rem; }
+.igw-show-menu .dropdown-header { font-size: .6875rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.igw-show-opt { display: flex; align-items: center; gap: .55rem; }
+.igw-show-opt > i { width: .8rem; font-size: .7rem; color: var(--bs-primary); }
+.igw-show-opt > b { margin-left: auto; padding-left: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--bs-secondary-color); }
+.igw-show-opt:disabled > b { color: inherit; }
+/* The types, one at a time, each with what it would keep */
+.igw-kinds { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
+.igw-kinds:empty { display: none; }
+.igw-kind {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .55rem; line-height: 1.35;
+    border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-pill); background: transparent;
+    font-size: .75rem; color: var(--bs-body-color); white-space: nowrap;
+}
+.igw-kind > i { font-size: .8rem; color: var(--igw-k); }
+.igw-kind > i.misp-icon { width: 12px; height: 12px; }
+.igw-kind > b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--bs-secondary-color); }
+.igw-kind:hover, .igw-kind:focus-visible { border-color: color-mix(in srgb, var(--igw-k) 55%, var(--bs-border-color)); outline: 0; }
+.igw-kind[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--igw-k) 14%, transparent); border-color: color-mix(in srgb, var(--igw-k) 60%, transparent);
+    color: var(--bs-emphasis-color); font-weight: 600;
+}
+.igw-kind[aria-pressed="true"] > b { color: inherit; }
+.igw-kind.is-empty:not([aria-pressed="true"]) { opacity: .5; }
+.igw-unfilter { margin-left: auto; padding: 0; border: 0; background: none; font-size: .75rem; color: var(--bs-link-color); }
+.igw-unfilter:hover, .igw-unfilter:focus-visible { text-decoration: underline; outline: 0; }
 
 .igw-bulk {
     display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; padding: .3rem .75rem .3rem 1rem; min-height: 2.35rem; flex: 0 0 auto;
@@ -260,7 +295,7 @@
 
 @container igw (min-width: 660px) {
     .igw-row, .igw-cols {
-        grid-template-columns: 1rem 1.25rem minmax(0, 1.7fr) minmax(0, .95fr) minmax(0, 1.2fr) minmax(0, 1.35fr) 1.75rem;
+        grid-template-columns: 1rem 1.25rem minmax(0, 1.85fr) 6.75rem minmax(0, 1.2fr) minmax(0, 1.5fr) 1.75rem;
         grid-template-areas: "pick ico val ev add why act" ". . meta ev add why act" ". . org ev add why act" ". . edit edit edit edit edit";
     }
     .igw-edit .igw-why-form { max-width: 40rem; }
@@ -270,7 +305,6 @@
     .igw-meta > span { flex: 0 0 auto; }
     .igw-meta > span:first-child { flex: 0 1 auto; min-width: 2rem; overflow: hidden; text-overflow: ellipsis; }
     .igw-meta > .igw-w { display: inline-flex; margin-left: .4rem; order: 2; }
-    .igw-tools .form-select, .igw-tools [data-igw-kind] { flex: 0 0 10rem; }
     .igw-c-ev { grid-area: ev; display: block; min-width: 0; }
     .igw-c-add { grid-area: add; display: block; min-width: 0; }
     .igw-why {

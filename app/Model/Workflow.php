@@ -1112,7 +1112,7 @@ class Workflow extends AppModel
         if (empty($this->Module)) {
             $this->Module = ClassRegistry::init('Module');
         }
-        $modules = $this->Module->getModules('Action');
+        $modules = $this->Module->getModulesReusingListing('Action');
         if (is_array($modules)) {
             foreach ($modules as $i => $temp) {
                 if (!isset($temp['meta']['module-type']) || !in_array('action', $temp['meta']['module-type'])) {

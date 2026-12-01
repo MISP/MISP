@@ -8,7 +8,7 @@ class Module_webhook extends WorkflowBaseActionModule
 {
     public $id = 'webhook';
     public $name = 'Webhook';
-    public $version = '0.8';
+    public $version = '0.9';
     public $description = 'Allow to perform custom callbacks to the provided URL';
     public $icon_path = 'webhook.png';
     public $inputs = 1;
@@ -31,6 +31,25 @@ class Module_webhook extends WorkflowBaseActionModule
                 'jinja_supported' => true,
             ],
             [
+                'id' => 'body',
+                'label' => __('Body'),
+                'type' => 'select',
+                'default' => 'payload',
+                'options' => [
+                    'payload' => __('Payload / roaming data'),
+                    'export' => __('Export event result'),
+                ],
+            ],
+            [
+                'id' => 'export_key',
+                'label' => __('Export key'),
+                'type' => 'input',
+                'placeholder' => 'cef_export',
+                'display_on' => [
+                    'body' => 'export',
+                ],
+            ],
+            [
                 'id' => 'content_type',
                 'label' => __('Content type'),
                 'type' => 'select',
@@ -38,6 +57,9 @@ class Module_webhook extends WorkflowBaseActionModule
                 'options' => [
                     'json' => 'application/json',
                     'form' => 'application/x-www-form-urlencoded',
+                ],
+                'display_on' => [
+                    'body' => 'payload',
                 ],
             ],
             [
@@ -69,6 +91,9 @@ class Module_webhook extends WorkflowBaseActionModule
                 'default' => '',
                 'placeholder' => '',
                 'jinja_supported' => true,
+                'display_on' => [
+                    'body' => 'payload',
+                ],
             ],
             [
                 'id' => 'headers',
@@ -113,21 +138,6 @@ class Module_webhook extends WorkflowBaseActionModule
             return false;
         }
 
-        $payload = '';
-        if (isset($params['payload']) && strlen($params['payload']['value']) > 0) {
-            $payload = $params['payload']['value'];
-        } else {
-            $payload = $rData;
-        }
-        if (!isset($params['content_type']) || $params['content_type']['value'] == 'json') {
-            try {
-                if (is_string($payload)) {
-                    $payload = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
-                }
-            } catch (Exception $e) {
-                // Do nothing. simply send the payload as is
-            }
-        }
         $tmpHeaders = isset($params['headers']) ? explode(PHP_EOL, $params['headers']['value']) : [];
         $headers = [];
         $selfSignedAllowed = isset($params['self_signed']) ? $params['self_signed']['value'] == 'allow' : true;
@@ -139,6 +149,34 @@ class Module_webhook extends WorkflowBaseActionModule
         }
         $requestMethod = isset($params['request_method']) ? $params['request_method']['value'] : 'post';
         $contentType = isset($params['content_type']) ? $params['content_type']['value'] : 'json';
+
+        if (isset($params['body']) && $params['body']['value'] === 'export') {
+            $exportKey = $params['export_key']['value'] ?? '';
+            $export = $rData['_exports'][$exportKey] ?? null;
+            if (strlen($exportKey) === 0 || !is_array($export) || !isset($export['data'])) {
+                $errors[] = __('No export under key `%s`.', $exportKey);
+                return false;
+            }
+            $payload = ($export['encoding'] ?? 'text') === 'base64' ? base64_decode($export['data']) : $export['data'];
+            $contentType = 'raw';
+            $headerNames = array_map('strtolower', array_keys($headers));
+            if (!in_array('content-type', $headerNames, true) && !empty($export['content_type'])) {
+                $headers['Content-Type'] = $export['content_type'];
+            }
+        } elseif (isset($params['payload']) && strlen($params['payload']['value']) > 0) {
+            $payload = $params['payload']['value'];
+        } else {
+            $payload = $rData;
+        }
+        if ($contentType == 'json') {
+            try {
+                if (is_string($payload)) {
+                    $payload = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+                }
+            } catch (Exception $e) {
+                // Do nothing. simply send the payload as is
+            }
+        }
         try {
             $response = $this->doRequest($params['url']['value'], $contentType, $payload, $headers, $requestMethod, ['self_signed' => $selfSignedAllowed]);
             if ($response->isOk()) {
@@ -180,7 +218,7 @@ class Module_webhook extends WorkflowBaseActionModule
         $encodedData = $data;
         if ($contentType == 'form') {
             $request['header']['Content-Type'] = 'application/x-www-form-urlencoded';
-        } else {
+        } elseif ($contentType != 'raw') { // raw: sent as is, with the caller's Content-Type header
             $encodedData = JsonTool::encode($data);
         }
         switch ($requestMethod) {

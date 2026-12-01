@@ -45,28 +45,20 @@ $shapeTiles = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="fas fa-file-lines text-primary me-1"></i><?= __('Event template') ?>
-                </span>
-                <span class="d-flex flex-wrap align-items-center gap-1">
-                    <?php if (!empty($definition['schema_version'])): ?>
-                        <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal" title="<?= h(__('Schema version')) ?>">
-                            <i class="fas fa-code me-1 opacity-50"></i><?= h(__('Schema %s', $definition['schema_version'])) ?>
-                        </span>
-                    <?php endif; ?>
-                    <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                        v<?= h((int)($tpl['version'] ?? 0)) ?>
-                    </span>
-                </span>
-            </div>
-            <?php if (trim($tpl['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($tpl['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $tpl['description'] ?? '',
+                'label' => __('Event template'),
+                'icon' => 'fas fa-file-lines text-primary',
+                'end' => (empty($definition['schema_version']) ? '' : sprintf(
+                    '<span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal" title="%s">'
+                    . '<i class="fas fa-code me-1 opacity-50"></i>%s</span>',
+                    h(__('Schema version')),
+                    h(__('Schema %s', $definition['schema_version']))
+                )) . '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($tpl['version'] ?? 0)) . '</span>',
+                'editUrl' => $this->Acl->canAccess('eventTemplates', 'add')
+                    ? $baseurl . '/event_templates/edit/' . (int)($tpl['id'] ?? 0)
+                    : null,
+            ]) ?>
         </div>
 
         <div>

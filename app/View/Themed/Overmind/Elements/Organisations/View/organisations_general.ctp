@@ -89,16 +89,14 @@ echo $gradable ? $this->OrgGrade->config($grading) : '';
             <div class="p-3 d-flex flex-column gap-3 h-100">
 
                 <div>
-                    <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>">
-                        <i class="misp-icon misp-icon-organisation misp-simple text-primary me-1"></i><?= __('Organisation') ?>
-                    </div>
-                    <?php if ($description !== ''): ?>
-                        <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                            <?= nl2br(h($description), false) ?>
-                        </div>
-                    <?php else: ?>
-                        <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-                    <?php endif; ?>
+                    <?= $this->element('genericElementsBS5/Cards/description', [
+                        'text' => $description,
+                        'label' => __('Organisation'),
+                        'icon' => 'misp-icon misp-icon-organisation misp-simple text-primary',
+                        'editUrl' => !empty($isSiteAdmin) && !empty($org['id'])
+                            ? $baseurl . '/admin/organisations/edit/' . (int)$org['id']
+                            : null,
+                    ]) ?>
                 </div>
 
                 <div class="row row-cols-1 row-cols-sm-<?= count($facts) > 3 ? '2 row-cols-xl-4' : '3' ?> g-2">

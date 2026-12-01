@@ -1680,6 +1680,7 @@
         renderDrafts(event.target);
         initStrips(event.target);
     });
+    document.addEventListener('misp:brush-ready', function () { initStrips(document); });
     applyAllTabScopes(document);
     // This script is loaded ahead of the bar it serves.
     if (document.readyState === 'loading') {

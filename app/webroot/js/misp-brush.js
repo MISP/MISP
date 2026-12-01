@@ -136,4 +136,6 @@
     }
 
     window.MispBrush = { attach: attach, paint: paint, clear: clear };
+    // Loaded by an ajax fragment, this lands after the fragment's own init.
+    document.dispatchEvent(new CustomEvent('misp:brush-ready'));
 })();

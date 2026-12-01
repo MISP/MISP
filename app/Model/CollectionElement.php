@@ -258,6 +258,124 @@ class CollectionElement extends AppModel
     }
 
     /**
+     * @param array $element A member, its target attached
+     * @return array|null The event it is or sits in
+     */
+    public static function sourceEvent(array $element)
+    {
+        $type = $element['element_type'] ?? null;
+        if ($type === 'Event' && !empty($element['Event']['id'])) {
+            return $element['Event'];
+        }
+        if (($type === 'Attribute' || $type === 'Object') && !empty($element[$type]['Event']['id'])) {
+            return $element[$type]['Event'];
+        }
+        return null;
+    }
+
+    /**
+     * The members an index of the collection keeps, read through their
+     * records: a search on what they show and why they are there, their
+     * kind, the event they come from. Each facet counts what the other
+     * filters keep.
+     *
+     * @param array $user
+     * @param int $collectionId
+     * @param string $search
+     * @param string $kind An element_type, '' for any
+     * @param string $eventId '' for any
+     * @return array {ids: int[], kinds: {type: n}, events: {id: n},
+     *               eventInfo: {id: info}}
+     */
+    public function indexSelection(array $user, $collectionId, $search, $kind, $eventId)
+    {
+        $rows = $this->find('all', [
+            'recursive' => -1,
+            'conditions' => ['CollectionElement.collection_id' => (int)$collectionId],
+            'fields' => [
+                'CollectionElement.id', 'CollectionElement.element_type', 'CollectionElement.element_uuid',
+                'CollectionElement.element_sha256', 'CollectionElement.element_value',
+                'CollectionElement.description', 'CollectionElement.origin',
+            ],
+        ]);
+        $elements = $this->attachTargets($user, array_column($rows, 'CollectionElement'));
+        $needle = mb_strtolower(trim((string)$search));
+        $out = ['ids' => [], 'kinds' => [], 'events' => [], 'eventInfo' => []];
+        foreach ($elements as $element) {
+            $type = (string)$element['element_type'];
+            $source = self::sourceEvent($element);
+            $sourceId = $source === null ? null : (string)(int)$source['id'];
+            $hitSearch = $needle === '' || mb_strpos(mb_strtolower(implode("\n", self::searchTexts($element))), $needle) !== false;
+            $hitKind = $kind === '' || $type === $kind;
+            $hitEvent = $eventId === '' || $sourceId === (string)$eventId;
+            if ($hitSearch && $hitEvent) {
+                $out['kinds'][$type] = ($out['kinds'][$type] ?? 0) + 1;
+            }
+            if ($hitSearch && $hitKind && $sourceId !== null) {
+                $out['events'][$sourceId] = ($out['events'][$sourceId] ?? 0) + 1;
+                $out['eventInfo'][$sourceId] = (string)($source['info'] ?? '');
+            }
+            if ($hitSearch && $hitKind && $hitEvent) {
+                $out['ids'][] = (int)$element['id'];
+            }
+        }
+        arsort($out['events']);
+        return $out;
+    }
+
+    /**
+     * @param array $element A member, its target attached
+     * @return string[] What a search on the member looks through
+     */
+    private static function searchTexts(array $element)
+    {
+        $texts = [
+            (string)($element['description'] ?? ''),
+            (string)($element['element_uuid'] ?? ''),
+            (string)($element['element_value'] ?? ''),
+        ];
+        $origin = is_array($element['origin'] ?? null) ? $element['origin'] : self::decodedOrigin($element['origin'] ?? null);
+        if (is_array($origin)) {
+            $texts[] = (string)($origin['module'] ?? '');
+            $texts[] = (string)($origin['value'] ?? '');
+        }
+        $type = $element['element_type'] ?? '';
+        $target = $element[$type] ?? null;
+        if (!is_array($target)) {
+            return $texts;
+        }
+        switch ($type) {
+            case 'Event':
+                $texts[] = '#' . $target['id'];
+                $texts[] = (string)$target['info'];
+                break;
+            case 'Attribute':
+                array_push($texts, $target['type'], $target['category'], $target['value'], $target['Event']['info'] ?? '');
+                break;
+            case 'Object':
+                array_push($texts, $target['name'], $target['meta-category'], $target['Event']['info'] ?? '');
+                foreach ($target['Attribute'] ?? [] as $attribute) {
+                    $texts[] = (string)$attribute['value'];
+                }
+                break;
+            case 'StandaloneObject':
+                array_push($texts, $target['name'], $target['meta_category'], $target['comment']);
+                foreach ($target['attributes'] ?? [] as $attribute) {
+                    $texts[] = (string)($attribute['value'] ?? '');
+                }
+                break;
+            case 'GalaxyCluster':
+                $cluster = $target[0] ?? [];
+                array_push($texts, $cluster['value'] ?? '', $cluster['type'] ?? '', $cluster['Galaxy']['name'] ?? '');
+                break;
+            case 'AttributeValue':
+                $texts[] = (string)($target['value'] ?? '');
+                break;
+        }
+        return array_map('strval', $texts);
+    }
+
+    /**
      * @param array $user
      * @param string $type
      * @param array $uuids uuids, or SHA-256s for AnalystData::SHA256_TARGETS

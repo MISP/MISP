@@ -1,0 +1,1 @@
+SELECT * FROM events ORDER BY eventinfo DESC LIMIT 1
