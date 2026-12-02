@@ -117,6 +117,14 @@ def drop_fixtures(admin: PyMISP, orgs, users):
         admin.delete_organisation(org)
 
 
+def use_setting(cls, setting: str, value):
+    """Sets a server setting for a test class and puts the previous value back after it."""
+    previous = cls.admin.get_server_setting(setting)['value']
+    if previous != value:
+        check_response(cls.admin.set_server_setting(setting, value, force=True))
+        cls.addClassCleanup(cls.admin.set_server_setting, setting, previous, force=True)
+
+
 class NestedAliasMassAssignment(unittest.TestCase):
     """A flat, request-derived record that also carries a key equal to the model alias must
     never select the row a save targets.
@@ -265,8 +273,7 @@ class DelegationRequestRetargeting(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         cls.admin = PyMISP(url, key)
         cls.admin.global_pythonify = True
-        if not cls.admin.get_server_setting('MISP.delegation')['value']:
-            raise unittest.SkipTest('MISP.delegation is disabled on this instance')
+        use_setting(cls, 'MISP.delegation', True)
         cls.role_id = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
         cls.victim_org = make_org(cls.admin, 'delegation victim org')
         cls.attacker_org = make_org(cls.admin, 'delegation attacker org')
@@ -334,13 +341,27 @@ class DecayingModelImportOwnership(unittest.TestCase):
         cls.admin = PyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_decaying')
-        cls.attacker_org = make_org(cls.admin, 'decaying attacker org')
-        cls.created_orgs = [cls.attacker_org]
-        cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, cls.role_id)
-        cls.created_users = [cls.attacker_user]
-        cls.attacker = PyMISP(url, cls.attacker_user.authkey)
-        cls.attacker.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
         cls.created_models = []
+        try:
+            cls.victim_org = make_org(cls.admin, 'decaying victim org')
+            cls.attacker_org = make_org(cls.admin, 'decaying attacker org')
+            cls.created_orgs = [cls.victim_org, cls.attacker_org]
+            victim_user = make_user(cls.admin, cls.victim_org.id, cls.role_id)
+            cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, cls.role_id)
+            cls.created_users = [victim_user, cls.attacker_user]
+            cls.attacker = PyMISP(url, cls.attacker_user.authkey)
+            cls.attacker.global_pythonify = True
+            made = send(PyMISP(url, victim_user.authkey), 'POST', 'decayingModel/add', data={
+                'name': 'decaying victim model %s' % random(), 'formula': 'polynomial', 'version': '1',
+                'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5, 'default_base_score': 0}})
+            model = made['data']['DecayingModel'] if 'data' in made else made['DecayingModel']
+            cls.victim_id = str(model['id'])
+            cls.created_models.append(cls.victim_id)
+        except BaseException:
+            cls.tearDownClass()
+            raise
 
     @classmethod
     def tearDownClass(cls):
@@ -366,10 +387,18 @@ class DecayingModelImportOwnership(unittest.TestCase):
             allow_redirects=False)
 
     def test_import_cannot_overwrite_another_orgs_model(self):
+        plain = 'decaying plain import %s' % random()
+        self._import({'name': plain, 'formula': 'polynomial', 'version': '1',
+                      'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5,
+                                     'default_base_score': 0}})
         victim = self._models()
-        self.assertTrue(victim, 'no decaying model exists to use as a victim')
-        target_id, target = sorted(victim.items())[0]
-        before = dict(target)
+        imported = [model_id for model_id, entry in victim.items() if entry['name'] == plain]
+        self.created_models.extend(imported)
+        self.assertEqual(1, len(imported), 'a plain import created no model, so the import itself is broken')
+        self.assertEqual(str(self.attacker_org.id), str(victim[imported[0]]['org_id']))
+        target_id = self.victim_id
+        self.assertIn(target_id, victim, 'the victim decaying model is not listed')
+        before = dict(victim[target_id])
 
         self._import({
             'name': 'outer-decoy', 'formula': 'polynomial', 'version': '1',
@@ -1077,6 +1106,7 @@ class EventDelegationSharingGroupAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         cls.admin = PyMISP(url, key)
         cls.admin.global_pythonify = True
+        use_setting(cls, 'MISP.delegation', True)
         cls.role_id = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
         cls.requester_org = make_org(cls.admin, 'regression delegation requester org')
         cls.recipient_org = make_org(cls.admin, 'regression delegation recipient org')
@@ -1750,8 +1780,7 @@ class DelegationRequestVisibility(unittest.TestCase):
         cls.delegation_id = None
         cls.requester = None
         try:
-            if not cls.admin.get_server_setting('MISP.delegation')['value']:
-                raise unittest.SkipTest('MISP.delegation is disabled on this instance')
+            use_setting(cls, 'MISP.delegation', True)
             if not cls.admin.get_server_setting('MISP.enable_themes')['value']:
                 raise unittest.SkipTest('events/view2 needs MISP.enable_themes')
             delegate_role = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
