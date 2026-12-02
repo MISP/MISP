@@ -158,8 +158,8 @@ class IndexPicker
      * @param array $user
      * @param string $term
      * @param array $options scope (a namespace, `-` for none), predicate,
-     *  limit, and attach, for a picker attaching tags: it offers none of the
-     *  taxonomies not enabled
+     *  limit, attach, for a picker attaching tags: it offers none of the
+     *  taxonomies not enabled, and only, the namespaces a field is held to
      * @return array
      */
     public static function tags(array $user, $term, array $options = [])
@@ -172,6 +172,12 @@ class IndexPicker
         $enabled = empty($options['attach']) ? [] : $Tag->enabledTaxonomyCondition();
         if (!empty($enabled)) {
             $conditions[] = $enabled;
+        }
+        $only = self::onlyList($options['only'] ?? null);
+        if (!empty($only)) {
+            $conditions[] = ['OR' => array_map(function ($ns) {
+                return ['Tag.name LIKE' => addcslashes($ns, '%_\\') . ':%'];
+            }, $only)];
         }
         $scope = trim((string)($options['scope'] ?? ''));
         if ($scope !== '') {
@@ -317,10 +323,12 @@ class IndexPicker
      *
      * @param array $user
      * @param bool $attach for a picker attaching tags: enabled taxonomies only
+     * @param string|array|null $only the namespaces a field is held to
      * @return array
      */
-    public static function tagScopes(array $user, $attach = false)
+    public static function tagScopes(array $user, $attach = false, $only = null)
     {
+        $only = self::onlyList($only);
         $counts = self::namespaceCounts($user);
         $plan = self::plan($user);
         $Taxonomy = ClassRegistry::init('Taxonomy');
@@ -340,6 +348,9 @@ class IndexPicker
             if (!$t['enabled'] && ($attach || !$tags)) {
                 continue;
             }
+            if (!empty($only) && !in_array($ns, $only, true)) {
+                continue;
+            }
             $taxonomies[] = [
                 'namespace' => $t['namespace'],
                 'description' => $t['description'],
@@ -355,13 +366,39 @@ class IndexPicker
             if (isset($covered[$ns]) || $ns === 'misp-galaxy') {
                 continue;
             }
+            if (!empty($only) && !in_array($ns, $only, true)) {
+                continue;
+            }
             $namespaces[] = ['namespace' => $entry[0], 'tags' => $entry[1]];
         }
         return [
             'taxonomies' => $taxonomies,
             'namespaces' => $namespaces,
-            'no_namespace' => $counts['none'],
+            'no_namespace' => empty($only) ? $counts['none'] : 0,
         ];
+    }
+
+    /**
+     * `?only=` as a list of lowercased names: the taxonomy namespaces or
+     * galaxy types a field is held to.
+     *
+     * @param string|array|null $only comma-separated, or a list
+     * @return array
+     */
+    public static function onlyList($only)
+    {
+        if ($only === null || $only === '' || $only === []) {
+            return [];
+        }
+        $list = is_array($only) ? $only : explode(',', (string)$only);
+        $out = [];
+        foreach ($list as $name) {
+            $name = mb_strtolower(trim((string)$name));
+            if ($name !== '' && !in_array($name, $out, true)) {
+                $out[] = $name;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -640,15 +677,21 @@ class IndexPicker
      * are rows in the galaxy tables, never event counts.
      *
      * @param array $user
+     * @param string|array|null $only the galaxy types a field is held to
      * @return array
      */
-    public static function galaxyScopes(array $user)
+    public static function galaxyScopes(array $user, $only = null)
     {
+        $only = self::onlyList($only);
         $counts = self::clusterCounts($user);
         $plan = self::plan($user);
         $Galaxy = ClassRegistry::init('Galaxy');
+        $galaxyConditions = $Galaxy->buildConditions($user);
+        if (!empty($only)) {
+            $galaxyConditions = ['AND' => [$galaxyConditions, ['LOWER(Galaxy.type)' => $only]]];
+        }
         $rows = $Galaxy->find('all', [
-            'conditions' => $Galaxy->buildConditions($user),
+            'conditions' => $galaxyConditions,
             'fields' => ['Galaxy.id', 'Galaxy.type', 'Galaxy.name', 'Galaxy.namespace', 'Galaxy.icon', 'Galaxy.description', 'Galaxy.kill_chain_order', 'Galaxy.default'],
             'order' => ['Galaxy.name' => 'ASC'],
             'recursive' => -1,
@@ -756,7 +799,8 @@ class IndexPicker
      * @param array $user
      * @param string $term
      * @param string $valueField 'tag_name', or 'uuid' to name one cluster among same-named ones
-     * @param array $options galaxy (type), kill_chain (tactic or matrix:tactic), in_use, limit
+     * @param array $options galaxy (type), kill_chain (tactic or matrix:tactic), in_use, limit,
+     *  only (the galaxy types a field is held to)
      * @return array
      */
     public static function clusters(array $user, $term, $valueField = 'tag_name', array $options = [])
@@ -766,6 +810,10 @@ class IndexPicker
             $GalaxyCluster->buildConditions($user),
             ['GalaxyCluster.deleted' => 0],
         ]];
+        $only = self::onlyList($options['only'] ?? null);
+        if (!empty($only)) {
+            $conditions['AND'][] = ['LOWER(GalaxyCluster.type)' => $only];
+        }
         $limit = self::limit($options['limit'] ?? null);
         $galaxyId = null;
         $type = trim((string)($options['galaxy'] ?? ''));

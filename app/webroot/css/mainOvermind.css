@@ -2815,36 +2815,9 @@ tr.evt-extension-row td:first-child { position: relative; }
    Event Templates
    ═══════════════════════════════════════════════════════════ */
 
-.event-template-user-form .et-value.et-invalid {
+.event-template-user-form .form-control.et-invalid {
     border-color: var(--bs-danger);
     box-shadow: 0 0 0 0.15rem rgba(var(--bs-danger-rgb), 0.25);
-}
-.event-template-user-form .et-field.et-missing {
-    outline: 2px solid var(--bs-danger);
-    outline-offset: 2px;
-}
-.event-template-user-form .et-object-entry.et-open .et-object-toggle .et-caret {
-    transform: rotate(90deg);
-}
-.event-template-user-form .et-object-entry.et-open
-    .et-object-entry-title::before { content: attr(data-open-label); }
-.event-template-user-form .et-caret {
-    display: inline-block;
-    width: 10px;
-    transition: transform 0.12s ease;
-    color: var(--misp-ink-muted, #888);
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="filled"] {
-    background-color: var(--misp-tone-green-bg, #e8f5e9) !important;
-    color: var(--misp-tone-green-fg, #2e7d32) !important;
-    border-color: var(--misp-tone-green-border, #c8e6c9) !important;
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="missing"] {
-    background-color: var(--misp-tone-red-bg, #fde8e8) !important;
-    color: var(--misp-tone-red-fg, #c62828) !important;
-    border-color: var(--misp-tone-red-border, #f5c2c2) !important;
 }
 /* A step whose mandatory fields are all answered gets a green tick. */
 .event-template-user-form .et-step-done-icon { display: none; }
@@ -3454,6 +3427,36 @@ tr.evt-extension-row td:first-child { position: relative; }
 .ov-field-error i {
     font-size: .7rem;
 }
+
+/* A modal header's block description (Forms/modal_header descriptionHtml):
+   rendered markdown kept to three lines until Show more opens it. */
+.ov-modal-about {
+    font-size: .75rem;
+    max-width: 62rem;
+}
+.ov-modal-about-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.ov-modal-about.is-open .ov-modal-about-text {
+    display: block;
+}
+.ov-modal-about-text > :last-child { margin-bottom: 0; }
+.ov-modal-about-text p,
+.ov-modal-about-text ul,
+.ov-modal-about-text ol { margin-bottom: .25rem; }
+.ov-modal-about-text code { font-size: .95em; }
+.ov-modal-about-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-link-color);
+}
+.ov-modal-about-more:hover { text-decoration: underline; }
 
 /* `.ov-form-field` (Forms/input_field) is the date field's box for a text, a
    textarea or a select: the same height, a glyph and a focus ring in the

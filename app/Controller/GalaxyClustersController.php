@@ -291,7 +291,8 @@ class GalaxyClustersController extends AppController
      * Galaxy clusters for an index filter picker, valued by tag name:
      * GET ?q=<term>, or by UUID with &value=uuid. Narrowed with
      * &galaxy=<type> (an empty term then lists it), &kill_chain=<tactic>,
-     * &in_use=1; &limit= up to 200.
+     * &in_use=1, &only=<type>,<type> for a field held to some galaxy types;
+     * &limit= up to 200.
      */
     public function pickerSearch()
     {
@@ -304,6 +305,7 @@ class GalaxyClustersController extends AppController
                 'kill_chain' => $this->request->query('kill_chain'),
                 'in_use' => $this->request->query('in_use') === '1',
                 'limit' => $this->request->query('limit'),
+                'only' => $this->request->query('only'),
             ]),
             'json'
         );

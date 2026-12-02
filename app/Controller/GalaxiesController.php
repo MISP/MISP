@@ -24,13 +24,17 @@ class GalaxiesController extends AppController
 
     /**
      * What an index's Galaxy picker can narrow to: the galaxies with
-     * clusters the reader may see.
+     * clusters the reader may see; ?only=<type>,<type> for a field held to
+     * some galaxy types.
      */
     public function pickerScopes()
     {
         $this->request->allowMethod(['get']);
         App::uses('IndexPicker', 'Tools');
-        return $this->RestResponse->viewData(IndexPicker::galaxyScopes($this->Auth->user()), 'json');
+        return $this->RestResponse->viewData(
+            IndexPicker::galaxyScopes($this->Auth->user(), $this->request->query('only')),
+            'json'
+        );
     }
 
     public function index()

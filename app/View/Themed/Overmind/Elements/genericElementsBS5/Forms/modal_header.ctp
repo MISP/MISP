@@ -16,6 +16,9 @@
  * Optional params:
  *   $accent       string  accent key, see ModalAccent (default 'primary')
  *   $description  string  muted one-liner under the title
+ *   $descriptionHtml string  raw block HTML in its place (rendered markdown,
+ *                         paragraphs and lists), kept to a few lines with a
+ *                         "Show more" when longer; escape it yourself
  *   $icon         string  full class attribute of the right-hand watermark glyph
  *   $titleIcon    string  full class attribute of the glyph left of the title;
  *                         defaults to pen-to-square / circle-plus on $isEdit,
@@ -71,7 +74,14 @@ $glyph = function ($classes, $size, $extra = '') use ($accent) {
             <?= $titleIcon === '' ? '' : $glyph($titleIcon, '1.25rem') ?>
             <?= $text($title) ?><?= $titleBadge ?? '' ?>
         </h4>
-        <?php if ($description !== ''): ?>
+        <?php if (!empty($descriptionHtml)): ?>
+            <div class="ov-modal-about text-muted<?= empty($descriptionClass) ? '' : ' ' . h($descriptionClass) ?>"
+                 data-modal-about>
+                <div class="ov-modal-about-text" data-modal-about-text><?= $descriptionHtml ?></div>
+                <button type="button" class="ov-modal-about-more d-none" data-modal-about-more
+                        data-less="<?= h(__('Show less')) ?>"><?= __('Show more') ?></button>
+            </div>
+        <?php elseif ($description !== ''): ?>
             <p class="text-muted mb-0<?= empty($descriptionClass) ? '' : ' ' . h($descriptionClass) ?>"
                style="font-size:.75rem;"><?= $text($description) ?></p>
         <?php endif; ?>

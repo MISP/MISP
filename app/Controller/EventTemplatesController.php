@@ -893,6 +893,21 @@ class EventTemplatesController extends AppController
      * form can render a friendly error instead of silently dropping
      * the element.
      */
+    /**
+     * An object template element's values_list / sane_default, which a
+     * contained find hands over still JSON-encoded.
+     */
+    private function __jsonList($value)
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+        if (!is_array($value)) {
+            return array();
+        }
+        return array_values(array_filter($value, 'is_scalar'));
+    }
+
     private function __collectObjectRelationSpecs(array $definition)
     {
         $out = array();
@@ -929,6 +944,8 @@ class EventTemplatesController extends AppController
                     'description' => (string)($rel['description'] ?? ''),
                     'multiple' => !empty($rel['multiple']),
                     'ui_priority' => (int)($rel['ui-priority'] ?? 0),
+                    'values_list' => $this->__jsonList($rel['values_list'] ?? null),
+                    'sane_default' => $this->__jsonList($rel['sane_default'] ?? null),
                 );
             }
             usort($rels, function ($a, $b) {
@@ -937,19 +954,29 @@ class EventTemplatesController extends AppController
 
             // Apply the template creator's per-relation whitelist:
             // a non-empty `relations[]` on the element restricts the
-            // user form to just those relations. Empty/absent = show
-            // every relation the object template defines.
+            // user form to just those relations, in the creator's order,
+            // with the label, help and mandatory flag the creator gave
+            // each. Empty/absent = show every relation the object
+            // template defines.
             if (isset($el['relations']) && is_array($el['relations']) && !empty($el['relations'])) {
-                $wanted = array();
-                foreach ($el['relations'] as $rel) {
-                    if (is_array($rel) && !empty($rel['object_relation'])) {
-                        $wanted[(string)$rel['object_relation']] = true;
-                    }
+                $byName = array();
+                foreach ($rels as $r) {
+                    $byName[$r['object_relation']] = $r;
                 }
-                if (!empty($wanted)) {
-                    $rels = array_values(array_filter($rels, function ($r) use ($wanted) {
-                        return isset($wanted[$r['object_relation']]);
-                    }));
+                $picked = array();
+                foreach ($el['relations'] as $rel) {
+                    $name = is_array($rel) ? (string)($rel['object_relation'] ?? '') : '';
+                    if ($name === '' || !isset($byName[$name]) || isset($picked[$name])) {
+                        continue;
+                    }
+                    $picked[$name] = $byName[$name] + array(
+                        'label' => (string)($rel['label_override'] ?? ''),
+                        'help' => (string)($rel['help_override'] ?? ''),
+                        'mandatory' => !empty($rel['mandatory']),
+                    );
+                }
+                if (!empty($picked)) {
+                    $rels = array_values($picked);
                 }
             }
 
