@@ -105,17 +105,38 @@ class ScriptJsonEncodingTest extends TestCase
         $this->assertSame([$note], json_decode($this->assigned($html, 'notes')[0], true));
     }
 
+    /** Only tracked files when this is a git checkout, so untracked local files are ignored. */
+    private function filesUnder($directory, $extension)
+    {
+        $root = realpath($directory);
+        $output = [];
+        $status = 1;
+        exec('git -C ' . escapeshellarg($root) . ' ls-files -z -- . 2>/dev/null', $output, $status);
+        $paths = [];
+        if ($status === 0) {
+            $paths = array_filter(explode("\0", implode("\n", $output)));
+        }
+        if (!empty($paths)) {
+            $paths = array_map(function ($path) use ($root) {
+                return $root . '/' . trim($path);
+            }, $paths);
+        } else {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+                $paths[] = $file->getPathname();
+            }
+        }
+        return array_values(array_filter($paths, function ($path) use ($extension) {
+            return pathinfo($path, PATHINFO_EXTENSION) === $extension;
+        }));
+    }
+
     public function testControllersPassScriptSafeJsonToViews()
     {
         $found = [];
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../Controller'));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
+        foreach ($this->filesUnder(__DIR__ . '/../Controller', 'php') as $path) {
             // Both are printed into <script> blocks as they are.
-            if (preg_match_all("/set\('(passedArgs|tagJSON)',\s*json_encode\(/", file_get_contents($file), $m)) {
-                $found[] = $file->getFilename() . ': ' . implode(', ', $m[1]);
+            if (preg_match_all("/set\('(passedArgs|tagJSON)',\s*json_encode\(/", file_get_contents($path), $m)) {
+                $found[] = basename($path) . ': ' . implode(', ', $m[1]);
             }
         }
         $this->assertSame([], $found);

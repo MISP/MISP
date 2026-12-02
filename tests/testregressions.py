@@ -4410,6 +4410,12 @@ class GalaxyClusterPublishScope(unittest.TestCase):
         cls.cluster_uuids = []
         cls.galaxy_id = None
         try:
+            workers = cls.admin._prepare_request('GET', 'servers/getWorkers').json()
+            queued = cls.admin.get_server_setting('MISP.background_jobs')['value']
+            if queued and not any(workers.get(queue, {}).get('ok') for queue in ('default', 'prio')):
+                if os.environ.get('CI'):
+                    raise AssertionError('publishing a cluster needs running background workers')
+                raise unittest.SkipTest('publishing a cluster needs running background workers')
             publisher_role = least_privileged_role(cls.admin, 'perm_galaxy_editor', 'perm_publish')
             plain_role = None
             for entry in send(cls.admin, 'GET', 'roles'):
