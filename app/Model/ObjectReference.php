@@ -59,6 +59,9 @@ class ObjectReference extends AppModel
         'deleted' => 'boolean',
     ];
 
+    /** @var array event id => the id of the event it extends, or null */
+    private $extendedEventIds = [];
+
     public function beforeValidate($options = array())
     {
         $reference = &$this->data['ObjectReference'];
@@ -294,7 +297,7 @@ class ObjectReference extends AppModel
             $referencedObject = $referencedObject['Object'];
             $referenced_type = 1;
         }
-        if ($referencedObject['event_id'] != $eventId) {
+        if ($referencedObject['event_id'] != $eventId && $referencedObject['event_id'] != $this->extendedEventId($eventId)) {
             return true;
         }
         $this->create();
@@ -365,6 +368,28 @@ class ObjectReference extends AppModel
             $referenced_type = 0;
         }
         return array($referenced_id, $referenced_uuid, $referenced_type);
+    }
+
+    /**
+     * @param int $eventId
+     * @return int|null The id of the event $eventId extends, when this instance holds it
+     */
+    private function extendedEventId($eventId)
+    {
+        if (!array_key_exists($eventId, $this->extendedEventIds)) {
+            $event = $this->Object->Event->find('first', [
+                'conditions' => ['Event.id' => $eventId],
+                'recursive' => -1,
+                'fields' => ['Event.extends_uuid'],
+            ]);
+            $extended = empty($event['Event']['extends_uuid']) ? [] : $this->Object->Event->find('first', [
+                'conditions' => ['Event.uuid' => $event['Event']['extends_uuid']],
+                'recursive' => -1,
+                'fields' => ['Event.id'],
+            ]);
+            $this->extendedEventIds[$eventId] = empty($extended) ? null : (int)$extended['Event']['id'];
+        }
+        return $this->extendedEventIds[$eventId];
     }
 
     private function isValidExtendedEventForReference(array $sourceEvent, $targetEventID, array $user)

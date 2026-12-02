@@ -29,6 +29,43 @@ class ObjectReferenceExtendedEventTest extends TestCase
         require_once __DIR__ . '/ObjectReferenceExtendedEventStubs.php';
     }
 
+    public function testSyncKeepsAReferenceIntoTheExtendedEvent()
+    {
+        $references = $this->objectReference();
+        $references->captureReference($this->reference(self::EXTENSION_OBJECT, self::BASE_ATTRIBUTE), 20);
+
+        $this->assertCount(1, $references->saved);
+        $this->assertSame(100, $references->saved[0]['referenced_id']);
+        $this->assertSame(0, $references->saved[0]['referenced_type']);
+        $this->assertSame(20, $references->saved[0]['event_id']);
+    }
+
+    public function testSyncKeepsAReferenceWithinTheEvent()
+    {
+        $references = $this->objectReference();
+        $references->captureReference($this->reference(self::EXTENSION_OBJECT, self::OWN_ATTRIBUTE), 20);
+
+        $this->assertCount(1, $references->saved);
+        $this->assertSame(200, $references->saved[0]['referenced_id']);
+    }
+
+    public function testSyncDropsAReferenceIntoAnUnrelatedEvent()
+    {
+        $references = $this->objectReference();
+        $result = $references->captureReference($this->reference(self::EXTENSION_OBJECT, self::OTHER_ATTRIBUTE), 20);
+
+        $this->assertTrue($result);
+        $this->assertSame([], $references->saved);
+    }
+
+    public function testSyncDropsAReferenceFromAnEventThatExtendsNothing()
+    {
+        $references = $this->objectReference();
+        $references->captureReference($this->reference(self::PLAIN_OBJECT, self::BASE_ATTRIBUTE), 40);
+
+        $this->assertSame([], $references->saved);
+    }
+
     public function testAnExtensionMayReferenceTheEventItExtends()
     {
         $info = $this->objectReference()->getReferencedInfo(self::BASE_ATTRIBUTE, $this->extensionRow(), true, self::USER);
@@ -107,6 +144,15 @@ class ObjectReferenceExtendedEventTest extends TestCase
         $references = new ExtensionReferenceTestObjectReference();
         $references->Object = $objects;
         return $references;
+    }
+
+    private function reference($objectUuid, $referencedUuid)
+    {
+        return [
+            'object_uuid' => $objectUuid,
+            'referenced_uuid' => $referencedUuid,
+            'relationship_type' => 'related-to',
+        ];
     }
 
     private function extensionRow()
