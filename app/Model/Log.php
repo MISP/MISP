@@ -188,6 +188,9 @@ class Log extends AppModel
             }
     
         }
+        // Before validation: AppModel adds a column size rule to every model,
+        // which would reject an entry that only fits once truncated.
+        $this->fitTextColumns();
         return true;
     }
 
@@ -212,23 +215,36 @@ class Log extends AppModel
         if (empty($this->data['Log']['org'])) {
             $this->data['Log']['org'] = 'SYSTEM';
         }
-        // The `logs` table is utf8mb3, so 4-byte UTF-8 characters (e.g. emoji) and invalid UTF-8 bytes
-        // would cause "Incorrect string value" errors on insert. Sanitize before length checks so the
-        // substituted/stripped bytes are accounted for in truncation.
-        $truncate_fields = array('title', 'change', 'description');
-        foreach ($truncate_fields as $tf) {
-            if (!empty($this->data['Log'][$tf]) && is_string($this->data['Log'][$tf])) {
-                $this->data['Log'][$tf] = JsonTool::sanitizeForUtf8mb3($this->data['Log'][$tf]);
-            }
-            if (strlen($this->data['Log'][$tf]) >= 65535) {
-                $this->data['Log'][$tf] = mb_strcut($this->data['Log'][$tf], 0, 65532, 'UTF-8') . '...';
-            }
-        }
+        // Again here for saves that skip validation.
+        $this->fitTextColumns();
         $this->logData($this->data);
         if ($this->data['Log']['action'] === 'request' && !empty(Configure::read('MISP.log_paranoid_skip_db'))) {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Make title, change and description fit their TEXT columns.
+     *
+     * The `logs` table is utf8mb3, so 4-byte UTF-8 characters (e.g. emoji) and invalid UTF-8 bytes
+     * would cause "Incorrect string value" errors on insert. Sanitize before length checks so the
+     * substituted/stripped bytes are accounted for in truncation.
+     *
+     * @return void
+     */
+    private function fitTextColumns()
+    {
+        foreach (array('title', 'change', 'description') as $field) {
+            if (empty($this->data['Log'][$field]) || !is_string($this->data['Log'][$field])) {
+                continue;
+            }
+            $value = JsonTool::sanitizeForUtf8mb3($this->data['Log'][$field]);
+            if (strlen($value) >= 65535) {
+                $value = mb_strcut($value, 0, 65532, 'UTF-8') . '...';
+            }
+            $this->data['Log'][$field] = $value;
+        }
     }
 
     public function afterSave($created, $options = array())
