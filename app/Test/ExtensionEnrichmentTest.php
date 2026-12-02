@@ -339,6 +339,26 @@ class ExtensionEnrichmentTest extends TestCase
         $this->assertSame('Saved.', $outcome['message']);
     }
 
+    public function testTheSameAnswerImportedTwiceIsAlreadyThere()
+    {
+        $event = $this->event();
+        $answer = [
+            'Attribute' => [$this->result(self::NEW_ATTRIBUTE, 'domain', 'a.example', 5)],
+            'Object' => [[
+                'uuid' => self::NEW_OBJECT,
+                'name' => 'domain-ip',
+                'Attribute' => [$this->result(self::NEW_MD5, 'domain', 'b.example', 5) + ['object_relation' => 'domain']],
+            ]],
+        ];
+        $first = $event->saveModuleResultsIntoExtension($this->user, ['model' => 'Attribute', 'id' => 100], 20, $answer);
+        $again = $event->saveModuleResultsIntoExtension($this->user, ['model' => 'Attribute', 'id' => 100], 20, $answer);
+
+        $this->assertSame(['saved' => 2, 'existing' => 0], array_slice($first['counts'], 0, 2));
+        $this->assertSame(['kind' => 'attribute', 'state' => 'existing', 'uuid' => self::NEW_ATTRIBUTE], $again['results'][self::NEW_ATTRIBUTE]);
+        $this->assertSame(['kind' => 'object', 'state' => 'existing', 'uuid' => self::NEW_OBJECT], $again['results'][self::NEW_OBJECT]);
+        $this->assertSame(['saved' => 0, 'existing' => 2], array_slice($again['counts'], 0, 2));
+    }
+
     public function testASavedObjectSaysHowManyOfItsAttributesFailed()
     {
         $event = $this->event();

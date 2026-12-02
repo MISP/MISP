@@ -13000,18 +13000,25 @@ class Event extends AppModel
             $shaped['Tag'] = $eventTags;
         }
 
-        $message = '';
-        $outcome = ['recovered' => [], 'failed' => []];
-        if (!empty($shaped)) {
-            $message = $this->processModuleResultsData($user, $shaped, $targetId, $defaultComment, false, false, false, $outcome);
-        }
-
         $sent = ['Attribute' => [], 'Object' => [], 'EventReport' => []];
         $models = ['attribute' => 'Attribute', 'object' => 'Object', 'report' => 'EventReport'];
         $savedAs = array_flip($partials);
         foreach ($kinds as $uuid => $kind) {
             $sent[$models[$kind]][] = $savedAs[$uuid] ?? $uuid;
         }
+        // The same answer imported twice carries the same uuids
+        $heldBefore = [
+            'Attribute' => $this->__uuidsInEvent($this->Attribute, $sent['Attribute'], $targetId),
+            'Object' => $this->__uuidsInEvent($this->Object, $sent['Object'], $targetId),
+            'EventReport' => $this->__uuidsInEvent($this->EventReport, $sent['EventReport'], $targetId),
+        ];
+
+        $message = '';
+        $outcome = ['recovered' => [], 'failed' => []];
+        if (!empty($shaped)) {
+            $message = $this->processModuleResultsData($user, $shaped, $targetId, $defaultComment, false, false, false, $outcome);
+        }
+
         $held = [
             'Attribute' => $this->__uuidsInEvent($this->Attribute, array_merge($sent['Attribute'], ...array_values($parts)), $targetId),
             'Object' => $this->__uuidsInEvent($this->Object, $sent['Object'], $targetId),
@@ -13019,7 +13026,9 @@ class Event extends AppModel
         ];
         foreach ($kinds as $uuid => $kind) {
             $as = $savedAs[$uuid] ?? $uuid;
-            if (isset($held[$models[$kind]][$as])) {
+            if (isset($heldBefore[$models[$kind]][$as])) {
+                $results[$uuid] = ['kind' => $kind, 'state' => 'existing', 'uuid' => $as];
+            } elseif (isset($held[$models[$kind]][$as])) {
                 $results[$uuid] = ['kind' => $kind, 'state' => 'saved', 'uuid' => $as];
                 $lost = count(array_diff_key(array_flip($parts[$uuid] ?? []), $held['Attribute']));
                 if ($lost > 0) {
