@@ -12,13 +12,9 @@ class JsonDecodeAssocTest extends TestCase
      */
     const ALLOWED = [
         'Controller/ApiController.php::__generateCurlQuery' => 1,
-        'Controller/AttributesController.php::addTag' => 1,
-        'Controller/EventReportsController.php::addTag' => 1,
-        'Controller/EventsController.php::addTag' => 1,
         'Controller/ServersController.php::__eventBlockRuleError' => 1,
         'Controller/SharingGroupBlueprintsController.php::index' => 1,
         'Controller/SharingGroupBlueprintsController.php::view' => 1,
-        'Controller/TagCollectionsController.php::addTag' => 1,
         'Lib/Tools/EventTemplateValidator.php::loadSchema' => 1,
         'Lib/Tools/EventTemplateValidator.php::validateStructure' => 1,
         'Lib/Tools/GatheringFeedTool.php::settings' => 1,
