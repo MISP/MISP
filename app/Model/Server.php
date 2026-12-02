@@ -2330,7 +2330,12 @@ class Server extends AppModel
     {
         $check = array_values($check);
         $check = $check[0];
-        return $this->testURL($check);
+        $result = $this->testURL($check);
+        if ($result !== true) {
+            return $result;
+        }
+        App::uses('SyncTool', 'Tools');
+        return SyncTool::syncUrlError($check) ?? true;
     }
 
     public function testBaseURL($value)

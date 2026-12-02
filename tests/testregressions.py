@@ -5927,5 +5927,108 @@ class SharingGroupApiCreate(unittest.TestCase):
         self.assertNotIn(uuid, [row.get('SharingGroup', row).get('uuid') for row in rows])
 
 
+class SyncServerUrlComponents(unittest.TestCase):
+    """A sync server base URL carries no query string, fragment, whitespace or control character.
+
+    Remote paths are appended to the stored URL as text, so a query or fragment in it would
+    swallow the appended path. A plain path prefix stays valid, stored without a trailing slash.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.server_ids = []
+        cls.names = []
+        try:
+            cls.org = make_org(cls.admin, 'regression sync url org')
+            cls.created_orgs = [cls.org]
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._drop_servers()
+        for org in cls.created_orgs:
+            cls.admin.delete_organisation(org)
+
+    @classmethod
+    def _rows(cls):
+        found = send(cls.admin, 'GET', 'servers/index', check_errors=False)
+        rows = found.get('response', found) if isinstance(found, dict) else found
+        return [row.get('Server', row) for row in rows] if isinstance(rows, list) else []
+
+    @classmethod
+    def _drop_servers(cls):
+        for row in cls._rows():
+            if row.get('name') in cls.names and str(row.get('id')) not in cls.server_ids:
+                cls.server_ids.append(str(row['id']))
+        for server_id in cls.server_ids:
+            send(cls.admin, 'POST', 'servers/delete/%s' % server_id, check_errors=False)
+        cls.server_ids = []
+
+    def tearDown(self):
+        self._drop_servers()
+
+    def _payload(self, name, server_url):
+        return {'name': name, 'url': server_url, 'authkey': 'a' * 40,
+                'remote_org_id': self.org.id, 'push': 0, 'pull': 0}
+
+    def _find(self, name):
+        rows = [row for row in self._rows() if row.get('name') == name]
+        for row in rows:
+            if str(row['id']) not in self.server_ids:
+                self.server_ids.append(str(row['id']))
+        return rows[0] if rows else None
+
+    def _add(self, server_url):
+        name = 'regression sync url %s' % random()
+        self.names.append(name)
+        answer = send(self.admin, 'POST', 'servers/add', data=self._payload(name, server_url),
+                      check_errors=False)
+        return name, answer, self._find(name)
+
+    def _assert_add_refused(self, server_url):
+        name, answer, row = self._add(server_url)
+        self.assertIsNone(row, 'a server was stored with url %r: %s' % (row and row.get('url'), answer))
+        self.assertIsInstance(answer, dict, answer)
+        self.assertIn('errors', answer, answer)
+        self.assertIn('url', json.dumps(answer).lower(), answer)
+
+    def test_add_refuses_a_query_string(self):
+        self._assert_add_refused('https://sync.example.invalid/misp?x=1')
+
+    def test_add_refuses_a_fragment(self):
+        self._assert_add_refused('https://sync.example.invalid/misp#x')
+
+    def test_add_refuses_a_space(self):
+        self._assert_add_refused('https://sync.example.invalid/mi sp')
+
+    def test_add_refuses_a_control_character(self):
+        self._assert_add_refused('https://sync.example.invalid/misp\tx')
+        self._assert_add_refused('https://sync.example.invalid/misp\r\nx')
+
+    def test_edit_refuses_a_query_string(self):
+        good = 'https://sync.example.invalid/misp'
+        name, answer, row = self._add(good)
+        self.assertIsNotNone(row, answer)
+        edited = send(self.admin, 'POST', 'servers/edit/%s' % row['id'],
+                      data={'url': 'https://sync.example.invalid/misp?x=1'}, check_errors=False)
+        after = self._find(name)
+        self.assertEqual(good, after['url'], edited)
+        self.assertIsInstance(edited, dict, edited)
+        self.assertIn('errors', edited, edited)
+
+    def test_a_path_prefix_is_accepted_without_trailing_slash(self):
+        for server_url in ('https://sync.example.invalid/misp', 'https://sync.example.invalid/misp/'):
+            name, answer, row = self._add(server_url)
+            self.assertIsNotNone(row, answer)
+            self.assertEqual('https://sync.example.invalid/misp', row['url'], answer)
+            self.assertNotIn('errors', answer, answer)
+
+
 if __name__ == '__main__':
     unittest.main()
