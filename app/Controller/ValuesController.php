@@ -1574,6 +1574,50 @@ class ValuesController extends AppController
     }
 
     /**
+     * The Findings rows and the module states again, after a run changed
+     * the stored answers. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFindings($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFindings',
+            'value_enrichment_refresh',
+            is_string($as) && $as !== '' ? array('as' => $as) : array()
+        );
+    }
+
+    /**
+     * Picked findings as a collection takes them, by fingerprint
+     * (`?fp[]=`). Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentItems($b64value = null)
+    {
+        $fps = $this->request->query('fp');
+        $as = $this->request->query('as');
+        $options = array('fps' => is_array($fps) ? array_values($fps) : array());
+        if (is_string($as) && $as !== '') {
+            $options['as'] = $as;
+        }
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('items' => (object)$this->ValueIntelligence->forEnrichmentItems(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                $options
+            )),
+            'json'
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the

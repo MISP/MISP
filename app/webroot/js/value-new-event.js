@@ -38,6 +38,7 @@
                 }
             } catch (e) { /* storage unavailable: picks last as long as the page */ }
             paint();
+            document.dispatchEvent(new CustomEvent('vp-ne-change'));
         }
 
         function indexOf(fp) {
@@ -83,136 +84,6 @@
             return pick;
         }
 
-        function hiddenWithin(el, scope) {
-            for (; el && el !== scope; el = el.parentElement) {
-                if (el.classList.contains('d-none')) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // All answers shows widgets only, so its Pick all reads every module's own pane.
-        function allPanel(btn) {
-            return btn.closest('[data-vp-e-pane="__all"]') ? btn.closest('[data-vp-enrich]') : null;
-        }
-
-        // A stored answer whose rows are not on the page yet, and that can be loaded.
-        function unloaded(panel) {
-            return Array.prototype.some.call(panel.querySelectorAll('[data-vp-e-pane][data-vp-e-held]'), function (pane) {
-                if (pane.querySelector('[data-vp-e-result]')) {
-                    return false;
-                }
-                var show = pane.querySelector('[data-vp-e-run][data-vp-e-mode="stored"]');
-                return !!(show && !show.disabled);
-            });
-        }
-
-        // A Pick all covers its answer, or its pane, less the rows a filter hides.
-        function rowsFor(btn) {
-            var panel = allPanel(btn);
-            var scopes;
-            if (panel) {
-                scopes = Array.prototype.filter.call(panel.querySelectorAll('[data-vp-e-pane]'), function (pane) {
-                    var name = pane.getAttribute('data-vp-e-pane');
-                    return name !== '__all' && name !== '__none';
-                });
-            } else {
-                var scope = btn.closest('[data-vp-e-result]') || btn.closest('[data-vp-e-pane]');
-                scopes = scope ? [scope] : [];
-            }
-            var seen = Object.create(null);
-            var rows = [];
-            scopes.forEach(function (scope) {
-                scope.querySelectorAll('[data-vp-ne-fp]').forEach(function (row) {
-                    var fp = row.getAttribute('data-vp-ne-fp');
-                    if (!seen[fp] && !hiddenWithin(row, scope)) {
-                        seen[fp] = true;
-                        rows.push(row);
-                    }
-                });
-            });
-            return rows;
-        }
-
-        function paintPickAll(btn, set) {
-            if (btn.hasAttribute('data-vp-ne-busy')) {
-                return;
-            }
-            var rows = rowsFor(btn);
-            var panel = allPanel(btn);
-            var more = panel !== null && unloaded(panel);
-            var on = !more && rows.length > 0 && rows.every(function (row) {
-                return set[row.getAttribute('data-vp-ne-fp')] === true;
-            });
-            btn.classList.toggle('d-none', rows.length === 0 && !more);
-            btn.classList.toggle('btn-primary', on);
-            btn.classList.toggle('btn-outline-primary', !on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            if (panel === null) {
-                btn.title = fmt(on ? d.unpickAllTitle : d.pickAllTitle, rows.length);
-            } else if (more) {
-                btn.title = d.pickEveryTitle;
-            } else {
-                btn.title = fmt(on ? d.unpickEveryTitle : d.pickEveryTitleN, rows.length);
-            }
-            var icon = btn.querySelector('i');
-            if (icon) {
-                icon.className = 'fas ' + (on ? 'fa-check' : 'fa-plus');
-            }
-            var label = btn.querySelector('[data-vp-ne-pick-all-label]');
-            if (label) {
-                label.textContent = on ? d.allPicked
-                    : (panel !== null && !more ? fmt(d.pickAllN, rows.length) : d.pickAll);
-            }
-        }
-
-        function addRows(rows) {
-            var set = pickedSet();
-            rows.forEach(function (row) {
-                var fp = row.getAttribute('data-vp-ne-fp');
-                if (!set[fp] && picks.length < max) {
-                    picks.push(entry(row));
-                    set[fp] = true;
-                }
-            });
-            save();
-        }
-
-        function togglePickAll(btn) {
-            if (btn.hasAttribute('data-vp-ne-busy')) {
-                return;
-            }
-            var panel = allPanel(btn);
-            if (panel !== null && unloaded(panel) && window.VP && window.VP.enrich) {
-                btn.setAttribute('data-vp-ne-busy', '');
-                btn.disabled = true;
-                var label = btn.querySelector('[data-vp-ne-pick-all-label]');
-                if (label) {
-                    label.textContent = d.pickAllLoading;
-                }
-                window.VP.enrich.loadStored(panel).then(function () {
-                    btn.removeAttribute('data-vp-ne-busy');
-                    btn.disabled = false;
-                    addRows(rowsFor(btn));
-                });
-                return;
-            }
-            var rows = rowsFor(btn);
-            var set = pickedSet();
-            var every = rows.every(function (row) {
-                return set[row.getAttribute('data-vp-ne-fp')] === true;
-            });
-            if (!every) {
-                addRows(rows);
-                return;
-            }
-            var drop = Object.create(null);
-            rows.forEach(function (row) { drop[row.getAttribute('data-vp-ne-fp')] = true; });
-            picks = picks.filter(function (p) { return !drop[p.fp]; });
-            save();
-        }
-
         function paintRow(row, set) {
             var on = set[row.getAttribute('data-vp-ne-fp')] === true;
             row.classList.toggle('vp-ne-is-picked', on);
@@ -236,6 +107,59 @@
         function enrichmentShown() {
             var pane = document.getElementById('tab-enrichment');
             return !!(pane && pane.classList.contains('active'));
+        }
+
+        /*
+         * Findings picked from the list arrive without the item a collection
+         * takes, since the list ships rows rather than objects: read those
+         * from the stored answers, a hundred fingerprints a request.
+         */
+        var asked = Object.create(null);
+        var resolving = null;
+        function resolveItems() {
+            var host = document.querySelector('[data-vp-ef-items]');
+            if (resolving !== null || !host || !bar.querySelector('[data-intel-graph-split]')) {
+                return;
+            }
+            var missing = picks.filter(function (p) { return !p.item && !asked[p.fp]; })
+                .map(function (p) { return p.fp; });
+            if (!missing.length) {
+                return;
+            }
+            resolving = window.setTimeout(function () {
+                var url = host.getAttribute('data-vp-ef-items');
+                var chunks = [];
+                for (var i = 0; i < missing.length; i += 100) {
+                    chunks.push(missing.slice(i, i + 100));
+                }
+                missing.forEach(function (fp) { asked[fp] = true; });
+                Promise.all(chunks.map(function (chunk) {
+                    var query = chunk.map(function (fp) { return 'fp[]=' + encodeURIComponent(fp); }).join('&');
+                    return fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + query, {
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                    }).then(function (response) {
+                        return response.ok ? response.json() : {};
+                    }).catch(function () { return {}; });
+                })).then(function (answers) {
+                    resolving = null;
+                    var found = Object.create(null);
+                    answers.forEach(function (answer) {
+                        var items = answer && answer.items ? answer.items : {};
+                        Object.keys(items).forEach(function (fp) { found[fp] = items[fp]; });
+                    });
+                    var changed = false;
+                    picks.forEach(function (p) {
+                        if (!p.item && found[p.fp]) {
+                            p.item = found[p.fp];
+                            changed = true;
+                        }
+                    });
+                    if (changed) {
+                        save();
+                    }
+                });
+            }, 250);
         }
 
         // As an index's bulk bar does: the add control carries the picks, hidden while none can go.
@@ -267,8 +191,8 @@
                 }
                 paintRow(row, set);
             });
-            document.querySelectorAll('[data-vp-ne-pick-all]').forEach(function (btn) { paintPickAll(btn, set); });
             paintCollect();
+            resolveItems();
             var modules = {};
             picks.forEach(function (p) { modules[p.module] = true; });
             var nModules = Object.keys(modules).length;
@@ -338,12 +262,6 @@
                     picks.push(entry(row));
                 }
                 save();
-                return;
-            }
-            var all = e.target.closest('[data-vp-ne-pick-all]');
-            if (all) {
-                e.preventDefault();
-                togglePickAll(all);
                 return;
             }
             if (e.target.closest('[data-vp-ne-open]')) {
@@ -497,6 +415,30 @@
             toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
             bootstrap.Toast.getOrCreateInstance(toast, { delay: 9000 }).show();
         }
+
+        window.VP = window.VP || {};
+        window.VP.newEvent = {
+            max: max,
+            count: function () { return picks.length; },
+            picked: pickedSet,
+            // [{fp, module, type}], kept up to what one event takes.
+            add: function (list) {
+                var set = pickedSet();
+                list.forEach(function (p) {
+                    if (p && p.fp && !set[p.fp] && picks.length < max) {
+                        picks.push({ fp: p.fp, module: p.module, type: p.type });
+                        set[p.fp] = true;
+                    }
+                });
+                save();
+            },
+            remove: function (fps) {
+                var drop = Object.create(null);
+                fps.forEach(function (fp) { drop[fp] = true; });
+                picks = picks.filter(function (p) { return !drop[p.fp]; });
+                save();
+            }
+        };
 
         paint();
     }

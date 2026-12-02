@@ -1,0 +1,1540 @@
+/*
+ * The Enrichment tab's header control and Findings view. The control picks
+ * the modules to ask and runs them, grouped by state; Findings lists what
+ * came back, one row per object across modules, and is where findings are
+ * picked. value-intelligence.js calls in through window.VP.findings.
+ */
+(function () {
+    'use strict';
+
+    var FIRST_ROWS = 25;
+    var STEP_ROWS = 100;
+    var MENU_ROWS = 12;
+    var SPLIT_AT = 36;
+    var KEEP_TAIL = 14;
+
+    var GROUPS = ['run', 'ok', 'fail', 'never', 'other'];
+    var GROUP_OF = {
+        running: 'run',
+        ok: 'ok',
+        silent: 'ok',
+        error: 'fail',
+        timeout: 'fail',
+        refused: 'fail',
+        unreachable: 'fail',
+        never: 'never'
+    };
+    var GROUP_DOT = {
+        run: 'vp-e-dot-run',
+        ok: 'vp-e-dot-ok',
+        fail: 'vp-e-dot-err',
+        never: 'vp-e-dot-none',
+        other: 'vp-e-dot-none'
+    };
+
+    function fmt(str) {
+        var args = Array.prototype.slice.call(arguments, 1);
+        var i = 0;
+        return String(str).replace(/%(?:(\d)\$)?s/g, function (m, pos) {
+            return String(pos ? args[pos - 1] : args[i++]);
+        });
+    }
+
+    function num(n) {
+        return Number(n).toLocaleString('en-US');
+    }
+
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) {
+            node.className = cls;
+        }
+        if (text !== undefined && text !== null) {
+            node.textContent = text;
+        }
+        return node;
+    }
+
+    function icon(cls) {
+        var i = el('i', cls);
+        i.setAttribute('aria-hidden', 'true');
+        return i;
+    }
+
+    function button(cls, text) {
+        var b = el('button', cls, text);
+        b.type = 'button';
+        return b;
+    }
+
+    function day(at) {
+        return at ? new Date(at * 1000).toISOString().slice(0, 10) : '';
+    }
+
+    function esc(value) {
+        return window.CSS && CSS.escape ? CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+    }
+
+    // Where sticky things stop: under the page's tab strip, or its nav.
+    function stickTop() {
+        var tabs = document.querySelector('.ov-view-tabs');
+        if (tabs) {
+            var cs = getComputedStyle(tabs);
+            if (cs.position === 'sticky' || cs.position === 'fixed') {
+                return (parseFloat(cs.top) || 0) + tabs.offsetHeight;
+            }
+        }
+        var nav = document.querySelector('.rc-nav');
+        return nav ? nav.offsetHeight : 0;
+    }
+
+    function pickedBarHeight() {
+        var bar = document.querySelector('[data-vp-ne-bar]');
+        return bar && document.body.classList.contains('vp-ne-bar-shown') ? bar.offsetHeight : 0;
+    }
+
+    function strings(panel) {
+        if (!panel.vpEStrings) {
+            var node = panel.querySelector('[data-vp-e-strings]');
+            try {
+                panel.vpEStrings = JSON.parse(node ? node.textContent : '{}');
+            } catch (e) {
+                panel.vpEStrings = {};
+            }
+            panel.vpEStrings.control = panel.vpEStrings.control || {};
+            panel.vpEStrings.findings = panel.vpEStrings.findings || {};
+        }
+        return panel.vpEStrings;
+    }
+
+    // Menus and the popover close on a press outside them and on Escape.
+    var openMenus = [];
+
+    function closeMenus(except) {
+        openMenus.slice().forEach(function (m) {
+            if (m !== except) {
+                m.close(false);
+            }
+        });
+    }
+
+    document.addEventListener('pointerdown', function (e) {
+        openMenus.slice().forEach(function (m) {
+            if (!m.wrap.isConnected || !m.wrap.contains(e.target)) {
+                m.close(false);
+            }
+        });
+    }, true);
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && openMenus.length) {
+            e.preventDefault();
+            e.stopPropagation();
+            openMenus[openMenus.length - 1].close(true);
+        }
+    }, true);
+
+    function newEvent() {
+        return window.VP && window.VP.newEvent ? window.VP.newEvent : null;
+    }
+
+    /* ==================================================================
+     * The module control
+     * ------------------------------------------------------------------
+     * The module list under Sources stays the record of every module's
+     * state and selection: ticks go to its (hidden) checkboxes, Run
+     * presses its (hidden) Run, and the popover is repainted from its
+     * rows whenever they change.
+     * ================================================================== */
+
+    function control(panel) {
+        var slot = panel.querySelector('[data-vp-e-control]');
+        var rail = panel.querySelector('.vp-e-rail');
+        var hiddenRun = panel.querySelector('[data-vp-e-run-selected]');
+        if (!slot || !rail || panel.vpEc) {
+            return;
+        }
+        var S = strings(panel).control;
+        var C = panel.vpEc = {
+            canRun: panel.dataset.vpECanrun === '1',
+            open: false,
+            lastRun: null,
+            state: null
+        };
+
+        var wrap = el('div', 'vp-ec');
+        var btn = button('vp-ec-btn');
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.title = S.modulesTitle || '';
+        var sum = el('span', 'vp-ec-sum');
+        btn.append(icon('fas fa-sliders vp-ec-btn-ico'), el('span', 'vp-ec-btn-l', S.modules), sum,
+            icon('fas fa-chevron-down vp-ec-btn-chev'));
+        var run = runButton(false);
+        var pop = el('div', 'vp-ec-pop');
+        pop.hidden = true;
+        pop.tabIndex = -1;
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', S.modules || '');
+        wrap.append(btn, run, pop);
+        slot.appendChild(wrap);
+
+        var menu = {
+            wrap: wrap,
+            close: function (focusBack) {
+                C.open = false;
+                btn.setAttribute('aria-expanded', 'false');
+                pop.hidden = true;
+                openMenus = openMenus.filter(function (m) { return m !== menu; });
+                if (focusBack) {
+                    btn.focus({preventScroll: true});
+                }
+            }
+        };
+
+        function openPop() {
+            closeMenus(menu);
+            C.open = true;
+            btn.setAttribute('aria-expanded', 'true');
+            pop.hidden = false;
+            openMenus.push(menu);
+            refresh();
+            pop.focus({preventScroll: true});
+        }
+        panel.vpEcOpen = function () {
+            var r = wrap.getBoundingClientRect();
+            if (r.top < stickTop()) {
+                window.scrollBy(0, r.top - stickTop() - 12);
+            }
+            if (!C.open) {
+                openPop();
+            }
+        };
+
+        function runButton(inPop) {
+            var b = button('btn btn-primary vp-ec-run' + (inPop ? ' vp-ec-run-pop' : ''));
+            b.dataset.vpEcRun = '';
+            b.append(icon('fas fa-play vp-ec-run-ico'), el('span', 'vp-ec-run-l', S.run), el('span', 'vp-ec-run-n'));
+            return b;
+        }
+
+        function modules() {
+            return Array.prototype.map.call(panel.querySelectorAll('[data-vp-e-row]'), function (row) {
+                var st = row.querySelector('[data-vp-e-state]');
+                var key = row.dataset.vpESt || 'never';
+                return {
+                    name: row.dataset.vpERow,
+                    box: row.querySelector('[data-vp-e-select]'),
+                    text: st ? st.textContent.replace(/\s+/g, ' ').trim() : '',
+                    tone: st && st.classList.contains('is-warn') ? 'warn' : st && st.classList.contains('is-ok') ? 'ok' : '',
+                    mine: !!row.querySelector('.vp-e-railrow-mine'),
+                    group: GROUP_OF[key] || 'other'
+                };
+            });
+        }
+
+        function busy() {
+            return !!(hiddenRun && hiddenRun.querySelector('.fa-spin'));
+        }
+
+        function runLabel() {
+            var label = hiddenRun && hiddenRun.querySelector('[data-vp-e-label]');
+            return label ? label.textContent.replace(/\s+/g, ' ').trim() : S.run;
+        }
+
+        function paintRun(b, selected, running) {
+            b.disabled = running || selected === 0 || !C.canRun;
+            b.classList.toggle('is-running', running);
+            b.querySelector('.vp-ec-run-ico').className = 'vp-ec-run-ico fas '
+                + (running ? 'fa-circle-notch fa-spin' : 'fa-play');
+            b.querySelector('.vp-ec-run-l').textContent = running ? runLabel() : S.run;
+            var n = b.querySelector('.vp-ec-run-n');
+            n.textContent = running || !selected ? '' : num(selected);
+            n.hidden = running || !selected;
+            b.title = !C.canRun ? (S.noRun || '') : running ? '' : selected === 0 ? S.runNone
+                : selected === 1 ? S.runOneTitle : fmt(S.runTitle, num(selected));
+        }
+
+        function refresh() {
+            var mods = modules();
+            var counts = {};
+            mods.forEach(function (m) { counts[m.group] = (counts[m.group] || 0) + 1; });
+            var selected = mods.filter(function (m) { return m.box && m.box.checked; }).length;
+            var running = busy() || counts.run > 0;
+            sum.textContent = '';
+            var said = [];
+            GROUPS.forEach(function (g) {
+                if (!counts[g]) {
+                    return;
+                }
+                var s = el('span', 'vp-ec-sumdot');
+                s.title = S.groups[g];
+                s.append(el('span', 'vp-e-dot ' + GROUP_DOT[g] + (g === 'run' ? ' vp-ec-pulse' : '')),
+                    el('span', null, num(counts[g])));
+                sum.appendChild(s);
+                said.push(num(counts[g]) + ' ' + S.groups[g].toLowerCase());
+            });
+            btn.setAttribute('aria-label', S.modules + ': ' + said.join(', '));
+            paintRun(run, selected, running);
+            C.state = {mods: mods, counts: counts, selected: selected, running: running};
+            if (C.open) {
+                drawPop();
+                placePop();
+            }
+        }
+
+        function drawPop() {
+            var st = C.state;
+            var mods = st.mods;
+            var active = document.activeElement;
+            var focused = active && pop.contains(active)
+                ? (active.dataset.vpEcMod || active.dataset.vpEcAct || '') : '';
+            pop.textContent = '';
+
+            var head = el('div', 'vp-ec-head');
+            var title = el('div', 'vp-ec-title');
+            title.append(el('span', 'vp-ec-name', S.modules),
+                el('span', 'vp-ec-sel', fmt(S.popSelected, num(st.selected), num(mods.length))));
+            head.appendChild(title);
+            var acts = el('div', 'vp-ec-acts');
+            var every = el('label', 'vp-ec-act');
+            var all = el('input', 'form-check-input');
+            all.type = 'checkbox';
+            all.dataset.vpEcAct = 'every';
+            all.checked = st.selected > 0 && st.selected === mods.length;
+            all.indeterminate = st.selected > 0 && st.selected < mods.length;
+            all.disabled = st.running || !C.canRun || !mods.some(function (m) { return m.box && !m.box.disabled; });
+            every.append(all, el('span', null, S.selectEvery));
+            acts.appendChild(every);
+            var mine = mods.filter(function (m) { return m.mine; });
+            if (mine.length) {
+                var prof = button('vp-ec-act');
+                prof.dataset.vpEcAct = 'profile';
+                prof.disabled = st.running || !C.canRun;
+                prof.title = fmt(S.profileChoiceTitle, num(mine.length));
+                prof.append(icon('fas fa-user-gear'), el('span', null, S.profileChoice),
+                    el('span', 'vp-ec-act-n', num(mine.length)));
+                acts.appendChild(prof);
+            }
+            head.appendChild(acts);
+            pop.appendChild(head);
+
+            var body = el('div', 'vp-ec-body');
+            GROUPS.forEach(function (g) {
+                var inGroup = mods.filter(function (m) { return m.group === g; });
+                if (!inGroup.length) {
+                    return;
+                }
+                var sec = el('div', 'vp-ec-grp');
+                sec.dataset.vpEcGroup = g;
+                var gh = el('div', 'vp-ec-grp-head');
+                gh.append(el('span', 'vp-e-dot ' + GROUP_DOT[g] + (g === 'run' ? ' vp-ec-pulse' : '')),
+                    el('span', null, S.groups[g]), el('span', 'vp-ec-grp-n', num(inGroup.length)));
+                sec.appendChild(gh);
+                inGroup.forEach(function (m) {
+                    var row = el('label', 'vp-ec-mod');
+                    var box = el('input', 'form-check-input');
+                    box.type = 'checkbox';
+                    box.dataset.vpEcMod = m.name;
+                    box.checked = !!(m.box && m.box.checked);
+                    box.disabled = !m.box || m.box.disabled || st.running;
+                    var line = el('span', 'vp-ec-mod-l1');
+                    var name = el('span', 'vp-ec-mod-name', m.name);
+                    name.title = m.name;
+                    line.appendChild(name);
+                    if (C.lastRun && C.lastRun[m.name]) {
+                        var ran = el('span', 'vp-ec-mod-ran', st.running ? S.runTagNow : S.runTagDone);
+                        ran.title = S.runTagTitle;
+                        line.appendChild(ran);
+                    }
+                    if (m.mine) {
+                        var tag = el('span', 'vp-ec-mod-tag', S.profileTag);
+                        tag.title = S.profileTagTitle;
+                        line.appendChild(tag);
+                    }
+                    row.append(box, line, el('span', 'vp-ec-mod-state' + (m.tone ? ' is-' + m.tone : ''), m.text));
+                    sec.appendChild(row);
+                });
+                body.appendChild(sec);
+            });
+            C.body = body;
+            pop.appendChild(body);
+
+            var foot = el('div', 'vp-ec-foot');
+            var note = el('div', 'vp-ec-off');
+            var off = panel.querySelector('.vp-e-railoff > span');
+            if (off) {
+                note.append(icon('fas fa-toggle-off'), off.cloneNode(true));
+            }
+            var again = runButton(true);
+            paintRun(again, st.selected, st.running);
+            foot.append(note, again);
+            pop.appendChild(foot);
+
+            if (focused) {
+                var back = pop.querySelector('[data-vp-ec-mod="' + esc(focused) + '"], [data-vp-ec-act="' + esc(focused) + '"]');
+                if (back) {
+                    back.focus({preventScroll: true});
+                }
+            }
+        }
+
+        // Wider before taller: columns first, then over the anchor, and only last a cut.
+        function placePop() {
+            var body = C.body;
+            if (!body) {
+                return;
+            }
+            var rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+            var colW = 15.5 * rem;
+            var gap = 0.5 * rem;
+            var padX = 0.7 * rem;
+            var margin = 10;
+            var floor = window.innerHeight - pickedBarHeight() - margin;
+            var ceiling = stickTop() + margin;
+            var anchor = wrap.getBoundingClientRect();
+            var room = anchor.right - Math.max(panel.getBoundingClientRect().left, 0) - margin;
+            var maxCols = Math.max(1, Math.floor((room - padX + gap) / (colW + gap)));
+            var groups = body.children.length;
+
+            pop.style.top = '';
+            body.querySelectorAll('.vp-ec-cut').forEach(function (n) { n.remove(); });
+            body.querySelectorAll('.vp-ec-mod[hidden]').forEach(function (n) { n.hidden = false; });
+
+            function layout(cols, split) {
+                body.style.columnCount = String(cols);
+                body.style.width = cols === 1 ? '' : (cols * colW + (cols - 1) * gap + padX) + 'px';
+                body.classList.toggle('is-split', split);
+                return pop.getBoundingClientRect().height;
+            }
+            var below = floor - (anchor.bottom + 6);
+            var h;
+            // One state to a column while that fits: the states read side by side.
+            if (groups <= maxCols) {
+                h = layout(Math.max(1, groups), true);
+                if (h <= below) {
+                    return;
+                }
+            }
+            for (var c = Math.min(Math.max(2, groups), maxCols); c <= maxCols; c++) {
+                h = layout(c, false);
+                if (h <= below) {
+                    return;
+                }
+            }
+            h = layout(maxCols, false);
+            function place() {
+                pop.style.top = (Math.max(ceiling, floor - h) - anchor.top) + 'px';
+            }
+            if (h <= floor - ceiling) {
+                place();
+                return;
+            }
+            var rows = Array.prototype.slice.call(body.querySelectorAll('.vp-ec-mod')).reverse();
+            var cut = 0;
+            var line = el('div', 'vp-ec-cut');
+            body.appendChild(line);
+            while (h > floor - ceiling && cut < rows.length) {
+                rows[cut].hidden = true;
+                cut++;
+                line.textContent = fmt(S.notShown, num(cut));
+                h = pop.getBoundingClientRect().height;
+            }
+            place();
+        }
+
+        function setBox(box, on) {
+            if (!box || box.disabled || box.checked === on) {
+                return;
+            }
+            box.checked = on;
+            box.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+
+        function press() {
+            if (!hiddenRun || busy()) {
+                return;
+            }
+            C.lastRun = {};
+            C.state.mods.forEach(function (m) {
+                if (m.box && m.box.checked) {
+                    C.lastRun[m.name] = true;
+                }
+            });
+            hiddenRun.click();
+            refresh();
+        }
+
+        btn.addEventListener('click', function () {
+            if (C.open) {
+                menu.close(false);
+            } else {
+                openPop();
+            }
+        });
+        run.addEventListener('click', press);
+        pop.addEventListener('click', function (e) {
+            if (e.target.closest('[data-vp-ec-act="profile"]')) {
+                C.state.mods.forEach(function (m) { setBox(m.box, m.mine); });
+                refresh();
+            } else if (e.target.closest('[data-vp-ec-run]')) {
+                press();
+            }
+        });
+        pop.addEventListener('change', function (e) {
+            var t = e.target;
+            if (t.dataset.vpEcMod) {
+                var m = C.state.mods.filter(function (x) { return x.name === t.dataset.vpEcMod; })[0];
+                if (m) {
+                    setBox(m.box, t.checked);
+                }
+                refresh();
+            } else if (t.dataset.vpEcAct === 'every') {
+                var on = C.state.selected !== C.state.mods.length;
+                C.state.mods.forEach(function (m) { setBox(m.box, on); });
+                refresh();
+            }
+        });
+
+        var pending = false;
+        function schedule() {
+            if (pending) {
+                return;
+            }
+            pending = true;
+            requestAnimationFrame(function () {
+                pending = false;
+                refresh();
+            });
+        }
+        var watch = {subtree: true, childList: true, characterData: true, attributes: true};
+        new MutationObserver(schedule).observe(rail, watch);
+        if (hiddenRun) {
+            new MutationObserver(schedule).observe(hiddenRun, watch);
+        }
+        panel.addEventListener('change', function (e) {
+            if (e.target.matches && e.target.matches('[data-vp-e-select]')) {
+                schedule();
+            }
+        });
+        window.addEventListener('resize', function () {
+            if (C.open) {
+                placePop();
+            }
+        });
+        refresh();
+    }
+
+    /* ==================================================================
+     * Findings
+     * ------------------------------------------------------------------
+     * One table across topics. A topic is a band that sticks while its
+     * rows scroll, shows its first rows and more on request, and, when
+     * it is big, counts its rows per kind so the rare kinds are one press
+     * away. A row's detail is the endpoint's HTML, opened under the row.
+     * ================================================================== */
+
+    function readData(host) {
+        try {
+            return JSON.parse(host.querySelector('[data-vp-ef-data]').textContent);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function kindOf(row) {
+        return (row.template || row.kind || '') + (row.record ? ' \u00b7 ' + row.record : '');
+    }
+
+    function mount(panel) {
+        var host = panel.querySelector('[data-vp-ef]');
+        var root = host ? host.querySelector('[data-vp-ef-root]') : null;
+        if (!root) {
+            return;
+        }
+        if (host.vpEf) {
+            host.vpEf.shown();
+            return;
+        }
+        var data = readData(host);
+        if (!data) {
+            return;
+        }
+        host.vpEf = ledger(panel, host, root, data);
+    }
+
+    function ledger(panel, host, root, data) {
+        var S = strings(panel).findings;
+        var canPick = host.hasAttribute('data-vp-ef-pick');
+        var bar = document.querySelector('[data-vp-ne-bar]');
+        var pickLabel = bar && bar.dataset.pick ? bar.dataset.pick : S.pick;
+
+        var filter = {text: '', topic: '', module: ''};
+        var openRows = {};
+        var details = {};
+        var collapsed = {};
+        var shownOf = {};
+        var kindsOf = {};
+        var chipsDirty = true;
+        var asked = {};
+        var topics = [];
+        var byId = {};
+
+        var wrap = el('div', 'vp-ef');
+        root.textContent = '';
+        root.appendChild(wrap);
+
+        var top = el('div', 'vp-ef-top');
+        var tb = el('div', 'vp-ef-tb');
+        var search = el('label', 'vp-ef-search');
+        var input = el('input', 'vp-ef-search-in');
+        input.type = 'search';
+        input.placeholder = S.filterPlaceholder;
+        input.setAttribute('aria-label', S.filterLabel);
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        var clearText = button('vp-ef-search-x');
+        clearText.title = S.clearText;
+        clearText.setAttribute('aria-label', S.clearText);
+        clearText.hidden = true;
+        clearText.appendChild(icon('fas fa-xmark'));
+        search.append(icon('fas fa-magnifying-glass vp-ef-search-ico'), input, clearText);
+        var moduleDd = dropdown();
+        var clearAll = button('vp-ef-clear', S.clearFilters);
+        clearAll.hidden = true;
+        var countOut = el('span', 'vp-ef-count');
+        countOut.setAttribute('aria-live', 'polite');
+        var capNote = el('span', 'vp-ef-capnote');
+        capNote.hidden = true;
+        var pickAll = button('vp-ef-pickall btn-outline-primary');
+        pickAll.ico = icon('fas fa-plus');
+        pickAll.lab = el('span');
+        pickAll.append(pickAll.ico, pickAll.lab);
+        pickAll.hidden = !canPick;
+        tb.append(search, moduleDd.wrap, clearAll, el('span', 'vp-ef-sp'), countOut, capNote, pickAll);
+
+        // One press narrows to a topic; the same press again lets it go.
+        var topicBar = el('div', 'vp-ef-topics');
+        topicBar.setAttribute('role', 'group');
+        topicBar.setAttribute('aria-label', S.topics);
+
+        var cols = el('div', 'vp-ef-cols');
+        cols.setAttribute('role', 'row');
+        [['', 'vp-ef-h-pick'], [S.colKey], [S.colKind], [S.colSources], [S.colDates], [S.colOthers]]
+            .forEach(function (h) {
+                var cell = el('span', 'vp-ef-h' + (h[1] ? ' ' + h[1] : ''), h[0]);
+                cell.setAttribute('role', 'columnheader');
+                cols.appendChild(cell);
+            });
+        top.append(tb, topicBar, cols);
+
+        var body = el('div', 'vp-ef-body');
+        body.setAttribute('role', 'table');
+        body.setAttribute('aria-label', S.colKey);
+        wrap.append(top, body);
+
+        function load(next) {
+            data = next;
+            asked = {};
+            data.modules.forEach(function (m) {
+                asked[m.module] = m.type;
+            });
+            byId = {};
+            topics = data.topics.map(function (t) {
+                var topic = {t: t, rows: [], matched: [], kinds: kindsOf[t.id] || (kindsOf[t.id] = {})};
+                byId[t.id] = topic;
+                return topic;
+            });
+            data.rows.forEach(function (row) {
+                row.keyText = row.key ? (row.key.label || row.key.value) : (row.template || '');
+                row.hay = (row.keyText + '\n' + (row.key ? row.key.value : '') + '\n'
+                    + (row.others || []).map(function (o) { return o.value; }).join('\n')).toLowerCase();
+                row.kindText = kindOf(row);
+                if (byId[row.topic]) {
+                    byId[row.topic].rows.push(row);
+                }
+            });
+            if (filter.topic && !byId[filter.topic]) {
+                filter.topic = '';
+            }
+            if (filter.module && !asked.hasOwnProperty(filter.module)) {
+                filter.module = '';
+            }
+            moduleDd.items(data.modules.filter(function (m) { return m.rows > 0; }).map(function (m) {
+                return {value: m.module, label: m.module};
+            }));
+            wrap.classList.toggle('is-none', !data.rows.length);
+            top.hidden = !data.rows.length;
+            // Every row is on screen already: the filters step aside.
+            tb.classList.toggle('is-compact', data.rows.length <= FIRST_ROWS);
+            refilter(true);
+        }
+
+        function dropdown() {
+            var dd = el('div', 'vp-ef-dd');
+            var b = button('vp-ef-ddbtn');
+            b.setAttribute('aria-haspopup', 'listbox');
+            b.setAttribute('aria-expanded', 'false');
+            var value = el('span', 'vp-ef-ddbtn-v', S.all);
+            b.append(el('span', 'vp-ef-ddbtn-k', S.module), value, icon('fas fa-chevron-down vp-ef-caret-d'));
+            var list = el('div', 'vp-ef-menu');
+            list.hidden = true;
+            list.setAttribute('role', 'listbox');
+            dd.append(b, list);
+            var known = [];
+            var api = {
+                wrap: dd,
+                close: function (focusBack) {
+                    list.hidden = true;
+                    b.setAttribute('aria-expanded', 'false');
+                    openMenus = openMenus.filter(function (m) { return m !== api; });
+                    if (focusBack) {
+                        b.focus({preventScroll: true});
+                    }
+                },
+                items: function (items) {
+                    known = items;
+                    list.textContent = '';
+                    [{value: '', label: S.allModules}].concat(items).forEach(function (item) {
+                        var o = button('vp-ef-mi vp-ef-opt');
+                        o.setAttribute('role', 'option');
+                        o.dataset.vpEfValue = item.value;
+                        o.append(icon('fas fa-check vp-ef-opt-on'), el('span', null, item.label));
+                        list.appendChild(o);
+                    });
+                    list.classList.toggle('is-cols', items.length + 1 > MENU_ROWS);
+                    list.style.setProperty('--vp-ef-dd-rows', String(Math.ceil((items.length + 1)
+                        / Math.ceil((items.length + 1) / MENU_ROWS))));
+                    dd.hidden = items.length < 2;
+                },
+                paint: function () {
+                    var found = known.filter(function (i) { return i.value === filter.module; })[0];
+                    value.textContent = found ? found.label : S.all;
+                    b.classList.toggle('is-set', !!found);
+                    list.querySelectorAll('.vp-ef-opt').forEach(function (o) {
+                        var on = o.dataset.vpEfValue === filter.module;
+                        o.classList.toggle('is-on', on);
+                        o.setAttribute('aria-selected', on ? 'true' : 'false');
+                    });
+                }
+            };
+            b.addEventListener('click', function () {
+                if (list.hidden) {
+                    closeMenus(api);
+                    list.hidden = false;
+                    b.setAttribute('aria-expanded', 'true');
+                    openMenus.push(api);
+                } else {
+                    api.close(false);
+                }
+            });
+            list.addEventListener('click', function (e) {
+                var o = e.target.closest('.vp-ef-opt');
+                if (o) {
+                    filter.module = o.dataset.vpEfValue;
+                    api.close(false);
+                    refilter();
+                }
+            });
+            return api;
+        }
+
+        function others(row) {
+            if (filter.module && row.sources.indexOf(filter.module) === -1) {
+                return false;
+            }
+            return !filter.text || row.hay.indexOf(filter.text) !== -1;
+        }
+
+        function matches(row) {
+            return (!filter.topic || row.topic === filter.topic) && others(row);
+        }
+
+        function filtered() {
+            return !!(filter.text || filter.topic || filter.module);
+        }
+
+        // A topic's matching rows, before and after its kinds narrow them.
+        function refilter(keep) {
+            topics.forEach(function (topic) {
+                topic.base = topic.rows.filter(matches);
+                var kinds = Object.keys(topic.kinds);
+                topic.matched = kinds.length
+                    ? topic.base.filter(function (r) { return topic.kinds[r.kindText]; })
+                    : topic.base;
+                if (!keep) {
+                    shownOf[topic.t.id] = FIRST_ROWS;
+                }
+            });
+            moduleDd.paint();
+            paintTopics();
+            clearAll.hidden = !filtered() && !topics.some(function (t) { return Object.keys(t.kinds).length; });
+            clearText.hidden = !input.value;
+            draw();
+        }
+
+        function paintTopics() {
+            topicBar.textContent = '';
+            topicBar.hidden = topics.length < 2;
+            if (topicBar.hidden) {
+                return;
+            }
+            var narrowed = !!(filter.text || filter.module);
+            topics.forEach(function (topic) {
+                var t = topic.t;
+                var n = narrowed ? topic.rows.filter(others).length : t.total;
+                var on = filter.topic === t.id;
+                var chip = button('vp-ef-tchip' + (on ? ' is-on' : '') + (n === 0 && !on ? ' is-empty' : ''));
+                chip.dataset.vpEfTchip = t.id;
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+                chip.title = on ? S.topicOff : S.topicOn;
+                chip.append(el('span', 'vp-ef-tchip-l' + (t.kind === 'type' ? ' is-mono' : ''), t.label),
+                    el('span', 'vp-ef-tchip-n', num(n)));
+                topicBar.appendChild(chip);
+            });
+        }
+
+        function allMatched() {
+            var out = [];
+            topics.forEach(function (topic) {
+                out = out.concat(topic.matched);
+            });
+            return out;
+        }
+
+        function pickedSet() {
+            var ne = newEvent();
+            return ne ? ne.picked() : Object.create(null);
+        }
+
+        function paintCount() {
+            var matched = allMatched();
+            var listed = data.rows.length;
+            var kindNarrowed = topics.some(function (t) { return Object.keys(t.kinds).length; });
+            if (!filtered() && !kindNarrowed) {
+                countOut.textContent = data.total === 1 ? S.rowsOne : fmt(S.rows, num(data.total));
+            } else {
+                countOut.textContent = fmt(listed < data.total ? S.matchListed : S.match,
+                    num(matched.length), num(listed));
+            }
+            countOut.classList.toggle('is-filtered', filtered() || kindNarrowed);
+            paintPickAll();
+        }
+
+        // Pick all covers what the filters leave, within what one event takes.
+        function paintPickAll() {
+            var ne = newEvent();
+            if (!canPick || !ne) {
+                pickAll.hidden = true;
+                capNote.hidden = true;
+                return;
+            }
+            var matched = allMatched().filter(function (r) { return r.pick; });
+            var set = ne.picked();
+            var picked = matched.filter(function (r) { return set[r.pick.fp]; }).length;
+            var every = matched.length > 0 && picked === matched.length;
+            var room = Math.max(0, ne.max - ne.count());
+            var over = !every && matched.length - picked > room;
+            var n = num(matched.length);
+            pickAll.hidden = matched.length === 0;
+            pickAll.disabled = over;
+            pickAll.classList.toggle('btn-primary', every);
+            pickAll.classList.toggle('btn-outline-primary', !every);
+            pickAll.setAttribute('aria-pressed', every ? 'true' : 'false');
+            pickAll.ico.className = 'fas ' + (every ? 'fa-check' : 'fa-plus');
+            pickAll.lab.textContent = fmt(every ? S.allPicked : S.pickAll, n);
+            pickAll.title = every ? fmt(S.unpickAllTitle, n)
+                : over ? fmt(S.pickCapTitle, num(ne.max))
+                    : picked ? fmt(S.pickAllSome, n, num(picked)) : fmt(S.pickAllTitle, n);
+            capNote.hidden = !over || matched.length === 0;
+            capNote.textContent = over ? fmt(S.pickCap, num(room)) : '';
+            capNote.title = over ? fmt(S.pickCapTitle, num(ne.max)) : '';
+        }
+
+        function doPickAll() {
+            var ne = newEvent();
+            if (!ne || pickAll.disabled) {
+                return;
+            }
+            var matched = allMatched().filter(function (r) { return r.pick; });
+            var set = ne.picked();
+            if (matched.length && matched.every(function (r) { return set[r.pick.fp]; })) {
+                ne.remove(matched.map(function (r) { return r.pick.fp; }));
+                return;
+            }
+            ne.add(matched.filter(function (r) { return !set[r.pick.fp]; }).map(function (r) {
+                return {fp: r.pick.fp, module: r.pick.module, type: asked[r.pick.module] || ''};
+            }));
+        }
+
+        function drawRow(row) {
+            var item = el('div', 'vp-ef-item');
+            item.dataset.vpEfId = row.id;
+            var line = el('div', 'vp-ef-row');
+            line.setAttribute('role', 'row');
+            line.tabIndex = 0;
+            line.setAttribute('aria-expanded', 'false');
+            line.title = S.openRow;
+            if (row.pick) {
+                line.setAttribute('data-vp-ne-fp', row.pick.fp);
+                line.setAttribute('data-vp-ne-module', row.pick.module);
+                line.setAttribute('data-vp-ne-type', asked[row.pick.module] || '');
+            }
+
+            var cPick = el('span', 'vp-ef-c vp-ef-c-pick');
+            cPick.setAttribute('role', 'cell');
+            if (canPick && row.pick) {
+                var pick = button('vp-ef-pick btn-outline-primary');
+                pick.setAttribute('data-vp-ne-pick', '');
+                pick.setAttribute('aria-pressed', 'false');
+                pick.title = pickLabel;
+                var lab = el('span', 'visually-hidden', pickLabel);
+                lab.setAttribute('data-vp-ne-pick-label', '');
+                pick.append(icon('fas fa-plus'), lab);
+                cPick.appendChild(pick);
+            }
+
+            var cKey = el('span', 'vp-ef-c vp-ef-c-key');
+            cKey.setAttribute('role', 'cell');
+            var key = el('span', 'vp-ef-key' + (row.key && row.key.weak ? ' is-weak' : ''));
+            var text = row.keyText;
+            if (text.length > SPLIT_AT) {
+                // Long keys (URLs, sighting ids) differ at their end: keep it.
+                var cutAt = text.length - KEEP_TAIL;
+                var head = el('span', 'vp-ef-key-h');
+                var tail = el('span', 'vp-ef-key-t');
+                markRange(head, text, 0, cutAt);
+                markRange(tail, text, cutAt, text.length);
+                key.append(head, tail);
+                key.classList.add('is-split');
+            } else {
+                markRange(key, text, 0, text.length);
+            }
+            key.title = row.key ? row.key.value + (row.key.type ? '  \u00b7  ' + row.key.type : '')
+                + (row.key.relation ? ' / ' + row.key.relation : '') : row.keyText;
+            cKey.append(icon('fas fa-chevron-right vp-ef-caret'), key);
+            if (row.key && row.key.weak) {
+                var weak = el('span', 'vp-ef-tag is-weak', S.weak);
+                weak.title = S.weakTitle;
+                cKey.appendChild(weak);
+            }
+            if (row.key && row.key.cut) {
+                var cut = el('span', 'vp-ef-tag', S.cut);
+                cut.title = S.cutTitle;
+                cKey.appendChild(cut);
+            }
+            if (row.objects > 1) {
+                var objs = el('span', 'vp-ef-tag', fmt(S.objects, num(row.objects)));
+                objs.title = fmt(S.objectsTitle, num(row.objects));
+                cKey.appendChild(objs);
+            }
+
+            var cKind = el('span', 'vp-ef-c vp-ef-c-kind');
+            cKind.setAttribute('role', 'cell');
+            cKind.appendChild(document.createTextNode(row.template || row.kind || ''));
+            if (row.record) {
+                cKind.appendChild(el('span', 'vp-ef-rec', ' \u00b7 ' + row.record));
+            }
+            cKind.title = row.kindText;
+
+            var cSrc = el('span', 'vp-ef-c vp-ef-c-src', row.sources.join(', '));
+            cSrc.setAttribute('role', 'cell');
+            cSrc.title = row.sources.join(', ');
+
+            var cWhen = el('span', 'vp-ef-c vp-ef-c-when');
+            cWhen.setAttribute('role', 'cell');
+            if (row.first || row.last) {
+                var same = day(row.first) === day(row.last);
+                cWhen.append(el('span', 'vp-ef-d1', day(row.first)), el('span', 'vp-ef-arrow', '\u2192'),
+                    el('span', 'vp-ef-d2' + (same ? ' is-same' : ''), day(row.last)));
+            }
+
+            var cOth = el('span', 'vp-ef-c vp-ef-c-oth');
+            cOth.setAttribute('role', 'cell');
+            var list = (row.others || []).slice();
+            if (list.length || row.more) {
+                var chips = el('span', 'vp-ef-chips');
+                chips.dataset.more = String(row.more || 0);
+                if (filter.text) {
+                    // A hit among the other values moves first, so the reason a row matched shows.
+                    list.sort(function (a, b) {
+                        return (b.value.toLowerCase().indexOf(filter.text) !== -1)
+                            - (a.value.toLowerCase().indexOf(filter.text) !== -1);
+                    });
+                }
+                list.forEach(function (o) {
+                    var chip = el('span', 'vp-ef-chip', o.value);
+                    chip.title = o.value + '  \u00b7  ' + o.type + (o.relation ? ' / ' + o.relation : '');
+                    if (filter.text && o.value.toLowerCase().indexOf(filter.text) !== -1) {
+                        chip.classList.add('is-hit');
+                    }
+                    chips.appendChild(chip);
+                });
+                var more = button('vp-ef-chip vp-ef-chip-more');
+                chips.appendChild(more);
+                paintMore(chips, 0);
+                cOth.appendChild(chips);
+            }
+
+            line.append(cPick, cKey, cKind, cSrc, cWhen, cOth);
+            item.appendChild(line);
+            if (openRows[row.id]) {
+                showDetail(item, row.id);
+            }
+            return item;
+        }
+
+        // text[from, to) into node, the filter's first hit marked.
+        function markRange(node, text, from, to) {
+            var m = filter.text ? text.toLowerCase().indexOf(filter.text) : -1;
+            var a = m === -1 ? to : Math.min(Math.max(m, from), to);
+            var b = m === -1 ? to : Math.min(Math.max(m + filter.text.length, from), to);
+            if (a > from) {
+                node.appendChild(document.createTextNode(text.slice(from, a)));
+            }
+            if (b > a) {
+                node.appendChild(el('mark', 'vp-ef-hit', text.slice(a, b)));
+            }
+            if (to > b) {
+                node.appendChild(document.createTextNode(text.slice(b, to)));
+            }
+        }
+
+        function paintMore(chips, hidden) {
+            var more = chips.querySelector('.vp-ef-chip-more');
+            var n = Number(chips.dataset.more || 0) + hidden;
+            more.hidden = n === 0;
+            more.textContent = fmt(S.moreValues, num(n));
+            more.title = fmt(S.moreValuesTitle, num(n));
+        }
+
+        // One line per row: chips that do not fit fold into the +N count.
+        function fitChips(chips) {
+            var list = Array.prototype.slice.call(chips.querySelectorAll('.vp-ef-chip:not(.vp-ef-chip-more)'));
+            list.forEach(function (c) {
+                c.hidden = false;
+                c.classList.remove('is-squeezed');
+            });
+            var hidden = 0;
+            paintMore(chips, 0);
+            while (chips.scrollWidth > chips.clientWidth + 1 && hidden < list.length - 1) {
+                list[list.length - 1 - hidden].hidden = true;
+                hidden++;
+                paintMore(chips, hidden);
+            }
+            if (list.length && chips.scrollWidth > chips.clientWidth + 1) {
+                list[0].classList.add('is-squeezed');
+            }
+        }
+
+        function fitAll() {
+            if (!wrap.offsetParent) {
+                chipsDirty = true;
+                return;
+            }
+            chipsDirty = false;
+            body.querySelectorAll('.vp-ef-chips').forEach(fitChips);
+        }
+
+        // A big topic counts its rows per kind; one press narrows it to a kind.
+        function drawKinds(topic) {
+            var counts = {};
+            var order = [];
+            topic.base.forEach(function (r) {
+                if (!counts.hasOwnProperty(r.kindText)) {
+                    counts[r.kindText] = 0;
+                    order.push(r.kindText);
+                }
+                counts[r.kindText]++;
+            });
+            Object.keys(topic.kinds).forEach(function (k) {
+                if (!counts.hasOwnProperty(k)) {
+                    counts[k] = 0;
+                    order.push(k);
+                }
+            });
+            if (order.length < 2 && !Object.keys(topic.kinds).length) {
+                return null;
+            }
+            // Grouped by template, biggest first; a chip names its record type alone.
+            var groups = {};
+            var templates = [];
+            order.forEach(function (k) {
+                var parts = k.split(' \u00b7 ');
+                var template = parts[0];
+                if (!groups[template]) {
+                    groups[template] = {kinds: [], total: 0};
+                    templates.push(template);
+                }
+                groups[template].kinds.push({key: k, label: parts.length > 1 ? parts[1] : template});
+                groups[template].total += counts[k];
+            });
+            var strip = el('div', 'vp-ef-kinds');
+            strip.setAttribute('role', 'group');
+            strip.setAttribute('aria-label', S.kinds);
+            strip.appendChild(el('span', 'vp-ef-kinds-l', S.kinds));
+            templates.sort(function (a, b) { return groups[b].total - groups[a].total; }).forEach(function (template) {
+                var group = el('span', 'vp-ef-kinds-g');
+                if (templates.length > 1 || groups[template].kinds.some(function (k) { return k.label !== template; })) {
+                    group.appendChild(el('span', 'vp-ef-kinds-t', template));
+                }
+                groups[template].kinds.sort(function (a, b) { return counts[b.key] - counts[a.key]; }).forEach(function (k) {
+                    var on = !!topic.kinds[k.key];
+                    var chip = button('vp-ef-kchip' + (on ? ' is-on' : ''));
+                    chip.dataset.vpEfKind = k.key;
+                    chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    chip.title = k.key;
+                    chip.append(el('span', null, k.label), el('span', 'vp-ef-kchip-n', num(counts[k.key])));
+                    group.appendChild(chip);
+                });
+                strip.appendChild(group);
+            });
+            return strip;
+        }
+
+        function drawTopic(topic) {
+            var t = topic.t;
+            var shown = shownOf[t.id] || FIRST_ROWS;
+            var sec = el('section', 'vp-ef-topic' + (collapsed[t.id] ? ' is-collapsed' : ''));
+            sec.setAttribute('role', 'rowgroup');
+            sec.dataset.vpEfTopic = t.id;
+
+            var band = el('div', 'vp-ef-band');
+            band.setAttribute('role', 'row');
+            band.tabIndex = 0;
+            band.setAttribute('aria-expanded', collapsed[t.id] ? 'false' : 'true');
+            band.title = collapsed[t.id] ? S.showTopic : S.hideTopic;
+            var caret = el('span', 'vp-ef-band-caret');
+            caret.appendChild(icon('fas fa-chevron-down'));
+            var label = el('span', 'vp-ef-band-l' + (t.kind === 'type' ? ' is-mono' : ''), t.label);
+            label.setAttribute('role', 'rowheader');
+            band.append(caret, label, el('span', 'vp-ef-band-n', num(t.total)));
+            if (t.kind === 'template' || t.kind === 'type') {
+                var k = el('span', 'vp-ef-band-kind', t.kind === 'type' ? S.kindType : S.kindTemplate);
+                k.title = t.kind === 'type' ? S.kindTypeTitle : S.kindTemplateTitle;
+                band.appendChild(k);
+            }
+            band.appendChild(el('span', 'vp-ef-band-mods', t.modules.join(' \u00b7 ')));
+            if (t.listed < t.total) {
+                var listed = el('span', 'vp-ef-band-listed', fmt(S.listed, num(t.listed), num(t.total)));
+                listed.title = fmt(S.listedTitle, num(t.listed), num(t.total));
+                band.appendChild(listed);
+            }
+            var shownN = Math.min(shown, topic.matched.length);
+            var right = el('span', 'vp-ef-band-r');
+            var narrowed = filtered() || Object.keys(topic.kinds).length;
+            if (narrowed) {
+                right.textContent = shownN < topic.matched.length
+                    ? fmt(S.shownMatch, num(shownN), num(topic.matched.length))
+                    : fmt(S.matchN, num(topic.matched.length));
+            } else if (shownN < topic.matched.length) {
+                right.textContent = fmt(S.shown, num(shownN), num(topic.matched.length));
+            }
+            band.appendChild(right);
+            sec.appendChild(band);
+
+            if (topic.base.length > FIRST_ROWS || Object.keys(topic.kinds).length) {
+                var kinds = drawKinds(topic);
+                if (kinds) {
+                    sec.appendChild(kinds);
+                }
+            }
+
+            var rows = el('div', 'vp-ef-rows');
+            topic.matched.slice(0, shown).forEach(function (row) {
+                rows.appendChild(drawRow(row));
+            });
+            if (!topic.matched.length) {
+                rows.appendChild(el('div', 'vp-ef-nomatch', S.noMatch));
+            }
+            sec.appendChild(rows);
+
+            if (topic.matched.length > FIRST_ROWS) {
+                var more = el('div', 'vp-ef-more');
+                var left = topic.matched.length - shownN;
+                more.appendChild(el('span', null, left > 0
+                    ? fmt(S.showing, num(shownN), num(topic.matched.length))
+                    : fmt(S.showingAll, num(topic.matched.length))));
+                if (left > STEP_ROWS) {
+                    more.appendChild(stepButton(fmt(S.showMore, num(STEP_ROWS)), 'step'));
+                }
+                if (left > 0) {
+                    more.appendChild(stepButton(fmt(S.showAll, num(topic.matched.length)), 'all'));
+                }
+                if (shownN > FIRST_ROWS) {
+                    more.appendChild(stepButton(S.showFewer, 'fewer'));
+                }
+                sec.appendChild(more);
+            }
+            topic.el = sec;
+            return sec;
+        }
+
+        function stepButton(text, what) {
+            var b = button('vp-ef-step', text);
+            b.dataset.vpEfStep = what;
+            return b;
+        }
+
+        function draw() {
+            body.textContent = '';
+            if (!data.rows.length) {
+                body.appendChild(drawNone());
+                return;
+            }
+            var any = false;
+            topics.forEach(function (topic) {
+                if (topic.base.length) {
+                    any = true;
+                    body.appendChild(drawTopic(topic));
+                }
+            });
+            if (!any) {
+                var none = el('div', 'vp-ef-nomatch');
+                var b = button('vp-ef-step', S.clearFilters);
+                b.dataset.vpEfClear = '';
+                none.append(el('span', null, S.noMatch), b);
+                body.appendChild(none);
+            }
+            paintCount();
+            fitAll();
+            syncSticky();
+        }
+
+        function redrawTopic(topic) {
+            var old = topic.el;
+            var sec = drawTopic(topic);
+            if (old && old.parentNode) {
+                old.parentNode.replaceChild(sec, old);
+            }
+            if (wrap.offsetParent) {
+                sec.querySelectorAll('.vp-ef-chips').forEach(fitChips);
+            }
+            paintCount();
+            return sec;
+        }
+
+        function drawNone() {
+            var none = el('div', 'vp-ef-none');
+            var ico = el('div', 'vp-ef-none-ico');
+            ico.appendChild(icon('fas fa-table-list'));
+            var text = el('div');
+            text.append(el('div', 'vp-ef-none-t', S.noneTitle), el('div', 'vp-ef-none-b', S.noneBody));
+            none.append(ico, text);
+            if (panel.vpEcOpen) {
+                var b = button('vp-ef-none-btn');
+                b.append(icon('fas fa-sliders'), el('span', null, S.noneAction));
+                b.addEventListener('click', function () {
+                    panel.vpEcOpen();
+                });
+                text.appendChild(b);
+            }
+            return none;
+        }
+
+        function showDetail(item, id) {
+            item.classList.add('is-open');
+            item.querySelector('.vp-ef-row').setAttribute('aria-expanded', 'true');
+            var detail = item.querySelector('.vp-ef-open');
+            if (!detail) {
+                detail = el('div', 'vp-ef-open');
+                detail.setAttribute('role', 'row');
+                detail.inner = el('div', 'vp-ef-open-in');
+                detail.inner.setAttribute('role', 'cell');
+                detail.appendChild(detail.inner);
+                item.appendChild(detail);
+            }
+            detail.hidden = false;
+            if (details[id] !== undefined) {
+                detail.inner.innerHTML = details[id];
+                return;
+            }
+            detail.inner.textContent = '';
+            detail.inner.appendChild(el('span', 'vp-ef-wait', S.loading));
+            fetch(host.dataset.vpEfUrl + '?row=' + encodeURIComponent(id), {
+                credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest'}
+            }).then(function (response) {
+                if (!response.ok) {
+                    throw new Error(String(response.status));
+                }
+                return response.text();
+            }).then(function (markup) {
+                details[id] = markup;
+                if (openRows[id] && detail.isConnected) {
+                    detail.inner.innerHTML = markup;
+                }
+            }).catch(function () {
+                detail.inner.textContent = S.failed;
+            });
+        }
+
+        function toggleRow(item) {
+            var id = item.dataset.vpEfId;
+            if (openRows[id]) {
+                delete openRows[id];
+                item.classList.remove('is-open');
+                item.querySelector('.vp-ef-row').setAttribute('aria-expanded', 'false');
+                var detail = item.querySelector('.vp-ef-open');
+                if (detail) {
+                    detail.hidden = true;
+                }
+                return;
+            }
+            openRows[id] = true;
+            showDetail(item, id);
+        }
+
+        function toggleTopic(sec) {
+            var id = sec.dataset.vpEfTopic;
+            collapsed[id] = !collapsed[id];
+            var band = sec.querySelector('.vp-ef-band');
+            var stuck = sec.getBoundingClientRect().top < band.getBoundingClientRect().top - 1;
+            sec.classList.toggle('is-collapsed', collapsed[id]);
+            band.setAttribute('aria-expanded', collapsed[id] ? 'false' : 'true');
+            band.title = collapsed[id] ? S.showTopic : S.hideTopic;
+            if (stuck) {
+                var bandTop = parseFloat(wrap.style.getPropertyValue('--vp-ef-band-top')) || 0;
+                window.scrollBy(0, sec.getBoundingClientRect().top - bandTop);
+            }
+        }
+
+        function resetFilters() {
+            filter.text = filter.topic = filter.module = '';
+            input.value = '';
+            topics.forEach(function (t) {
+                Object.keys(t.kinds).forEach(function (k) { delete t.kinds[k]; });
+            });
+            refilter();
+        }
+
+        wrap.addEventListener('click', function (e) {
+            if (e.target.closest('[data-vp-ne-pick]')) {
+                return;
+            }
+            var chip = e.target.closest('[data-vp-ef-tchip]');
+            if (chip) {
+                filter.topic = filter.topic === chip.dataset.vpEfTchip ? '' : chip.dataset.vpEfTchip;
+                refilter();
+                return;
+            }
+            var kind = e.target.closest('[data-vp-ef-kind]');
+            if (kind) {
+                var topic = byId[kind.closest('.vp-ef-topic').dataset.vpEfTopic];
+                var k = kind.dataset.vpEfKind;
+                if (topic.kinds[k]) {
+                    delete topic.kinds[k];
+                } else {
+                    topic.kinds[k] = true;
+                }
+                topic.matched = Object.keys(topic.kinds).length
+                    ? topic.base.filter(function (r) { return topic.kinds[r.kindText]; })
+                    : topic.base;
+                shownOf[topic.t.id] = FIRST_ROWS;
+                clearAll.hidden = !filtered() && !topics.some(function (t) { return Object.keys(t.kinds).length; });
+                var again = redrawTopic(topic).querySelector('[data-vp-ef-kind="' + esc(k) + '"]');
+                if (again) {
+                    again.focus({preventScroll: true});
+                }
+                return;
+            }
+            var step = e.target.closest('[data-vp-ef-step]');
+            if (step) {
+                var t = byId[step.closest('.vp-ef-topic').dataset.vpEfTopic];
+                var what = step.dataset.vpEfStep;
+                var shown = shownOf[t.t.id] || FIRST_ROWS;
+                shownOf[t.t.id] = what === 'all' ? t.matched.length
+                    : what === 'fewer' ? FIRST_ROWS : shown + STEP_ROWS;
+                var sec = redrawTopic(t);
+                if (what === 'fewer') {
+                    var r = sec.getBoundingClientRect();
+                    if (r.bottom < 0 || r.top > window.innerHeight) {
+                        sec.scrollIntoView({block: 'start'});
+                    }
+                }
+                return;
+            }
+            if (e.target.closest('[data-vp-ef-clear]')) {
+                resetFilters();
+                return;
+            }
+            var band = e.target.closest('.vp-ef-band');
+            if (band) {
+                toggleTopic(band.closest('.vp-ef-topic'));
+                return;
+            }
+            var row = e.target.closest('.vp-ef-row');
+            if (row && !(window.getSelection && String(window.getSelection()).length)) {
+                toggleRow(row.closest('.vp-ef-item'));
+            }
+        });
+
+        wrap.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') {
+                return;
+            }
+            if (e.target.classList.contains('vp-ef-row')) {
+                e.preventDefault();
+                toggleRow(e.target.closest('.vp-ef-item'));
+            } else if (e.target.classList.contains('vp-ef-band')) {
+                e.preventDefault();
+                toggleTopic(e.target.closest('.vp-ef-topic'));
+            }
+        });
+
+        var typing = null;
+        input.addEventListener('input', function () {
+            clearTimeout(typing);
+            clearText.hidden = !input.value;
+            typing = setTimeout(function () {
+                var text = input.value.trim().toLowerCase();
+                if (text !== filter.text) {
+                    filter.text = text;
+                    refilter();
+                }
+            }, 140);
+        });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && input.value) {
+                e.stopPropagation();
+                input.value = '';
+                filter.text = '';
+                refilter();
+            }
+        });
+        clearText.addEventListener('click', function () {
+            input.value = '';
+            filter.text = '';
+            refilter();
+            input.focus();
+        });
+        clearAll.addEventListener('click', resetFilters);
+        pickAll.addEventListener('click', doPickAll);
+        document.addEventListener('vp-ne-change', function () {
+            if (wrap.isConnected) {
+                paintPickAll();
+            }
+        });
+
+        function syncSticky() {
+            var topH = top.offsetHeight;
+            if (!topH) {
+                return;
+            }
+            var t = stickTop();
+            var band = body.querySelector('.vp-ef-band');
+            wrap.style.setProperty('--vp-ef-top', t + 'px');
+            wrap.style.setProperty('--vp-ef-band-top', (t + topH) + 'px');
+            wrap.style.setProperty('--vp-ef-row-top', (t + topH + (band ? band.offsetHeight : 0)) + 'px');
+        }
+
+        var lastWidth = 0;
+        if (window.ResizeObserver) {
+            new ResizeObserver(function () {
+                syncSticky();
+                var w = wrap.offsetWidth;
+                if (w && (w !== lastWidth || chipsDirty)) {
+                    lastWidth = w;
+                    fitAll();
+                }
+            }).observe(wrap);
+        }
+
+        load(data);
+
+        return {
+            // Narrow to one module, as Summary's "View findings" asks.
+            only: function (module) {
+                filter.text = filter.topic = '';
+                filter.module = module;
+                input.value = '';
+                refilter();
+                var r = wrap.getBoundingClientRect();
+                if (r.top < stickTop() || r.top > window.innerHeight) {
+                    window.scrollBy(0, r.top - stickTop() - 8);
+                }
+            },
+            shown: function () {
+                syncSticky();
+                if (chipsDirty) {
+                    fitAll();
+                }
+            },
+            // The stored answers changed: keep the reader's filters and open rows.
+            load: function (next) {
+                details = {};
+                load(next);
+            }
+        };
+    }
+
+    /**
+     * Read the stored answers again after a run: the status line, the
+     * Findings rows and their count.
+     *
+     * @param {Element} panel
+     * @return {Promise}
+     */
+    function refresh(panel) {
+        var host = panel.querySelector('[data-vp-ef]');
+        if (!host || !host.dataset.vpEfRefresh) {
+            return Promise.resolve();
+        }
+        return fetch(host.dataset.vpEfRefresh, {
+            credentials: 'same-origin',
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error(String(response.status));
+            }
+            return response.text();
+        }).then(function (markup) {
+            var doc = new DOMParser().parseFromString(markup, 'text/html');
+            var fresh = doc.querySelector('[data-vp-ef-fresh]');
+            var script = fresh ? fresh.querySelector('[data-vp-ef-data]') : null;
+            if (!script) {
+                return;
+            }
+            var status = fresh.querySelector('[data-vp-e-status]');
+            var mine = panel.querySelector('[data-vp-e-status]');
+            if (status && mine) {
+                mine.innerHTML = status.innerHTML;
+            }
+            host.querySelector('[data-vp-ef-data]').textContent = script.textContent;
+            var data = readData(host);
+            if (!data) {
+                return;
+            }
+            var count = panel.querySelector('[data-vp-ef-count]');
+            if (count) {
+                count.textContent = num(data.total);
+            }
+            if (host.vpEf) {
+                host.vpEf.load(data);
+            }
+        }).catch(function () { /* the list keeps what it had */ });
+    }
+
+    /**
+     * Open Findings narrowed to one module's rows, when it has any.
+     *
+     * @param {Element} panel
+     * @param {string} module
+     * @return {boolean} False when the module lists no row
+     */
+    function only(panel, module) {
+        var host = panel.querySelector('[data-vp-ef]');
+        var data = host ? readData(host) : null;
+        if (!data || !data.modules.some(function (m) { return m.module === module && m.rows > 0; })) {
+            return false;
+        }
+        mount(panel);
+        if (host.vpEf) {
+            host.vpEf.only(module);
+        }
+        return true;
+    }
+
+    window.VP = window.VP || {};
+    window.VP.findings = {control: control, mount: mount, refresh: refresh, only: only};
+})();

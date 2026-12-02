@@ -216,6 +216,7 @@ $headerExtra .= $service['reachable']
      data-vp-e-a-rows="<?= h(__('No summary for this answer. Open the'
         . ' module to see what it returned.')) ?>"
      data-vp-e-a-open="<?= h(__('View findings')) ?>"
+     data-vp-e-running="<?= h(__('Running %1$s of %2$s…')) ?>"
      <?php
      /*
       * **The plan travels with the panel that acts on it** (phase 11
@@ -390,58 +391,110 @@ $headerExtra .= $service['reachable']
     <?php else: ?>
 
         <?php
-        /*
-         * The status line: what answered, what failed, how old the oldest
-         * answer is. Modules never asked are not failures.
-         */
-        $answered = $failed = 0;
-        $oldest = null;
-        foreach ($modules as $module) {
-            $stored = isset($module['stored']) ? $module['stored'] : null;
-            if ($stored === null || empty($stored['held'])) {
-                continue;
-            }
-            if (in_array($stored['state'], array('ok', 'silent'), true)) {
-                $answered++;
-                $oldest = $oldest === null ? (int)$stored['age'] : max($oldest, (int)$stored['age']);
-            } elseif (in_array($stored['state'], array('error', 'timeout', 'refused', 'unreachable'), true)) {
-                $failed++;
-            }
-        }
         $findings = isset($profile['findings']) ? $profile['findings'] : array(
             'rows' => array(), 'topics' => array(), 'modules' => array(), 'total' => 0,
         );
-        $topicNames = array();
-        foreach ($findings['topics'] as $topic) {
-            $topicNames[$topic['id']] = $topic['kind'] === 'type'
-                ? $topic['name']
-                : ucfirst(str_replace('-', ' ', $topic['name']));
-        }
         $startView = empty($held) ? 'sources' : 'summary';
+        $canPick = $this->Acl->canAccess('values', 'newEvent');
+        $as = $this->request->query('as');
+        $asQuery = is_string($as) && $as !== '' ? '?as=' . rawurlencode($as) : '';
         ?>
         <div class="vp-e-frame" data-vp-e-frame>
+            <?php // The header control's and the Findings list's words, read by value-findings.js. ?>
+            <script type="application/json" data-vp-e-strings><?= json_encode(array(
+                'control' => array(
+                    'modules' => __('Modules'),
+                    'modulesTitle' => __('Choose which modules to ask'),
+                    'run' => __('Run'),
+                    'runTitle' => __('Ask the %s selected modules, one after another'),
+                    'runOneTitle' => __('Ask the selected module'),
+                    'runNone' => __('Choose modules to run first'),
+                    'noRun' => $noRun,
+                    'popSelected' => __('%1$s of %2$s selected'),
+                    'selectEvery' => __('Select every module'),
+                    'profileChoice' => __('Your profile’s choice'),
+                    'profileChoiceTitle' => __('Select the %s modules your Analyst Profile preselects'),
+                    'profileTag' => __('profile'),
+                    'profileTagTitle' => __('Preselected by your Analyst Profile. Nothing runs until you press Run.'),
+                    'runTagNow' => __('this run'),
+                    'runTagDone' => __('last run'),
+                    'runTagTitle' => __('Asked by the run you started on this page'),
+                    'groups' => array(
+                        'run' => __('Being asked'),
+                        'ok' => __('Answered'),
+                        'fail' => __('Failed'),
+                        'never' => __('Never asked'),
+                        'other' => __('Other'),
+                    ),
+                    'notShown' => __('+%s not shown: every module is listed under Sources'),
+                ),
+                'findings' => array(
+                    'filterPlaceholder' => __('Filter key and other values'),
+                    'filterLabel' => __('Filter the rows by key value or other value'),
+                    'clearText' => __('Clear the text filter'),
+                    'module' => __('Module'),
+                    'all' => __('All'),
+                    'allModules' => __('All modules'),
+                    'topics' => __('Topics'),
+                    'topicOn' => __('Show only this topic'),
+                    'topicOff' => __('Show every topic again'),
+                    'rows' => __('%s rows'),
+                    'rowsOne' => __('1 row'),
+                    'match' => __('%1$s of %2$s rows match'),
+                    'matchListed' => __('%1$s of %2$s listed rows match'),
+                    'clearFilters' => __('Clear filters'),
+                    'pickAll' => __('Pick all %s'),
+                    'allPicked' => __('All %s picked'),
+                    'pickAllTitle' => __('Pick the %s rows these filters match, shown or not'),
+                    'pickAllSome' => __('Pick the %1$s rows these filters match; %2$s are already picked'),
+                    'unpickAllTitle' => __('Unpick the %s rows these filters match'),
+                    'pickCap' => __('Narrow to %s or fewer to pick all'),
+                    'pickCapTitle' => __('One event takes at most %s findings'),
+                    'colKey' => __('Key value'),
+                    'colKind' => __('Kind'),
+                    'colSources' => __('Sources'),
+                    'colDates' => __('First → last'),
+                    'colOthers' => __('Other values'),
+                    'pick' => __('Pick'),
+                    'listed' => __('%1$s of %2$s listed'),
+                    'listedTitle' => __('This topic ships its first %1$s rows of %2$s; the others are not on this page'),
+                    'shown' => __('%1$s of %2$s shown'),
+                    'shownMatch' => __('%1$s of %2$s matching shown'),
+                    'matchN' => __('%s match'),
+                    'showing' => __('Showing %1$s of %2$s'),
+                    'showingAll' => __('All %s shown'),
+                    'showMore' => __('Show %s more'),
+                    'showAll' => __('Show all %s'),
+                    'showFewer' => __('Show fewer'),
+                    'moreValues' => __('+%s more'),
+                    'moreValuesTitle' => __('%s more values: open the row to read every one'),
+                    'objects' => __('%s objects'),
+                    'objectsTitle' => __('%s objects merged into this row: open it to see each'),
+                    'weak' => __('not correlated'),
+                    'weakTitle' => __('MISP does not correlate on this name: it labels the row but links it to nothing'),
+                    'cut' => __('cut'),
+                    'cutTitle' => __('Shipped cut: the value is longer than 512 bytes'),
+                    'kindTemplate' => __('template'),
+                    'kindTemplateTitle' => __('Objects of a template no Summary widget draws'),
+                    'kindType' => __('attributes'),
+                    'kindTypeTitle' => __('Attributes returned on their own, grouped by type'),
+                    'kinds' => __('Kinds'),
+                    'hideTopic' => __('Hide this topic’s rows'),
+                    'showTopic' => __('Show this topic’s rows'),
+                    'openRow' => __('Open the objects behind this row'),
+                    'loading' => __('Loading…'),
+                    'failed' => __('This finding could not be loaded.'),
+                    'noMatch' => __('No row matches these filters.'),
+                    'noneTitle' => __('Nothing to pick from yet'),
+                    'noneBody' => __('No module has returned anything for this value. Choose modules and press Run: what they return lists here, one row per object.'),
+                    'noneAction' => __('Choose modules'),
+                ),
+            ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
             <div class="vp-e-bar">
-                <div class="vp-e-status" data-vp-e-status>
-                    <?php if ($answered === 0 && $failed === 0): ?>
-                        <span><?= h(__('No answers yet')) ?></span>
-                    <?php else: ?>
-                        <span class="vp-e-status-main"><?= h(sprintf(
-                            __('%1$s of %2$s answered'),
-                            number_format($answered),
-                            number_format(count($modules))
-                        )) ?></span>
-                        <?php if ($failed > 0): ?>
-                            <span class="vp-e-status-bad"><?= h(sprintf(
-                                __n('%s failed', '%s failed', $failed),
-                                number_format($failed)
-                            )) ?></span>
-                        <?php endif; ?>
-                        <?php if ($oldest !== null): ?>
-                            <span><?= h(__('oldest answer')) ?>
-                                <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $oldest)) ?></span>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </div>
+                <div class="vp-e-status" data-vp-e-status><?= $this->element(
+                    'Values/View/value_enrichment_status',
+                    array('modules' => $modules)
+                ) ?></div>
                 <div class="vp-seg vp-e-views" role="tablist" aria-label="<?= h(__('Enrichment views')) ?>">
                     <?php
                     $views = array(
@@ -477,9 +530,6 @@ $headerExtra .= $service['reachable']
                                     . 'Open a module to see every attribute and object it found.'
                                 )) ?></div>
                             </div>
-                            <?php if ($this->Acl->canAccess('values', 'newEvent')): ?>
-                                <?= $this->element('Values/View/value_new_event_pick_all') ?>
-                            <?php endif; ?>
                         </div>
                         <div data-vp-e-allbody></div>
                     </div>
@@ -489,22 +539,13 @@ $headerExtra .= $service['reachable']
             <div class="vp-e-viewpane d-none" data-vp-e-viewpane="findings" role="tabpanel"
                  data-vp-ef
                  data-vp-ef-url="<?= h($baseurl . '/values/viewEnrichmentFinding/' . $valueB64) ?>"
-                 data-vp-ef-none="<?= h(__('No findings yet. Run a module to see what it returns.')) ?>"
-                 <?php if ($this->Acl->canAccess('values', 'newEvent')): ?>
-                 data-vp-ef-pick="<?= h(__('Pick')) ?>"
-                 <?php endif; ?>
-                 data-vp-ef-show-all="<?= h(__('Show all %s')) ?>"
-                 data-vp-ef-loading="<?= h(__('Loading…')) ?>"
-                 data-vp-ef-failed="<?= h(__('This finding could not be loaded.')) ?>">
-                <script type="application/json" data-vp-ef-data><?= json_encode(array(
+                 data-vp-ef-refresh="<?= h($baseurl . '/values/viewEnrichmentFindings/' . $valueB64 . $asQuery) ?>"
+                 data-vp-ef-items="<?= h($baseurl . '/values/viewEnrichmentItems/' . $valueB64 . $asQuery) ?>"
+                 <?= $canPick ? 'data-vp-ef-pick' : '' ?>>
+                <?= $this->element('Values/View/value_enrichment_findings', array(
                     'value' => $profile['value'],
-                    'total' => $findings['total'],
-                    'topics' => array_map(function ($topic) use ($topicNames) {
-                        return $topic + array('label' => $topicNames[$topic['id']]);
-                    }, $findings['topics']),
-                    'modules' => $findings['modules'],
-                    'rows' => $findings['rows'],
-                ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+                    'findings' => $findings,
+                )) ?>
                 <div class="vp-ef-root" data-vp-ef-root></div>
             </div>
 

@@ -18,6 +18,7 @@ App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
 App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
+App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentRun', 'Model');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
@@ -14760,6 +14761,81 @@ class ValueIntelligence extends AppModel
         foreach ($out['sources'] as $i => $source) {
             $list = $lists[$source['kind']];
             $out['sources'][$i]['item'] = $known[$list][$at[$source['kind']]++];
+        }
+        return $out;
+    }
+
+    /**
+     * The Findings rows and the module states, read again from the store
+     * once a run has changed it. Asks no module.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As `forEnrichment`
+     * @return array `value`, `enrichment`, `findings`
+     */
+    public function forEnrichmentFindings(array $user, $value,
+        array $options = array()
+    ) {
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        return array(
+            'value' => $value,
+            'enrichment' => $catalogue,
+            'findings' => ValueFindingsTool::build(
+                $runs,
+                $value,
+                ValueRendererTool::byTemplate(),
+                $this->enrichmentShapeOrder($catalogue)
+            ),
+        );
+    }
+
+    /**
+     * Picked findings as a collection takes them, looked up by fingerprint
+     * in the stored answers. Findings picked from the list carry no item,
+     * since the list ships rows rather than objects.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options `fps`, fingerprints
+     * @return array fp => item
+     */
+    public function forEnrichmentItems(array $user, $value,
+        array $options = array()
+    ) {
+        $wanted = array();
+        foreach ((array)($options['fps'] ?? array()) as $fp) {
+            if (is_string($fp) && Validation::uuid($fp)) {
+                $wanted[strtolower($fp)] = true;
+            }
+            if (count($wanted) >= ValueNewEventTool::MAX_PICKS) {
+                break;
+            }
+        }
+        if (empty($wanted)) {
+            return array();
+        }
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $out = array();
+        foreach ($this->enrichmentStored($user, $value, $catalogue) as $run) {
+            if ($run === null || ($run['state'] ?? null) !== 'ok') {
+                continue;
+            }
+            foreach (ValueNewEventTool::index($run, $value) as $fp => $hit) {
+                if (isset($wanted[$fp]) && !isset($out[$fp])) {
+                    $out[$fp] = ValueNewEventTool::memberItem(
+                        $hit['item'],
+                        $hit['kind'],
+                        $run['module'],
+                        $run['type'],
+                        $value,
+                        (int)($run['ran_at'] ?? time())
+                    );
+                }
+            }
         }
         return $out;
     }

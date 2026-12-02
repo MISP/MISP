@@ -1,12 +1,12 @@
 <?php
 /**
- * The Enrichment tab's module list: select-all and Run on top, then one
- * entry per module (its state dot, description, last answer, whether the
- * profile preselected it), then the modules the profile names that an
- * administrator turned off.
+ * The Enrichment tab's module list under Sources: one entry per module (its
+ * state dot, description, last answer, whether the profile preselected it),
+ * then the modules the profile names that an administrator turned off.
  *
- * The checkbox stages a module for Run; the entry itself opens it on the
- * right. value-intelligence.js keeps the dot, the state and the counts.
+ * The entry opens the module on the right. Its checkbox and the Run above
+ * stay hidden: they hold the selection the header's module control shows
+ * and changes. value-intelligence.js keeps the dot, the state and the counts.
  *
  * @var array $enrichment
  * @var bool $canRun
@@ -31,7 +31,7 @@ $chosen = count($picked);
 <div class="vp-e-rail">
     <?php // Sticks under the page header while a long answer scrolls by. ?>
     <div class="vp-e-railinner">
-    <div class="vp-e-railhead">
+    <div class="vp-e-railhead d-none">
         <label class="vp-e-selall">
             <input type="checkbox" class="form-check-input" data-vp-e-select-all
                    <?= $chosen > 0 && $chosen === count($modules) ? 'checked' : '' ?>
@@ -58,8 +58,9 @@ $chosen = count($picked);
             ? array('dot' => 'vp-e-dot-none', 'cls' => '', 'label' => __('never asked'))
             : ValueEnrichmentTool::storedLook($stored['state']);
         ?>
-        <div class="vp-e-railrow" data-vp-e-row="<?= h($module['name']) ?>">
-            <label class="vp-e-selbox">
+        <div class="vp-e-railrow" data-vp-e-row="<?= h($module['name']) ?>"
+             data-vp-e-st="<?= h($stored === null ? 'never' : $stored['state']) ?>">
+            <label class="vp-e-selbox d-none">
                 <input type="checkbox" class="form-check-input"
                        data-vp-e-select="<?= h($module['name']) ?>"
                        data-vp-e-seltype="<?= h($runType) ?>"

@@ -4309,153 +4309,9 @@
             // Cells laid out while hidden measured nothing.
             panel.querySelectorAll('[data-vp-e-allbody] .vp-e-shape')
                 .forEach(markEnrichCellMore);
-        } else if (view === 'findings') {
-            initFindings(panel);
+        } else if (view === 'findings' && window.VP.findings) {
+            window.VP.findings.mount(panel);
         }
-    }
-
-    /**
-     * The Findings view, drawn from the payload the fragment carries:
-     * per topic, each row's key value, kind, sources and dates; a row
-     * opens its objects and can be picked.
-     *
-     * @param {Element} panel
-     */
-    function initFindings(panel) {
-        var host = panel.querySelector('[data-vp-ef]');
-        var root = host ? host.querySelector('[data-vp-ef-root]') : null;
-        if (!root || root.dataset.vpEfReady === '1') {
-            return;
-        }
-        root.dataset.vpEfReady = '1';
-        var data;
-        try {
-            data = JSON.parse(host.querySelector('[data-vp-ef-data]').textContent);
-        } catch (e) {
-            return;
-        }
-        var s = host.dataset;
-        if (!data.rows.length) {
-            var none = document.createElement('div');
-            none.className = 'vp-e-cold-prose p-3';
-            none.textContent = s.vpEfNone || '';
-            root.appendChild(none);
-            return;
-        }
-        var asked = {};
-        data.modules.forEach(function (module) {
-            asked[module.module] = module.type;
-        });
-        var day = function (at) {
-            return at ? new Date(at * 1000).toISOString().slice(0, 10) : '';
-        };
-        var byTopic = {};
-        data.rows.forEach(function (row) {
-            (byTopic[row.topic] = byTopic[row.topic] || []).push(row);
-        });
-        data.topics.forEach(function (topic) {
-            var section = document.createElement('section');
-            section.className = 'vp-ef-topic';
-            var head = document.createElement('div');
-            head.className = 'vp-e-group';
-            head.textContent = topic.label + ' · ' + topic.total.toLocaleString();
-            section.appendChild(head);
-            var list = document.createElement('div');
-            list.className = 'vp-ef-list';
-            (byTopic[topic.id] || []).forEach(function (row, i) {
-                var item = document.createElement('div');
-                item.className = 'vp-ef-row' + (i >= 25 ? ' d-none' : '');
-                item.dataset.vpEfRow = row.id;
-                if (row.pick) {
-                    item.dataset.vpNeFp = row.pick.fp;
-                    item.dataset.vpNeModule = row.pick.module;
-                    item.dataset.vpNeType = asked[row.pick.module] || '';
-                }
-                var line = document.createElement('button');
-                line.type = 'button';
-                line.className = 'vp-ef-line';
-                line.dataset.vpEfOpen = row.id;
-                var key = document.createElement('span');
-                key.className = 'vp-ef-key';
-                key.textContent = row.key ? (row.key.label || row.key.value) : row.template;
-                var kind = document.createElement('span');
-                kind.className = 'vp-ef-kind';
-                kind.textContent = (row.template || row.kind || '')
-                    + (row.record ? ' · ' + row.record : '');
-                var from = document.createElement('span');
-                from.className = 'vp-ef-from';
-                from.textContent = row.sources.join(', ');
-                var when = document.createElement('span');
-                when.className = 'vp-ef-when';
-                when.textContent = row.first || row.last
-                    ? day(row.first) + ' → ' + day(row.last) : '';
-                line.append(key, kind, from, when);
-                item.appendChild(line);
-                if (s.vpEfPick) {
-                    var pick = document.createElement('button');
-                    pick.type = 'button';
-                    pick.className = 'btn btn-sm btn-outline-primary vp-ne-pick';
-                    pick.dataset.vpNePick = '';
-                    pick.innerHTML = '<i class="fas fa-plus" aria-hidden="true"></i>';
-                    var label = document.createElement('span');
-                    label.dataset.vpNePickLabel = '';
-                    label.textContent = s.vpEfPick;
-                    pick.appendChild(label);
-                    item.appendChild(pick);
-                }
-                list.appendChild(item);
-            });
-            section.appendChild(list);
-            if (topic.listed > 25) {
-                var all = document.createElement('button');
-                all.type = 'button';
-                all.className = 'btn btn-link vp-e-showall';
-                all.dataset.vpEfAll = '';
-                all.textContent = (s.vpEfShowAll || '%s').replace(
-                    '%s', topic.listed.toLocaleString()
-                );
-                section.appendChild(all);
-            }
-            root.appendChild(section);
-        });
-    }
-
-    /**
-     * Open or shut one finding's objects, fetched once from the store.
-     *
-     * @param {Element} button
-     */
-    function toggleFinding(button) {
-        var row = button.closest('[data-vp-ef-row]');
-        var host = button.closest('[data-vp-ef]');
-        if (!row || !host) {
-            return;
-        }
-        var detail = row.querySelector('.vp-ef-detail-slot');
-        if (detail) {
-            detail.classList.toggle('d-none');
-            return;
-        }
-        detail = document.createElement('div');
-        detail.className = 'vp-ef-detail-slot';
-        detail.textContent = host.dataset.vpEfLoading || '';
-        row.appendChild(detail);
-        fetch(host.dataset.vpEfUrl + '?row=' + encodeURIComponent(row.dataset.vpEfRow), {
-            credentials: 'same-origin',
-            headers: {'X-Requested-With': 'XMLHttpRequest'}
-        })
-            .then(function (response) {
-                if (!response.ok) {
-                    throw new Error(String(response.status));
-                }
-                return response.text();
-            })
-            .then(function (markup) {
-                detail.innerHTML = markup;
-            })
-            .catch(function () {
-                detail.textContent = host.dataset.vpEfFailed || '';
-            });
     }
 
     /**
@@ -4547,6 +4403,7 @@
         if (!row) {
             return;
         }
+        row.dataset.vpESt = state;
         var spec = ENRICH_STATES[state] || ENRICH_UNKNOWN;
         // A kept answer says how old it is, as the answer's own head does.
         var age = result ? result.querySelector('.vp-e-res-age') : null;
@@ -4622,6 +4479,10 @@
             return Promise.resolve(false);
         }
         setEnrichState(panel, name, 'running');
+        panel.vpEAsking = (panel.vpEAsking || 0) + 1;
+        if (mode !== 'stored') {
+            panel.vpEChanged = true;
+        }
 
         var body = new URLSearchParams();
         body.set('data[_Token][key]', panel.dataset.vpEToken || '');
@@ -4675,7 +4536,30 @@
                  */
                 setEnrichState(panel, name, 'unreachable');
                 return false;
+            })
+            .then(function (ok) {
+                panel.vpEAsking--;
+                settleEnrich(panel);
+                return ok;
             });
+    }
+
+    /**
+     * Once no module is being asked, read the store again for the
+     * Findings list and the status line, if a run may have changed it. A
+     * run of several asks one module after another, so this waits a turn
+     * for the next one to start.
+     *
+     * @param {Element} panel
+     */
+    function settleEnrich(panel) {
+        window.setTimeout(function () {
+            if (panel.vpEAsking > 0 || !panel.vpEChanged || !window.VP.findings) {
+                return;
+            }
+            panel.vpEChanged = false;
+            window.VP.findings.refresh(panel);
+        }, 0);
     }
 
     /**
@@ -4772,8 +4656,10 @@
         picked.reduce(function (chain, one, i) {
             return chain.then(function () {
                 if (label) {
-                    label.textContent = 'Running ' + (i + 1)
-                        + ' of ' + picked.length + '…';
+                    label.textContent = (panel.dataset.vpERunning
+                        || 'Running %1$s of %2$s…')
+                        .replace('%1$s', i + 1)
+                        .replace('%2$s', picked.length);
                 }
                 return enrichAsk(panel, one.name, one.type);
             });
@@ -4782,8 +4668,11 @@
             panel.querySelectorAll('[data-vp-e-select]')
                 .forEach(function (box) { box.checked = false; });
             refreshEnrichTray(panel);
-            // The merged pane is the point of running several.
-            pickEnrichModule(panel, '__all');
+            // From one module's answer, the point of running several is all of them.
+            var on = panel.querySelector('[data-vp-e-view].active');
+            if (!on || on.dataset.vpEView === 'sources') {
+                pickEnrichModule(panel, '__all');
+            }
         });
     }
 
@@ -4906,7 +4795,7 @@
             var open = document.createElement('button');
             open.type = 'button';
             open.className = 'vp-e-allopen';
-            open.dataset.vpEPick = name;
+            open.dataset.vpEFindings = name;
             open.textContent = panel.dataset.vpEAOpen || 'View findings';
             group.appendChild(open);
             body.appendChild(group);
@@ -5017,34 +4906,6 @@
         head.textContent = title.replace('%s', groups);
     }
 
-    /**
-     * Load the stored answers whose rows are not on the page yet, as
-     * *Show the answer* does: no module is asked. One at a time, since
-     * each request spends the use-once token the previous one returned.
-     *
-     * @param {Element} panel
-     * @return {Promise}
-     */
-    function loadStoredAnswers(panel) {
-        var buttons = [...panel.querySelectorAll('[data-vp-e-pane][data-vp-e-held]')]
-            .filter(function (pane) {
-                return !pane.querySelector('[data-vp-e-result]');
-            })
-            .map(function (pane) {
-                return pane.querySelector('[data-vp-e-run][data-vp-e-mode="stored"]');
-            })
-            .filter(function (button) {
-                return button && !button.disabled;
-            });
-        return buttons.reduce(function (chain, button) {
-            return chain.then(function () {
-                return enrichAsk(panel, button.dataset.vpERun,
-                    button.dataset.vpEType, 'stored');
-            });
-        }, Promise.resolve());
-    }
-    window.VP = window.VP || {};
-    window.VP.enrich = { loadStored: loadStoredAnswers };
 
     /**
      * Open or shut one object's attribute table: an object drawn as the
@@ -6045,6 +5906,9 @@
             : [];
         panels.forEach(function (panel) {
             refreshEnrichTray(panel);
+            if (window.VP.findings) {
+                window.VP.findings.control(panel);
+            }
             /*
              * The merged pane, built from the answers the server drew
              * into the panes. No request and no state of its own — it
@@ -6630,18 +6494,15 @@
             return true;
         }
 
-        var finding = event.target.closest('[data-vp-ef-open]');
-        if (finding) {
-            toggleFinding(finding);
-            return true;
-        }
-
-        var findingsAll = event.target.closest('[data-vp-ef-all]');
-        if (findingsAll) {
-            findingsAll.closest('.vp-ef-topic')
-                .querySelectorAll('.vp-ef-row.d-none')
-                .forEach(function (row) { row.classList.remove('d-none'); });
-            findingsAll.remove();
+        var findings = event.target.closest('[data-vp-e-findings]');
+        if (findings) {
+            var host = findings.closest('[data-vp-enrich]');
+            var name = findings.dataset.vpEFindings;
+            showEnrichView(host, 'findings');
+            if (!window.VP.findings || !window.VP.findings.only(host, name)) {
+                // An answer that lists no row is read in its own pane.
+                openEnrichModule(host, name);
+            }
             return true;
         }
 

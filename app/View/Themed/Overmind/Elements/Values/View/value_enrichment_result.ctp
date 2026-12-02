@@ -346,9 +346,6 @@ $manyObjects = count($run['objects']) > 1;
         </span>
         <?php if ($answered): ?>
             <span class="vp-e-res-acts">
-                <?php if ($canPick && $state === 'ok'): ?>
-                    <?= $this->element('Values/View/value_new_event_pick_all') ?>
-                <?php endif; ?>
                 <?= $this->element('Values/View/value_enrichment_button', array(
                     'module' => array('name' => $run['module'], 'type' => $run['type']),
                     'canRun' => true,

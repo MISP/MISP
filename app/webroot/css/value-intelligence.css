@@ -6888,60 +6888,7 @@ tr.vp-rel-k-external > td:first-child {
     display: none;
 }
 
-/* The Findings list. */
-.vp-ef-topic {
-    padding: .25rem .9rem .75rem;
-}
-
-.vp-ef-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: .5rem;
-    border-bottom: 1px solid var(--bs-border-color-translucent);
-}
-
-.vp-ef-line {
-    display: grid;
-    flex: 1 1 0;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 13rem;
-    gap: .75rem;
-    min-width: 0;
-    padding: .35rem 0;
-    border: 0;
-    background: none;
-    text-align: left;
-    font-size: .82rem;
-    color: inherit;
-}
-
-.vp-ef-line > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.vp-ef-key {
-    font-family: var(--bs-font-monospace);
-    font-weight: 600;
-}
-
-.vp-ef-kind,
-.vp-ef-from,
-.vp-ef-when {
-    color: var(--bs-secondary-color);
-}
-
-.vp-ef-when {
-    font-variant-numeric: tabular-nums;
-}
-
-.vp-ef-detail-slot {
-    flex: 1 0 100%;
-    padding: 0 0 .75rem;
-    font-size: .82rem;
-}
-
+/* A finding's detail: each object under the module that returned it. */
 .vp-ef-source + .vp-ef-source {
     margin-top: .75rem;
 }
