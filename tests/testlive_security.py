@@ -1080,6 +1080,25 @@ class TestSecurity(unittest.TestCase):
         with self.__setting(config):
             PyMISP(url, self.test_usr.authkey)
 
+    def test_custom_auth_header(self):
+        external_key = "external" + random()
+        check_response(self.admin_misp_connector.update_user({
+            "external_auth_required": True,
+            "external_auth_key": external_key,
+        }, self.test_usr))
+        try:
+            # Header name as the proxy sends it, and as PHP stores it in $_SERVER
+            for header in ("X-Remote-Auth-Key", "X_REMOTE_AUTH_KEY"):
+                with self.__setting({"Plugin": {"CustomAuth_enable": True, "CustomAuth_header": header}}):
+                    r = requests.get(url + "/users/view/me.json", headers={"X-Remote-Auth-Key": external_key})
+                    r.raise_for_status()
+                    self.assertEqual(self.test_usr.email, r.json()["User"]["email"], header)
+        finally:
+            check_response(self.admin_misp_connector.update_user({
+                "external_auth_required": False,
+                "external_auth_key": "",
+            }, self.test_usr))
+
     def test_user_monitoring_enabled_no_user(self):
         request_logs_before = self.__get_logs(action="request")
 

@@ -1612,6 +1612,10 @@ class AppController extends Controller
             } else {
                 $headerNamespace = '';
             }
+            if ($headerNamespace === 'HTTP_') {
+                // $_SERVER stores headers upper-cased, with "-" as "_"
+                $header = strtoupper(str_replace('-', '_', $header));
+            }
             if (empty($server[$headerNamespace . $header])) {
                 return false;
             }
