@@ -12,8 +12,13 @@
  * marked `data-pgp-list`: initPgpKeyLookup() caps it at four rows and lets the
  * rest scroll, rather than growing the modal past the screen.
  *
- * $keys  array  each ['fingerprint' =>, 'key_id' =>, 'date' =>, 'address' =>],
- *                'address' being every identity the key carries, one per line.
+ * $keys  array  each ['fingerprint' =>, 'key_id' =>, 'date' =>, 'address' =>,
+ *                     'source' =>], 'address' being every identity the key
+ *                carries, one per line. 'source' is 'wkd' or
+ *                'keys.openpgp.org' - colored green/yellow below so a
+ *                domain-published WKD result stands out from a third-party
+ *                keyserver one; the badge text is the real signal, color is
+ *                only a hint on top of it.
  */
 ?>
 <div class="border rounded-3 overflow-hidden">
@@ -38,15 +43,20 @@
             ]);
             // A key usually answers to several addresses, so list them all
             $addresses = empty($key['address']) ? [] : explode("\n", trim($key['address']));
+            $source = $key['source'] ?? '';
+            $sourceBackground = $source === 'wkd' ? 'rgba(25,135,84,.12)' : ($source === 'keys.openpgp.org' ? 'rgba(255,193,7,.15)' : 'transparent');
             ?>
             <button type="button"
                     class="list-group-item list-group-item-action d-flex align-items-center gap-3 text-start"
+                    style="background:<?= h($sourceBackground) ?>;"
                     data-pgp-fingerprint="<?= h($key['fingerprint']) ?>"
                     title="<?= h(__('Use this key')) ?>">
                 <i class="fas fa-key text-primary flex-shrink-0"></i>
                 <span class="flex-grow-1" style="min-width:0;">
                     <code class="text-body d-block" style="font-size:.75rem;"><?= h(chunk_split($key['fingerprint'], 4, ' ')) ?></code>
-                    <span class="text-muted d-block text-truncate" style="font-size:.7rem;"><?= h(implode(' · ', $meta)) ?></span>
+                    <span class="text-muted d-block text-truncate" style="font-size:.7rem;">
+                        <?= h(implode(' · ', $meta)) ?><?= $source !== '' ? ' · ' . h($source) : '' ?>
+                    </span>
                     <?php foreach ($addresses as $address): ?>
                         <span class="text-muted d-block text-break" style="font-size:.7rem;"><?= h($address) ?></span>
                     <?php endforeach; ?>
