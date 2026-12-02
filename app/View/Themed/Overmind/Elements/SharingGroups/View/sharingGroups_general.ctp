@@ -1,7 +1,5 @@
 <?php
 $sharingGroup = $sg['SharingGroup'] ?? [];
-$creator = $sg['Organisation'] ?? [];
-$syncOrg = is_array($sharingGroup['sync_org'] ?? null) ? $sharingGroup['sync_org'] : [];
 
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
@@ -31,22 +29,6 @@ $flags = [
     ],
 ];
 
-$orgRow = function (array $organisation, $role) use ($baseurl, $tileStyle) {
-    if (empty($organisation['name'])) {
-        return '';
-    }
-    return sprintf(
-        '<div class="d-flex align-items-center gap-2 min-w-0" style="flex:1 1 13rem;">'
-        . '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-3 border bg-body-tertiary overflow-hidden" style="%s">%s</span>'
-        . '<div class="min-w-0"><a class="d-block fw-semibold lh-sm text-truncate text-decoration-none" href="%s">%s</a>'
-        . '<div class="small text-body-secondary text-truncate">%s</div></div></div>',
-        $tileStyle,
-        $this->OrgImg->getOrgLogoV2($organisation, 20, false) ?: '<i class="fas fa-building text-body-secondary"></i>',
-        h($baseurl . '/organisations/view/' . $organisation['id']),
-        h($organisation['name']),
-        h($role)
-    );
-};
 ?>
 <div class="card mb-3 shadow-sm" data-tour="sharing-group-general">
     <div class="card-body py-2 d-flex flex-column gap-3">
@@ -84,14 +66,6 @@ $orgRow = function (array $organisation, $role) use ($baseurl, $tileStyle) {
                         </div>
                     </div>
                 <?php endforeach; ?>
-            </div>
-        </div>
-
-        <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Provenance') ?></div>
-            <div class="d-flex flex-wrap row-gap-2 column-gap-3">
-                <?= $orgRow($creator, __('Creator')) ?>
-                <?= $orgRow($syncOrg, __('Synchronised by')) ?>
             </div>
         </div>
 

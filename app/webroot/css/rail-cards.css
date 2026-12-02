@@ -71,6 +71,7 @@
 }
 .rcard-head-link i { font-size: .625rem; }
 .rcard-head-link:hover { text-decoration: underline; }
+.rcard-head-aside { flex: none; font-size: .75rem; color: var(--bs-secondary-color); white-space: nowrap; }
 
 .rcard-body {
   display: flex;

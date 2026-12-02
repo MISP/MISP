@@ -7,12 +7,20 @@
  *                            carries the reader's grade when `$orgGrading` is set
  *   $org           array     the owner; named as holding the record when it
  *                            differs from the creator
+ *   $orgRole       string    what `$org` is to the record, %s its name (default
+ *                            "held here by %s"); given, `$org` is named even
+ *                            when it is the creator
  *   $user          array     the creating user, shown when it carries an email
  *   $contributors  array     organisations that proposed changes, id => name,
  *                            or id => ['name', 'uuid'] to colour their
  *                            monograms as the indexes do
  *   $distribution  int|null  0-5
  *   $sharingGroup  array     the sharing group at level 4 (`org_count` adds a chip)
+ *   $reach         array     for a record that is itself a way to share (a
+ *                            sharing group): what it reaches, drawn in the
+ *                            distribution's place with that level's look:
+ *                            ['level' => 0-5, 'label', 'meta' => [HTML],
+ *                            'chips' => [['icon', 'text', 'title']]]
  *   $link          bool      link the organisations, user and sharing group
  *                            (default true; false for a remote record whose
  *                            ids mean nothing here)
@@ -72,6 +80,21 @@ if (!empty($sharingGroup['name'])) {
 } elseif (!$inheritedFrom) {
     $distributionMeta[] = h($level['sub']);
 }
+$levelChips = [];
+if (isset($sharingGroup['org_count'])) {
+    $levelChips[] = [
+        'icon' => 'fas fa-building',
+        'text' => __n('%s organisation', '%s organisations', $sharingGroup['org_count'], $sharingGroup['org_count']),
+    ];
+}
+if (!empty($reach)) {
+    $distributionMeta = $reach['meta'] ?? [];
+    $level = [
+        'label' => $reach['label'],
+        'sub' => strip_tags(implode(' · ', $distributionMeta)),
+    ] + $this->DistributionLevel->get($reach['level'] ?? 4);
+    $levelChips = $reach['chips'] ?? [];
+}
 
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
@@ -104,8 +127,8 @@ $meta = [];
 if (!empty($orgNote)) {
     $meta[] = h($orgNote);
 }
-if (!$sameOrg && !empty($orgc['name']) && !empty($org['name'])) {
-    $meta[] = __('held here by %s', $orgLink($org, 'fw-semibold text-reset'));
+if (!empty($orgc['name']) && !empty($org['name']) && (!$sameOrg || isset($orgRole))) {
+    $meta[] = sprintf($orgRole ?? __('held here by %s'), $orgLink($org, 'fw-semibold text-reset'));
 }
 if (!empty($user['email'])) {
     $meta[] = __('created by %s', $link && !empty($user['id'])
@@ -277,12 +300,12 @@ if (!empty($outliers)) {
                         </div>
                     </div>
                 </div>
-                <?php if (isset($sharingGroup['org_count'])): ?>
-                    <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal flex-shrink-0">
-                        <i class="fas fa-building me-1 opacity-50"></i>
-                        <?= h(__n('%s organisation', '%s organisations', $sharingGroup['org_count'], $sharingGroup['org_count'])) ?>
+                <?php foreach ($levelChips as $chip): ?>
+                    <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal flex-shrink-0"<?= empty($chip['title']) ? '' : ' title="' . h($chip['title']) . '"' ?>>
+                        <i class="<?= h($chip['icon']) ?> me-1 opacity-50"></i>
+                        <?= h($chip['text']) ?>
                     </span>
-                <?php endif; ?>
+                <?php endforeach; ?>
             </div>
             <?= $outlierRow ?>
         </div>

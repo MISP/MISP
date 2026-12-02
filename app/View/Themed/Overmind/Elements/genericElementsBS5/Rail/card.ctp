@@ -7,7 +7,8 @@
  *                       A lazy card is fetched once for every tab it sits on,
  *                       so the page drops that link once it lands.
  *
- * The body is the element named after the card's shape.
+ * The body is the element named after the card's shape, or for an `element`
+ * card the element it names.
  */
 $tab = $tab ?? null;
 $link = $this->RailCard->headerLink($card, $tab);
@@ -32,6 +33,8 @@ if ($card['shape'] === 'status') {
                 null,
                 ['data-hide-on-own-tab' => '']
             ) ?>
+        <?php elseif (!empty($card['aside'])): ?>
+            <span class="rcard-head-aside"><?= h($card['aside']) ?></span>
         <?php endif; ?>
     </div>
     <div class="rcard-body p-3">
@@ -41,7 +44,7 @@ if ($card['shape'] === 'status') {
                 <p class="rcard-empty-text"><?= h($card['empty'] ?? '') ?></p>
             </div>
         <?php else: ?>
-            <?= $this->element('genericElementsBS5/Rail/' . $card['shape'], [
+            <?= $this->element($card['shape'] === 'element' ? $card['element'] : 'genericElementsBS5/Rail/' . $card['shape'], [
                 'card' => $card,
                 'tab' => $tab,
             ]) ?>

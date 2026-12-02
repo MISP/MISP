@@ -88,6 +88,8 @@ class RailCardHelper extends AppHelper
                 return empty($card['headline']['count']);
             case 'facts':
                 return empty($this->factRows($card));
+            case 'element':
+                return !empty($card['blank']);
         }
         return false;
     }

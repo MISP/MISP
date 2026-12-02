@@ -573,10 +573,18 @@ class SharingGroupsController extends AppController
         $mayModify = $this->SharingGroup->checkIfAuthorisedExtend($this->Auth->user(), $sg['SharingGroup']['id']);
         if ($this->theme === 'Overmind') {
             $user = $this->Auth->user();
+            $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
+            $memberFacts = $instances = [];
+            if (isset($sg['SharingGroupOrg'])) {
+                $memberFacts = $this->__memberFacts($user, $sg);
+                $instances = $this->__instances($user, $sg);
+            }
+            $this->set('memberFacts', $memberFacts);
+            $this->set('instances', $instances);
             $railCards = new SharingGroupRailCards();
             $this->set('railCards', RailCard::byId(array_filter([
                 $railCards->slot('sg-inventory', $sg['SharingGroup']['id']),
-                $railCards->reach($sg),
+                $railCards->reach($sg, $memberFacts, $instances, $user['org_id']),
                 $editable || $mayModify
                     ? $railCards->blueprint($user, $sg, $this->ACL->canUserAccess($user, 'sharingGroupBlueprints', 'view'))
                     : null,
@@ -859,6 +867,175 @@ class SharingGroupsController extends AppController
     /**
      * @return bool
      */
+    /**
+     * What the member list says about each organisation beyond its name:
+     * its profile, how many users it has (when the reader may see the
+     * organisation index) and the events it created in this group that the
+     * reader can see.
+     *
+     * @param array $user
+     * @param array $sg
+     * @return array
+     */
+    private function __memberFacts(array $user, array $sg)
+    {
+        $facts = ['orgs' => [], 'events' => [], 'users' => false];
+        $orgIds = array_values(array_unique(array_map('intval', array_column($sg['SharingGroupOrg'], 'org_id'))));
+        if (empty($orgIds)) {
+            return $facts;
+        }
+        $this->loadModel('Organisation');
+        $fields = ['Organisation.id', 'Organisation.nationality', 'Organisation.sector', 'Organisation.type'];
+        $facts['users'] = $this->ACL->canUserAccess($user, 'organisations', 'index');
+        if ($facts['users']) {
+            $this->Organisation->addCountField('user_count', $this->Organisation->User, ['User.org_id = Organisation.id']);
+            $fields[] = 'Organisation.user_count';
+        }
+        $countries = [];
+        foreach ($this->Organisation->find('all', [
+            'recursive' => -1,
+            'conditions' => ['Organisation.id' => $orgIds],
+            'fields' => $fields,
+        ]) as $org) {
+            $org = $org['Organisation'];
+            $nationality = trim((string)$org['nationality']);
+            if ($nationality !== '' && !array_key_exists($nationality, $countries)) {
+                $countries[$nationality] = $this->Organisation->getCountryCode($nationality);
+            }
+            $facts['orgs'][(int)$org['id']] = [
+                'nationality' => $nationality,
+                'country_code' => $nationality === '' ? null : $countries[$nationality],
+                'sector' => trim((string)$org['sector']),
+                'type' => trim((string)$org['type']),
+                'user_count' => $facts['users'] ? (int)$org['user_count'] : null,
+            ];
+        }
+
+        $this->loadModel('Event');
+        $conditions = ['AND' => [[
+            'Event.distribution' => 4,
+            'Event.sharing_group_id' => (int)$sg['SharingGroup']['id'],
+            'Event.orgc_id' => $orgIds,
+        ]]];
+        $acl = $this->Event->createEventConditions($user);
+        if (!empty($acl)) {
+            $conditions['AND'][] = $acl;
+        }
+        $rows = $this->Event->find('all', [
+            'recursive' => -1,
+            'callbacks' => false,
+            'conditions' => $conditions,
+            'fields' => ['Event.orgc_id', 'COUNT(Event.id) AS event_count', 'MAX(Event.timestamp) AS last_timestamp'],
+            'group' => ['Event.orgc_id'],
+        ]);
+        foreach ($rows as $row) {
+            $facts['events'][(int)$row['Event']['orgc_id']] = [
+                'count' => (int)$row[0]['event_count'],
+                'last' => (int)$row[0]['last_timestamp'],
+            ];
+        }
+        return $facts;
+    }
+
+    /**
+     * Where the group's data goes: this instance, then the connected ones.
+     * A site admin sees every server the group concerns (listed, or run by a
+     * member organisation) with whether a push sends it the group's data, by
+     * SharingGroup::checkIfServerInSG()'s rule; anyone else, the listed ones.
+     *
+     * @param array $user
+     * @param array $sg with SharingGroupOrg and SharingGroupServer
+     * @return array
+     */
+    private function __instances(array $user, array $sg)
+    {
+        $listed = [];
+        foreach ($sg['SharingGroupServer'] ?? [] as $link) {
+            $listed[(int)$link['server_id']] = !empty($link['all_orgs']);
+        }
+        $memberUuids = [];
+        $localMembers = 0;
+        foreach ($sg['SharingGroupOrg'] as $member) {
+            if (!empty($member['Organisation']['uuid'])) {
+                $memberUuids[strtolower($member['Organisation']['uuid'])] = true;
+            }
+            $localMembers += empty($member['Organisation']['local']) ? 0 : 1;
+        }
+        $byList = empty($sg['SharingGroup']['roaming']) && !empty($listed);
+        $result = [
+            'local' => [
+                'listed' => isset($listed[0]),
+                'all_orgs' => !empty($listed[0]),
+                'members' => $localMembers,
+            ],
+            'detailed' => !empty($user['Role']['perm_site_admin']),
+            'servers' => [],
+        ];
+
+        if (!$result['detailed']) {
+            foreach ($sg['SharingGroupServer'] ?? [] as $link) {
+                if ((int)$link['server_id'] === 0) {
+                    continue;
+                }
+                $result['servers'][] = [
+                    'id' => (int)$link['server_id'],
+                    'name' => $link['Server']['name'] ?? '',
+                    'url' => $link['Server']['url'] ?? '',
+                    'listed' => true,
+                    'all_orgs' => !empty($link['all_orgs']),
+                ];
+            }
+            return $result;
+        }
+
+        $this->loadModel('Server');
+        $memberIds = array_values(array_unique(array_map('intval', array_column($sg['SharingGroupOrg'], 'org_id'))));
+        $or = [];
+        if (count(array_filter(array_keys($listed)))) {
+            $or[] = ['Server.id' => array_values(array_filter(array_keys($listed)))];
+        }
+        if (!empty($memberIds)) {
+            $or[] = ['Server.remote_org_id' => $memberIds];
+        }
+        if (empty($or)) {
+            return $result;
+        }
+        $servers = $this->Server->find('all', [
+            'recursive' => -1,
+            'conditions' => ['OR' => $or],
+            'fields' => ['Server.id', 'Server.name', 'Server.url', 'Server.push', 'Server.pull', 'Server.internal'],
+            'contain' => ['RemoteOrg' => ['fields' => ['RemoteOrg.id', 'RemoteOrg.name', 'RemoteOrg.uuid']]],
+            'order' => ['Server.name'],
+        ]);
+        foreach ($servers as $server) {
+            $id = (int)$server['Server']['id'];
+            $isListed = isset($listed[$id]);
+            $allOrgs = !empty($listed[$id]);
+            $orgIsMember = isset($memberUuids[strtolower($server['RemoteOrg']['uuid'] ?? '')]);
+            if ($byList && $isListed && $allOrgs) {
+                $verdict = 'all';
+            } elseif ($orgIsMember && (!$byList || $isListed || !empty($server['Server']['internal']))) {
+                $verdict = 'member';
+            } elseif ($byList && !$isListed) {
+                $verdict = 'unlisted';
+            } else {
+                $verdict = 'not_member';
+            }
+            $result['servers'][] = [
+                'id' => $id,
+                'name' => $server['Server']['name'],
+                'url' => $server['Server']['url'],
+                'listed' => $isListed,
+                'all_orgs' => $allOrgs,
+                'push' => !empty($server['Server']['push']),
+                'pull' => !empty($server['Server']['pull']),
+                'remote_org' => $server['RemoteOrg'] ?? [],
+                'verdict' => $verdict,
+            ];
+        }
+        return $result;
+    }
+
     private function __showOrgs()
     {
         return $this->Auth->user()['Role']['perm_sharing_group'] || !Configure::read('Security.hide_organisations_in_sharing_groups');

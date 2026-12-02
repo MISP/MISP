@@ -17,13 +17,15 @@ App::uses('CakeTime', 'Utility');
  *   link   array|null   ['label', 'href'] — a header link, e.g. to a tab
  *   empty  string|null  what the body says when it has nothing to show
  *   note   string|null  a per-instance remark (a setting that is off)
+ *   aside  string|null  plain text at the header's end (a count), where
+ *                       no link takes the place
  *   lazy   bool         the page loads the card after first paint
  *
  * Shape bodies are documented on each constructor.
  */
 class RailCard
 {
-    const SHAPES = ['inventory', 'activity', 'list', 'usage', 'status', 'facts'];
+    const SHAPES = ['inventory', 'activity', 'list', 'usage', 'status', 'facts', 'element'];
 
     const TONES = [null, 'ok', 'info', 'warn', 'danger', 'muted'];
 
@@ -235,6 +237,29 @@ class RailCard
     }
 
     /**
+     * A card whose body only one page draws: the shared frame (header, link,
+     * empty state, note, lazy loading) around the element $element, which
+     * gets the card, its `data` among it.
+     *
+     * @param string $id
+     * @param string $title
+     * @param string $icon
+     * @param string $element the body's element path
+     * @param array $data what the element reads
+     * @param bool $blank the card has nothing to show: its `empty` text instead
+     * @param array $options envelope keys
+     * @return array
+     */
+    public static function element($id, $title, $icon, $element, array $data, $blank, array $options = [])
+    {
+        return self::envelope('element', $id, $title, $icon, $options) + [
+            'element' => (string)$element,
+            'data' => $data,
+            'blank' => (bool)$blank,
+        ];
+    }
+
+    /**
      * A lazy card before it is computed: enough for its placeholder, and the
      * app-relative url the page fetches the rendered card from.
      *
@@ -348,7 +373,7 @@ class RailCard
 
     private static function envelope($shape, $id, $title, $icon, array $options)
     {
-        $unknown = array_diff(array_keys($options), ['link', 'empty', 'note', 'lazy']);
+        $unknown = array_diff(array_keys($options), ['link', 'empty', 'note', 'lazy', 'aside']);
         if (!empty($unknown)) {
             throw new InvalidArgumentException("$id: unknown envelope keys " . implode(', ', $unknown));
         }
@@ -363,6 +388,7 @@ class RailCard
             'link' => $options['link'] ?? null,
             'empty' => $options['empty'] ?? null,
             'note' => $options['note'] ?? null,
+            'aside' => $options['aside'] ?? null,
             'lazy' => !empty($options['lazy']),
         ];
     }
