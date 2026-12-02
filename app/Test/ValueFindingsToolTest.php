@@ -291,6 +291,43 @@ class ValueFindingsToolTest extends TestCase
         $this->assertSame([], ValueFindingsTool::sourcesOf($runs, '8.8.8.8', self::BY_TEMPLATE, 'f000000000000'));
     }
 
+    public function testAllKeepsEveryRowAndNamesEachTemplatesPair(): void
+    {
+        $all = ValueFindingsTool::all($this->eightEights(), '8.8.8.8', self::BY_TEMPLATE,
+            ['geolocation', 'network-ownership', 'resolution-timeline']);
+        $this->assertSame(7, count($all['rows']));
+        $this->assertSame(['time_first', 'time_last'], $all['pairs']['passive-dns']);
+        $this->assertSame(['first-seen', 'last-seen'], $all['pairs']['asn']);
+        $this->assertArrayNotHasKey('whois', $all['pairs'], 'single dates are no pair');
+        $this->assertSame(
+            ['Geolocation', 'Network ownership', 'Resolution timeline', 'Registration'],
+            array_column($all['topics'], 'label')
+        );
+        $this->assertSame($this->build($this->eightEights()), ValueFindingsTool::cap($all));
+    }
+
+    public function testAnObjectsOwnSeenDatesAreItsSpanWhenNoFieldPairs(): void
+    {
+        $runs = [$this->answer('feed', [
+            ['name' => 'domain-ip', 'first_seen' => '2024-01-02T00:00:00Z',
+                'last_seen' => '2024-03-04T00:00:00Z', 'attributes' => [
+                    $this->attr('domain', 'domain', 'seen.example'),
+                ]],
+        ], [
+            ['type' => 'domain', 'value' => 'loose.example', 'correlates' => true,
+                'first_seen' => '2025-05-05T00:00:00Z'],
+        ])];
+        $all = ValueFindingsTool::all($runs, '8.8.8.8', self::BY_TEMPLATE);
+        $byKey = array_column(array_map(function ($row) {
+            return $row + ['k' => $row['key']['value']];
+        }, $all['rows']), null, 'k');
+        $this->assertSame(strtotime('2024-01-02T00:00:00Z'), $byKey['seen.example']['first']);
+        $this->assertSame(strtotime('2024-03-04T00:00:00Z'), $byKey['seen.example']['last']);
+        $this->assertSame(['first_seen', 'last_seen'], $all['pairs']['domain-ip']);
+        $this->assertSame(strtotime('2025-05-05T00:00:00Z'), $byKey['loose.example']['first']);
+        $this->assertArrayNotHasKey('last', $byKey['loose.example']);
+    }
+
     public function testRowIdsAreStableAcrossBuilds(): void
     {
         $a = array_column($this->build($this->eightEights())['rows'], 'id');

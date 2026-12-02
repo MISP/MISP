@@ -710,6 +710,38 @@
     font-weight: 600;
 }
 
+.vp-ef-win {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    height: 1.7rem;
+    padding: 0 .55rem;
+    border: 1px solid color-mix(in srgb, var(--bs-primary) 45%, var(--bs-border-color));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bs-primary) 8%, var(--bs-body-bg));
+    color: var(--bs-emphasis-color);
+    font-size: .76rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.vp-ef-win[hidden] {
+    display: none;
+}
+
+.vp-ef-win .fa-calendar {
+    color: var(--bs-primary);
+}
+
+.vp-ef-win-x {
+    color: var(--bs-secondary-color);
+    font-size: .7rem;
+}
+
+.vp-ef-win:hover .vp-ef-win-x {
+    color: var(--bs-emphasis-color);
+}
+
 .vp-ef-capnote {
     color: var(--bs-warning-text-emphasis);
     font-size: .76rem;

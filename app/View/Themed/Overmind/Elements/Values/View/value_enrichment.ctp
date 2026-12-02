@@ -209,13 +209,6 @@ $headerExtra .= $service['reachable']
      data-vp-e-n-many="<?= h(__('%s elements')) ?>"
      data-vp-e-n-capped="<?= h(__('%1$s of %2$s')) ?>"
      data-vp-e-of="<?= h(__('%1$s of %2$s')) ?>"
-     <?php // All answers' wording, handed over so it is translated once. ?>
-     data-vp-e-a-none="<?= h(__('No answers yet')) ?>"
-     data-vp-e-a-title-one="<?= h(__('Answer from %s module')) ?>"
-     data-vp-e-a-title-many="<?= h(__('Answers from %s modules')) ?>"
-     data-vp-e-a-rows="<?= h(__('No summary for this answer. Open the'
-        . ' module to see what it returned.')) ?>"
-     data-vp-e-a-open="<?= h(__('View findings')) ?>"
      data-vp-e-running="<?= h(__('Running %1$s of %2$s…')) ?>"
      <?php
      /*
@@ -394,6 +387,13 @@ $headerExtra .= $service['reachable']
         $findings = isset($profile['findings']) ? $profile['findings'] : array(
             'rows' => array(), 'topics' => array(), 'modules' => array(), 'total' => 0,
         );
+        $timeline = isset($profile['timeline']) ? $profile['timeline'] : array(
+            'today' => time(), 'range' => array('from' => time(), 'to' => time()),
+            'lanes' => array(), 'asked' => array(), 'record' => null, 'pairs' => new stdClass(),
+        );
+        $summary = isset($profile['summary']) ? $profile['summary'] : array(
+            'shapes' => array(), 'undrawn' => array(), 'textOnly' => array(), 'answered' => 0,
+        );
         $startView = empty($held) ? 'sources' : 'summary';
         $canPick = $this->Acl->canAccess('values', 'newEvent');
         $as = $this->request->query('as');
@@ -488,6 +488,17 @@ $headerExtra .= $service['reachable']
                     'noneTitle' => __('Nothing to pick from yet'),
                     'noneBody' => __('No module has returned anything for this value. Choose modules and press Run: what they return lists here, one row per object.'),
                     'noneAction' => __('Choose modules'),
+                    'window' => __('Dated %1$s – %2$s'),
+                    'windowTitle' => __('Only the rows with a date in this window. Press to list every row again.'),
+                ),
+                'timeline' => array(
+                    'title' => __('Dates in the answers'),
+                    'lane' => __('%1$s · %2$s dated of %3$s · %4$s → %5$s'),
+                    'span' => __('1 span'),
+                    'spans' => __('%s spans'),
+                    'instant' => __('1 single date'),
+                    'instants' => __('%s single dates'),
+                    'none' => __('No answer holds a date MISP can place. Dates inside free text are not read.'),
                 ),
             ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
             <div class="vp-e-bar">
@@ -524,14 +535,23 @@ $headerExtra .= $service['reachable']
                     <div class="vp-e-detail">
                         <div class="vp-e-d-head">
                             <div>
-                                <div class="vp-e-d-title" data-vp-e-allhead><?= h(__('No answers yet')) ?></div>
+                                <div class="vp-e-d-title" data-vp-e-allhead><?= h($summary['answered'] === 0
+                                    ? __('No answers yet')
+                                    : sprintf(
+                                        __n('Answer from %s module', 'Answers from %s modules', $summary['answered']),
+                                        number_format($summary['answered'])
+                                    )) ?></div>
                                 <div class="vp-e-d-desc"><?= h(__(
-                                    'A summary of what each module returned for this value. '
-                                    . 'Open a module to see every attribute and object it found.'
+                                    'What every module returned for this value, one widget per topic. '
+                                    . 'Open a module under Sources to see its own answer.'
                                 )) ?></div>
                             </div>
                         </div>
-                        <div data-vp-e-allbody></div>
+                        <div data-vp-e-allbody><?= $this->element('Values/View/value_enrichment_summary', array(
+                            'value' => $profile['value'],
+                            'timeline' => $timeline,
+                            'summary' => $summary,
+                        )) ?></div>
                     </div>
                 </div>
             </div>

@@ -569,7 +569,8 @@
         var bar = document.querySelector('[data-vp-ne-bar]');
         var pickLabel = bar && bar.dataset.pick ? bar.dataset.pick : S.pick;
 
-        var filter = {text: '', topic: '', module: ''};
+        // `window` is set by the timeline: {from, to} in unix seconds.
+        var filter = {text: '', topic: '', module: '', window: null};
         var openRows = {};
         var details = {};
         var collapsed = {};
@@ -602,6 +603,11 @@
         var moduleDd = dropdown();
         var clearAll = button('vp-ef-clear', S.clearFilters);
         clearAll.hidden = true;
+        var winChip = button('vp-ef-win');
+        winChip.title = S.windowTitle;
+        winChip.lab = el('span');
+        winChip.append(icon('far fa-calendar'), winChip.lab, icon('fas fa-xmark vp-ef-win-x'));
+        winChip.hidden = true;
         var countOut = el('span', 'vp-ef-count');
         countOut.setAttribute('aria-live', 'polite');
         var capNote = el('span', 'vp-ef-capnote');
@@ -611,7 +617,7 @@
         pickAll.lab = el('span');
         pickAll.append(pickAll.ico, pickAll.lab);
         pickAll.hidden = !canPick;
-        tb.append(search, moduleDd.wrap, clearAll, el('span', 'vp-ef-sp'), countOut, capNote, pickAll);
+        tb.append(search, moduleDd.wrap, winChip, clearAll, el('span', 'vp-ef-sp'), countOut, capNote, pickAll);
 
         // One press narrows to a topic; the same press again lets it go.
         var topicBar = el('div', 'vp-ef-topics');
@@ -665,8 +671,6 @@
             }));
             wrap.classList.toggle('is-none', !data.rows.length);
             top.hidden = !data.rows.length;
-            // Every row is on screen already: the filters step aside.
-            tb.classList.toggle('is-compact', data.rows.length <= FIRST_ROWS);
             refilter(true);
         }
 
@@ -743,6 +747,9 @@
             if (filter.module && row.sources.indexOf(filter.module) === -1) {
                 return false;
             }
+            if (filter.window && !touches(row, filter.window)) {
+                return false;
+            }
             return !filter.text || row.hay.indexOf(filter.text) !== -1;
         }
 
@@ -751,7 +758,37 @@
         }
 
         function filtered() {
-            return !!(filter.text || filter.topic || filter.module);
+            return !!(filter.text || filter.topic || filter.module || filter.window);
+        }
+
+        // The Timeline tab's overlap rule: a span touching the window, or
+        // a single date inside it. An undated row touches no window.
+        function touches(row, w) {
+            if (row.first && row.last && row.last >= w.from && row.first <= w.to) {
+                return true;
+            }
+            var single = [];
+            if (!(row.first && row.last)) {
+                single.push(row.first || row.last);
+            }
+            (row.dates || []).forEach(function (d) { single.push(d.at); });
+            return single.some(function (at) { return at && at >= w.from && at <= w.to; });
+        }
+
+        function paintWindow() {
+            winChip.hidden = !filter.window;
+            if (filter.window) {
+                winChip.lab.textContent = fmt(S.window, day(filter.window.from), day(filter.window.to));
+            }
+        }
+
+        function setWindow(w, quiet) {
+            filter.window = w && w.from <= w.to ? {from: w.from, to: w.to} : null;
+            paintWindow();
+            refilter();
+            if (!quiet) {
+                panel.dispatchEvent(new CustomEvent('vp-ef-window', {detail: filter.window}));
+            }
         }
 
         // A topic's matching rows, before and after its kinds narrow them.
@@ -766,6 +803,9 @@
                     shownOf[topic.t.id] = FIRST_ROWS;
                 }
             });
+            // Every row is on screen already: the filters step aside, unless
+            // one was set from outside the list and has to be undone here.
+            tb.classList.toggle('is-compact', data.rows.length <= FIRST_ROWS && !filtered());
             moduleDd.paint();
             paintTopics();
             clearAll.hidden = !filtered() && !topics.some(function (t) { return Object.keys(t.kinds).length; });
@@ -779,7 +819,7 @@
             if (topicBar.hidden) {
                 return;
             }
-            var narrowed = !!(filter.text || filter.module);
+            var narrowed = !!(filter.text || filter.module || filter.window);
             topics.forEach(function (topic) {
                 var t = topic.t;
                 var n = narrowed ? topic.rows.filter(others).length : t.total;
@@ -1305,8 +1345,16 @@
             topics.forEach(function (t) {
                 Object.keys(t.kinds).forEach(function (k) { delete t.kinds[k]; });
             });
+            if (filter.window) {
+                setWindow(null);
+                return;
+            }
             refilter();
         }
+
+        winChip.addEventListener('click', function () {
+            setWindow(null);
+        });
 
         wrap.addEventListener('click', function (e) {
             if (e.target.closest('[data-vp-ne-pick]')) {
@@ -1454,6 +1502,21 @@
                     window.scrollBy(0, r.top - stickTop() - 8);
                 }
             },
+            // Narrow to one topic, as a Summary widget's "View in Findings" asks.
+            topic: function (id) {
+                filter.text = filter.module = '';
+                filter.topic = byId[id] ? id : '';
+                input.value = '';
+                refilter();
+                var r = wrap.getBoundingClientRect();
+                if (r.top < stickTop() || r.top > window.innerHeight) {
+                    window.scrollBy(0, r.top - stickTop() - 8);
+                }
+            },
+            // The rows touching a window, or every row again on null.
+            window: function (w) {
+                setWindow(w, true);
+            },
             shown: function () {
                 syncSticky();
                 if (chipsDirty) {
@@ -1512,7 +1575,44 @@
             if (host.vpEf) {
                 host.vpEf.load(data);
             }
+            var summary = fresh.querySelector('[data-vp-e-summary]');
+            if (summary && window.VP.summary) {
+                window.VP.summary.swap(panel, summary);
+            }
         }).catch(function () { /* the list keeps what it had */ });
+    }
+
+    /**
+     * Open Findings narrowed to one topic.
+     *
+     * @param {Element} panel
+     * @param {string} id A topic id, `shape:geolocation`
+     */
+    function topic(panel, id) {
+        var host = panel.querySelector('[data-vp-ef]');
+        mount(panel);
+        if (host && host.vpEf) {
+            host.vpEf.topic(id);
+        }
+    }
+
+    /**
+     * Narrow Findings to the rows that touch a window, or let it go.
+     * Findings fires `vp-ef-window` on the panel when the reader clears
+     * it from the list, so whatever set it can let go too.
+     *
+     * @param {Element} panel
+     * @param {?{from: number, to: number}} w Unix seconds, both inclusive
+     */
+    function setWindow(panel, w) {
+        var host = panel.querySelector('[data-vp-ef]');
+        if (!host || !readData(host)) {
+            return;
+        }
+        mount(panel);
+        if (host.vpEf) {
+            host.vpEf.window(w);
+        }
     }
 
     /**
@@ -1536,5 +1636,12 @@
     }
 
     window.VP = window.VP || {};
-    window.VP.findings = {control: control, mount: mount, refresh: refresh, only: only};
+    window.VP.findings = {
+        control: control,
+        mount: mount,
+        refresh: refresh,
+        only: only,
+        topic: topic,
+        window: setWindow
+    };
 })();

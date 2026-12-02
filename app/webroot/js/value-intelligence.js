@@ -4307,8 +4307,7 @@
         });
         if (view === 'summary') {
             // Cells laid out while hidden measured nothing.
-            panel.querySelectorAll('[data-vp-e-allbody] .vp-e-shape')
-                .forEach(markEnrichCellMore);
+            initEnrichSummary(panel);
         } else if (view === 'findings' && window.VP.findings) {
             window.VP.findings.mount(panel);
         }
@@ -4524,7 +4523,6 @@
                 if (result && result.dataset.vpEToken) {
                     panel.dataset.vpEToken = result.dataset.vpEToken;
                 }
-                rebuildEnrichAll(panel);
                 return true;
             })
             .catch(function () {
@@ -4745,166 +4743,84 @@
     }
 
     /**
-     * Rebuild All answers from the widgets the module panes hold.
-     *
-     * It is the digest: widgets only, never the returned rows, which
-     * stay in each module's own pane. It clones rather than asks, so it
-     * costs no request and cannot disagree with the panes. It runs on
-     * load too, since held answers arrive drawn.
+     * Ready Summary's widgets, which the server draws one per topic: their
+     * brushes and lists, a wide drawing taking the row, and the edge on a
+     * cell that clips. Runs on load, when Summary is shown, and after a
+     * run's refresh brings the widgets again.
      *
      * @param {Element} panel
      */
-    function rebuildEnrichAll(panel) {
-        var body = panel.querySelector('[data-vp-e-allbody]');
-        if (!body) {
+    function initEnrichSummary(panel) {
+        var grid = panel.querySelector('[data-vp-e-sumgrid]');
+        if (!grid) {
             return;
         }
-        body.innerHTML = '';
-        var groups = 0;
-        panel.querySelectorAll('[data-vp-e-pane]').forEach(function (pane) {
-            var name = pane.dataset.vpEPane;
-            if (name === '__none' || name === '__all') {
-                return;
-            }
-            /*
-             * A pane holds one of three things: a held answer's
-             * drawing, a run's full result, or a brief nobody has
-             * pressed. The first two are merged and the third has
-             * nothing to merge — and a result that did not answer is
-             * skipped here as it always was, because a failure in the
-             * column of answers competes with them.
-             */
-            var result = pane.querySelector('[data-vp-e-result]');
-            if (result && result.dataset.vpEStateIs !== 'ok') {
-                return;
-            }
-            var shapes = pane.querySelectorAll('[data-vp-e-shape]');
-            var held = pane.hasAttribute('data-vp-e-held');
-            if (!shapes.length && !result && !held) {
-                return;
-            }
-            groups++;
-            /*
-             * The module's name the way this pane has always said it —
-             * a heading over its answer, not a bar around it — with
-             * the way into its own pane at the end of the line.
-             */
-            var group = document.createElement('div');
-            group.className = 'vp-e-group';
-            group.textContent = name;
-            var open = document.createElement('button');
-            open.type = 'button';
-            open.className = 'vp-e-allopen';
-            open.dataset.vpEFindings = name;
-            open.textContent = panel.dataset.vpEAOpen || 'View findings';
-            group.appendChild(open);
-            body.appendChild(group);
-
-            if (!shapes.length) {
-                /*
-                 * An answer no widget draws. It is named rather than
-                 * dropped, because the tab's badge counts answers in
-                 * the store and this pane would otherwise be short by
-                 * exactly this one.
-                 */
-                var note = document.createElement('div');
-                note.className = 'vp-e-cold-prose vp-e-allnote';
-                note.textContent = panel.dataset.vpEARows
-                    || 'No summary for this answer. Open the module to'
-                        + ' see what it returned.';
-                body.appendChild(note);
-            }
-            if (shapes.length) {
-                /*
-                 * **The drawings side by side, and each one capped.**
-                 * A geolocation is 360px tall and 400 wide and a pane
-                 * is a thousand; stacking them spends a screen on two
-                 * answers that fit on one row. What the grid cannot
-                 * fix is a widget that is long rather than wide —
-                 * `circl_passivedns` draws 199 rows — so a cell keeps
-                 * its heading and scrolls its own content.
-                 */
-                var grid = document.createElement('div');
-                grid.className = 'vp-e-allgrid';
-                shapes.forEach(function (shape) {
-                    grid.appendChild(shape.cloneNode(true));
-                });
-                body.appendChild(grid);
-                // A clone keeps the ready flag and not the listeners.
-                grid.querySelectorAll('[data-vp-timebrush-ready]')
-                    .forEach(function (strip) {
-                        delete strip.dataset.vpTimebrushReady;
-                    });
-                initTimeBrushes(grid);
-                refreshAllLists(grid);
-                /*
-                 * **A drawing that needs the width takes the row.**
-                 * Asked of the drawing rather than kept as a list of
-                 * shapes, so a renderer added tomorrow answers it
-                 * without being registered anywhere: a table of seven
-                 * columns is unreadable in a third of a pane and a map
-                 * is not.
-                 *
-                 * Columns rather than measured overflow, because a
-                 * table does not overflow — it squeezes, and seven
-                 * columns of squeezed text report that they fit.
-                 */
-                grid.querySelectorAll(':scope > .vp-e-shape')
-                    .forEach(function (cell) {
-                        var wide = false;
-                        cell.querySelectorAll('table').forEach(
-                            function (table) {
-                                var head = table.querySelector('tr');
-                                if (head && head.children.length >= 5) {
-                                    wide = true;
-                                }
-                            }
-                        );
-                        var inner = cell.querySelector(
-                            ':scope > :not(.vp-e-shape-head)'
-                        );
-                        if (inner
-                            && inner.scrollWidth > inner.clientWidth + 2
-                        ) {
-                            wide = true;
-                        }
-                        if (wide) {
-                            cell.classList.add('vp-e-allwide');
-                        }
-                    });
-                /*
-                 * Heights second, and after it is in the document: a
-                 * cell that has never been laid out reports no height
-                 * at all, so every one of them would claim to fit.
-                 */
-                grid.querySelectorAll(':scope > .vp-e-shape')
-                    .forEach(function (cell) {
+        if (!grid.dataset.vpESumReady) {
+            grid.dataset.vpESumReady = '1';
+            initTimeBrushes(grid);
+            refreshAllLists(grid);
+            grid.querySelectorAll(':scope > .vp-e-shape').forEach(function (cell) {
+                var inner = cell.querySelector(':scope > :not(.vp-e-shape-head)');
+                if (inner) {
+                    inner.addEventListener('scroll', function () {
                         markEnrichCellMore(cell);
-                        var inner = cell.querySelector(
-                            ':scope > :not(.vp-e-shape-head)'
-                        );
-                        if (inner) {
-                            inner.addEventListener('scroll', function () {
-                                markEnrichCellMore(cell);
-                            });
-                        }
                     });
+                }
+            });
+        }
+        if (grid.offsetParent === null) {
+            // Hidden cells measure nothing; showEnrichView comes back.
+            return;
+        }
+        /*
+         * A table of five columns or more is unreadable in one column,
+         * and a table squeezes rather than overflows, so it is asked of
+         * the columns before the scroll width.
+         */
+        grid.querySelectorAll(':scope > .vp-e-shape').forEach(function (cell) {
+            var wide = false;
+            cell.querySelectorAll('table').forEach(function (table) {
+                var head = table.querySelector('tr');
+                if (head && head.children.length >= 5) {
+                    wide = true;
+                }
+            });
+            var inner = cell.querySelector(':scope > :not(.vp-e-shape-head)');
+            if (inner && inner.scrollWidth > inner.clientWidth + 2) {
+                wide = true;
+            }
+            if (wide) {
+                cell.classList.add('vp-e-allwide');
             }
         });
-
-        var d = panel.dataset;
-        var head = panel.querySelector('[data-vp-e-allhead]');
-        if (!head) {
-            return;
-        }
-        if (groups === 0) {
-            head.textContent = d.vpEANone || 'No answers yet';
-            return;
-        }
-        var title = (groups === 1 ? d.vpEATitleOne : d.vpEATitleMany)
-            || 'Answers from %s modules';
-        head.textContent = title.replace('%s', groups);
+        grid.querySelectorAll(':scope > .vp-e-shape').forEach(markEnrichCellMore);
     }
+
+    /**
+     * Put a refreshed Summary in place: the body the store now draws,
+     * and its title.
+     *
+     * @param {Element} panel
+     * @param {Element} fresh The refresh's [data-vp-e-summary]
+     */
+    function swapEnrichSummary(panel, fresh) {
+        var body = panel.querySelector('[data-vp-e-allbody]');
+        if (!body || !fresh) {
+            return;
+        }
+        body.textContent = '';
+        body.appendChild(document.importNode(fresh, true));
+        var head = panel.querySelector('[data-vp-e-allhead]');
+        if (head && fresh.dataset.vpESumtitle) {
+            head.textContent = fresh.dataset.vpESumtitle;
+        }
+        initEnrichSummary(panel);
+        if (window.VP.timeline) {
+            window.VP.timeline.mount(panel);
+        }
+    }
+
+    window.VP.summary = { swap: swapEnrichSummary };
 
 
     /**
@@ -5909,13 +5825,10 @@
             if (window.VP.findings) {
                 window.VP.findings.control(panel);
             }
-            /*
-             * The merged pane, built from the answers the server drew
-             * into the panes. No request and no state of its own — it
-             * is the same clone the tab has always done, run once
-             * before the reader has touched anything.
-             */
-            rebuildEnrichAll(panel);
+            initEnrichSummary(panel);
+            if (window.VP.timeline) {
+                window.VP.timeline.mount(panel);
+            }
             enrichAutoFire(panel);
             openLinkedEnrichModule(panel);
         });
@@ -6491,6 +6404,16 @@
         var view = event.target.closest('[data-vp-e-view]');
         if (view) {
             showEnrichView(view.closest('[data-vp-enrich]'), view.dataset.vpEView);
+            return true;
+        }
+
+        var topicFind = event.target.closest('[data-vp-e-topicfind]');
+        if (topicFind) {
+            var topicHost = topicFind.closest('[data-vp-enrich]');
+            showEnrichView(topicHost, 'findings');
+            if (window.VP.findings) {
+                window.VP.findings.topic(topicHost, topicFind.dataset.vpETopicfind);
+            }
             return true;
         }
 

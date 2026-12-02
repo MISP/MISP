@@ -13,7 +13,13 @@ App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
  */
 class ValueFindingsTool
 {
-    /** Relations that are the two ends of one interval. */
+    /**
+     * Relations that are the two ends of one interval, read by the
+     * findings, the enrichment timeline and the Timeline tab alike. A
+     * relation named `first-*` is not reliably half of anything:
+     * `last-submission` would read as the far end of a window MISP does
+     * not record the near end of.
+     */
     const DATE_PAIRS = array(
         'time_first' => 'time_last',
         'first-seen' => 'last-seen',
@@ -54,8 +60,25 @@ class ValueFindingsTool
     public static function build(array $runs, $subject, array $byTemplate,
         array $shapeOrder = array()
     ) {
+        return self::cap(self::all($runs, $subject, $byTemplate, $shapeOrder));
+    }
+
+    /**
+     * Every row, in reading order, before a topic's rows are cut.
+     *
+     * @param array $runs As build() takes them
+     * @param string $subject
+     * @param array $byTemplate
+     * @param array $shapeOrder
+     * @return array `rows`, `topics`, `modules`, `total`, and `pairs`:
+     *     template => [near, far], the relations its spans were read from
+     */
+    public static function all(array $runs, $subject, array $byTemplate,
+        array $shapeOrder = array()
+    ) {
         $modules = array();
-        $rows = self::collect($runs, $subject, $byTemplate, $modules);
+        $pairs = array();
+        $rows = self::collect($runs, $subject, $byTemplate, $modules, $pairs);
 
         $out = array();
         foreach ($rows as $row) {
@@ -70,25 +93,44 @@ class ValueFindingsTool
             return array($rank[$a['topic']], $b['sort'], $a['seq'])
                 <=> array($rank[$b['topic']], $a['sort'], $b['seq']);
         });
+        foreach ($out as $i => $row) {
+            unset($out[$i]['sort'], $out[$i]['seq']);
+        }
+        return array(
+            'rows' => $out,
+            'topics' => $topics,
+            'modules' => array_values($modules),
+            'total' => count($out),
+            'pairs' => $pairs,
+        );
+    }
+
+    /**
+     * What the page ships of all(): at most TOPIC_ROWS_CAP rows a topic.
+     *
+     * @param array $all From all()
+     * @return array `rows`, `topics` (with `listed`), `modules`, `total`
+     */
+    public static function cap(array $all)
+    {
         $listed = array();
         $shipped = array();
-        foreach ($out as $row) {
+        foreach ($all['rows'] as $row) {
             $topic = $row['topic'];
             $listed[$topic] = ($listed[$topic] ?? 0) + 1;
-            if ($listed[$topic] > self::TOPIC_ROWS_CAP) {
-                continue;
+            if ($listed[$topic] <= self::TOPIC_ROWS_CAP) {
+                $shipped[] = $row;
             }
-            unset($row['sort'], $row['seq']);
-            $shipped[] = $row;
         }
+        $topics = $all['topics'];
         foreach ($topics as $i => $topic) {
             $topics[$i]['listed'] = min($topic['total'], self::TOPIC_ROWS_CAP);
         }
         return array(
             'rows' => $shipped,
             'topics' => $topics,
-            'modules' => array_values($modules),
-            'total' => count($out),
+            'modules' => $all['modules'],
+            'total' => $all['total'],
         );
     }
 
@@ -107,7 +149,9 @@ class ValueFindingsTool
         $rowId
     ) {
         $modules = array();
-        foreach (self::collect($runs, $subject, $byTemplate, $modules) as $row) {
+        $pairs = array();
+        $rows = self::collect($runs, $subject, $byTemplate, $modules, $pairs);
+        foreach ($rows as $row) {
             if ($row['id'] === $rowId) {
                 return array_map(function ($pick) {
                     unset($pick['size']);
@@ -124,10 +168,11 @@ class ValueFindingsTool
      * @param array $byTemplate
      * @param array $modules Filled: module => `module`, `type`, `objects`,
      *     `rows`
+     * @param array $pairs Filled: template => the pair its spans came from
      * @return array Merged rows, by merge key, in the order first returned
      */
     private static function collect(array $runs, $subject, array $byTemplate,
-        array &$modules
+        array &$modules, array &$pairs
     ) {
         $rows = array();
         foreach ($runs as $run) {
@@ -145,6 +190,10 @@ class ValueFindingsTool
             foreach (self::listOf($run, 'objects') as $object) {
                 $modules[$module]['objects']++;
                 $row = self::objectRow($object, $subject, $byTemplate);
+                if ($row['pair'] !== null && !isset($pairs[$row['template']])) {
+                    $pairs[$row['template']] = $row['pair'];
+                }
+                unset($row['pair']);
                 self::merge($rows, $row, $module, $asked, array(
                     'item' => $object,
                     'kind' => 'object',
@@ -159,6 +208,8 @@ class ValueFindingsTool
                     $subject
                 );
                 if ($row !== null) {
+                    list($row['first'], $row['last'])
+                        = self::ownSpan($attribute);
                     self::merge($rows, $row, $module, $asked, array(
                         'item' => $attribute,
                         'kind' => 'attribute',
@@ -205,6 +256,13 @@ class ValueFindingsTool
         $key = self::keyOf($attributes, $subject);
         $record = self::recordOf($attributes, $key);
         $span = self::spanOf($attributes);
+        $pair = $span[3];
+        if ($span[0] === null && $span[1] === null) {
+            list($span[0], $span[1]) = self::ownSpan($object);
+            if ($span[0] !== null || $span[1] !== null) {
+                $pair = array('first_seen', 'last_seen');
+            }
+        }
         if (isset($byTemplate[$template])) {
             $topic = array(self::TOPIC_SHAPE, $byTemplate[$template]);
         } else {
@@ -219,6 +277,7 @@ class ValueFindingsTool
             'last' => $span[1],
             'dates' => $span[2],
             'others' => self::othersOf($attributes, $subject, $key),
+            'pair' => $pair,
         );
     }
 
@@ -292,7 +351,8 @@ class ValueFindingsTool
      * latest far end of its paired dates, and its other dates apart.
      *
      * @param array $attributes
-     * @return array [first|null, last|null, dates]
+     * @return array [first|null, last|null, dates, pair|null], the pair
+     *     being the two relations the first paired date was read from
      */
     public static function spanOf(array $attributes)
     {
@@ -300,6 +360,7 @@ class ValueFindingsTool
         $first = null;
         $last = null;
         $dates = array();
+        $pair = null;
         foreach ($attributes as $attribute) {
             $relation = (string)($attribute['relation'] ?? '');
             $type = (string)($attribute['type'] ?? '');
@@ -314,13 +375,29 @@ class ValueFindingsTool
             }
             if (isset(self::DATE_PAIRS[$relation])) {
                 $first = $first === null ? $at : min($first, $at);
+                $pair = $pair ?? array($relation, self::DATE_PAIRS[$relation]);
             } elseif (isset($ends[$relation])) {
                 $last = $last === null ? $at : max($last, $at);
+                $pair = $pair ?? array($ends[$relation], $relation);
             } else {
                 $dates[] = array('relation' => $relation, 'at' => $at);
             }
         }
-        return array($first, $last, $dates);
+        return array($first, $last, $dates, $pair);
+    }
+
+    /**
+     * An object's or attribute's own first_seen and last_seen.
+     *
+     * @param array $item
+     * @return array [first|null, last|null]
+     */
+    public static function ownSpan(array $item)
+    {
+        return array(
+            self::stamp($item['first_seen'] ?? null),
+            self::stamp($item['last_seen'] ?? null),
+        );
     }
 
     /**
@@ -519,7 +596,7 @@ class ValueFindingsTool
      *
      * @param array $rows Finished rows
      * @param array $shapeOrder
-     * @return array [`id`, `kind`, `name`, `total`, `modules`]
+     * @return array [`id`, `kind`, `name`, `label`, `total`, `modules`]
      */
     private static function topics(array $rows, array $shapeOrder)
     {
@@ -532,6 +609,8 @@ class ValueFindingsTool
                     'id' => $id,
                     'kind' => $kind,
                     'name' => $name,
+                    'label' => $kind === self::TOPIC_TYPE
+                        ? $name : ucfirst(str_replace('-', ' ', $name)),
                     'total' => 0,
                     'modules' => array(),
                 );

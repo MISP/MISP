@@ -17,6 +17,7 @@ App::uses('ValueDictionaryStatsTool', 'Tools/ValueIntelligence');
 App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
 App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
@@ -623,23 +624,6 @@ class ValueIntelligence extends AppModel
      * would be building rows for `timelineCap` to throw away.
      */
     const TIMELINE_OBJECT_DATE_CAP = 1000;
-
-    /**
-     * Object-template relations that are the two ends of one interval.
-     *
-     * A pair draws one bar; every other `datetime` field draws an
-     * instant. Three pairs and not a guess at more: a relation named
-     * `first-*` is not reliably half of anything —
-     * `compilation-timestamp`, `last-submission` and `time_generated`
-     * are all single dates, and `last-submission` in particular would
-     * be read as the far end of a submission window that MISP does not
-     * record the near end of.
-     */
-    const TIMELINE_DATE_PAIRS = array(
-        'time_first' => 'time_last',
-        'first-seen' => 'last-seen',
-        'validity-not-before' => 'validity-not-after',
-    );
 
     /**
      * Sources whose dates describe the world, not this instance.
@@ -9779,8 +9763,8 @@ class ValueIntelligence extends AppModel
      *
      * **Paired where the template pairs them.** Two relations that are
      * the two ends of one interval draw one bar; everything else is an
-     * instant. The pairs are `TIMELINE_DATE_PAIRS`, and a pair whose
-     * far end fell outside the cap degrades to an instant rather than
+     * instant. The pairs are `ValueFindingsTool::DATE_PAIRS`, and a pair
+     * whose far end fell outside the cap degrades to an instant rather than
      * to a bar with a guessed end.
      *
      * Counts from the aggregate and rows from a capped read, §16.1's
@@ -9862,7 +9846,7 @@ class ValueIntelligence extends AppModel
                     $byRelation[$row['relation']] = $row;
                 }
             }
-            foreach (self::TIMELINE_DATE_PAIRS as $from => $to) {
+            foreach (ValueFindingsTool::DATE_PAIRS as $from => $to) {
                 if (!isset($byRelation[$from]) || !isset($byRelation[$to])) {
                     continue;
                 }
@@ -14678,26 +14662,121 @@ class ValueIntelligence extends AppModel
         $catalogue = $this->enrichmentCatalogue($user, $value, $options);
         $stored = $this->enrichmentStored($user, $value, $catalogue);
         $runs = array_values(array_filter($stored));
+        $facts = $this->rendererFacts(
+            $user,
+            $value,
+            $runs,
+            array_key_exists('profile', $options) ? $options['profile'] : false
+        );
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
-            'held' => $this->enrichmentHeldShapes(
-                $stored,
-                $this->rendererFacts(
-                    $user,
-                    $value,
-                    $runs,
-                    array_key_exists('profile', $options)
-                        ? $options['profile']
-                        : false
-                )
-            ),
-            'findings' => ValueFindingsTool::build(
+            'held' => $this->enrichmentHeldShapes($stored, $facts),
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts);
+    }
+
+    /**
+     * What the tab reads across every stored answer: the Findings rows,
+     * the timeline over their dates, and Summary's widgets, one per topic.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $catalogue
+     * @param array $runs Stored runs
+     * @param array $facts From `rendererFacts()`
+     * @return array `findings`, `timeline`, `summary`
+     */
+    private function enrichmentDigest(array $user, $value, array $catalogue,
+        array $runs, array $facts
+    ) {
+        $all = ValueFindingsTool::all(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $this->enrichmentShapeOrder($catalogue)
+        );
+        $seen = $this->model('Value')->occurrenceSummaryFor($user, $value);
+        $record = empty($seen['occurrences']) ? null : array(
+            'first' => $seen['oldest'],
+            'last' => $seen['newest'],
+            'first_observed' => $seen['dated_from'] > 0,
+            'last_observed' => $seen['dated_at'] > 0,
+        );
+        return array(
+            'findings' => ValueFindingsTool::cap($all),
+            'timeline' => ValueEnrichmentTimelineTool::build(
+                $all,
                 $runs,
-                $value,
-                ValueRendererTool::byTemplate(),
-                $this->enrichmentShapeOrder($catalogue)
+                $record,
+                time()
             ),
+            'summary' => $this->enrichmentSummary($all, $runs, $facts),
+        );
+    }
+
+    /**
+     * Summary's widgets: every answer drawn together, one widget per
+     * topic in the Findings order, and what no widget draws.
+     *
+     * @param array $all From `ValueFindingsTool::all()`
+     * @param array $runs
+     * @param array $facts
+     * @return array `shapes` (each with its `topic`), `undrawn` (Findings
+     *     topics), `textOnly` (modules), `answered`
+     */
+    private function enrichmentSummary(array $all, array $runs, array $facts)
+    {
+        $ok = array_values(array_filter($runs, function ($run) {
+            return ($run['state'] ?? null) === 'ok';
+        }));
+        $drawn = array_filter(
+            ValueRendererTool::drawFor($ok, $facts),
+            function ($shape) {
+                return $shape['full'] !== null;
+            }
+        );
+        $shapes = array();
+        $undrawn = array();
+        foreach ($all['topics'] as $topic) {
+            $id = $topic['name'];
+            if ($topic['kind'] === ValueFindingsTool::TOPIC_SHAPE
+                && isset($drawn[$id])
+            ) {
+                $shapes[] = $drawn[$id] + array('topic' => $topic['id']);
+                unset($drawn[$id]);
+                continue;
+            }
+            $undrawn[] = array(
+                'id' => $topic['id'],
+                'label' => $topic['label'],
+                'total' => $topic['total'],
+            );
+        }
+        foreach ($drawn as $shape) {
+            $shapes[] = $shape + array('topic' => null);
+        }
+        $covered = array();
+        foreach ($shapes as $shape) {
+            foreach ($shape['modules'] as $module) {
+                $covered[$module] = true;
+            }
+        }
+        foreach ($all['modules'] as $module) {
+            if ($module['rows'] > 0) {
+                $covered[$module['module']] = true;
+            }
+        }
+        $textOnly = array();
+        foreach ($ok as $run) {
+            if (!isset($covered[$run['module']])) {
+                $textOnly[] = $run['module'];
+            }
+        }
+        return array(
+            'shapes' => $shapes,
+            'undrawn' => $undrawn,
+            'textOnly' => $textOnly,
+            'answered' => count($ok),
         );
     }
 
@@ -14766,13 +14845,14 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * The Findings rows and the module states, read again from the store
-     * once a run has changed it. Asks no module.
+     * The status line, the Findings rows, the timeline and Summary's
+     * widgets, read again from the store once a run has changed it. Asks
+     * no module.
      *
      * @param array $user
      * @param string $value
      * @param array $options As `forEnrichment`
-     * @return array `value`, `enrichment`, `findings`
+     * @return array `value`, `enrichment`, `findings`, `timeline`, `summary`
      */
     public function forEnrichmentFindings(array $user, $value,
         array $options = array()
@@ -14781,16 +14861,16 @@ class ValueIntelligence extends AppModel
         $runs = array_values(array_filter(
             $this->enrichmentStored($user, $value, $catalogue)
         ));
+        $facts = $this->rendererFacts(
+            $user,
+            $value,
+            $runs,
+            array_key_exists('profile', $options) ? $options['profile'] : false
+        );
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
-            'findings' => ValueFindingsTool::build(
-                $runs,
-                $value,
-                ValueRendererTool::byTemplate(),
-                $this->enrichmentShapeOrder($catalogue)
-            ),
-        );
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts);
     }
 
     /**

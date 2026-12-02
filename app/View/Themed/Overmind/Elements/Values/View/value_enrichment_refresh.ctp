@@ -1,10 +1,13 @@
 <?php
 /**
- * The Enrichment tab's status line and Findings rows, read again from the
- * store after a run. Lazily loaded from ValuesController::viewEnrichmentFindings.
+ * The Enrichment tab's status line, Findings rows, timeline and Summary,
+ * read again from the store after a run. Lazily loaded from
+ * ValuesController::viewEnrichmentFindings.
  *
- * @var array $valueIntelligence `value`, `enrichment`, `findings`
+ * @var array $valueIntelligence `value`, `enrichment`, `findings`,
+ *     `timeline`, `summary`
  */
+$summary = $valueIntelligence['summary'];
 ?>
 <div data-vp-ef-fresh>
     <div data-vp-e-status><?= $this->element('Values/View/value_enrichment_status', array(
@@ -13,5 +16,10 @@
     <?= $this->element('Values/View/value_enrichment_findings', array(
         'value' => $valueIntelligence['value'],
         'findings' => $valueIntelligence['findings'],
+    )) ?>
+    <?= $this->element('Values/View/value_enrichment_summary', array(
+        'value' => $valueIntelligence['value'],
+        'timeline' => $valueIntelligence['timeline'],
+        'summary' => $summary,
     )) ?>
 </div>

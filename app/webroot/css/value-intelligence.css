@@ -7608,6 +7608,95 @@ tr.vp-rel-k-external > td:first-child {
     padding: 0 20px;
 }
 
+/* Summary per topic: which modules a widget draws, and what no widget
+   draws, as a line of chips into Findings. */
+.vp-e-sum > .vp-e-allgrid {
+    padding-top: 4px;
+}
+
+.vp-e-sumsrc {
+    margin-left: auto;
+    color: var(--bs-secondary-color);
+    font-family: var(--bs-font-monospace);
+    font-size: 0.66rem;
+}
+
+.vp-e-sumsrc + .vp-e-allopen {
+    margin-left: 0;
+}
+
+.vp-e-sumrest {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 20px 4px;
+}
+
+.vp-e-sumline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vp-e-sumline-l {
+    margin-right: 2px;
+    color: var(--bs-secondary-color);
+    font-size: 0.72rem;
+}
+
+.vp-e-sumchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--bs-body-color);
+    font-size: 0.72rem;
+}
+
+.vp-e-sumchip:hover {
+    border-color: var(--vp-e-accent, #6f5fb5);
+    color: var(--vp-e-accent, #6f5fb5);
+}
+
+.vp-e-sumchip-n {
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The timeline's stand-in: one line per dated lane. */
+.vp-etl-root:empty {
+    display: none;
+}
+
+.vp-etl-root {
+    margin: 0 20px 10px;
+    padding: 8px 12px;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: 6px;
+    font-size: 0.74rem;
+}
+
+.vp-etl-title {
+    margin-bottom: 4px;
+    color: var(--bs-secondary-color);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.vp-etl-lane {
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-etl-none {
+    color: var(--bs-secondary-color);
+}
+
 .vp-e-group {
     display: flex;
     align-items: center;

@@ -14,18 +14,21 @@
  * A plain partial, not an endpoint.
  *
  * @var array $shape One entry from `ValueRendererTool::drawFor`
+ * @var string|null $headEnd HTML closing the head line (Summary's sources)
  */
 if ($shape['full'] === null) {
     return;
 }
 ?>
-<div class="vp-e-shape" data-vp-e-shape="<?= h($shape['shape']) ?>">
+<div class="vp-e-shape" data-vp-e-shape="<?= h($shape['shape']) ?>"<?=
+    empty($shape['topic']) ? '' : ' data-vp-e-shape-topic="' . h($shape['topic']) . '"' ?>>
     <div class="vp-e-shape-head">
         <span class="vp-e-shape-name"><?= h(ucfirst(
             str_replace('-', ' ', $shape['shape'])
         )) ?></span>
         <span class="vp-e-shape-sub"><?=
             h($shape['description']) ?></span>
+        <?= empty($headEnd) ? '' : $headEnd ?>
     </div>
     <?= $this->element($shape['full'], array(
         'data' => $shape['data'],
