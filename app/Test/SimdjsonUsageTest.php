@@ -1,21 +1,31 @@
 <?php
-// simdjson_plus 1.0.0's encoder writes past its buffer for some doubles; JSON
-// is encoded with json_encode() until a fixed release exists.
+// Only PECL simdjson's decoder is used. The forks that add an encoder
+// (simdjson_plus, JakubOnderka/simdjson_php) corrupt the heap on some input.
 
 require_once __DIR__ . '/../Lib/Tools/TmpFileTool.php';
 require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 
 use PHPUnit\Framework\TestCase;
 
-class SimdjsonEncoderTest extends TestCase
+class SimdjsonUsageTest extends TestCase
 {
+    /** Every simdjson name app/ may mention: 'path' => [name => count]. */
+    const ALLOWED = [
+        'Lib/Tools/JsonTool.php' => [
+            'SimdJsonException' => 1,
+            'simdjson_decode' => 2,
+            'simdjson_encode' => 1,
+            'simdjson_is_valid' => 1,
+        ],
+    ];
+
     /** Third-party code, data, configuration and the tests themselves. */
     const SKIPPED = [
         'Config', 'Lib/cakephp', 'Plugin/CakeResque', 'Plugin/DebugKit',
         'Test', 'Vendor', 'files', 'tmp', 'vendor',
     ];
 
-    public function testNothingUsesTheSimdjsonEncoder()
+    public function testOnlyPeclSimdjsonIsUsed()
     {
         $app = realpath(__DIR__ . '/..');
         $filter = function ($file) use ($app) {
@@ -37,12 +47,17 @@ class SimdjsonEncoderTest extends TestCase
         $found = [];
         foreach ($files as $file) {
             $path = substr($file->getPathname(), strlen($app) + 1);
-            $lines = $this->scan(file_get_contents($file->getPathname()));
-            if ($lines) {
-                $found[] = $path . ' (line ' . implode(', ', $lines) . ')';
+            $names = $this->scan(file_get_contents($file->getPathname()));
+            if ($names) {
+                $found[$path] = $names;
             }
         }
-        $this->assertSame([], $found, 'Encode JSON with JsonTool::encode().');
+        ksort($found);
+        $this->assertSame(
+            self::ALLOWED,
+            $found,
+            'Use JsonTool; only PECL functions behind peclSimdjson().'
+        );
     }
 
     public function testTheScannerSeesEveryForm()
@@ -51,12 +66,23 @@ class SimdjsonEncoderTest extends TestCase
 <?php
 simdjson_encode($x);
 \simdjson_encode_to_stream($x, $r);
-if (function_exists('simdjson_encode')) {}
-call_user_func("simdjson_encode", $x);
-simdjson_decode($x, true);
-json_encode($x);
+if (function_exists('simdjson_decode')) {}
+call_user_func("simdjson_decode", $x);
+new SimdJsonBase64Encode($x);
+$f = SIMDJSON_PRETTY_PRINT;
+json_decode($x, true);
+// simdjson_decode($x);
 PHP;
-        $this->assertSame([2, 3, 4, 5], $this->scan($source));
+        $this->assertSame(
+            [
+                'SIMDJSON_PRETTY_PRINT' => 1,
+                'SimdJsonBase64Encode' => 1,
+                'simdjson_decode' => 2,
+                'simdjson_encode' => 1,
+                'simdjson_encode_to_stream' => 1,
+            ],
+            $this->scan($source)
+        );
     }
 
     public function testExtremeDoublesSurviveEncoding()
@@ -73,9 +99,17 @@ PHP;
         $this->assertSame($doubles, JsonTool::decode($file->intoString()));
     }
 
+    public function testMixedKeysDecode()
+    {
+        $this->assertSame(
+            [1 => 'a', 'b' => 'c', 2 => 'd', '' => 'e'],
+            JsonTool::decode('{"1": "a", "b": "c", "2": "d", "": "e"}')
+        );
+    }
+
     /**
      * @param string $source
-     * @return int[] lines naming a simdjson encoder function
+     * @return array<string, int> simdjson names => count
      */
     private function scan($source)
     {
@@ -83,16 +117,17 @@ PHP;
         if (defined('T_NAME_FULLY_QUALIFIED')) {
             $kinds[] = T_NAME_FULLY_QUALIFIED;
         }
-        $lines = [];
+        $names = [];
         foreach (token_get_all($source) as $token) {
             if (!is_array($token) || !in_array($token[0], $kinds, true)) {
                 continue;
             }
             $name = ltrim(trim($token[1], '\'"'), '\\');
-            if (strpos($name, 'simdjson_encode') === 0) {
-                $lines[] = $token[2];
+            if (preg_match('/^(simdjson_|SimdJson|SIMDJSON_)/', $name)) {
+                $names[$name] = ($names[$name] ?? 0) + 1;
             }
         }
-        return $lines;
+        ksort($names);
+        return $names;
     }
 }

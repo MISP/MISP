@@ -37,13 +37,10 @@ class JsonTool
 
     /**
      * @param string $value
-     * @return SimdJsonBase64Encode|string
+     * @return string
      */
     public static function base64Encode(string $value)
     {
-        if (class_exists('SimdJsonBase64Encode')) {
-            return new SimdJsonBase64Encode($value);
-        }
         return base64_encode($value);
     }
 
@@ -75,8 +72,7 @@ class JsonTool
      */
     public static function decode($value)
     {
-        if (function_exists('simdjson_decode')) {
-            // Use faster version of json_decode from simdjson PHP extension if this extension is installed
+        if (self::peclSimdjson()) {
             try {
                 return simdjson_decode($value, true);
             } catch (SimdJsonException $e) {
@@ -107,7 +103,7 @@ class JsonTool
      */
     public static function isValid($value)
     {
-        if (function_exists('simdjson_is_valid')) {
+        if (self::peclSimdjson()) {
             return simdjson_is_valid($value);
         }
 
@@ -130,7 +126,7 @@ class JsonTool
      */
     public static function escapeNonUnicode($string)
     {
-        if ((function_exists('simdjson_is_valid_utf8') && simdjson_is_valid_utf8($string)) || mb_check_encoding($string, 'UTF-8')) {
+        if (mb_check_encoding($string, 'UTF-8')) {
             return $string; // string is valid unicode
         }
 
@@ -168,5 +164,16 @@ class JsonTool
                 }
             }
         }
+    }
+
+    /**
+     * PECL simdjson only: the forks that add an encoder (simdjson_plus,
+     * JakubOnderka/simdjson_php) corrupt the heap decoding some objects.
+     * @return bool
+     */
+    private static function peclSimdjson()
+    {
+        return function_exists('simdjson_decode')
+            && !function_exists('simdjson_encode');
     }
 }
