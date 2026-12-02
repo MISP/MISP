@@ -3,6 +3,7 @@ include_once APP . 'Model/WorkflowModules/WorkflowBaseModule.php';
 
 App::uses('SyncTool', 'Tools');
 App::uses('JsonTool', 'Tools');
+App::uses('UrlEgressValidator', 'Tools');
 
 class Module_webhook extends WorkflowBaseActionModule
 {
@@ -201,6 +202,14 @@ class Module_webhook extends WorkflowBaseActionModule
 
     protected function doRequest($url, $contentType, $data, $headers = [], $requestMethod='post', $serverConfig = null)
     {
+        // Webhooks may reach internal services, but not misp-modules: its
+        // modules act on whatever the request configures.
+        $target = UrlEgressValidator::validate($url, UrlEgressValidator::POLICY_RESOLVE_ONLY);
+        foreach (ClassRegistry::init('Module')->serviceEndpoints() as $service) {
+            if (UrlEgressValidator::targetsService($target, $service['url'], $service['port'])) {
+                throw new ForbiddenException(__('A webhook cannot be sent to the module service at %s:%s.', $service['url'], $service['port']));
+            }
+        }
         $this->Event = ClassRegistry::init('Event'); // We just need a model to use AppModel functions
         $version = implode('.', $this->Event->checkMISPVersion());
         $commit = $this->Event->checkMIPSCommit();
@@ -215,6 +224,9 @@ class Module_webhook extends WorkflowBaseActionModule
         $syncTool = new SyncTool();
         $serverConfig = !empty($serverConfig['Server']) ? $serverConfig : ['Server' => $serverConfig];
         $HttpSocket = $syncTool->setupHttpSocket($serverConfig, $this->timeout);
+        if ($HttpSocket instanceof CurlClient && $target['pin']) {
+            $HttpSocket->pinHost($target['host'], $target['port'] ?: ($target['scheme'] === 'https' ? 443 : 80), $target['ip']);
+        }
         $encodedData = $data;
         if ($contentType == 'form') {
             $request['header']['Content-Type'] = 'application/x-www-form-urlencoded';

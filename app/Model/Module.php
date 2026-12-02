@@ -442,6 +442,28 @@ class Module extends AppModel
         if (!in_array((int)$response->code, [204, 404], true)) { throw new RuntimeException('Could not release gathering job.'); }
     }
 
+    /**
+     * Every module service's URL and port, configured or default, whether or
+     * not its family is enabled.
+     * @return array[] [['url' => string, 'port' => int], ...]
+     */
+    public function serviceEndpoints()
+    {
+        $defaults = ClassRegistry::init('Server')->serverSettings['Plugin'];
+        $endpoints = [];
+        foreach (array_keys(self::VALID_TYPES) as $moduleFamily) {
+            if (!isset($defaults[$moduleFamily . '_services_url'])) {
+                continue;
+            }
+            $url = Configure::read('Plugin.' . $moduleFamily . '_services_url') ?: $defaults[$moduleFamily . '_services_url']['value'];
+            $port = Configure::read('Plugin.' . $moduleFamily . '_services_port') ?: ($defaults[$moduleFamily . '_services_port']['value'] ?? null);
+            if (!empty($url) && !empty($port)) {
+                $endpoints["$url:$port"] = ['url' => $url, 'port' => (int)$port];
+            }
+        }
+        return array_values($endpoints);
+    }
+
     private function __getModuleServer($moduleFamily = 'Enrichment')
     {
         if (!Configure::read('Plugin.' . $moduleFamily . '_services_enable')) {
