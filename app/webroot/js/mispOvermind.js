@@ -1658,7 +1658,7 @@ function toggleSecret(fieldId, btn) {
 }
 
 /*******************************
- * PGP key lookup on the CIRCL key server, for the user forms.
+ * PGP key lookup (WKD, then keys.openpgp.org), for the user forms.
  *
  * The form only describes where the pieces are:
  *   [data-pgp-lookup]   the button
@@ -1764,7 +1764,11 @@ function initPgpKeyLookup(container) {
         if (!row) return;
 
         row.classList.add('disabled');
-        fetch(base + '/users/fetchGpgKey/' + encodeURIComponent(row.dataset.pgpFingerprint), {
+        // The email the search ran on, so a WKD-only result can be
+        // re-fetched from WKD again instead of a keyserver it was never
+        // uploaded to.
+        const query = '?email=' + encodeURIComponent(email.value.trim());
+        fetch(base + '/users/fetchGpgKey/' + encodeURIComponent(row.dataset.pgpFingerprint) + query, {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(function (response) {
