@@ -12783,6 +12783,691 @@ class Event extends AppModel
     }
 
     /**
+     * What a user enriched, read as they see it, and how far what a module
+     * found from it may be shared.
+     *
+     * The cap is the narrowest of the event, the object and the attribute
+     * (an inheriting level adds nothing). Two different sharing groups in
+     * that chain, or one the user cannot use, cap to the user's organisation.
+     *
+     * @param array $user
+     * @param array $origin `model` (Attribute or Object) and `id`
+     * @return array `event` (id, uuid, orgc_id, info, distribution,
+     *   sharing_group_id); `attribute`, the enriched attribute or null;
+     *   `object`, the enriched object or the one the attribute sits in, with
+     *   the attributes the user sees, or null; `cap` {distribution,
+     *   sharing_group_id, set_by: event|object|attribute, reason: null,
+     *   sharing_groups or sharing_group_unusable}
+     * @throws NotFoundException
+     */
+    public function extensionEnrichmentOrigin(array $user, array $origin)
+    {
+        $model = $origin['model'] ?? null;
+        $id = $origin['id'] ?? null;
+        if (!in_array($model, ['Attribute', 'Object'], true) || !is_scalar($id) || !ctype_digit((string)$id)) {
+            throw new NotFoundException(__('Invalid origin.'));
+        }
+        $attribute = $object = $objectLevel = null;
+        if ($model === 'Attribute') {
+            $rows = $this->Attribute->fetchAttributes($user, [
+                'conditions' => ['Attribute.id' => (int)$id],
+                'flatten' => 1,
+            ]);
+            if (empty($rows)) {
+                throw new NotFoundException(__('Invalid attribute.'));
+            }
+            $attribute = $rows[0]['Attribute'];
+            $eventId = $attribute['event_id'];
+            if (!empty($attribute['object_id'])) {
+                $objectLevel = [(int)$rows[0]['Object']['distribution'], $rows[0]['Object']['sharing_group_id']];
+                $object = $this->__visibleObject($user, $attribute['object_id']);
+            }
+        } else {
+            $object = $this->__visibleObject($user, $id);
+            if ($object === null) {
+                throw new NotFoundException(__('Invalid object.'));
+            }
+            $eventId = $object['event_id'];
+            $objectLevel = [(int)$object['distribution'], $object['sharing_group_id']];
+        }
+        $event = $this->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Event.id' => $eventId],
+            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id', 'Event.info', 'Event.distribution', 'Event.sharing_group_id'],
+        ]);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        $chain = ['event' => [(int)$event['Event']['distribution'], $event['Event']['sharing_group_id']]];
+        if ($objectLevel !== null && $objectLevel[0] !== 5) {
+            $chain['object'] = $objectLevel;
+        }
+        if ($attribute !== null && (int)$attribute['distribution'] !== 5) {
+            $chain['attribute'] = [(int)$attribute['distribution'], $attribute['sharing_group_id']];
+        }
+        return [
+            'event' => $event['Event'],
+            'attribute' => $attribute,
+            'object' => $object,
+            'cap' => $this->__narrowestReach($user, $chain),
+        ];
+    }
+
+    /**
+     * Write one module's answer on another event's attribute or object into
+     * an extension of that event, at once, and say what became of each result.
+     *
+     * Nothing is written to the extended event. What it already holds is
+     * skipped; additions to its object become a new object of the same
+     * template that `extends` it; everything is capped at the origin's reach.
+     *
+     * @param array $user
+     * @param array $origin As extensionEnrichmentOrigin() takes it
+     * @param int $targetId The user's organisation's extension of the
+     *   origin's event; whether the user may modify it is the caller's check
+     * @param array $resolved `Attribute`, `Object`, `EventReport` and `Tag`,
+     *   as the results screen posts them
+     * @param string $defaultComment
+     * @return array See __extensionOutcome()
+     * @throws NotFoundException|ForbiddenException
+     */
+    public function saveModuleResultsIntoExtension(array $user, array $origin, $targetId, array $resolved, $defaultComment = '')
+    {
+        $source = $this->extensionEnrichmentOrigin($user, $origin);
+        $target = $this->__extensionTarget($user, $targetId, $source['event']);
+        $targetId = (int)$target['Event']['id'];
+        $capTo = $this->__extensionCapper($user, $source['cap'], $target);
+        // The object's id stays until it is matched against the enriched one
+        $listOf = function ($key, $keepId = false) use ($resolved) {
+            $list = [];
+            foreach (is_array($resolved[$key] ?? null) ? $resolved[$key] : [] as $item) {
+                if (is_array($item)) {
+                    if (!$keepId) {
+                        unset($item['id']);
+                    }
+                    $item['uuid'] = $this->__resultUuid($item);
+                    $list[] = $item;
+                }
+            }
+            return $list;
+        };
+        $attributes = $listOf('Attribute');
+        $objects = $listOf('Object', true);
+        $reports = $listOf('EventReport');
+
+        $sentUuids = ['Attribute' => array_column($attributes, 'uuid'), 'Object' => [], 'EventReport' => array_column($reports, 'uuid')];
+        foreach ($objects as $object) {
+            $sentUuids['Object'][] = $object['uuid'];
+            foreach (is_array($object['Attribute'] ?? null) ? $object['Attribute'] : [] as $objectAttribute) {
+                if (is_array($objectAttribute) && is_string($objectAttribute['uuid'] ?? null)) {
+                    $sentUuids['Attribute'][] = $objectAttribute['uuid'];
+                }
+            }
+        }
+        $baseHeld = $this->__uuidsHeldBy((int)$source['event']['id'], $sentUuids);
+
+        $results = $capped = $kinds = $tagsDropped = [];
+        $shaped = [];
+        foreach ($attributes as $attribute) {
+            $uuid = $attribute['uuid'];
+            if (isset($baseHeld['Attribute'][strtolower($uuid)]) || $this->__isEnrichedAttribute($attribute, $source['attribute'])) {
+                $results[$uuid] = $this->__skippedAsBase('attribute', $this->__resultTagNames($attribute['Tag'] ?? []));
+                continue;
+            }
+            [$attribute, $capped[$uuid]] = $capTo($attribute);
+            $shaped['Attribute'][] = $attribute;
+            $kinds[$uuid] = 'attribute';
+        }
+
+        $initial = $source['object'];
+        $partials = $remap = $parts = [];
+        foreach ($objects as $object) {
+            $uuid = $object['uuid'];
+            $sentId = $object['id'] ?? null;
+            unset($object['id']);
+            $isInitial = $initial !== null && (
+                strtolower($uuid) === strtolower($initial['uuid'])
+                || (is_scalar($sentId) && (string)$sentId === (string)$initial['id'])
+            );
+            if ($isInitial) {
+                $remap[strtolower($uuid)] = $initial['uuid'];
+                $partial = $this->__extensionPartialObject($object, $initial, $baseHeld, $capTo);
+                if (isset($partial['skip'])) {
+                    $results[$uuid] = $partial['skip'];
+                    continue;
+                }
+                $partials[$partial['object']['uuid']] = $uuid;
+                $capped[$uuid] = $partial['capped'];
+                $tagsDropped[$uuid] = $partial['tags_dropped'];
+                $kinds[$uuid] = 'object';
+                $parts[$uuid] = array_column($partial['object']['Attribute'], 'uuid');
+                $shaped['Object'][] = $partial['object'];
+                continue;
+            }
+            if (isset($baseHeld['Object'][strtolower($uuid)])) {
+                $results[$uuid] = $this->__skippedAsBase('object', []);
+                continue;
+            }
+            [$object, $capped[$uuid]] = $capTo($object);
+            $objectAttributes = [];
+            foreach (is_array($object['Attribute'] ?? null) ? $object['Attribute'] : [] as $objectAttribute) {
+                if (!is_array($objectAttribute)) {
+                    continue;
+                }
+                unset($objectAttribute['id']);
+                $objectAttribute['uuid'] = $this->__resultUuid($objectAttribute);
+                if (isset($baseHeld['Attribute'][strtolower($objectAttribute['uuid'])])) {
+                    $objectAttribute['uuid'] = CakeText::uuid();
+                }
+                [$objectAttribute, $attributeCapped] = $capTo($objectAttribute);
+                $capped[$uuid] = $capped[$uuid] ?: $attributeCapped;
+                $objectAttributes[] = $objectAttribute;
+            }
+            $object['Attribute'] = $objectAttributes;
+            $object['ObjectReference'] = $this->__referencesFrom($object, $uuid);
+            $shaped['Object'][] = $object;
+            $kinds[$uuid] = 'object';
+            $parts[$uuid] = array_column($objectAttributes, 'uuid');
+        }
+        if (!empty($shaped['Object'])) {
+            foreach ($shaped['Object'] as &$object) {
+                foreach ($object['ObjectReference'] as &$reference) {
+                    $reference['referenced_uuid'] = $remap[strtolower($reference['referenced_uuid'])] ?? $reference['referenced_uuid'];
+                }
+            }
+            unset($object, $reference);
+        }
+
+        foreach ($reports as $report) {
+            $uuid = $report['uuid'];
+            if (isset($baseHeld['EventReport'][strtolower($uuid)])) {
+                $results[$uuid] = $this->__skippedAsBase('report', []);
+                continue;
+            }
+            [$report, $capped[$uuid]] = $capTo($report);
+            $shaped['EventReport'][] = $report;
+            $kinds[$uuid] = 'report';
+        }
+        $eventTags = array_values(array_filter(is_array($resolved['Tag'] ?? null) ? $resolved['Tag'] : [], 'is_array'));
+        if (!empty($eventTags)) {
+            $shaped['Tag'] = $eventTags;
+        }
+
+        $message = '';
+        $outcome = ['recovered' => [], 'failed' => []];
+        if (!empty($shaped)) {
+            $message = $this->processModuleResultsData($user, $shaped, $targetId, $defaultComment, false, false, false, $outcome);
+        }
+
+        $sent = ['Attribute' => [], 'Object' => [], 'EventReport' => []];
+        $models = ['attribute' => 'Attribute', 'object' => 'Object', 'report' => 'EventReport'];
+        $savedAs = array_flip($partials);
+        foreach ($kinds as $uuid => $kind) {
+            $sent[$models[$kind]][] = $savedAs[$uuid] ?? $uuid;
+        }
+        $held = [
+            'Attribute' => $this->__uuidsInEvent($this->Attribute, array_merge($sent['Attribute'], ...array_values($parts)), $targetId),
+            'Object' => $this->__uuidsInEvent($this->Object, $sent['Object'], $targetId),
+            'EventReport' => $this->__uuidsInEvent($this->EventReport, $sent['EventReport'], $targetId),
+        ];
+        foreach ($kinds as $uuid => $kind) {
+            $as = $savedAs[$uuid] ?? $uuid;
+            if (isset($held[$models[$kind]][$as])) {
+                $results[$uuid] = ['kind' => $kind, 'state' => 'saved', 'uuid' => $as];
+                $lost = count(array_diff_key(array_flip($parts[$uuid] ?? []), $held['Attribute']));
+                if ($lost > 0) {
+                    $results[$uuid]['attributes_failed'] = $lost;
+                }
+            } elseif (isset($outcome['recovered'][$as])) {
+                $results[$uuid] = ['kind' => $kind, 'state' => 'existing', 'uuid' => $outcome['recovered'][$as]];
+            } else {
+                $results[$uuid] = ['kind' => $kind, 'state' => 'failed'];
+            }
+            if (!empty($capped[$uuid]) && $results[$uuid]['state'] === 'saved') {
+                $results[$uuid]['capped'] = $capped[$uuid];
+            }
+            if (!empty($tagsDropped[$uuid])) {
+                $results[$uuid]['tags_dropped'] = $tagsDropped[$uuid];
+            }
+        }
+        return $this->__extensionOutcome($targetId, $results, trim((string)$message));
+    }
+
+    /**
+     * Write the rows of a legacy-format module's answer on another event's
+     * attribute into an extension of that event, at once. Never proposals.
+     *
+     * @param array $user
+     * @param array $origin As extensionEnrichmentOrigin() takes it
+     * @param int $targetId As saveModuleResultsIntoExtension() takes it
+     * @param array $items The rows the freetext results screen posts
+     * @param string $defaultComment
+     * @return array See __extensionOutcome(); results keyed by row index
+     * @throws NotFoundException|ForbiddenException
+     */
+    public function saveFreeTextIntoExtension(array $user, array $origin, $targetId, array $items, $defaultComment = '')
+    {
+        $source = $this->extensionEnrichmentOrigin($user, $origin);
+        $target = $this->__extensionTarget($user, $targetId, $source['event']);
+        $targetId = (int)$target['Event']['id'];
+        $capTo = $this->__extensionCapper($user, $source['cap'], $target);
+        $types = $this->Attribute->typeDefinitions;
+
+        $results = $entries = $concrete = $expanding = [];
+        foreach ($items as $i => $item) {
+            if (!is_array($item) || !is_string($item['type'] ?? null) || !is_scalar($item['value'] ?? null)) {
+                $results[$i] = ['kind' => 'attribute', 'state' => 'failed', 'message' => __('Not an attribute.')];
+                continue;
+            }
+            unset($item['id'], $item['uuid']);
+            if ($this->__isEnrichedAttribute($item, $source['attribute'])) {
+                $results[$i] = $this->__skippedAsBase('attribute', $this->__moduleResultTagNames($item['tags'] ?? []));
+                continue;
+            }
+            $entry = ['kind' => 'attribute'];
+            $kept = $this->__moduleResultTagNames($item['remove_tags'] ?? []);
+            unset($item['remove_tags']);
+            if (!empty($kept)) {
+                $entry['tags_kept'] = $kept;
+            }
+            [$item, $cap] = $capTo($item);
+            if (!empty($cap)) {
+                $entry['capped'] = $cap;
+            }
+            $entries[$i] = $entry;
+            if (isset($types[$item['type']]) && $item['type'] !== 'malware-sample') {
+                if (empty($item['category']) && isset($types[$item['type']]['default_category'])) {
+                    $item['category'] = $types[$item['type']]['default_category'];
+                }
+                $item['uuid'] = CakeText::uuid();
+                $concrete[$i] = $item;
+            } else {
+                $expanding[$i] = $item;
+            }
+        }
+
+        $rowOf = array_flip(array_map(function ($item) {
+            return $item['uuid'];
+        }, $concrete));
+        foreach ($this->__enrichmentCaseTwins($targetId, array_values($concrete)) as $uuid => $twin) {
+            $i = $rowOf[$uuid];
+            unset($entries[$i]['capped']);
+            $results[$i] = $entries[$i] + ['state' => 'existing', 'uuid' => $twin];
+            unset($concrete[$i]);
+        }
+        $send = array_merge(array_values($concrete), array_values($expanding));
+        $saved = empty($send) ? [] : $this->processFreeTextData($user, $send, $targetId, $defaultComment, false, false, false, true);
+        $savedValues = [];
+        foreach (is_array($saved) ? $saved : [] as $row) {
+            if (isset($row['Attribute']['value'])) {
+                $savedValues[] = (string)$row['Attribute']['value'];
+            }
+        }
+        $held = $this->__uuidsInEvent($this->Attribute, array_column($concrete, 'uuid'), $targetId);
+        foreach ($concrete as $i => $item) {
+            $results[$i] = isset($held[$item['uuid']])
+                ? $entries[$i] + ['state' => 'saved', 'uuid' => $item['uuid']]
+                : array_diff_key($entries[$i], ['capped' => true]) + ['state' => 'failed'];
+        }
+        foreach ($expanding as $i => $item) {
+            $value = (string)$item['value'];
+            $found = false;
+            foreach ($savedValues as $savedValue) {
+                if ($savedValue === $value || strpos($savedValue, $value . '|') === 0) {
+                    $found = true;
+                    break;
+                }
+            }
+            $results[$i] = $found
+                ? $entries[$i] + ['state' => 'saved']
+                : array_diff_key($entries[$i], ['capped' => true]) + ['state' => 'failed'];
+        }
+        ksort($results);
+        $counts = array_count_values(array_column($results, 'state'));
+        $message = __n('%s attribute created.', '%s attributes created.', $counts['saved'] ?? 0, $counts['saved'] ?? 0);
+        return $this->__extensionOutcome($targetId, $results, $message);
+    }
+
+    /**
+     * @param array $user
+     * @param int|string $id
+     * @return array|null The object, with the attributes the user sees, or null
+     */
+    private function __visibleObject(array $user, $id)
+    {
+        $rows = $this->Object->fetchObjects($user, [
+            'conditions' => ['Object.id' => (int)$id, 'Object.deleted' => 0],
+        ]);
+        if (empty($rows)) {
+            return null;
+        }
+        $object = $rows[0]['Object'];
+        $object['Attribute'] = array_values(array_filter($rows[0]['Attribute'] ?? [], function ($attribute) {
+            return empty($attribute['deleted']);
+        }));
+        return $object;
+    }
+
+    /**
+     * @param array $user
+     * @param array $chain by => [distribution, sharing_group_id]
+     * @return array As extensionEnrichmentOrigin() returns `cap`
+     */
+    private function __narrowestReach(array $user, array $chain)
+    {
+        $narrowest = $setBy = null;
+        $groups = [];
+        foreach ($chain as $by => $level) {
+            if ($level[0] === 4) {
+                $groups[(string)$level[1]] = true;
+            }
+            if ($narrowest === null || DistributionLevel::reachRank($level) < DistributionLevel::reachRank($narrowest)) {
+                $narrowest = $level;
+                $setBy = $by;
+            }
+        }
+        $reason = null;
+        if (count($groups) > 1) {
+            $reason = 'sharing_groups';
+        } elseif ($narrowest[0] === 4 && !$this->SharingGroup->canUse($user, $narrowest[1])) {
+            $reason = 'sharing_group_unusable';
+        }
+        if ($reason !== null) {
+            $narrowest = [0, null];
+        }
+        return [
+            'distribution' => $narrowest[0],
+            'sharing_group_id' => $narrowest[0] === 4 ? (int)$narrowest[1] : null,
+            'set_by' => $setBy,
+            'reason' => $reason,
+        ];
+    }
+
+    /**
+     * @param array $user
+     * @param int|string $targetId
+     * @param array $base The extended event
+     * @return array The target event
+     * @throws ForbiddenException When it is not the user's organisation's
+     *   extension of $base
+     */
+    private function __extensionTarget(array $user, $targetId, array $base)
+    {
+        $target = is_scalar($targetId) && ctype_digit((string)$targetId) ? $this->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Event.id' => (int)$targetId],
+        ]) : [];
+        if (empty($target)
+            || strtolower((string)$target['Event']['extends_uuid']) !== strtolower($base['uuid'])
+            || (int)$target['Event']['orgc_id'] !== (int)$user['org_id']
+        ) {
+            throw new ForbiddenException(__('The target is not your organisation\'s extension of this event.'));
+        }
+        return $target;
+    }
+
+    /**
+     * @param array $user
+     * @param array $cap As extensionEnrichmentOrigin() returns it
+     * @param array $target The extension
+     * @return callable Given a result, returns it with its distribution
+     *   fields set, and what it was capped to, or null
+     */
+    private function __extensionCapper(array $user, array $cap, array $target)
+    {
+        $limit = [(int)$cap['distribution'], $cap['sharing_group_id'] === null ? null : (string)$cap['sharing_group_id']];
+        $targetLevel = [
+            (int)$target['Event']['distribution'],
+            (int)$target['Event']['distribution'] === 4 ? (string)$target['Event']['sharing_group_id'] : null,
+        ];
+        $default = (int)$this->Attribute->defaultDistribution();
+        $usable = [];
+        $canUse = function ($group) use ($user, &$usable) {
+            $group = (string)$group;
+            if (!isset($usable[$group])) {
+                $usable[$group] = ctype_digit($group) && $this->SharingGroup->canUse($user, (int)$group);
+            }
+            return $usable[$group];
+        };
+        return function (array $result) use ($limit, $targetLevel, $default, $canUse) {
+            $distribution = $result['distribution'] ?? null;
+            $distribution = is_scalar($distribution) && in_array((string)$distribution, ['0', '1', '2', '3', '4', '5'], true)
+                ? (int)$distribution
+                : $default;
+            $group = $result['sharing_group_id'] ?? null;
+            $narrowed = false;
+            if ($distribution === 4 && !(is_scalar($group) && $canUse($group))) {
+                $distribution = 0;
+                $narrowed = true;
+            }
+            $level = $distribution === 5 ? $targetLevel : [$distribution, $distribution === 4 ? (string)$group : null];
+            if (DistributionLevel::reachesFewer($limit, $level)) {
+                [$distribution, $group] = $limit;
+                $narrowed = true;
+            }
+            $result['distribution'] = $distribution;
+            $result['sharing_group_id'] = $distribution === 4 ? (int)$group : 0;
+            $capped = $narrowed
+                ? ['distribution' => $distribution, 'sharing_group_id' => $distribution === 4 ? (int)$group : null]
+                : null;
+            return [$result, $capped];
+        };
+    }
+
+    /**
+     * Additions a module made to the extended event's object, as a new object
+     * of the same template in the extension that `extends` the original.
+     *
+     * @param array $object The module's version of $initial
+     * @param array $initial As __visibleObject() returns it
+     * @param array $baseHeld As __uuidsHeldBy() returns it
+     * @param callable $capTo
+     * @return array `object` and `capped`, or `skip` (an outcome entry)
+     */
+    private function __extensionPartialObject(array $object, array $initial, array $baseHeld, callable $capTo)
+    {
+        $held = [];
+        foreach ($initial['Attribute'] as $attribute) {
+            $held[$attribute['object_relation'] . '|' . $attribute['value']] = true;
+        }
+        $additions = $dropped = [];
+        $capped = null;
+        foreach (is_array($object['Attribute'] ?? null) ? $object['Attribute'] : [] as $attribute) {
+            if (!is_array($attribute) || !is_scalar($attribute['value'] ?? null)) {
+                continue;
+            }
+            if (isset($held[($attribute['object_relation'] ?? '') . '|' . $attribute['value']])) {
+                $dropped = array_merge($dropped, $this->__resultTagNames($attribute['Tag'] ?? []));
+                continue;
+            }
+            unset($attribute['id']);
+            $attribute['uuid'] = $this->__resultUuid($attribute);
+            if (isset($baseHeld['Attribute'][strtolower($attribute['uuid'])])) {
+                $attribute['uuid'] = CakeText::uuid();
+            }
+            [$attribute, $attributeCapped] = $capTo($attribute);
+            $capped = $capped ?: $attributeCapped;
+            $additions[] = $attribute;
+        }
+        if (empty($additions)) {
+            return ['skip' => $this->__skippedAsBase('object', $dropped)];
+        }
+        $template = $this->__objectTemplateWithElements($initial);
+        if (!empty($template)) {
+            $conformity = $this->Object->ObjectTemplate->checkTemplateConformity($template, ['Attribute' => $additions]);
+            if ($conformity !== true) {
+                $skip = ['kind' => 'object', 'state' => 'skipped', 'reason' => 'template', 'message' => $conformity];
+                if (!empty($dropped)) {
+                    $skip['tags_dropped'] = array_values(array_unique($dropped));
+                }
+                return ['skip' => $skip];
+            }
+        }
+        $uuid = CakeText::uuid();
+        $partial = [
+            'uuid' => $uuid,
+            'name' => $initial['name'],
+            'meta-category' => $initial['meta-category'],
+            'description' => $initial['description'] ?? '',
+            'template_uuid' => $initial['template_uuid'],
+            'template_version' => $initial['template_version'],
+            'distribution' => $object['distribution'] ?? null,
+            'sharing_group_id' => $object['sharing_group_id'] ?? null,
+            'Attribute' => $additions,
+        ];
+        // Only what the module brought: the original's own text stays there
+        foreach (['comment', 'first_seen', 'last_seen'] as $field) {
+            if (isset($object[$field]) && $object[$field] !== '' && $object[$field] !== ($initial[$field] ?? null)) {
+                $partial[$field] = $object[$field];
+            }
+        }
+        [$partial, $objectCapped] = $capTo($partial);
+        $references = array_values(array_filter($this->__referencesFrom($object, $uuid), function ($reference) use ($initial) {
+            return strtolower($reference['referenced_uuid']) !== strtolower($initial['uuid']);
+        }));
+        $references[] = ['object_uuid' => $uuid, 'referenced_uuid' => $initial['uuid'], 'relationship_type' => 'extends'];
+        $partial['ObjectReference'] = $references;
+        return ['object' => $partial, 'capped' => $objectCapped ?: $capped, 'tags_dropped' => array_values(array_unique($dropped))];
+    }
+
+    /**
+     * @param array $object As __visibleObject() returns it
+     * @return array|null Its template with its elements, when this instance has it
+     */
+    private function __objectTemplateWithElements(array $object)
+    {
+        if (empty($object['template_uuid'])) {
+            return null;
+        }
+        $find = function (array $conditions) {
+            return $this->Object->ObjectTemplate->find('first', [
+                'recursive' => -1,
+                'conditions' => $conditions,
+                'contain' => ['ObjectTemplateElement'],
+                'order' => ['ObjectTemplate.version DESC'],
+            ]);
+        };
+        $template = $find(['ObjectTemplate.uuid' => $object['template_uuid'], 'ObjectTemplate.version' => $object['template_version']]);
+        return empty($template) ? ($find(['ObjectTemplate.uuid' => $object['template_uuid']]) ?: null) : $template;
+    }
+
+    /**
+     * @param array $object A module result object
+     * @param string $uuid The uuid it is saved under
+     * @return array Its well-formed references, from $uuid
+     */
+    private function __referencesFrom(array $object, $uuid)
+    {
+        $references = [];
+        foreach (is_array($object['ObjectReference'] ?? null) ? $object['ObjectReference'] : [] as $reference) {
+            if ($this->__enrichmentReference($reference)) {
+                $references[] = [
+                    'object_uuid' => $uuid,
+                    'referenced_uuid' => $reference['referenced_uuid'],
+                    'relationship_type' => $reference['relationship_type'],
+                ];
+            }
+        }
+        return $references;
+    }
+
+    /**
+     * @param int $eventId
+     * @param array $uuids Model => uuids
+     * @return array Model => lowercased uuid => true, for those the event
+     *   holds, deleted or not
+     */
+    private function __uuidsHeldBy($eventId, array $uuids)
+    {
+        $held = [];
+        foreach (['Attribute' => $this->Attribute, 'Object' => $this->Object, 'EventReport' => $this->EventReport] as $name => $model) {
+            $list = array_values(array_unique(array_filter($uuids[$name] ?? [], function ($uuid) {
+                return is_string($uuid) && Validation::uuid($uuid);
+            })));
+            $found = empty($list) ? [] : $model->find('column', [
+                'conditions' => [$model->alias . '.uuid' => $list, $model->alias . '.event_id' => $eventId],
+                'fields' => [$model->alias . '.uuid'],
+            ]);
+            $held[$name] = array_fill_keys(array_map('strtolower', $found), true);
+        }
+        return $held;
+    }
+
+    /**
+     * @param array $result
+     * @param array|null $attribute The enriched attribute
+     * @return bool Whether $result is that attribute again, whatever its uuid
+     */
+    private function __isEnrichedAttribute(array $result, $attribute)
+    {
+        return $attribute !== null
+            && ($result['type'] ?? null) === $attribute['type']
+            && is_scalar($result['value'] ?? null)
+            && (string)$result['value'] === (string)$attribute['value'];
+    }
+
+    /**
+     * @param array $result
+     * @return string Its uuid, or a new one
+     */
+    private function __resultUuid(array $result)
+    {
+        return is_string($result['uuid'] ?? null) && Validation::uuid($result['uuid']) ? $result['uuid'] : CakeText::uuid();
+    }
+
+    /**
+     * @param mixed $tags A result's `Tag`
+     * @return array Their names
+     */
+    private function __resultTagNames($tags)
+    {
+        $names = [];
+        foreach (is_array($tags) ? $tags : [] as $tag) {
+            if (is_array($tag) && is_string($tag['name'] ?? null) && trim($tag['name']) !== '') {
+                $names[] = trim($tag['name']);
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * @param string $kind
+     * @param array $tags Tag names that went with it
+     * @return array An outcome entry
+     */
+    private function __skippedAsBase($kind, array $tags)
+    {
+        $entry = ['kind' => $kind, 'state' => 'skipped', 'reason' => 'base'];
+        if (!empty($tags)) {
+            $entry['tags_dropped'] = array_values(array_unique($tags));
+        }
+        return $entry;
+    }
+
+    /**
+     * @param int $eventId
+     * @param array $results key => {kind, state: saved|existing|skipped|failed,
+     *   uuid, reason: base|template, message, capped {distribution,
+     *   sharing_group_id}, tags_dropped, tags_kept, attributes_failed (of a
+     *   saved object)}
+     * @param string $message
+     * @return array `event_id`, `results`, `counts` per state, `capped` and
+     *   `attributes_failed`, `message`
+     */
+    private function __extensionOutcome($eventId, array $results, $message)
+    {
+        $counts = ['saved' => 0, 'existing' => 0, 'skipped' => 0, 'failed' => 0, 'capped' => 0, 'attributes_failed' => 0];
+        foreach ($results as $result) {
+            $counts[$result['state']]++;
+            if (!empty($result['capped'])) {
+                $counts['capped']++;
+            }
+            $counts['attributes_failed'] += $result['attributes_failed'] ?? 0;
+        }
+        return ['event_id' => $eventId, 'results' => $results, 'counts' => $counts, 'message' => $message];
+    }
+
+    /**
      * Attach references to objects faster than CakePHP.
      * @param array $events
      */
