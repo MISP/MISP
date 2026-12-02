@@ -1,21 +1,13 @@
 <?php
 /*
- * Fields and sections of an event template, counted as the view's Structure
- * tab counts them: text blocks are layout, not something the reporter fills.
+ * Fields and sections of an event template, counted as the view counts them
+ * (EventTemplate::shape).
  */
+App::uses('EventTemplate', 'Model');
 $structure = Hash::get($row, $field['data_path']);
-$structure = is_array($structure) ? $structure : [];
-
-$sectionCount = 0;
-$fieldCount = 0;
-foreach ($structure as $el) {
-    $type = is_array($el) ? ($el['type'] ?? '') : '';
-    if ($type === 'section') {
-        $sectionCount++;
-    } elseif ($type !== '' && $type !== 'text_block') {
-        $fieldCount++;
-    }
-}
+$shape = EventTemplate::shape(is_array($structure) ? $structure : []);
+$sectionCount = $shape['sections'];
+$fieldCount = $shape['fields'];
 ?>
 <div class="d-flex flex-column text-nowrap" style="line-height:1.35;">
     <span class="fw-semibold<?= $fieldCount === 0 ? ' text-body-secondary' : '' ?>">

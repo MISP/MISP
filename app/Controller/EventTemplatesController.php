@@ -217,6 +217,52 @@ class EventTemplatesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('id', $id);
+        if ($this->theme === 'Overmind') {
+            $this->set('objectFieldDetails', $this->__objectFieldDetails(
+                is_array($this->viewVars['data']['EventTemplate']['definition'])
+                    ? $this->viewVars['data']['EventTemplate']['definition']
+                    : array()
+            ));
+            // Whether each attribute type goes to IDS unless a field says otherwise.
+            $this->set('attributeTypeIds', array_map(function ($definition) {
+                return !empty($definition['to_ids']);
+            }, ClassRegistry::init('MispAttribute')->typeDefinitions));
+            // The Event defaults card draws the event it creates as the event
+            // view's overview, the way a feed's event is previewed.
+            $template = $this->viewVars['data']['EventTemplate'];
+            $body = $this->EventTemplate->previewEvent(
+                is_array($template['definition']) ? $template['definition'] : array(),
+                $template
+            );
+            App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+            $org = $this->Auth->user('Organisation') ?: array();
+            // Drawn in place, as viewEventOverviewGraph() returns an event's.
+            $graph = null;
+            if (!empty($body['ObjectReference'])) {
+                $graph = array(
+                    'graph' => array('Event' => array(
+                        'id' => 0,
+                        'uuid' => '',
+                        'info' => $body['info'],
+                        'Attribute' => array(),
+                        'Object' => $body['Object'],
+                        'Orgc' => $org,
+                        'Org' => $org,
+                    )),
+                    'total' => count($body['Object']),
+                    'limit' => 150,
+                );
+            }
+            $this->set('templatePreview', array(
+                'Event' => $body,
+                'Orgc' => $org,
+                'graph' => $graph,
+                'overview' => (new RemoteEventOverviewTool())->overview(
+                    $this->Auth->user(),
+                    array('Event' => $body)
+                ),
+            ));
+        }
     }
 
     public function delete($id)
@@ -757,6 +803,88 @@ class EventTemplatesController extends AppController
     }
 
     /**
+     * The object template an object field builds with: the lowest active
+     * version at or above the one it pins.
+     */
+    private function __findObjectTemplate($uuid, $pinned)
+    {
+        $this->loadModel('ObjectTemplate');
+        return $this->ObjectTemplate->find('first', array(
+            'recursive' => -1,
+            'contain' => array('ObjectTemplateElement'),
+            'conditions' => array(
+                'ObjectTemplate.uuid' => $uuid,
+                'ObjectTemplate.version >=' => $pinned,
+                'ObjectTemplate.active' => true,
+            ),
+            'order' => array('ObjectTemplate.version' => 'ASC'),
+        ));
+    }
+
+    /**
+     * Each object field with the object template it builds, prepared as
+     * objects/add prepares it, and the relations the field offers in the
+     * form (null when it offers them all), for the view's Dependencies tab.
+     */
+    private function __objectFieldDetails(array $definition)
+    {
+        $out = array();
+        $structure = isset($definition['structure']) && is_array($definition['structure'])
+            ? $definition['structure']
+            : array();
+        $this->loadModel('MispObject');
+        foreach ($structure as $el) {
+            if (!is_array($el) || ($el['type'] ?? '') !== 'object_field' || empty($el['id'])) {
+                continue;
+            }
+            $ot = isset($el['object_template']) && is_array($el['object_template']) ? $el['object_template'] : array();
+            $uuid = strtolower((string)($ot['uuid'] ?? ''));
+            $pinned = (int)($ot['minimum_version'] ?? 0);
+            $offered = null;
+            if (!empty($el['relations']) && is_array($el['relations'])) {
+                $offered = array();
+                foreach ($el['relations'] as $rel) {
+                    if (is_array($rel) && !empty($rel['object_relation'])) {
+                        $offered[(string)$rel['object_relation']] = array(
+                            'label' => (string)($rel['label_override'] ?? ''),
+                            'help' => (string)($rel['help_override'] ?? ''),
+                            'mandatory' => !empty($rel['mandatory']),
+                        );
+                    }
+                }
+            }
+            $row = $uuid === '' ? null : $this->__findObjectTemplate($uuid, $pinned);
+            $detail = array(
+                'field' => array(
+                    'id' => (string)$el['id'],
+                    'label' => (string)($el['label'] ?? $el['id']),
+                    'help' => (string)($el['help'] ?? ''),
+                    'mandatory' => !empty($el['mandatory']),
+                    'repeatable' => !empty($el['repeatable']),
+                ),
+                'name' => (string)($ot['name'] ?? ''),
+                'uuid' => $uuid,
+                'minimum_version' => $pinned,
+                'offered' => $offered,
+                'template' => null,
+            );
+            if (!empty($row)) {
+                $requirements = $row['ObjectTemplate']['requirements'] ?? array();
+                if (!is_array($requirements)) {
+                    $requirements = json_decode((string)$requirements, true) ?: array();
+                }
+                $prepared = $this->MispObject->prepareTemplate($row);
+                $detail['template'] = $prepared['ObjectTemplate'];
+                $detail['template']['requirements'] = $requirements;
+                $detail['elements'] = $prepared['ObjectTemplateElement'] ?? array();
+                $detail['warnings'] = $prepared['warnings'] ?? array();
+            }
+            $out[] = $detail;
+        }
+        return $out;
+    }
+
+    /**
      * For every object_field element in the definition, looks up the
      * matching ObjectTemplate at the pinned version and returns its
      * relations (object_relation, type, description, multiple,
@@ -783,16 +911,7 @@ class EventTemplatesController extends AppController
             if ($id === null || $uuid === '' || $pinned === 0) {
                 continue;
             }
-            $row = $this->ObjectTemplate->find('first', array(
-                'recursive' => -1,
-                'contain' => array('ObjectTemplateElement'),
-                'conditions' => array(
-                    'ObjectTemplate.uuid' => $uuid,
-                    'ObjectTemplate.version >=' => $pinned,
-                    'ObjectTemplate.active' => true,
-                ),
-                'order' => array('ObjectTemplate.version' => 'ASC'),
-            ));
+            $row = $this->__findObjectTemplate($uuid, $pinned);
             if (empty($row)) {
                 $out[$id] = array(
                     'missing' => true,

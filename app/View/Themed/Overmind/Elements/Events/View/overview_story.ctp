@@ -4,7 +4,11 @@ $eventId = (int)($event['id'] ?? 0);
 $report = $data['EventReport'] ?? null;
 $others = $data['OtherEventReports'] ?? [];
 $reportCount = (int)($report_count ?? (empty($report) ? 0 : 1 + count($others)));
-$canAddReport = $this->Acl->canModifyEvent($data);
+// `readOnly` drops the prompts to add; `graph` is the event graph drawn in
+// place (viewEventOverviewGraph's answer) for an event held in memory.
+$readOnly = !empty($readOnly);
+$graph = $graph ?? null;
+$canAddReport = !$readOnly && $this->Acl->canModifyEvent($data);
 $addReportUrl = $baseurl . '/event_reports/add/' . $eventId;
 $addObjectUrl = $baseurl . '/objects/add/' . $eventId;
 $hasObjects = (int)($object_count ?? 0) > 0;
@@ -169,7 +173,11 @@ $reportSub = function (array $row) use ($extensionEvents, $data, $eventId) {
         <div class="card shadow-sm eo-card w-100<?= $graphCompact ? ' d-none' : '' ?>" id="eo-graph-card"
              data-eo-structure-empty="<?= $structureEmpty ? '1' : '0' ?>"
              data-eo-graph-foldable="<?= $graphFoldable ? '1' : '0' ?>"
+             <?php if ($graph !== null): ?>
+             data-eo-graph-data="<?= h(json_encode($graph)) ?>"
+             <?php else: ?>
              data-eo-graph-url="<?= h($baseurl . '/events/viewEventOverviewGraph/' . $eventId . ($extensionSuffix ?? '') . '.json') ?>"
+             <?php endif; ?>
              data-eo-event-id="<?= $eventId ?>"
              data-eo-event-uuid="<?= h($event['uuid'] ?? '') ?>"
              data-eo-text-summary="<?= h(__('%s linked objects and attributes — too many to draw here.')) ?>"

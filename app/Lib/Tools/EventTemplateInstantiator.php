@@ -433,6 +433,26 @@ class EventTemplateInstantiator
     }
 
     /**
+     * Name of the report an instantiation writes, shared with the template
+     * view's preview of it.
+     */
+    public static function summaryReportName($name, $version)
+    {
+        return sprintf('Instantiation report — %s v%d', $name, $version);
+    }
+
+    /**
+     * Opening of that report, up to the filled-values list.
+     */
+    public static function summaryIntro($name, $uuid, $version, $isoTime)
+    {
+        return sprintf(
+            "This event was created from event template **%s** (uuid `%s`, version %d) on %s.\n\n## Filled values\n\n",
+            $name, $uuid, $version, $isoTime
+        );
+    }
+
+    /**
      * Writes a system-generated EventReport summarising the instantiation
      * call: which template was used, by whom, and the field-by-field
      * choices. Useful audit trail for the resulting event.
@@ -487,10 +507,7 @@ class EventTemplateInstantiator
             $bullets[] = sprintf('- **%s**: %s', $label, $rendered);
         }
 
-        $body = sprintf(
-            "This event was created from event template **%s** (uuid `%s`, version %d) on %s.\n\n## Filled values\n\n",
-            $name, $uuid, $version, $isoTime
-        );
+        $body = self::summaryIntro($name, $uuid, $version, $isoTime);
         $body .= empty($bullets)
             ? "_(no fields were filled)_\n"
             : implode("\n", $bullets) . "\n";
@@ -499,7 +516,7 @@ class EventTemplateInstantiator
         // in the bullets render as report links rather than literal text.
         $body = $this->applyAutoLinks($body, $autoLinkMap);
 
-        $reportName = sprintf('Instantiation report — %s v%d', $name, $version);
+        $reportName = self::summaryReportName($name, $version);
 
         try {
             $eventReport = ClassRegistry::init('EventReport');

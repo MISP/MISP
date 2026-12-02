@@ -9,6 +9,7 @@
  * EventTemplatesController::index().
  */
 App::uses('EventCardTool', 'Tools/EventOverview');
+App::uses('EventTemplate', 'Model');
 
 $tpl = $row['EventTemplate'] ?? [];
 if (empty($tpl['id'])) {
@@ -23,8 +24,7 @@ $defaults = is_array($definition['event_defaults'] ?? null) ? $definition['event
 $library = is_array($definition['library_metadata'] ?? null) ? $definition['library_metadata'] : [];
 $tagColours = $templateTagColours ?? [];
 
-// What the reporter fills in, by kind. Sections and text blocks only lay the
-// form out, as on the view's Structure tab.
+// What the reporter fills in, by kind (EventTemplate::isFormField).
 $kinds = [
     'attribute_field' => ['misp-icon misp-icon-attribute misp-simple text-attribute', '%s attribute field', '%s attribute fields'],
     'object_field' => ['misp-icon misp-icon-object misp-simple text-object', '%s object field', '%s object fields'],
@@ -32,7 +32,6 @@ $kinds = [
     'galaxy_field' => ['misp-icon misp-icon-galaxy misp-simple text-galaxy', '%s galaxy field', '%s galaxy fields'],
     'file_field' => ['fas fa-file-arrow-up', '%s file field', '%s file fields'],
     'event_report' => ['misp-icon misp-icon-report misp-simple text-report', '%s event report', '%s event reports'],
-    'object_reference' => ['fas fa-link', '%s object reference', '%s object references'],
 ];
 $byKind = [];
 $labels = [];
@@ -49,7 +48,7 @@ foreach ($structure as $el) {
         $sectionCount++;
         continue;
     }
-    if ($type === '' || $type === 'text_block') {
+    if (!EventTemplate::isFormField($el)) {
         continue;
     }
     $fields++;

@@ -3,6 +3,7 @@ $tpl = $data['EventTemplate'] ?? [];
 $templateId = (int)($tpl['id'] ?? 0);
 $isEnabled = (int)($tpl['active'] ?? 0) === 1;
 
+// The template's own actions wear the event's colour, as Edit Event does.
 $actions = [];
 
 if ($this->Acl->canAccess('eventTemplates', 'add')) {
@@ -11,6 +12,7 @@ if ($this->Acl->canAccess('eventTemplates', 'add')) {
         'onclick' => "event.preventDefault(); openModal('"
             . "$baseurl/event_templates/edit/$templateId', 'xl');",
         'icon' => 'fas fa-pen',
+        'entity' => 'event',
         'label' => __('Edit this template'),
         'short' => __('Edit'),
     ];
@@ -37,6 +39,7 @@ if ($this->Acl->canAccess('eventTemplates', 'preview')) {
         'onclick' => "event.preventDefault(); openModal('"
             . "$baseurl/event_templates/preview/$templateId', 'xl');",
         'icon' => 'fas fa-eye',
+        'entity' => 'success',
         'label' => __('Preview the user form'),
         'short' => __('Preview'),
     ];
@@ -49,6 +52,7 @@ if ($this->Acl->canAccess('eventTemplates', 'edit')) {
         'onclick' => "event.preventDefault(); openModal('"
             . "$baseurl/event_templates/edit/$templateId', 'xl');",
         'icon' => 'fas fa-pen-ruler',
+        'entity' => 'warning',
         'label' => __('Open in builder'),
         'short' => __('Builder'),
     ];

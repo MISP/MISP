@@ -354,6 +354,25 @@
         return out;
     }
 
+    // Pivotick lays a graph out in its container's size: one in a tab not
+    // shown waits until it has one. Measured a frame later, once the page
+    // has opened the tab its address names.
+    function whenSized(el, fn) {
+        requestAnimationFrame(function () {
+            if (el.offsetWidth > 0 || typeof ResizeObserver !== 'function') {
+                fn();
+                return;
+            }
+            var watcher = new ResizeObserver(function () {
+                if (el.offsetWidth > 0) {
+                    watcher.disconnect();
+                    fn();
+                }
+            });
+            watcher.observe(el);
+        });
+    }
+
     function initGraph() {
         var card = document.getElementById('eo-graph-card');
         if (!card) return;
@@ -495,8 +514,10 @@
             });
         });
 
+        // An event held in memory brings its graph along.
+        var inline = card.getAttribute('data-eo-graph-data');
         if (structureEmpty) showBlank();
-        else fetchJson(card.getAttribute('data-eo-graph-url')).then(function (res) {
+        else (inline ? Promise.resolve(readJson(inline, '{}')) : fetchJson(card.getAttribute('data-eo-graph-url'))).then(function (res) {
             if (!res.graph) {
                 if (res.total > 0) say(fmt(card.getAttribute('data-eo-text-summary'), [res.total]));
                 else noStructure();
@@ -527,7 +548,7 @@
                 afterMount: function () {}
             });
             card.eoExplorer = explorer;
-            explorer.init();
+            whenSized(canvases.structure, function () { explorer.init(); });
         }, function () { say(card.getAttribute('data-eo-text-failed')); });
 
         var uuid = card.getAttribute('data-eo-event-uuid');
