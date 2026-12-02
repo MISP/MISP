@@ -117,11 +117,15 @@ class GalaxyClusterRelationsController extends AppController
                 $this->request->data = array('GalaxyClusterRelation' => $this->request->data);
             }
             $relation = $this->request->data;
+            $sourceCluster = $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] ?? null;
+            if (!is_string($sourceCluster) && !is_int($sourceCluster)) {
+                throw new BadRequestException(__('Invalid source galaxy cluster.'));
+            }
             if ($relation['GalaxyClusterRelation']['distribution'] != 4) {
                 $relation['GalaxyClusterRelation']['sharing_group_id'] = null;
             }
 
-            $clusterSource = $this->GalaxyClusterRelation->SourceCluster->fetchIfAuthorized($this->Auth->user(), $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'], array('edit', 'publish'), $throwErrors=false, $full=false);
+            $clusterSource = $this->GalaxyClusterRelation->SourceCluster->fetchIfAuthorized($this->Auth->user(), $sourceCluster, array('edit', 'publish'), $throwErrors=false, $full=false);
             if (isset($clusterSource['authorized']) && !$clusterSource['authorized']) {
                 $errors = array($clusterSource['error']);
             }

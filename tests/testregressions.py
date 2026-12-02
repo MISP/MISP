@@ -5736,6 +5736,141 @@ class AttributeMassEditIdLists(unittest.TestCase):
         self.assertTrue(self._attached(attribute_id))
 
 
+
+class GalaxyClusterRelationSourceRecord(unittest.TestCase):
+    """The source of a new cluster relation is a uuid or an id: a record sent instead is refused
+    with a 400 and leaves other organisations' clusters untouched.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxy = galaxies[0]
+            cls.galaxy_id = int((galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy)['id'])
+            cls.org_a = make_org(cls.admin, 'regression relation source org')
+            cls.created_orgs = [cls.org_a]
+            cls.user_a = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users = [cls.user_a]
+            cls.attacker = PyMISP(url, cls.user_a.authkey)
+            cls.victim = cls._new_cluster(cls.admin)
+            cls.own1 = cls._new_cluster(cls.attacker)
+            cls.own2 = cls._new_cluster(cls.attacker)
+            time.sleep(2)
+            cls.victim_before = cls._stored(cls.victim['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _new_cluster(cls, api):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        response = api._prepare_request(
+            'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+            data={'GalaxyCluster': {'uuid': cluster_uuid, 'value': 'relation source %s' % random(),
+                                    'description': 'regression', 'distribution': 3}})
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        cls.cluster_ids.append(int(stored['id']))
+        return {'id': int(stored['id']), 'uuid': cluster_uuid}
+
+    @classmethod
+    def _stored(cls, cluster_ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cluster_ref)
+        assert response.status_code == 200, response.text[:200]
+        return response.json()['GalaxyCluster']
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            for relation in cls._relations(cluster_id):
+                cls.admin._prepare_request(
+                    'POST', 'galaxy_cluster_relations/delete/%s' % relation['id'])
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _relations(cls, cluster_id):
+        stored = cls._stored(cluster_id)
+        return [r.get('GalaxyClusterRelation', r) for r in stored.get('GalaxyClusterRelation', [])]
+
+    def _add(self, source, target=None):
+        self.kind = 'regression-%s' % random()
+        response = self.attacker._prepare_request(
+            'POST', 'galaxy_cluster_relations/add',
+            data={'galaxy_cluster_uuid': source,
+                  'referenced_galaxy_cluster_uuid': (target or self.own2)['uuid'],
+                  'referenced_galaxy_cluster_type': self.kind, 'distribution': 3})
+        return response
+
+    def _saved_on(self, cluster):
+        return [r for r in self._relations(cluster['id']) if r['referenced_galaxy_cluster_type'] == self.kind]
+
+    def _assert_victim_untouched(self):
+        after = self._stored(self.victim['id'])
+        self.assertEqual(self.victim_before['version'], after['version'], 'the version was bumped')
+
+    def _assert_nothing_on_victim(self):
+        self.assertEqual([], self._saved_on(self.victim), 'a relation was saved on the cluster')
+        self._assert_victim_untouched()
+
+    def _forged(self, **extra):
+        record = {'uuid': self.victim['uuid'], 'orgc_id': int(self.org_a.id), 'id': self.victim['id']}
+        record.update(extra)
+        return record
+
+    def test_own_cluster_as_string_or_id(self):
+        for label, source in (('uuid', self.own1['uuid']), ('id', self.own1['id'])):
+            with self.subTest(source=label):
+                response = self._add(source)
+                self.assertEqual(200, response.status_code, response.text[:300])
+                self.assertEqual(1, len(self._saved_on(self.own1)), 'the relation was not saved')
+
+    def test_foreign_cluster_uuid_refused(self):
+        self._add(self.victim['uuid'])
+        self._assert_nothing_on_victim()
+
+    def test_forged_record_cannot_claim_foreign_cluster(self):
+        for label, source in (('record', self._forged()), ('wrapped', {'GalaxyCluster': self._forged()})):
+            with self.subTest(shape=label):
+                self._add(source)
+                self._assert_nothing_on_victim()
+
+    def test_forged_id_does_not_touch_other_cluster(self):
+        self._add({'uuid': self.own1['uuid'], 'orgc_id': int(self.org_a.id), 'id': self.victim['id']})
+        self._assert_victim_untouched()
+
+    def test_non_scalar_source_answers_400(self):
+        shapes = (('record', self._forged()),
+                  ('wrapped', {'GalaxyCluster': self._forged()}),
+                  ('foreign id', {'uuid': self.own1['uuid'], 'orgc_id': int(self.org_a.id),
+                                  'id': self.victim['id']}),
+                  ('list', [self.own1['uuid']]),
+                  ('id suffix', {'uuid': self.own1['uuid'], 'orgc_id': int(self.org_a.id),
+                                 'id': '%dx' % self.own1['id']}))
+        for label, source in shapes:
+            with self.subTest(shape=label):
+                response = self._add(source)
+                self.assertEqual([], self._saved_on(self.victim))
+                self.assertEqual([], self._saved_on(self.own1))
+                self._assert_victim_untouched()
+                self.assertEqual(400, response.status_code, response.text[:300])
+
+
 class SharingGroupApiCreate(unittest.TestCase):
     """A user who may manage sharing groups creates one through the API as through the form.
 

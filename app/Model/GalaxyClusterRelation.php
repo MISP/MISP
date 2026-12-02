@@ -215,7 +215,7 @@ class GalaxyClusterRelation extends AppModel
             return $errors;
         }
         unset($relation['GalaxyClusterRelation']['id']);
-        $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] = $cluster['uuid'];
+        $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] = $authorizationCheck[$this->SourceCluster->alias]['uuid'];
 
         $existingRelation = $this->find('first', [
             'conditions' => [
