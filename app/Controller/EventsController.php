@@ -2664,7 +2664,7 @@ class EventsController extends AppController
         $this->set('correlation_count', $this->Event->getRelatedEventCount($user, $event['Event']['id'], $sgids, true));
 
         $this->set('event', $event);
-        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id']));
+        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id'], true));
 
         // The checks only ask whether the event has content, so counts stand in for the rows.
         $eventWarnings = [];

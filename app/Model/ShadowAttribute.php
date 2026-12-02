@@ -544,9 +544,10 @@ class ShadowAttribute extends AppModel
 
     /**
      * @param int $eventId
+     * @param bool $withUuid each value is ['name' => …, 'uuid' => …]
      * @return array Key is organisation ID, value is an organisation name
      */
-    public function getEventContributors($eventId)
+    public function getEventContributors($eventId, $withUuid = false)
     {
         $orgIds = $this->find('column', array(
             'fields' => array('ShadowAttribute.org_id'),
@@ -559,6 +560,21 @@ class ShadowAttribute extends AppModel
         }
 
         $this->Organisation = ClassRegistry::init('Organisation');
+        if ($withUuid) {
+            $orgs = $this->Organisation->find('all', array(
+                'recursive' => -1,
+                'fields' => array('id', 'name', 'uuid'),
+                'conditions' => array('Organisation.id' => $orgIds)
+            ));
+            $contributors = [];
+            foreach ($orgs as $org) {
+                $contributors[$org['Organisation']['id']] = [
+                    'name' => $org['Organisation']['name'],
+                    'uuid' => $org['Organisation']['uuid'],
+                ];
+            }
+            return $contributors;
+        }
         return $this->Organisation->find('list', array(
             'recursive' => -1,
             'fields' => array('id', 'name'),

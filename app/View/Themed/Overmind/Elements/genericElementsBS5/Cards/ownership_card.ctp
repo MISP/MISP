@@ -8,7 +8,9 @@
  *   $org           array     the owner; named as holding the record when it
  *                            differs from the creator
  *   $user          array     the creating user, shown when it carries an email
- *   $contributors  array     organisations that proposed changes, id => name
+ *   $contributors  array     organisations that proposed changes, id => name,
+ *                            or id => ['name', 'uuid'] to colour their
+ *                            monograms as the indexes do
  *   $distribution  int|null  0-5
  *   $sharingGroup  array     the sharing group at level 4 (`org_count` adds a chip)
  *   $link          bool      link the organisations, user and sharing group
@@ -92,19 +94,11 @@ $orgLink = function (array $organisation, $class, $style = '') use ($baseurl, $l
         h($organisation['name'])
     );
 };
+// The organisation's logo, or its monogram, as the indexes draw it (org-tile.css).
 $avatar = function (array $organisation) {
-    $logo = $this->OrgImg->getOrgLogoV2($organisation, 20, false);
-    if ($logo !== '') {
-        return '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle overflow-hidden bg-body"'
-            . ' style="width:20px;height:20px;">' . $logo . '</span>';
-    }
-    $palette = $this->GalaxyColour->palette($organisation['name']);
-    return sprintf(
-        '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle"'
-        . ' style="width:20px;height:20px;font-size:.6rem;background:%s;color:white;"><i class="fas fa-building"></i></span>',
-        h($palette['solidBg'])
-    );
+    return '<span class="ownership-avatar">' . $this->EventIndex->orgTile($organisation, 20) . '</span>';
 };
+$mainLogo = empty($mainOrg['name']) ? '' : $this->OrgImg->getOrgLogoV2($mainOrg, 28);
 
 $meta = [];
 if (!empty($orgNote)) {
@@ -119,17 +113,17 @@ if (!empty($user['email'])) {
         : h($user['email']));
 }
 
-$contributorChip = function ($id, $name) use ($avatar, $baseurl, $link) {
-    $palette = $this->GalaxyColour->palette($name);
+$contributorChip = function (array $organisation) use ($avatar, $baseurl, $link) {
+    $palette = $this->GalaxyColour->palette($organisation['name']);
     return sprintf(
         '<%1$s class="d-inline-flex align-items-center gap-1 flex-shrink-0 rounded-pill ps-1 pe-2 text-nowrap text-decoration-none"'
         . ' style="background:%2$s;color:%3$s;"%4$s data-chip>%5$s%6$s</%1$s>',
         $link ? 'a' : 'span',
         h($palette['tintBg']),
         h($palette['badgeText']),
-        $link ? ' href="' . h($baseurl . '/organisations/view/' . (int)$id) . '"' : '',
-        $avatar(['id' => $id, 'name' => $name]),
-        h($name)
+        $link ? ' href="' . h($baseurl . '/organisations/view/' . (int)$organisation['id']) . '"' : '',
+        $avatar($organisation),
+        h($organisation['name'])
     );
 };
 
@@ -158,13 +152,14 @@ $contributorRow = '';
 if (!empty($contributors)) {
     $chips = [];
     $items = [];
-    foreach ($contributors as $contribId => $contribName) {
-        $chips[] = $contributorChip($contribId, $contribName);
-        $contribAvatar = $avatar(['id' => $contribId, 'name' => $contribName]);
+    foreach ($contributors as $contribId => $contrib) {
+        $contribOrg = ['id' => $contribId] + (is_array($contrib) ? $contrib : ['name' => $contrib]);
+        $chips[] = $contributorChip($contribOrg);
+        $contribAvatar = $avatar($contribOrg);
         $items[] = $link
             ? '<a class="dropdown-item d-flex align-items-center gap-2" href="' . h($baseurl . '/organisations/view/' . (int)$contribId) . '">'
-                . $contribAvatar . h($contribName) . '</a>'
-            : '<span class="dropdown-item-text d-flex align-items-center gap-2">' . $contribAvatar . h($contribName) . '</span>';
+                . $contribAvatar . h($contribOrg['name']) . '</a>'
+            : '<span class="dropdown-item-text d-flex align-items-center gap-2">' . $contribAvatar . h($contribOrg['name']) . '</span>';
     }
     $contributorRow = $chipRow(__('Contributors'), __('Organisations that proposed changes.'), $chips, $items);
 }
@@ -213,6 +208,13 @@ if (!empty($outliers)) {
         .ownership-org-name { max-width: calc(100cqw - 21rem - 56px); }
         .ownership-dist { min-width: 10rem; }
     }
+    /* The organisations' tiles (org-tile.css) at the card's sizes. */
+    .ownership-org-tile > .dk-logo { width: 40px; height: 40px; border-radius: var(--bs-border-radius-lg); }
+    .ownership-org-tile > .dk-logo.is-mono { font-size: 1rem; }
+    .ownership-avatar { display: inline-flex; flex: none; }
+    .ownership-avatar > .dk-logo { width: 20px; height: 20px; border-radius: 50%; }
+    .ownership-avatar > .dk-logo img { max-width: 20px; max-height: 20px; }
+    .ownership-avatar > .dk-logo.is-mono { font-size: 8px; }
     .ownership-marking-add:hover,
     .ownership-marking-add:focus-visible {
         color: var(--bs-body-color) !important;
@@ -227,11 +229,15 @@ if (!empty($outliers)) {
                 <span class="text-body-secondary fst-italic small"><?= h($noOrgText ?? __('No organisation set')) ?></span>
             <?php else: ?>
                 <div class="d-flex align-items-center gap-3 min-w-0">
-                    <span class="position-relative d-inline-flex flex-shrink-0<?= $gradable ? ' og-mark me-0' : '' ?>">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 overflow-hidden bg-primary-subtle text-primary"
-                              style="width:40px;height:40px;font-size:1.15rem;">
-                            <?= $this->OrgImg->getOrgLogoV2($mainOrg, 28) ?: '<i class="misp-icon misp-icon-organisation misp-simple"></i>' ?>
-                        </span>
+                    <span class="ownership-org-tile position-relative d-inline-flex flex-shrink-0<?= $gradable ? ' og-mark me-0' : '' ?>">
+                        <?php if ($mainLogo !== ''): ?>
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 overflow-hidden bg-primary-subtle text-primary"
+                                  style="width:40px;height:40px;">
+                                <?= $mainLogo ?>
+                            </span>
+                        <?php else: ?>
+                            <?= $this->EventIndex->orgTile($mainOrg, 40) ?>
+                        <?php endif; ?>
                         <?= $this->OrgGrade->badge($mainOrg, $grading, 'large') ?>
                     </span>
                     <div class="min-w-0">
