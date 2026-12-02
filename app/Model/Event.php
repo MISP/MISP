@@ -12131,7 +12131,7 @@ class Event extends AppModel
         foreach($attributes as $attribute) {
             $conditions[] = array('AND' => array(
                 'Attribute.object_relation' => $attribute['object_relation'],
-                'Attribute.value' => $attribute['value'],
+                'Attribute.value' => $this->__storedValue($attribute['type'], $attribute['value']),
                 'Attribute.type' => $attribute['type']
             ));
         }
@@ -12156,8 +12156,19 @@ class Event extends AppModel
         return 0;
     }
 
+    /**
+     * @param mixed $type
+     * @param mixed $value
+     * @return mixed The value as MISP would store it, so a lookup finds it
+     */
+    private function __storedValue($type, $value)
+    {
+        return is_string($type) && is_scalar($value) ? $this->Attribute->massageValue($type, (string)$value) : $value;
+    }
+
     private function __findOriginalUUID($attribute_type, $attribute_value, $event_id)
     {
+        $attribute_value = $this->__storedValue($attribute_type, $attribute_value);
         $original_uuid = $this->__caseTwin($event_id, $attribute_type, $attribute_value);
         if (!empty($original_uuid)) {
             return $original_uuid;
