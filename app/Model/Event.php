@@ -12003,7 +12003,7 @@ class Event extends AppModel
                     }
                     [$referenced_id, $referenced_uuid, $referenced_type] = $this->Object->ObjectReference->getReferencedInfo(
                         $reference['referenced_uuid'],
-                        array('Event' => array('id' => $id)),
+                        $event,
                         false,
                         $user
                     );
