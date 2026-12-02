@@ -5,7 +5,7 @@
  * ValuesController::viewEnrichmentFindings.
  *
  * @var array $valueIntelligence `value`, `enrichment`, `findings`,
- *     `timeline`, `summary`
+ *     `timeline`, `summary`, `readout`
  */
 $summary = $valueIntelligence['summary'];
 ?>
@@ -21,5 +21,6 @@ $summary = $valueIntelligence['summary'];
         'value' => $valueIntelligence['value'],
         'timeline' => $valueIntelligence['timeline'],
         'summary' => $summary,
+        'readout' => $valueIntelligence['readout'],
     )) ?>
 </div>

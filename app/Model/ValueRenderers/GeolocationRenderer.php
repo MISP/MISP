@@ -176,6 +176,29 @@ class GeolocationRenderer extends ValueRendererBase
     }
 
     /**
+     * Agreement is on the country: providers place one address in
+     * different cities far more often than in different countries.
+     */
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['places'] ?? array()) as $place) {
+            $code = $place['code'] === null ? null
+                : strtoupper(trim($place['code']));
+            $key = $code ?: ($place['country'] === null ? null
+                : strtolower(trim($place['country'])));
+            $label = $place['country'] ?? $code;
+            if ($place['country'] !== null && $code) {
+                $label = $place['country'] . ' (' . $code . ')';
+            }
+            foreach ($place['sources'] as $module) {
+                $said[] = array($key, $label, $module);
+            }
+        }
+        return $this->agreementOf(__('Country'), $said);
+    }
+
+    /**
      * @param array $sources
      * @param string|null $module
      * @return array

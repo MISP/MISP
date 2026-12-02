@@ -18,6 +18,7 @@ App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
 App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
@@ -14662,32 +14663,33 @@ class ValueIntelligence extends AppModel
         $catalogue = $this->enrichmentCatalogue($user, $value, $options);
         $stored = $this->enrichmentStored($user, $value, $catalogue);
         $runs = array_values(array_filter($stored));
-        $facts = $this->rendererFacts(
-            $user,
-            $value,
-            $runs,
-            array_key_exists('profile', $options) ? $options['profile'] : false
-        );
+        $profile = array_key_exists('profile', $options)
+            ? $options['profile']
+            : false;
+        $facts = $this->rendererFacts($user, $value, $runs, $profile);
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
             'held' => $this->enrichmentHeldShapes($stored, $facts),
-        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts);
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts,
+            $profile);
     }
 
     /**
      * What the tab reads across every stored answer: the Findings rows,
-     * the timeline over their dates, and Summary's widgets, one per topic.
+     * the timeline over their dates, Summary's widgets, one per topic, and
+     * the readout above them.
      *
      * @param array $user
      * @param string $value
      * @param array $catalogue
      * @param array $runs Stored runs
      * @param array $facts From `rendererFacts()`
-     * @return array `findings`, `timeline`, `summary`
+     * @param array|null|false $profile false resolves the viewer's
+     * @return array `findings`, `timeline`, `summary`, `readout`
      */
     private function enrichmentDigest(array $user, $value, array $catalogue,
-        array $runs, array $facts
+        array $runs, array $facts, $profile = false
     ) {
         $all = ValueFindingsTool::all(
             $runs,
@@ -14702,16 +14704,189 @@ class ValueIntelligence extends AppModel
             'first_observed' => $seen['dated_from'] > 0,
             'last_observed' => $seen['dated_at'] > 0,
         );
+        $timeline = ValueEnrichmentTimelineTool::build(
+            $all,
+            $runs,
+            $record,
+            time()
+        );
+        $summary = $this->enrichmentSummary($all, $runs, $facts);
+        $resolutions = in_array(
+            'resolution-timeline',
+            array_column($all['topics'], 'name'),
+            true
+        );
         return array(
             'findings' => ValueFindingsTool::cap($all),
-            'timeline' => ValueEnrichmentTimelineTool::build(
-                $all,
-                $runs,
-                $record,
-                time()
-            ),
-            'summary' => $this->enrichmentSummary($all, $runs, $facts),
+            'timeline' => $timeline,
+            'summary' => $summary,
+            'readout' => ValueEnrichmentReadoutTool::build(array(
+                'modules' => $catalogue['modules'],
+                'runs' => $runs,
+                'shapes' => $summary['shapes'],
+                'agreement' => ValueRendererTool::agreementFor(
+                    $summary['shapes']
+                ),
+                'ranked' => (array)($catalogue['profile']['shapes']
+                    ?? array()),
+                'known' => array_keys(ValueRendererTool::catalogue()),
+                'all' => $all,
+                'timeline' => $timeline,
+                'counted' => $this->enrichmentCounted(
+                    $user,
+                    $value,
+                    $runs,
+                    $facts,
+                    $record !== null,
+                    $profile
+                ),
+                'suffixes' => $resolutions
+                    ? $this->enrichmentSuffixes()
+                    : null,
+                'now' => time(),
+            )),
         );
+    }
+
+    /** The warninglist that ships the Public Suffix List. */
+    const SUFFIX_LIST = 'Second level TLDs as known by Mozilla Foundation';
+
+    /** The signals that score stored enrichment answers. */
+    const ENRICHMENT_SIGNALS = array(
+        'enrichment.answer',
+        'enrichment.registration_age',
+    );
+
+    /**
+     * The Public Suffix List as a set, or null when the instance has not
+     * enabled the warninglist that ships it.
+     *
+     * @return array|null suffix => true
+     */
+    private function enrichmentSuffixes()
+    {
+        $model = $this->model('Warninglist');
+        try {
+            foreach ($model->getEnabled() as $list) {
+                if (($list['Warninglist']['name'] ?? null)
+                    === self::SUFFIX_LIST
+                ) {
+                    return $model->getFilteredEntries($list);
+                }
+            }
+        } catch (Exception $e) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * What the Assessment does with each stored answer: the two
+     * enrichment signals, evaluated on the answers the tab already read,
+     * each row as its title and its evidence or reason. No points: those
+     * depend on the rest of the assessment.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $runs Stored runs
+     * @param array $facts From `rendererFacts()`
+     * @param bool $seen Whether the reader can see an occurrence
+     * @param array|null|false $profile false resolves the viewer's
+     * @return array|null [`signal`, `title`, `note`, `state`], or null
+     *     when the profile switches the assessment or both signals off
+     */
+    private function enrichmentCounted(array $user, $value, array $runs,
+        array $facts, $seen, $profile = false
+    ) {
+        if ($profile === false) {
+            $profile = ClassRegistry::init('AnalystProfile')
+                ->resolveFor($user);
+        }
+        if (!is_array($profile)
+            || !ValueLabelPriority::showsAssessment($profile)
+        ) {
+            return null;
+        }
+        $signals = $profile['parameters']['signals']
+            ?? ($profile['signals'] ?? array());
+        $entries = array();
+        foreach ((array)$signals as $entry) {
+            if (is_array($entry)
+                && in_array($entry['id'] ?? null, self::ENRICHMENT_SIGNALS,
+                    true)
+                && (!array_key_exists('enabled', $entry)
+                    || !empty($entry['enabled']))
+            ) {
+                $entries[] = $entry;
+            }
+        }
+        if (empty($entries)) {
+            return null;
+        }
+        $ok = array_values(array_filter($runs, function ($run) {
+            return ($run['state'] ?? null) === 'ok';
+        }));
+        if (empty($ok) || !$seen) {
+            return array();
+        }
+        $plan = ValueTrustTool::modulePlanFor($profile);
+        $factors = array();
+        foreach ($ok as $run) {
+            $factors[$run['module']] = ValueTrustTool::moduleFactor(
+                $plan,
+                $run['module']
+            );
+        }
+        $context = array(
+            'value' => (string)$value,
+            'now' => time(),
+            'occurrences' => array(
+                'oldest' => $facts['first_report'] ?? null,
+            ),
+            'enrichment' => array(
+                'runs' => $ok,
+                'trust' => array(
+                    'grades' => $plan['grades'],
+                    'factors' => $factors,
+                    'in_force' => !empty($plan['in_force']),
+                ),
+            ),
+        );
+        $out = array();
+        foreach ($entries as $entry) {
+            $signal = ValueSignalLoader::get($entry['id']);
+            if ($signal === null) {
+                continue;
+            }
+            try {
+                $result = $signal->evaluate($context, $entry);
+            } catch (Throwable $e) {
+                continue;
+            }
+            if (!is_array($result)) {
+                continue;
+            }
+            $rows = isset($result['signal'])
+                ? array($result)
+                : (array)($result['rows'] ?? array());
+            foreach ($rows as $row) {
+                $out[] = array(
+                    'signal' => $entry['id'],
+                    'title' => $row['signal'],
+                    'note' => $row['evidence'],
+                    'state' => 'counted',
+                );
+            }
+            foreach ((array)($result['not_counted'] ?? array()) as $note) {
+                $out[] = array(
+                    'signal' => $entry['id'],
+                    'title' => $note['title'],
+                    'note' => $note['note'],
+                    'state' => 'aside',
+                );
+            }
+        }
+        return $out;
     }
 
     /**
@@ -14861,16 +15036,15 @@ class ValueIntelligence extends AppModel
         $runs = array_values(array_filter(
             $this->enrichmentStored($user, $value, $catalogue)
         ));
-        $facts = $this->rendererFacts(
-            $user,
-            $value,
-            $runs,
-            array_key_exists('profile', $options) ? $options['profile'] : false
-        );
+        $profile = array_key_exists('profile', $options)
+            ? $options['profile']
+            : false;
+        $facts = $this->rendererFacts($user, $value, $runs, $profile);
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
-        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts);
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts,
+            $profile);
     }
 
     /**

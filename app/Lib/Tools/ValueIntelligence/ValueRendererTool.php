@@ -238,6 +238,30 @@ class ValueRendererTool
     }
 
     /**
+     * Whether the sources agree on each drawn shape's headline fact.
+     *
+     * @param array $drawn From `drawFor`, or a list of its entries
+     * @return array shape id => the renderer's `agreement()`, for shapes
+     *     that name a fact
+     */
+    public static function agreementFor(array $drawn)
+    {
+        $renderers = self::renderers();
+        $out = array();
+        foreach ($drawn as $shape) {
+            $id = $shape['shape'] ?? null;
+            if (!isset($renderers[$id])) {
+                continue;
+            }
+            $one = $renderers[$id]->agreement((array)$shape['data']);
+            if ($one !== null) {
+                $out[$id] = $one;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Every shape's sample answer, drawn the way drawFor() draws a real
      * one. A shape whose sample is missing, does not match or throws is
      * left out, so a custom renderer cannot break the page showing them.

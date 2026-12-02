@@ -394,6 +394,7 @@ $headerExtra .= $service['reachable']
         $summary = isset($profile['summary']) ? $profile['summary'] : array(
             'shapes' => array(), 'undrawn' => array(), 'textOnly' => array(), 'answered' => 0,
         );
+        $readout = isset($profile['readout']) ? $profile['readout'] : null;
         $startView = empty($held) ? 'sources' : 'summary';
         $canPick = $this->Acl->canAccess('values', 'newEvent');
         $as = $this->request->query('as');
@@ -626,6 +627,7 @@ $headerExtra .= $service['reachable']
                             'value' => $profile['value'],
                             'timeline' => $timeline,
                             'summary' => $summary,
+                            'readout' => $readout,
                         )) ?></div>
                     </div>
                 </div>

@@ -7625,6 +7625,24 @@ tr.vp-rel-k-external > td:first-child {
     margin-left: 0;
 }
 
+/* Summary's readout, drawn as plain lines. */
+.vp-erd-root {
+    padding: 4px 20px 6px;
+    font-size: 0.8rem;
+}
+
+.vp-erd-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin: 0 0 4px;
+}
+
+.vp-erd-line > .vp-e-sumsrc {
+    margin-left: 0;
+}
+
 .vp-e-sumrest {
     display: flex;
     flex-direction: column;

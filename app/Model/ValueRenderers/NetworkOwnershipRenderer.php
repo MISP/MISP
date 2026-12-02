@@ -137,6 +137,20 @@ class NetworkOwnershipRenderer extends ValueRendererBase
         );
     }
 
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['systems'] ?? array()) as $system) {
+            $label = $system['holder'] === null
+                ? $system['asn']
+                : $system['asn'] . ' (' . $system['holder'] . ')';
+            foreach ($system['sources'] as $module) {
+                $said[] = array($system['asn'], $label, $module);
+            }
+        }
+        return $this->agreementOf(__('Network'), $said);
+    }
+
     /**
      * `AS15169` and `15169` are the same autonomous system, and two
      * modules spell it both ways — so without this the compact form

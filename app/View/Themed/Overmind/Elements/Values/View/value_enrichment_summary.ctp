@@ -1,12 +1,13 @@
 <?php
 /**
- * The Enrichment tab's Summary body: the timeline's data and its mount,
- * then every answer drawn together, one widget per topic, and a line for
- * what no widget draws.
+ * The Enrichment tab's Summary body: the readout, the timeline's data and
+ * its mount, then every answer drawn together, one widget per topic, and
+ * a line for what no widget draws.
  *
  * @var string $value
  * @var array $timeline From ValueEnrichmentTimelineTool::build
  * @var array $summary `shapes`, `undrawn`, `textOnly`, `answered`
+ * @var array|null $readout From ValueEnrichmentReadoutTool::build
  */
 $findLabel = __('View in Findings');
 ?>
@@ -18,6 +19,9 @@ $findLabel = __('View in Findings');
             __n('Answer from %s module', 'Answers from %s modules', $summary['answered']),
             number_format($summary['answered'])
         )) ?>">
+    <?= $this->element('Values/View/value_enrichment_readout', array(
+        'readout' => isset($readout) ? $readout : null,
+    )) ?>
     <div class="vp-etl" data-vp-etl>
         <script type="application/json" data-vp-etl-data><?= json_encode(
             array('value' => $value) + $timeline,

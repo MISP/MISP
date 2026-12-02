@@ -113,6 +113,18 @@ class KnownGoodRenderer extends ValueRendererBase
         );
     }
 
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['records'] ?? array()) as $record) {
+            $said[] = $record['malicious'] === null
+                ? array('known', __('a known file'), $record['module'])
+                : array('malicious', __('known malicious'),
+                    $record['module']);
+        }
+        return $this->agreementOf(__('Known as'), $said);
+    }
+
     /**
      * @param array $object
      * @return array|null
