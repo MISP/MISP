@@ -1502,11 +1502,14 @@
                     window.scrollBy(0, r.top - stickTop() - 8);
                 }
             },
-            // Narrow to one topic, as a Summary widget's "View in Findings" asks.
+            // Narrow to one topic, or to none on an empty id; the window stays.
             topic: function (id) {
                 filter.text = filter.module = '';
                 filter.topic = byId[id] ? id : '';
                 input.value = '';
+                topics.forEach(function (t) {
+                    Object.keys(t.kinds).forEach(function (k) { delete t.kinds[k]; });
+                });
                 refilter();
                 var r = wrap.getBoundingClientRect();
                 if (r.top < stickTop() || r.top > window.innerHeight) {
@@ -1516,6 +1519,50 @@
             // The rows touching a window, or every row again on null.
             window: function (w) {
                 setWindow(w, true);
+            },
+            // One row listed, opened and in view, as a timeline mark asks.
+            reveal: function (id) {
+                var row = null;
+                data.rows.some(function (r) {
+                    row = r.id === id ? r : null;
+                    return row !== null;
+                });
+                var topic = row ? byId[row.topic] : null;
+                if (!topic) {
+                    return false;
+                }
+                filter.text = filter.module = '';
+                filter.topic = row.topic;
+                input.value = '';
+                Object.keys(topic.kinds).forEach(function (k) { delete topic.kinds[k]; });
+                delete collapsed[row.topic];
+                var dropped = !!filter.window && !touches(row, filter.window);
+                if (dropped) {
+                    filter.window = null;
+                    paintWindow();
+                }
+                openRows[id] = true;
+                refilter();
+                var at = topic.matched.indexOf(row);
+                if (at >= FIRST_ROWS) {
+                    shownOf[topic.t.id] = at + 1;
+                    redrawTopic(topic);
+                }
+                if (dropped) {
+                    panel.dispatchEvent(new CustomEvent('vp-ef-window', {detail: null}));
+                }
+                var item = body.querySelector('.vp-ef-item[data-vp-ef-id="' + esc(id) + '"]');
+                var line = item ? item.querySelector('.vp-ef-row') : null;
+                if (!line || !wrap.offsetParent) {
+                    return !!line;
+                }
+                line.focus({preventScroll: true});
+                var under = (parseFloat(wrap.style.getPropertyValue('--vp-ef-row-top')) || stickTop()) + 8;
+                var r = line.getBoundingClientRect();
+                if (r.top < under || r.bottom + 120 > window.innerHeight - pickedBarHeight()) {
+                    window.scrollBy(0, r.top - under);
+                }
+                return true;
             },
             shown: function () {
                 syncSticky();
@@ -1597,6 +1644,21 @@
     }
 
     /**
+     * Show one row: its topic only, the text, module and kinds filters let
+     * go, the window kept only if the row touches it (`vp-ef-window` fires
+     * with null otherwise), the row drawn, opened and scrolled into view.
+     *
+     * @param {Element} panel
+     * @param {string} id A row id from the Findings payload
+     * @return {boolean} False when no such row is listed
+     */
+    function reveal(panel, id) {
+        var host = panel.querySelector('[data-vp-ef]');
+        mount(panel);
+        return !!(host && host.vpEf && host.vpEf.reveal(id));
+    }
+
+    /**
      * Narrow Findings to the rows that touch a window, or let it go.
      * Findings fires `vp-ef-window` on the panel when the reader clears
      * it from the list, so whatever set it can let go too.
@@ -1642,6 +1704,7 @@
         refresh: refresh,
         only: only,
         topic: topic,
+        reveal: reveal,
         window: setWindow
     };
 })();

@@ -4793,6 +4793,18 @@
                 cell.classList.add('vp-e-allwide');
             }
         });
+        // The small widgets share a row; the ones taking a whole row follow.
+        var cells = Array.prototype.slice.call(grid.querySelectorAll(':scope > .vp-e-shape'));
+        var order = cells.filter(function (cell) {
+            return !cell.classList.contains('vp-e-allwide');
+        }).concat(cells.filter(function (cell) {
+            return cell.classList.contains('vp-e-allwide');
+        }));
+        if (order.some(function (cell, i) { return cells[i] !== cell; })) {
+            order.forEach(function (cell) {
+                grid.appendChild(cell);
+            });
+        }
         grid.querySelectorAll(':scope > .vp-e-shape').forEach(markEnrichCellMore);
     }
 

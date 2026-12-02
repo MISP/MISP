@@ -7667,36 +7667,6 @@ tr.vp-rel-k-external > td:first-child {
     font-variant-numeric: tabular-nums;
 }
 
-/* The timeline's stand-in: one line per dated lane. */
-.vp-etl-root:empty {
-    display: none;
-}
-
-.vp-etl-root {
-    margin: 0 20px 10px;
-    padding: 8px 12px;
-    border: 1px dashed var(--bs-border-color);
-    border-radius: 6px;
-    font-size: 0.74rem;
-}
-
-.vp-etl-title {
-    margin-bottom: 4px;
-    color: var(--bs-secondary-color);
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-}
-
-.vp-etl-lane {
-    font-variant-numeric: tabular-nums;
-}
-
-.vp-etl-none {
-    color: var(--bs-secondary-color);
-}
-
 .vp-e-group {
     display: flex;
     align-items: center;
