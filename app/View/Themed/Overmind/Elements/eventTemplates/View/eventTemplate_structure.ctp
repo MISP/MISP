@@ -2,7 +2,8 @@
 /*
  * The Structure tab: the form as the reporter walks it, step by step. A rail
  * numbers the sections; each step lists its fields with what each one
- * creates in the event. Text blocks outside any section are shown above the
+ * creates in the event. Elements belong to the section before them, as in
+ * the user form; text blocks before the first section are shown above the
  * form, references between objects under the step that completes them.
  *
  * $objectFieldDetails and $attributeTypeIds come from
@@ -30,8 +31,8 @@ $kinds = [
     'event_report' => ['misp-icon misp-icon-report misp-simple', 'report', __('Event report')],
 ];
 
-// Steps in the order the form shows them; elements outside any section
-// come first, the way the form lays them out.
+// Steps in the order the form shows them; elements before the first
+// section come first, the way the form lays them out.
 $steps = [];
 $labels = [];
 foreach ($structure as $el) {
@@ -46,19 +47,21 @@ $loose = ['section' => null, 'items' => [], 'links' => []];
 $notesAbove = [];
 $references = [];
 $stepOf = [];
+// By position, as the user form reads it: a section owns what follows it.
+$current = '';
 foreach ($structure as $el) {
     $type = $el['type'] ?? '';
     if ($type === 'section') {
+        $current = isset($steps[$el['id'] ?? '']) ? $el['id'] : $current;
         continue;
     }
     if ($type === 'object_reference') {
         $references[] = $el;
         continue;
     }
-    $parent = $el['parent'] ?? null;
-    if ($parent !== null && isset($steps[$parent])) {
-        $steps[$parent]['items'][] = $el;
-        $stepOf[$el['id'] ?? ''] = $parent;
+    if ($current !== '') {
+        $steps[$current]['items'][] = $el;
+        $stepOf[$el['id'] ?? ''] = $current;
     } elseif ($type === 'text_block') {
         $notesAbove[] = $el;
     } else {

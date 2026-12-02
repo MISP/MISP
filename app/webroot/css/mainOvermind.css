@@ -3610,6 +3610,66 @@ tr.evt-extension-row td:first-child { position: relative; }
     background: transparent;
 }
 
+/* `.ov-option-card` (Forms/option_card) is the attribute and tag modals'
+   option: a bordered card that takes its tone once its checkbox is ticked. */
+.ov-option-card {
+    --ov-option-tone: var(--bs-primary);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--misp-check-off-line, #dee2e6);
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-body-bg);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .15s;
+}
+
+.ov-option-card > .form-check-input {
+    margin-top: 0;
+}
+
+.ov-option-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.ov-option-title {
+    display: block;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.ov-option-hint {
+    display: block;
+    margin-top: .2rem;
+    color: var(--bs-secondary-color);
+    font-size: .76rem;
+    line-height: 1.3;
+}
+
+.ov-option-icon {
+    flex: none;
+    color: var(--misp-check-off-icon, #adb5bd);
+    font-size: .95rem;
+    transition: color .15s;
+}
+
+.ov-option-card:has(> .form-check-input:checked) {
+    border-color: var(--ov-option-tone);
+}
+
+.ov-option-card:has(> .form-check-input:checked) .ov-option-icon {
+    color: var(--ov-option-tone);
+}
+
 /* ═══════════════════════════════════════════════════════════
    DATE FIELD  (Elements/genericElementsBS5/Forms/date_field)
    The typed box and its calendar popover. --ov-date-accent is

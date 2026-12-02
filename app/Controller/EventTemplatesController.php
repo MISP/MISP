@@ -382,7 +382,7 @@ class EventTemplatesController extends AppController
             $this->set('data', $existing);
             $this->set('id', $id);
             $this->set('title_for_layout', __('Edit Event Template'));
-            $this->__setBuilderConfig();
+            $this->__setBuilderConfig($existing['EventTemplate']['definition'] ?? null);
             $this->render('edit');
             return;
         }
@@ -1287,8 +1287,12 @@ class EventTemplatesController extends AppController
      * partials can render populated dropdowns without further AJAX.
      * Called from the GET paths of add() and edit().
      */
-    private function __setBuilderConfig()
+    private function __setBuilderConfig($definition = null)
     {
+        $this->loadModel('TagCollection');
+        $this->set('tagCollections', $this->TagCollection->pickerList($this->Auth->user()));
+        $this->set('defaultLabelDetails', $this->__defaultLabelDetails($definition));
+
         $this->loadModel('MispAttribute');
         $categories = array();
         foreach ($this->MispAttribute->categoryDefinitions as $name => $def) {
@@ -1377,6 +1381,75 @@ class EventTemplatesController extends AppController
             );
         }
         $this->set('galaxyTypesAvailable', $galaxyTypes);
+    }
+
+    /**
+     * What the editor's label chips need about the tags and clusters a
+     * template already puts on the event: each tag's colour, and each
+     * cluster's id, tag name and galaxy, keyed "<type>\0<value>". Clusters
+     * are looked up as the instantiator resolves them.
+     */
+    private function __defaultLabelDetails($definition)
+    {
+        $out = array('tags' => array(), 'clusters' => array());
+        if (!is_array($definition) || !is_array($definition['event_defaults'] ?? null)) {
+            return $out;
+        }
+        $out['tags'] = $this->__defaultTagColours(array(
+            array('EventTemplate' => array('definition' => $definition)),
+        ));
+        $pairs = array();
+        foreach ((array)($definition['event_defaults']['galaxy_clusters'] ?? array()) as $gc) {
+            if (is_array($gc) && !empty($gc['galaxy_type']) && isset($gc['value']) && $gc['value'] !== '') {
+                $pairs[] = array(
+                    'GalaxyCluster.type' => (string)$gc['galaxy_type'],
+                    'GalaxyCluster.value' => (string)$gc['value'],
+                );
+            }
+        }
+        if (empty($pairs)) {
+            return $out;
+        }
+        $this->loadModel('GalaxyCluster');
+        $conditions = array('GalaxyCluster.deleted' => false, 'OR' => $pairs);
+        $acl = $this->GalaxyCluster->buildConditions($this->Auth->user());
+        if (!empty($acl)) {
+            $conditions['AND'][] = $acl;
+        }
+        $rows = $this->GalaxyCluster->find('all', array(
+            'recursive' => -1,
+            'conditions' => $conditions,
+            'fields' => array(
+                'GalaxyCluster.id', 'GalaxyCluster.type', 'GalaxyCluster.value',
+                'GalaxyCluster.tag_name', 'GalaxyCluster.galaxy_id',
+            ),
+            'order' => array('GalaxyCluster.default' => 'DESC', 'GalaxyCluster.id' => 'ASC'),
+        ));
+        $galaxyIds = array_unique(array_map(function ($r) {
+            return (int)$r['GalaxyCluster']['galaxy_id'];
+        }, $rows));
+        $this->loadModel('Galaxy');
+        $galaxies = $this->Galaxy->find('all', array(
+            'recursive' => -1,
+            'conditions' => array('Galaxy.id' => $galaxyIds),
+            'fields' => array('Galaxy.id', 'Galaxy.name', 'Galaxy.icon'),
+        ));
+        $galaxies = Hash::combine($galaxies, '{n}.Galaxy.id', '{n}.Galaxy');
+        foreach ($rows as $r) {
+            $c = $r['GalaxyCluster'];
+            $key = $c['type'] . "\0" . $c['value'];
+            if (isset($out['clusters'][$key])) {
+                continue;
+            }
+            $galaxy = $galaxies[(int)$c['galaxy_id']] ?? array();
+            $out['clusters'][$key] = array(
+                'id' => (int)$c['id'],
+                'tag_name' => (string)$c['tag_name'],
+                'galaxy' => (string)($galaxy['name'] ?? $c['type']),
+                'galaxy_id' => (int)$c['galaxy_id'],
+            );
+        }
+        return $out;
     }
 
     private function __renderDependencyMissing(array $missing)
