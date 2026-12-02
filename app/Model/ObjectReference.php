@@ -314,8 +314,9 @@ class ObjectReference extends AppModel
 
     /**
      * @param string $referencedUuid
-     * @param array $object
-     * @param bool $strict When true, throw exception when referenced object not found.
+     * @param array $object The source event, as `['Event' => [id, orgc_id, extends_uuid]]`
+     * @param bool $strict When true, throw exception when the referenced object is not found
+     *   or lies outside the event and the event it extends; otherwise return [0, 0, 0].
      * @param array $user
      * @return array|int[]
      */
@@ -332,6 +333,9 @@ class ObjectReference extends AppModel
             $referenced_uuid = $target_object['Object']['uuid'];
             if ($target_object['Object']['event_id'] != $object['Event']['id']) {
                 if (!$this->isValidExtendedEventForReference($object, $target_object['Object']['event_id'], $user)) {
+                    if (!$strict) {
+                        return array(0, 0, 0);
+                    }
                     throw new NotFoundException('Invalid target. Target has to be within the same event or extending it.');
                 }
             }
@@ -350,6 +354,9 @@ class ObjectReference extends AppModel
             }
             if ($target_attribute['Attribute']['event_id'] != $object['Event']['id']) {
                 if (!$this->isValidExtendedEventForReference($object, $target_attribute['Attribute']['event_id'], $user)) {
+                    if (!$strict) {
+                        return array(0, 0, 0);
+                    }
                     throw new NotFoundException('Invalid target. Target has to be within the same event or extending it.');
                 }
             }
@@ -362,7 +369,9 @@ class ObjectReference extends AppModel
 
     private function isValidExtendedEventForReference(array $sourceEvent, $targetEventID, array $user)
     {
-        if ($sourceEvent['Event']['orgc_id'] != $user['org_id']) {
+        if (!isset($sourceEvent['Event']['orgc_id'], $sourceEvent['Event']['extends_uuid'], $user['org_id'])
+            || $sourceEvent['Event']['orgc_id'] != $user['org_id']
+        ) {
             return false;
         }
         $targetEventFromExtension = $this->Object->Event->find('first', [
