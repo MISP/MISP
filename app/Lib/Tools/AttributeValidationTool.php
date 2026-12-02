@@ -478,6 +478,9 @@ class AttributeValidationTool
             case 'purl':
                 if (is_string($value) && preg_match('~^pkg:[a-z][a-z0-9.-]*/~i', $value)
                     && !preg_match('/[\x00-\x20\x7f]|%(?![0-9a-f]{2})/i', $value)) {
+                    if (!class_exists(\PackageUrl\PackageUrl::class)) {
+                        return __('Package URL validation requires the Package URL parser. Ask your MISP administrator to run %s.', 'cd app && composer install');
+                    }
                     try {
                         return \PackageUrl\PackageUrl::fromString($value) !== null;
                     } catch (\DomainException $e) {
