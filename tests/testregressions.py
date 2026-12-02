@@ -5736,5 +5736,61 @@ class AttributeMassEditIdLists(unittest.TestCase):
         self.assertTrue(self._attached(attribute_id))
 
 
+class SharingGroupApiCreate(unittest.TestCase):
+    """A user who may manage sharing groups creates one through the API as through the form.
+
+    Without a uuid the group is new and belongs to the creator's organisation. A given uuid
+    still names a group the creator must belong to, as when a group is captured.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_groups = []
+        try:
+            role_id = least_privileged_role(cls.admin, 'perm_sharing_group')
+            cls.org = make_org(cls.admin, 'regression sg creator org')
+            cls.created_orgs = [cls.org]
+            user = make_user(cls.admin, cls.org.id, role_id)
+            cls.created_users = [user]
+            cls.creator = PyMISP(url, user.authkey)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for group_id in cls.created_groups:
+            send(cls.admin, 'POST', 'sharingGroups/delete/%s' % group_id, check_errors=False)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    def _add(self, data):
+        created = send(self.creator, 'POST', 'sharingGroups/add', data=data, check_errors=False)
+        group = created.get('SharingGroup', {}) if isinstance(created, dict) else {}
+        if group.get('id'):
+            self.created_groups.append(group['id'])
+        return created, group
+
+    def test_a_group_without_uuid_belongs_to_the_creators_org(self):
+        name = 'regression sg %s' % random()
+        created, group = self._add({'name': name, 'releasability': 'test'})
+        self.assertEqual(name, group.get('name'), created)
+        self.assertEqual(str(self.org.id), str(group.get('org_id')))
+        self.assertEqual(self.org.uuid, group.get('organisation_uuid'))
+        self.assertRegex(group.get('uuid', ''), r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+    def test_a_given_uuid_still_needs_the_creators_org_in_the_group(self):
+        uuid = str(uuidlib.uuid4())
+        created, group = self._add({'name': 'regression sg %s' % random(), 'releasability': 'test', 'uuid': uuid})
+        self.assertEqual({}, group, created)
+        found = send(self.admin, 'GET', 'sharingGroups/index', check_errors=False)
+        rows = found.get('response', found) if isinstance(found, dict) else found
+        self.assertNotIn(uuid, [row.get('SharingGroup', row).get('uuid') for row in rows])
+
+
 if __name__ == '__main__':
     unittest.main()

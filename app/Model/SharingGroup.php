@@ -324,7 +324,7 @@ class SharingGroup extends AppModel
             return false;
         }
         // First let us find out if we already have the SG
-        $local = $this->find('first', array(
+        $local = empty($sg['uuid']) ? null : $this->find('first', array(
             'recursive' => -1,
             'conditions' => array('uuid' => $sg['uuid']),
             'fields' => ['id'],
@@ -688,7 +688,9 @@ class SharingGroup extends AppModel
         $updateOrgDetails = $forceUpdate && $this->__mayUpdateOrgDetails($user);
         $creatorOrgFound = $this->captureSGOrgs($user, $sg, $sg_id, $forceUpdate, $updateOrgDetails);
         $creatorOrgFound = $this->captureSGServers($user, $sg, $sg_id, $forceUpdate) || $creatorOrgFound;
-        if (!$creatorOrgFound && !empty($server)) {
+        // A non-admin who creates a group must be in it, or they could not see or manage it
+        $createdHere = $createLocal && empty($existingSG) && !$user['Role']['perm_site_admin'];
+        if (!$creatorOrgFound && (!empty($server) || $createdHere)) {
             $this->captureCreatorOrg($user, $sg_id);
         }
         if (!empty($existingSG)) {
@@ -851,6 +853,9 @@ class SharingGroup extends AppModel
                 $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
                 $this->__sgAuthorisationCache['save'][boolval($syncLocal)][$sg['uuid']] = $authorisedToSave;
             }
+        } elseif ($createLocal && !$user['Role']['perm_sync']) {
+            // A new local group captures nothing, and below it is owned by the creator's org
+            $authorisedToSave = true;
         } else {
             $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
         }
@@ -858,7 +863,8 @@ class SharingGroup extends AppModel
             !($user['Role']['perm_sync'] && $syncLocal) &&
             !$authorisedToSave
         ) {
-            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '{$sg['uuid']}' but the user does not belong to it.");
+            $uuid = $sg['uuid'] ?? '';
+            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '$uuid' but the user does not belong to it.");
             return false;
         }
         if (empty($sg['name'])) {
