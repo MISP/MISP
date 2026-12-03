@@ -1736,12 +1736,17 @@ class FeedsController extends AppController
 
     public function compareFeeds($id = false)
     {
-        $feeds = $this->Feed->compareFeeds($this->__limitedToLookupVisibleFeeds());
-        if ($this->_isRest()) {
-            return $this->RestResponse->viewData($feeds, $this->response->type());
-        } else {
-            $this->set('feeds', $feeds);
+        $isRest = $this->_isRest();
+        $limited = $this->__limitedToLookupVisibleFeeds();
+        if (!$isRest && $this->theme === 'Overmind') {
+            $this->set('comparison', $this->Feed->feedOverlapSummary($limited));
+            return;
         }
+        $feeds = $this->Feed->compareFeeds($limited, !$isRest);
+        if ($isRest) {
+            return $this->RestResponse->viewData($feeds, $this->response->type());
+        }
+        $this->set('feeds', $feeds);
     }
 
     public function toggleSelected($enable = false, $cache = false, $feedList = false)
