@@ -8,6 +8,7 @@ App::uses('SharingGroup', 'Model');
 App::uses('TmpFileTool', 'Tools');
 App::uses('AttributeValidationTool', 'Tools');
 App::uses('DecompressTool', 'Tools');
+App::uses('FeedOverlap', 'Tools');
 App::uses('GatheringFeedTool', 'Tools');
 
 class Feed extends AppModel
@@ -1973,7 +1974,7 @@ class Feed extends AppModel
     }
 
     /**
-     * The matrix UI needs each target's type to distinguish feed and server IDs.
+     * The Classic matrix uses the target type to distinguish feed and server IDs.
      * REST callers retain the original ComparedFeed fields.
      */
     public function compareFeeds($limited = false, $includeSourceType = false)
@@ -1983,6 +1984,50 @@ class Feed extends AppModel
             return [];
         }
 
+        [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
+        $fields = [
+            'id', 'input_source', 'source_format', 'url', 'provider', 'name',
+            'default', 'values',
+        ];
+        if ($includeSourceType) {
+            $fields[] = 'is_misp_server';
+        }
+        $fields = array_flip($fields);
+        $summaries = [];
+        foreach ($cached as $entry) {
+            $summaries[] = array_intersect_key($entry['Feed'], $fields);
+        }
+        foreach ($this->feedIntersections($redis, $cached, $keys) as [$left, $right, $shared]) {
+            if ($shared === null) {
+                continue;
+            }
+            $cached[$left]['Feed']['ComparedFeed'][] = $summaries[$right] + [
+                'overlap_count' => $shared,
+                'overlap_percentage' => round(100 * $shared / $summaries[$left]['values']),
+            ];
+            $cached[$right]['Feed']['ComparedFeed'][] = $summaries[$left] + [
+                'overlap_count' => $shared,
+                'overlap_percentage' => round(100 * $shared / $summaries[$right]['values']),
+            ];
+        }
+        return $cached;
+    }
+
+    public function feedOverlapSummary($limited = false): array
+    {
+        $redis = $this->setupRedis();
+        if ($redis === false) {
+            return FeedOverlap::summarise([], []);
+        }
+        [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
+        return FeedOverlap::summarise(
+            $cached,
+            $this->feedIntersections($redis, $cached, $keys)
+        );
+    }
+
+    private function cachedComparisonSources(Redis $redis, $limited): array
+    {
         $fields = ['id', 'input_source', 'source_format', 'url', 'provider', 'name', 'default'];
         $conditions = ['Feed.caching_enabled' => 1];
         if ($limited) {
@@ -2031,41 +2076,46 @@ class Feed extends AppModel
             }
         }
 
-        $fields[] = 'values';
-        if ($includeSourceType) {
-            $fields[] = 'is_misp_server';
-        }
-        $fields = array_flip($fields);
-        $summaries = [];
-        foreach ($cached as $entry) {
-            $summaries[] = array_intersect_key($entry['Feed'], $fields);
-        }
+        return [$cached, $keys];
+    }
 
-        // Intersection size is symmetric. Each percentage uses its own source's size.
+    // Yield every unordered pair in row order, including unavailable pairs.
+    private function feedIntersections(Redis $redis, array $cached, array $keys): Generator
+    {
         $sourceCount = count($cached);
-        for ($left = 0; $left < $sourceCount; $left++) {
+        if ($sourceCount < 2) {
+            return;
+        }
+        try {
+            // Redis 7 can return counts without transferring the matching values.
+            $canCount = $redis->rawCommand('SINTERCARD', 1, $keys[0], 'LIMIT', 1) !== false;
+        } catch (RedisException $e) {
+            $canCount = false;
+        }
+        for ($left = 0; $left < $sourceCount - 1; $left++) {
+            $counts = [];
+            if ($canCount) {
+                $pipe = $redis->pipeline();
+                for ($right = $left + 1; $right < $sourceCount; $right++) {
+                    $pipe->rawCommand('SINTERCARD', 2, $keys[$left], $keys[$right]);
+                }
+                $counts = $pipe->exec() ?: [];
+            }
             for ($right = $left + 1; $right < $sourceCount; $right++) {
-                $intersection = $redis->sInter($keys[$left], $keys[$right]);
-                if ($intersection === false) {
-                    continue;
+                $shared = $counts[$right - $left - 1] ?? false;
+                if ($shared === false) {
+                    $intersection = $redis->sInter($keys[$left], $keys[$right]);
+                    if ($intersection === false) {
+                        yield [$left, $right, null];
+                        continue;
+                    }
+                    $shared = count($intersection);
+                    unset($intersection);
                 }
-                $shared = count($intersection);
-                unset($intersection);
-                if ($shared > min($summaries[$left]['values'], $summaries[$right]['values'])) {
-                    continue;
-                }
-                $cached[$left]['Feed']['ComparedFeed'][] = $summaries[$right] + [
-                    'overlap_count' => $shared,
-                    'overlap_percentage' => round(100 * $shared / $summaries[$left]['values']),
-                ];
-                $cached[$right]['Feed']['ComparedFeed'][] = $summaries[$left] + [
-                    'overlap_count' => $shared,
-                    'overlap_percentage' => round(100 * $shared / $summaries[$right]['values']),
-                ];
+                $limit = min($cached[$left]['Feed']['values'], $cached[$right]['Feed']['values']);
+                yield [$left, $right, $shared <= $limit ? $shared : null];
             }
         }
-
-        return $cached;
     }
 
     public function importFeeds($feeds, $user, $default = false)

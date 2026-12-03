@@ -1,13 +1,13 @@
-.feed-overlap-filter {
-    max-width: 22rem;
-}
-
 .feed-overlap-scroll {
+    --feed-overlap-row-width: clamp(7.5rem, 27vw, 13rem);
     max-height: 65vh;
+    max-height: 65dvh;
     overflow: auto;
 }
 
 .feed-overlap-scroll .table {
+    width: max-content;
+    min-width: 100%;
     border-collapse: separate;
     border-spacing: 0;
 }
@@ -25,8 +25,9 @@
 
 .feed-overlap-scroll th:first-child {
     inset-inline-start: 0;
-    min-width: 11rem;
-    max-width: 16rem;
+    width: var(--feed-overlap-row-width);
+    min-width: var(--feed-overlap-row-width);
+    max-width: var(--feed-overlap-row-width);
     overflow-wrap: anywhere;
 }
 
@@ -40,9 +41,22 @@
 
 .feed-overlap-column-name {
     min-width: 5rem;
-    max-width: 9rem;
+    max-width: 8rem;
     margin-inline: auto;
+}
+
+.feed-overlap-column-name,
+.feed-overlap-row-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
     overflow-wrap: anywhere;
+}
+
+.feed-overlap-row-name:focus-within {
+    overflow: visible;
+    -webkit-line-clamp: unset;
 }
 
 .feed-overlap-cell {

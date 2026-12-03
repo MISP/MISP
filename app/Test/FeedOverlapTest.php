@@ -20,31 +20,51 @@ class FeedOverlapTest extends TestCase
         $other = ['id' => 8, 'name' => 'Other', 'provider' => 'C', 'values' => 20];
 
         $comparison = FeedOverlap::summarise([
-            ['Feed' => $feed + ['ComparedFeed' => [
-                $other + ['overlap_count' => 0],
-                $server + ['overlap_count' => 3],
-            ]]],
-            ['Feed' => $other + ['ComparedFeed' => [
-                $feed + ['overlap_count' => 0],
-            ]]],
-            ['Feed' => $server + ['ComparedFeed' => [
-                $feed + ['overlap_count' => 3],
-            ]]],
+            ['Feed' => $feed], ['Feed' => $other], ['Feed' => $server],
+        ], [
+            [0, 1, 0],
+            [0, 2, 3],
+            [1, 2, null],
         ]);
 
         $this->assertSame(['F7', 'F8', 'S7'], array_keys($comparison['sources']));
         $this->assertSame(1, $comparison['serverCount']);
         $this->assertSame(2, $comparison['comparedPairs']);
         $this->assertSame(1, $comparison['overlappingPairs']);
-        $this->assertSame(3, $comparison['matrix']['F7']['S7']);
-        $this->assertSame(0, $comparison['matrix']['F7']['F8']);
-        $this->assertArrayNotHasKey('F7', $comparison['matrix']['F7']);
-        $this->assertArrayNotHasKey('S7', $comparison['matrix']['F8']);
+        $this->assertSame([[0, 3], [null], []], $comparison['matrix']);
         $this->assertSame(0, $comparison['sources']['F8']['overlappingPeers']);
         $this->assertSame(1, $comparison['sources']['S7']['overlappingPeers']);
         $this->assertSame(
             [['left' => 'F7', 'right' => 'S7', 'shared' => 3]],
             $comparison['topPairs']
         );
+    }
+
+    public function testTopTenAndTotalsIncludePairsOutsideTheFirstRange()
+    {
+        $feeds = [];
+        for ($index = 0; $index < 25; $index++) {
+            $feeds[] = ['Feed' => [
+                'id' => $index + 1,
+                'name' => 'Source ' . $index,
+                'provider' => 'Provider',
+                'values' => 50,
+            ]];
+        }
+        $pairs = (function () {
+            for ($left = 0; $left < 25; $left++) {
+                for ($right = $left + 1; $right < 25; $right++) {
+                    yield [$left, $right, $left === 23 ? 9 : 1];
+                }
+            }
+        })();
+        $comparison = FeedOverlap::summarise($feeds, $pairs);
+
+        $this->assertSame(300, $comparison['comparedPairs']);
+        $this->assertSame(300, $comparison['overlappingPairs']);
+        $this->assertSame(24, $comparison['sources']['F25']['overlappingPeers']);
+        $this->assertCount(10, $comparison['topPairs']);
+        $this->assertSame(['left' => 'F24', 'right' => 'F25', 'shared' => 9], $comparison['topPairs'][0]);
+        $this->assertSame([9], $comparison['matrix'][23]);
     }
 }

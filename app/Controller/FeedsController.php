@@ -1737,10 +1737,12 @@ class FeedsController extends AppController
     public function compareFeeds($id = false)
     {
         $isRest = $this->_isRest();
-        $feeds = $this->Feed->compareFeeds(
-            $this->__limitedToLookupVisibleFeeds(),
-            !$isRest
-        );
+        $limited = $this->__limitedToLookupVisibleFeeds();
+        if (!$isRest && $this->theme === 'Overmind') {
+            $this->set('comparison', $this->Feed->feedOverlapSummary($limited));
+            return;
+        }
+        $feeds = $this->Feed->compareFeeds($limited, !$isRest);
         if ($isRest) {
             return $this->RestResponse->viewData($feeds, $this->response->type());
         }

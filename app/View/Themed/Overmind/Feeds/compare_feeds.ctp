@@ -11,24 +11,37 @@ $this->set('headerActions', [[
 ]]);
 echo $this->Html->css('feed-overlap');
 
-$comparison = FeedOverlap::summarise($feeds);
 $sources = $comparison['sources'];
-$matrix = $comparison['matrix'];
-$sourceKeys = array_keys($sources);
 $sourceCount = count($sources);
 $serverCount = $comparison['serverCount'];
 $feedCount = $sourceCount - $serverCount;
 $canViewFeed = (!empty($isSiteAdmin) || !empty($hostOrgUser))
     && $this->Acl->canAccess('feeds', 'view');
-$sourceName = function ($key) use ($sources, $baseurl, $canViewFeed) {
-    $source = $sources[$key];
-    $name = h($source['name']);
-    if ($canViewFeed && !$source['isServer']) {
+$sourceLinks = [];
+$matrixSources = [];
+foreach ($sources as $key => $source) {
+    $sourceLinks[$key] = $canViewFeed && !$source['isServer']
+        ? $baseurl . '/feeds/view/' . $source['id']
+        : null;
+    $matrixSources[] = [
+        'key' => $key,
+        'name' => $source['name'],
+        'size' => $source['size'],
+        'url' => $sourceLinks[$key],
+    ];
+}
+$sourceName = function ($key) use ($sources, $sourceLinks) {
+    $name = h($sources[$key]['name']);
+    if ($sourceLinks[$key] !== null) {
         $name = '<a class="link-primary text-decoration-underline" href="'
-            . h($baseurl . '/feeds/view/' . $source['id']) . '">' . $name . '</a>';
+            . h($sourceLinks[$key]) . '">' . $name . '</a>';
     }
     return $name . ' <span class="text-body-secondary small">(' . h($key) . ')</span>';
 };
+$matrixAxes = [
+    'row' => [__('Filter rows'), __('Row range')],
+    'column' => [__('Filter columns'), __('Column range')],
+];
 $stats = [
     [
         'label' => __('Cached sources'),
@@ -108,61 +121,62 @@ uasort($rankedSources, function ($a, $b) {
                     <p class="text-body-secondary" id="feed-overlap-matrix-description">
                         <?= __('Each cell shows the share of the row source’s cached values found in the column source, followed by the shared count. A dash means no comparison is available.') ?>
                     </p>
-                    <div class="mb-3" id="feed-overlap-filter-controls" hidden>
-                        <label for="feed-overlap-filter" class="form-label"><?= __('Filter rows') ?></label>
-                        <input type="search" class="form-control feed-overlap-filter" id="feed-overlap-filter"
-                               placeholder="<?= h(__('Name or source ID')) ?>" aria-controls="feed-overlap-table">
+                    <div class="row g-3 mb-3" id="feed-overlap-controls" hidden>
+                        <?php foreach ($matrixAxes as $axis => [$filterLabel, $rangeLabel]): ?>
+                            <div class="col-md-6">
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-7">
+                                        <label for="feed-overlap-<?= $axis ?>-filter" class="form-label">
+                                            <?= h($filterLabel) ?>
+                                        </label>
+                                        <input type="search" class="form-control"
+                                               id="feed-overlap-<?= $axis ?>-filter"
+                                               placeholder="<?= h(__('Name or source ID')) ?>"
+                                               aria-describedby="feed-overlap-<?= $axis ?>-total"
+                                               aria-controls="feed-overlap-table">
+                                    </div>
+                                    <div class="col-5">
+                                        <label for="feed-overlap-<?= $axis ?>-range" class="form-label">
+                                            <?= h($rangeLabel) ?>
+                                        </label>
+                                        <select class="form-select" id="feed-overlap-<?= $axis ?>-range"
+                                                aria-describedby="feed-overlap-<?= $axis ?>-total"
+                                                aria-controls="feed-overlap-table"></select>
+                                    </div>
+                                </div>
+                                <span class="d-block small text-body-secondary mt-1"
+                                      id="feed-overlap-<?= $axis ?>-total" aria-live="polite"></span>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                    <p id="feed-overlap-no-results" role="status" hidden>
-                        <?= __('No source rows match your filter.') ?>
+                    <p class="text-body-secondary small" id="feed-overlap-scroll-hint" hidden>
+                        <?= __('Scroll within the matrix to see more of the selected range.') ?>
                     </p>
-                    <div class="feed-overlap-scroll border rounded" tabindex="0" role="region"
+                    <p class="mb-0" id="feed-overlap-no-results" role="status"></p>
+                    <div class="feed-overlap-scroll border rounded" tabindex="0" role="region" hidden
                          aria-label="<?= h(__('Feed overlap matrix')) ?>">
                         <table class="table table-sm align-middle mb-0" id="feed-overlap-table"
                                aria-describedby="feed-overlap-matrix-description">
-                            <thead>
-                                <tr>
-                                    <th scope="col"><?= __('Row source') ?></th>
-                                    <?php foreach ($sources as $key => $source): ?>
-                                        <th scope="col" class="text-center">
-                                            <span class="d-block feed-overlap-column-name"><?= h($source['name']) ?></span>
-                                            <span class="text-body-secondary small"><?= h($key) ?></span>
-                                        </th>
-                                    <?php endforeach; ?>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($sources as $key => $source): ?>
-                                    <tr>
-                                        <th scope="row"><?= $sourceName($key) ?></th>
-                                        <?php foreach ($sourceKeys as $peer): ?>
-                                            <?php $shared = $matrix[$key][$peer] ?? null; ?>
-                                            <td class="text-center">
-                                                <?php if ($shared === null): ?>
-                                                    <span aria-hidden="true">—</span>
-                                                    <span class="visually-hidden"><?= __('No comparison') ?></span>
-                                                <?php else: ?>
-                                                    <div class="feed-overlap-cell">
-                                                        <?php if ($shared > 0): ?>
-                                                            <svg viewBox="0 0 100 40" preserveAspectRatio="none"
-                                                                 aria-hidden="true" focusable="false">
-                                                                <rect width="100" height="40" rx="4" fill="currentColor"
-                                                                      opacity="<?= 0.08 + 0.24 * $shared / $source['size'] ?>"/>
-                                                            </svg>
-                                                        <?php endif; ?>
-                                                        <span class="d-block fw-semibold">
-                                                            <?= h(FeedOverlap::percentageLabel($shared, $source['size'])) ?>
-                                                        </span>
-                                                        <span class="d-block small"><?= number_format($shared) ?></span>
-                                                    </div>
-                                                <?php endif; ?>
-                                            </td>
-                                        <?php endforeach; ?>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
+                            <thead><tr><th scope="col"><?= __('Row source') ?></th></tr></thead>
+                            <tbody></tbody>
                         </table>
                     </div>
+                    <noscript>
+                        <p><?= __('JavaScript is required to navigate the feed overlap matrix.') ?></p>
+                    </noscript>
+                    <script type="application/json" id="feed-overlap-matrix-data"><?=
+                        json_encode([
+                            'sources' => $matrixSources,
+                            'counts' => $comparison['matrix'],
+                            'range' => __('%s–%s', '{start}', '{end}'),
+                            'total' => __('Matching sources (%s)', '{total}'),
+                            'noRows' => __('No sources match the row filter.'),
+                            'noColumns' => __('No sources match the column filter.'),
+                            'noComparison' => __('No comparison'),
+                            'tinyOverlap' => __('<0.1%'),
+                            'nearTotalOverlap' => __('>99.9%'),
+                        ], JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE)
+                    ?></script>
                 </div>
 
                 <div class="tab-pane" id="feed-overlap-sources" role="tabpanel"

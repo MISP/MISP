@@ -7,12 +7,10 @@ class FeedOverlap
         return (empty($source['is_misp_server']) ? 'F' : 'S') . (int)$source['id'];
     }
 
-    public static function summarise(array $feeds): array
+    // Intersections are [left index, right index, shared count] in row order.
+    public static function summarise(array $feeds, iterable $intersections): array
     {
         $sources = [];
-        $matrix = [];
-        $pairs = [];
-        $comparedPairs = 0;
         $serverCount = 0;
         foreach ($feeds as $entry) {
             $source = $entry['Feed'];
@@ -27,38 +25,45 @@ class FeedOverlap
                 'overlappingPeers' => 0,
             ];
             $serverCount += (int)$sources[$key]['isServer'];
-            foreach ($source['ComparedFeed'] ?? [] as $target) {
-                $matrix[$key][self::sourceKey($target)] = (int)$target['overlap_count'];
-            }
         }
 
-        foreach ($sources as $key => &$source) {
-            foreach ($matrix[$key] ?? [] as $peer => $shared) {
-                if ($shared > 0) {
-                    $source['overlappingPeers']++;
-                }
-                // Each count occurs in both directions. Count the pair once.
-                if (strcmp($key, $peer) < 0) {
-                    $comparedPairs++;
-                    if ($shared > 0) {
-                        $pairs[] = ['left' => $key, 'right' => $peer, 'shared' => $shared];
-                    }
+        $keys = array_keys($sources);
+        $matrix = array_fill(0, count($sources), []);
+        $topPairs = [];
+        $comparedPairs = 0;
+        $overlappingPairs = 0;
+        foreach ($intersections as [$left, $right, $shared]) {
+            // Each row holds only its intersections with subsequent sources.
+            $matrix[$left][] = $shared;
+            if ($shared === null) {
+                continue;
+            }
+            $comparedPairs++;
+            if ($shared === 0) {
+                continue;
+            }
+            $overlappingPairs++;
+            $leftKey = $keys[$left];
+            $rightKey = $keys[$right];
+            $sources[$leftKey]['overlappingPeers']++;
+            $sources[$rightKey]['overlappingPeers']++;
+            if (count($topPairs) < 10 || $shared > $topPairs[9]['shared']) {
+                $topPairs[] = ['left' => $leftKey, 'right' => $rightKey, 'shared' => $shared];
+                usort($topPairs, function ($a, $b) {
+                    return $b['shared'] <=> $a['shared'];
+                });
+                if (count($topPairs) > 10) {
+                    array_pop($topPairs);
                 }
             }
         }
-        unset($source);
-        usort($pairs, function ($a, $b) {
-            return $b['shared'] <=> $a['shared']
-                ?: strcmp($a['left'], $b['left'])
-                ?: strcmp($a['right'], $b['right']);
-        });
         return [
             'sources' => $sources,
             'matrix' => $matrix,
             'comparedPairs' => $comparedPairs,
-            'overlappingPairs' => count($pairs),
+            'overlappingPairs' => $overlappingPairs,
             'serverCount' => $serverCount,
-            'topPairs' => array_slice($pairs, 0, 10),
+            'topPairs' => $topPairs,
         ];
     }
 
