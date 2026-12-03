@@ -7090,10 +7090,7 @@ components:
           $ref: "#/components/schemas/RoleId"
         change_pw:
           description: "Password change required."
-          type: string
-          enum:
-            - "0"
-            - "1"
+          type: boolean
         contactalert:
           type: boolean
         disabled:
@@ -7111,9 +7108,9 @@ components:
         force_logout:
           type: boolean
         date_created:
-          $ref: "#/components/schemas/Timestamp"
+          $ref: "#/components/schemas/NullableTimestamp"
         date_modified:
-          $ref: "#/components/schemas/Timestamp"
+          $ref: "#/components/schemas/NullableTimestamp"
 
     User:
       allOf:
@@ -8226,8 +8223,9 @@ components:
         change:
           $ref: "#/components/schemas/LogChange"
         email:
+          description: "Email of the user who acted, or SYSTEM for actions MISP took itself."
           type: string
-          format: email
+          example: "SYSTEM"
         org:
           $ref: "#/components/schemas/OrganisationName"
         description:
