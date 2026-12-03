@@ -110,7 +110,34 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     var name = document.getElementById('EventReportName');
     var saveError = document.getElementById('EventReportSaveError');
     var modalEl = name.closest('.modal');
+    var snapshot = function () {
+        var fields = [];
+        new FormData(name.form).forEach(function (value, key) {
+            if (key.indexOf('data[_Token]') !== 0) {
+                fields.push(key + '=' + value);
+            }
+        });
+        return fields.join('&');
+    };
+    var pristine = snapshot();
+    var saving = false;
     if (modalEl) {
+        var guardClose = function (e) {
+            if (!name.isConnected) {
+                modalEl.removeEventListener('hide.bs.modal', guardClose);
+                return;
+            }
+            if (saving || snapshot() === pristine) {
+                return;
+            }
+            if (!window.confirm(<?= json_encode(__('Discard the unsaved changes to this report?')) ?>)) {
+                e.preventDefault();
+            }
+        };
+        modalEl.addEventListener('hide.bs.modal', guardClose);
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            modalEl.removeEventListener('hide.bs.modal', guardClose);
+        }, { once: true });
         // Bootstrap moves focus to the modal itself once it is shown.
         modalEl.addEventListener('shown.bs.modal', function () {
             if (name.isConnected) {
@@ -181,11 +208,13 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
             return;
         }
         saveError.classList.add('d-none');
+        saving = true;
         submitFormInPlace(name.form, {
             renewFrom: name.form.action,
             success: false,
             failure: <?= json_encode(__('The report could not be saved.')) ?>,
             error: function (reason) {
+                saving = false;
                 saveError.textContent = reason;
                 saveError.classList.remove('d-none');
                 saveError.scrollIntoView({ block: 'nearest' });
