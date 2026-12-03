@@ -106,6 +106,15 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     initDistributionSelect('EventReportDistribution', toggleSharingGroup);
 
     var name = document.getElementById('EventReportName');
+    var modalEl = name.closest('.modal');
+    if (modalEl) {
+        // Bootstrap moves focus to the modal itself once it is shown.
+        modalEl.addEventListener('shown.bs.modal', function () {
+            if (name.isConnected) {
+                name.focus();
+            }
+        }, { once: true });
+    }
     var flag = function (invalid) {
         name.classList.toggle('is-invalid', invalid);
         name.style.setProperty('border-bottom-color', invalid
