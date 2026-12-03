@@ -68,6 +68,27 @@ function showToast(message, variant = 'success', delay = null) {
     capToasts(stack);
 }
 
+/*
+ * A toast for the next page: a modal flow that ends by reloading or navigating
+ * would otherwise lose it along with the page.
+ */
+function showToastAfterReload(message, variant = 'success') {
+    try {
+        sessionStorage.setItem('ovPendingToast', JSON.stringify({ message: message, variant: variant }));
+    } catch (e) { /* storage off: the toast is lost, not the save */ }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    let pending = null;
+    try {
+        pending = JSON.parse(sessionStorage.getItem('ovPendingToast') || 'null');
+        sessionStorage.removeItem('ovPendingToast');
+    } catch (e) { /* nothing to show */ }
+    if (pending && pending.message) {
+        showToast(pending.message, pending.variant || 'success');
+    }
+});
+
 function armToast(el) {
     const ttl = parseInt(el.dataset.ovToastTtl, 10) || 0;
     const timer = el.querySelector('.ov-toast-timer');
@@ -280,11 +301,14 @@ function keepTabOnFormReturn(container) {
  *
  * @param {HTMLFormElement} form
  * @param {Object} [options]
- * @param {string|function(Object): string} [options.success] the toast, or how
- *        to word it from the answer; the answer's own message by default
+ * @param {string|function(Object): string|false} [options.success] the toast, or
+ *        how to word it from the answer; the answer's own message by default,
+ *        none when false
  * @param {string} [options.failure] the toast when the answer gives no reason
  * @param {string} [options.renewFrom] the URL the form was loaded from
  * @param {function(Object)} [options.done] runs after a success
+ * @param {function(string)} [options.error] shows the reason itself, in place
+ *        of the toast
  * @returns {Promise<Object|null>} the answer, or null when it was refused
  */
 function submitFormInPlace(form, options) {
@@ -304,9 +328,9 @@ function submitFormInPlace(form, options) {
     }).then(function (data) {
         const modal = bootstrap.Modal.getInstance(document.getElementById('mainModal'));
         if (modal) { modal.hide(); }
-        const message = typeof options.success === 'function'
+        const message = options.success === false ? '' : (typeof options.success === 'function'
             ? options.success(data)
-            : (options.success || data.message);
+            : (options.success || data.message));
         if (message) { showToast(message, 'success'); }
         if (options.done) { options.done(data); }
         return data;
@@ -318,7 +342,12 @@ function submitFormInPlace(form, options) {
             else if (v && typeof v === 'object') { Object.keys(v).forEach(function (k) { walk(v[k]); }); }
             else if (v) { reasons.push(String(v)); }
         })(data && data.errors);
-        showToast(reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.'), 'danger');
+        const reason = reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.');
+        if (options.error) {
+            options.error(reason);
+        } else {
+            showToast(reason, 'danger');
+        }
         if (options.renewFrom) {
             fetch(options.renewFrom, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.text(); })
