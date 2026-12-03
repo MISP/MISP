@@ -868,10 +868,8 @@ class SharingGroupsController extends AppController
      * @return bool
      */
     /**
-     * What the member list says about each organisation beyond its name:
-     * its profile, how many users it has (when the reader may see the
-     * organisation index) and the events it created in this group that the
-     * reader can see.
+     * The members' profiles (nationality, sector, type) and, when the reader
+     * may see the organisation index, how many users each has.
      *
      * @param array $user
      * @param array $sg
@@ -879,7 +877,7 @@ class SharingGroupsController extends AppController
      */
     private function __memberFacts(array $user, array $sg)
     {
-        $facts = ['orgs' => [], 'events' => [], 'users' => false];
+        $facts = ['orgs' => [], 'users' => false];
         $orgIds = array_values(array_unique(array_map('intval', array_column($sg['SharingGroupOrg'], 'org_id'))));
         if (empty($orgIds)) {
             return $facts;
@@ -911,29 +909,6 @@ class SharingGroupsController extends AppController
             ];
         }
 
-        $this->loadModel('Event');
-        $conditions = ['AND' => [[
-            'Event.distribution' => 4,
-            'Event.sharing_group_id' => (int)$sg['SharingGroup']['id'],
-            'Event.orgc_id' => $orgIds,
-        ]]];
-        $acl = $this->Event->createEventConditions($user);
-        if (!empty($acl)) {
-            $conditions['AND'][] = $acl;
-        }
-        $rows = $this->Event->find('all', [
-            'recursive' => -1,
-            'callbacks' => false,
-            'conditions' => $conditions,
-            'fields' => ['Event.orgc_id', 'COUNT(Event.id) AS event_count', 'MAX(Event.timestamp) AS last_timestamp'],
-            'group' => ['Event.orgc_id'],
-        ]);
-        foreach ($rows as $row) {
-            $facts['events'][(int)$row['Event']['orgc_id']] = [
-                'count' => (int)$row[0]['event_count'],
-                'last' => (int)$row[0]['last_timestamp'],
-            ];
-        }
         return $facts;
     }
 

@@ -1,8 +1,5 @@
-/* The sharing group view: the member list and the Instances route. The
-   members' hover card is shared: org-peek.css. */
-
-/* Member organisations (SharingGroups/View/sharingGroups_members) */
-.sgm-num { font-variant-numeric: tabular-nums; }
+/* The sharing group view: the Instances route and the rail cards. The
+   members' hover card and cells are shared: org-peek.css, org-tile.css. */
 
 /* Instances (SharingGroups/View/sharingGroups_instances): this instance, then a
    line down to each connected one. */

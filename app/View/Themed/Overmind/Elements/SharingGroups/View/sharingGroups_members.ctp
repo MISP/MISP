@@ -4,16 +4,14 @@
  * Security.hide_organisations_in_sharing_groups hides it from this user,
  * leaving only the member count.
  *
- * One row per organisation: its name, its users (when the reader may see the
- * organisation index), the events it created in this group and its
- * membership. Its id, UUID and profile are in the card its name opens on
- * hover (Badges/organisation_peek).
+ * One row per organisation: its name, its country, its sector and type, and
+ * its membership. Its id and UUID are in the card its name opens on hover
+ * (Badges/organisation_peek).
  */
 $sharingGroup = $sg['SharingGroup'] ?? [];
 $listed = isset($sg['SharingGroupOrg']);
 $members = $sg['SharingGroupOrg'] ?? [];
-$facts = ($memberFacts ?? []) + ['orgs' => [], 'events' => [], 'users' => false];
-$sgId = (int)($sharingGroup['id'] ?? 0);
+$facts = ($memberFacts ?? []) + ['orgs' => []];
 $ownerId = (int)($sg['Organisation']['id'] ?? $sharingGroup['org_id'] ?? 0);
 $myOrgId = (int)($me['org_id'] ?? 0);
 
@@ -54,7 +52,6 @@ foreach ($members as $member) {
         'owner' => $orgId === $ownerId,
         'you' => $orgId === $myOrgId,
         'profile' => $facts['orgs'][$orgId] ?? ['nationality' => '', 'country_code' => null, 'sector' => '', 'type' => '', 'user_count' => null],
-        'events' => $facts['events'][$orgId] ?? ['count' => 0, 'last' => 0],
     ];
 }
 // The creator and the reader's organisation first, as the badge popover lists them.
@@ -85,15 +82,10 @@ if (!empty($scopes['extend'])) {
     $subtitle[] = h(__n('%s can extend', '%s can extend', $scopes['extend']['count'], $scopes['extend']['count']));
 }
 
-$showUsers = !empty($facts['users']);
-$isSiteAdminViewer = !empty($me['Role']['perm_site_admin']);
-$isOrgAdminViewer = !empty($me['Role']['perm_admin']);
-
-$sortHeader = function ($key, $label, $class = '') {
+$sortHeader = function ($key, $label) {
     return sprintf(
-        '<th%s><a href="#" role="button" class="text-decoration-none" data-sgm-sort="%s">'
+        '<th><a href="#" role="button" class="text-decoration-none" data-sgm-sort="%s">'
         . '<span class="sortable-header">%s<i class="sort-icon"></i></span></a></th>',
-        $class === '' ? '' : ' class="' . $class . '"',
         h($key),
         h($label)
     );
@@ -101,9 +93,6 @@ $sortHeader = function ($key, $label, $class = '') {
 
 $toolbar = '';
 if ($total > 0) {
-    $copyItem = function ($field, $label) {
-        return '<li><button type="button" class="dropdown-item" data-sgm-copy="' . h($field) . '">' . h($label) . '</button></li>';
-    };
     $toolbar = ($total > 1
         ? '<div class="input-group input-group-sm" style="max-width:220px;">'
             . '<span class="input-group-text border-end-0 bg-body"><i class="fas fa-search text-muted small"></i></span>'
@@ -113,7 +102,7 @@ if ($total > 0) {
         : '');
 }
 ?>
-<div class="card mb-3 shadow-sm flex-grow-1" data-tour="sharing-group-members" data-sgm>
+<div class="card mb-3 shadow-sm" data-tour="sharing-group-members" data-sgm>
     <?= $cardHeader(__('Member organisations'), implode(' &middot; ', $subtitle), $toolbar) ?>
 
     <?php if (count($scopes) > 1): ?>
@@ -142,8 +131,8 @@ if ($total > 0) {
                 <thead>
                     <tr>
                         <?= $sortHeader('name', __('Organisation')) ?>
-                        <?= $showUsers ? $sortHeader('users', __('Users'), 'text-end') : '' ?>
-                        <?= $sortHeader('events', __('Events here'), 'text-end') ?>
+                        <?= $sortHeader('country', __('Country')) ?>
+                        <?= $sortHeader('profile', __('Sector · Type')) ?>
                         <th><?= __('Membership') ?></th>
                     </tr>
                 </thead>
@@ -152,50 +141,30 @@ if ($total > 0) {
                         <?php
                         $org = $row['org'];
                         $profile = $row['profile'];
-                        $events = $row['events'];
                         $haystack = implode(' ', [
                             $org['name'] ?? '', $org['uuid'] ?? '', '#' . $row['id'],
                             $profile['nationality'], $profile['sector'], $profile['type'],
                         ]);
-                        $profileLine = array_filter([$profile['sector'], $profile['type']], 'strlen');
                         ?>
                         <tr data-sgm-row
                             data-order="<?= (int)$index ?>"
                             data-id="<?= (int)$row['id'] ?>"
                             data-uuid="<?= h($org['uuid'] ?? '') ?>"
                             data-name="<?= h($org['name'] ?? '') ?>"
-                            data-users="<?= (int)$profile['user_count'] ?>"
-                            data-events="<?= (int)$events['count'] ?>"
+                            data-country="<?= h($profile['nationality']) ?>"
+                            data-profile="<?= h(implode(' · ', array_filter([$profile['sector'], $profile['type']], 'strlen'))) ?>"
                             data-local="<?= $row['local'] ? '1' : '0' ?>"
                             data-extend="<?= $row['extend'] ? '1' : '0' ?>"
                             data-text="<?= h(mb_strtolower($haystack)) ?>">
-                            <td class="sgm-org">
+                            <td>
                                 <?= $this->element('genericElementsBS5/Badges/organisation_peek', [
                                     'org' => $org,
                                     'local' => $row['local'],
                                     'profile' => $profile,
                                 ]) ?>
                             </td>
-                            <?php if ($showUsers): ?>
-                                <td class="text-end text-nowrap sgm-num">
-                                    <?php $users = (int)$profile['user_count']; ?>
-                                    <?php if ($users > 0 && ($isSiteAdminViewer || ($isOrgAdminViewer && $row['you']))): ?>
-                                        <a class="text-decoration-none" href="<?= h($baseurl . '/admin/users/index/searchorg:' . $row['id']) ?>"
-                                           title="<?= h(__('View users in this organisation')) ?>"><?= h($users) ?></a>
-                                    <?php else: ?>
-                                        <span class="<?= $users === 0 ? 'text-body-secondary' : '' ?>"><?= h($users) ?></span>
-                                    <?php endif; ?>
-                                </td>
-                            <?php endif; ?>
-                            <td class="text-end text-nowrap sgm-num">
-                                <?php if ($events['count'] > 0): ?>
-                                    <a class="text-decoration-none fw-semibold"
-                                       href="<?= h($baseurl . '/events/index/searchsharinggroup:' . $sgId . '/searchorg:' . $row['id']) ?>"
-                                       title="<?= h(__('Events this organisation created in this sharing group, the last changed on %s', date('Y-m-d', $events['last']))) ?>"><?= h($events['count']) ?></a>
-                                <?php else: ?>
-                                    <span class="text-body-secondary">0</span>
-                                <?php endif; ?>
-                            </td>
+                            <td><?= $this->element('genericElementsBS5/Badges/organisation_country', ['profile' => $profile]) ?></td>
+                            <td><?= $this->element('genericElementsBS5/Badges/organisation_profile', ['profile' => $profile]) ?></td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
                                     <?= $this->element('genericElementsBS5/Badges/membership_pill', ['origin' => $row['local'] ? 'local' : 'remote']) ?>
@@ -221,11 +190,6 @@ if ($total > 0) {
         <div class="card-footer bg-body small text-body-secondary py-2 px-3 d-none" data-sgm-footer></div>
         <script type="application/json" data-sgm-i18n><?= json_encode([
             'shown' => __('%s of %s organisations shown'),
-            'copied' => [
-                'uuid' => __('UUIDs copied to clipboard'),
-                'id' => __('IDs copied to clipboard'),
-                'name' => __('Names copied to clipboard'),
-            ],
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
     <?php endif; ?>
 </div>
@@ -244,7 +208,6 @@ if ($total > 0) {
         var footer = card.querySelector('[data-sgm-footer]');
         var i18n = JSON.parse(card.querySelector('[data-sgm-i18n]').textContent);
         var state = { query: '', scope: '', sort: '', dir: 1 };
-        var numeric = { users: true, events: true };
 
         function matches(row) {
             var d = row.dataset;
@@ -273,10 +236,13 @@ if ($total > 0) {
                 if (key === '') {
                     return a.dataset.order - b.dataset.order;
                 }
-                var diff = numeric[key]
-                    ? parseInt(a.dataset[key], 10) - parseInt(b.dataset[key], 10)
-                    : a.dataset[key].localeCompare(b.dataset[key], undefined, { sensitivity: 'base', numeric: true });
-                return diff * state.dir || a.dataset.order - b.dataset.order;
+                var x = a.dataset[key], y = b.dataset[key];
+                if (x === '' || y === '') {
+                    // Organisations that leave the field blank go last either way.
+                    return (x === '') - (y === '') || a.dataset.order - b.dataset.order;
+                }
+                return x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true }) * state.dir
+                    || a.dataset.order - b.dataset.order;
             }).forEach(function (row) { body.appendChild(row); });
             sortLinks.forEach(function (link) {
                 var on = link.dataset.sgmSort === key;
@@ -289,12 +255,11 @@ if ($total > 0) {
             link.addEventListener('click', function (event) {
                 event.preventDefault();
                 var key = link.dataset.sgmSort;
-                var first = numeric[key] ? -1 : 1;
                 if (state.sort !== key) {
                     state.sort = key;
-                    state.dir = first;
-                } else if (state.dir === first) {
-                    state.dir = -first;
+                    state.dir = 1;
+                } else if (state.dir === 1) {
+                    state.dir = -1;
                 } else {
                     state.sort = '';
                 }
@@ -326,15 +291,6 @@ if ($total > 0) {
             });
         }
 
-        card.querySelectorAll('[data-sgm-copy]').forEach(function (item) {
-            item.addEventListener('click', function () {
-                var field = item.dataset.sgmCopy;
-                var values = rows.filter(function (row) {
-                    return !row.classList.contains('d-none');
-                }).map(function (row) { return row.dataset[field]; }).filter(Boolean);
-                copyValueToClipboard(values.join('\n'), i18n.copied[field]);
-            });
-        });
     });
 
 })();

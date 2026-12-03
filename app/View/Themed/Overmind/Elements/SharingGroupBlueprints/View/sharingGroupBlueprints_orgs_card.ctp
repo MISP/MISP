@@ -115,7 +115,6 @@ $pill = function (array $params) {
                         <?php
                         $o = $row['org'];
                         $profile = $row['profile'];
-                        $profileLine = array_filter([$profile['sector'], $profile['type']], 'strlen');
                         $haystack = implode(' ', [
                             $o['name'] ?? '', $o['uuid'] ?? '', '#' . $row['id'],
                             $profile['nationality'], $profile['sector'], $profile['type'],
@@ -132,23 +131,8 @@ $pill = function (array $params) {
                                     'profile' => $profile,
                                 ]) ?>
                             </td>
-                            <td>
-                                <?php if ($profile['nationality'] !== ''): ?>
-                                    <span class="sgb-country">
-                                        <?= empty($profile['country_code']) ? '<i class="fas fa-flag text-body-tertiary"></i>' : $this->Icon->countryFlag($profile['country_code'], $profile['nationality']) ?>
-                                        <?= h($profile['nationality']) ?>
-                                    </span>
-                                <?php else: ?>
-                                    <span class="text-body-tertiary">—</span>
-                                <?php endif; ?>
-                            </td>
-                            <td class="sgb-profile">
-                                <?php if (!empty($profileLine)): ?>
-                                    <i class="fas fa-industry"></i><?= h(implode(' · ', $profileLine)) ?>
-                                <?php else: ?>
-                                    <span class="text-body-tertiary">—</span>
-                                <?php endif; ?>
-                            </td>
+                            <td><?= $this->element('genericElementsBS5/Badges/organisation_country', ['profile' => $profile]) ?></td>
+                            <td><?= $this->element('genericElementsBS5/Badges/organisation_profile', ['profile' => $profile]) ?></td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
                                     <?= $pill(['origin' => $row['local'] ? 'local' : 'remote']) ?>

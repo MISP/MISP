@@ -67,10 +67,8 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'fas fa-info-circle',
             'left' => [
                 'SharingGroups/View/sharingGroups_general',
-                ['row' => [
-                    ['element' => 'SharingGroups/View/sharingGroups_members', 'col' => 'col-12 col-xl-7'],
-                    ['element' => 'SharingGroups/View/sharingGroups_instances', 'col' => 'col-12 col-xl-5'],
-                ]],
+                'SharingGroups/View/sharingGroups_members',
+                'SharingGroups/View/sharingGroups_instances',
                 'SharingGroups/View/sharingGroups_analyst_data',
             ],
             'right' => array_merge([

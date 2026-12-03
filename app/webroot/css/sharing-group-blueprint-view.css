@@ -148,9 +148,6 @@ a.sgb-chip:focus-visible { border-color: var(--bs-primary); color: var(--bs-link
 .sgb-group-not .sgb-chip:not(.is-void):not(.is-warn) { border-color: var(--bs-danger-border-subtle); }
 
 /* Selected organisations (sharingGroupBlueprints_orgs_card) */
-.sgb-country { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
-.sgb-country img { height: 12px !important; border-radius: 2px; }
-.sgb-profile i { margin-right: .35rem; font-size: .9em; color: var(--bs-tertiary-color); }
 
 /* Sharing group rail card (SharingGroupBlueprints/Rail/result), in the
    sharing group distribution level's colours (--sgbr-tint/ink/line). */

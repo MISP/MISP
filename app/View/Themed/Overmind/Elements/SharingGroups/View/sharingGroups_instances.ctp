@@ -60,7 +60,7 @@ $why = function (array $server) {
     }
 };
 ?>
-<div class="card mb-3 shadow-sm flex-grow-1" data-tour="sharing-group-instances">
+<div class="card mb-3 shadow-sm" data-tour="sharing-group-instances">
     <div class="p-3 border-bottom">
         <div class="d-flex align-items-center gap-2">
             <div class="rounded-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary flex-shrink-0" style="width:36px;height:36px;">
