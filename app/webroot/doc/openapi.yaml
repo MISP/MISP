@@ -9082,10 +9082,12 @@ components:
         created:
           $ref: "#/components/schemas/Timestamp"
         expiration:
+          description: >-
+            Unix timestamp after which the key stops working, "0" for a key
+            that never expires.
           type: string
-          format: date-time
-          example: "1970-01-01 00:00:00"
-          nullable: true
+          pattern: '^\d+$'
+          example: "0"
         read_only:
           $ref: "#/components/schemas/IsReadOnly"
         user_id:
