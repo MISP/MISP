@@ -7174,6 +7174,7 @@ components:
           type: boolean
         restricted_to_domain:
           type: array
+          nullable: true
           items:
             type: string
             format: hostname
