@@ -9044,7 +9044,6 @@ components:
         - rpz
         - snort
         - suricata
-        - text
         - yara
         - yara-json
 
