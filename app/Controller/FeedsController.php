@@ -1823,8 +1823,15 @@ class FeedsController extends AppController
         if (!empty($this->params['named']['value'])) {
             $value = $this->params['named']['value'];
         }
-        $hits = $this->Feed->searchCaches($value, $this->__limitedToLookupVisibleFeeds());
-        if ($this->_isRest()) {
+        $isRest = $this->_isRest();
+        $limited = $this->__limitedToLookupVisibleFeeds();
+        if (!$isRest && $this->theme === 'Overmind') {
+            $query = $this->request->query('value') ?? $this->params['named']['value'] ?? $value;
+            $this->__renderCacheSearch($customPagination, $query, $limited);
+            return;
+        }
+        $hits = $this->Feed->searchCaches($value, $limited);
+        if ($isRest) {
             return $this->RestResponse->viewData($hits, $this->response->type());
         } else {
             $this->set('hits', $hits);
@@ -1838,6 +1845,38 @@ class FeedsController extends AppController
         $this->set('urlparams', $urlparams);
         $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
+    }
+
+    private function __renderCacheSearch(CustomPaginationTool $pagination, $query, bool $limited): void
+    {
+        $value = is_string($query) ? trim($query) : '';
+        $cacheAvailable = $this->Feed->setupRedis() !== false;
+        $hits = $cacheAvailable
+            ? array_column($this->Feed->searchCaches($value, $limited), 'Feed')
+            : [];
+        $requested = $this->request->query + $this->passedArgs;
+        $sort = $requested['sort'] ?? 'id';
+        $direction = $requested['direction'] ?? 'asc';
+        $limit = 60;
+        $lastPage = max(1, (int)ceil(count($hits) / $limit));
+        $requestedPage = filter_var($requested['page'] ?? 1, FILTER_VALIDATE_INT);
+        $params = $pagination->createPaginationRules($hits, [
+            'sort' => in_array($sort, ['id', 'type', 'name', 'url'], true) ? $sort : 'id',
+            'direction' => $direction === 'desc' ? 'desc' : 'asc',
+            'page' => min($lastPage, max(1, $requestedPage)),
+            'limit' => $limit,
+        ], $this->alias);
+        $hits = $pagination->sortArray($hits, $params);
+        $pagination->truncateByPagination($hits, $params);
+        $params['current'] = count($hits);
+        $params['paramType'] = 'querystring';
+        unset($params['options']['page']);
+        $this->request->params['paging'] = [$this->alias => $params];
+        $this->set([
+            'hits' => $hits,
+            'cacheValue' => $value,
+            'cacheAvailable' => $cacheAvailable,
+        ]);
     }
 
     /**

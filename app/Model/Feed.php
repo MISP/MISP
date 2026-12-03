@@ -2328,7 +2328,7 @@ class Feed extends AppModel
         $is_array = true;
         if (!is_array($value)) {
             $is_array = false;
-            if (empty($value)) {
+            if ($value === false || $value === null || $value === '') {
                 // old behaviour allowed for empty values to return all data
                 $value = [false];
             } else {
@@ -2409,7 +2409,7 @@ class Feed extends AppModel
                         $feed['Feed']['type'] = 'MISP Feed';
                     } else {
                         $feed['Feed']['type'] = 'Feed';
-                        if (!empty($v)) {
+                        if ($v !== false && $v !== '') {
                             $feed['Feed']['direct_urls'][] = array(
                                 'url' => sprintf(
                                     '%s/feeds/previewIndex/%s',
