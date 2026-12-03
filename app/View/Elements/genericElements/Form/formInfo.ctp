@@ -10,7 +10,7 @@ echo sprintf(
 ?>
 <script>
     $(function() {
-        $('#<?php echo h($field['field']); ?>InfoPopover').popover({
+        $('[id="<?php echo h($field['field']); ?>InfoPopover"]').popover({
             html: true,
             content: function() {
                 var fieldDesc = $(this).data('field-desc');
