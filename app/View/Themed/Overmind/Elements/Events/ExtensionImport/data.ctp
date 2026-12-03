@@ -6,6 +6,9 @@
  * Params:
  *   extensionImport  array  Event::extensionImportChoice()
  *   distributions    array  level => label, as the results' pickers offer them
+ *
+ * The new extension's fields come with it (ExtensionImport/new_fields), from
+ * the view's $sgs, $threatLevels and $analysisLevels.
  */
 $levels = [];
 foreach ([0, 1, 2, 3, 4, 5] as $level) {
@@ -42,14 +45,6 @@ $strings = [
 
     'newName' => __('A new extension'),
     'newMeta' => __('of {org}\'s event, made unpublished'),
-    'fInfo' => __('Title'),
-    'fDate' => __('Date'),
-    'fThreat' => __('Threat level'),
-    'fAnalysis' => __('Analysis'),
-    'fDist' => __('Distribution'),
-    'datePlaceholder' => __('YYYY-MM-DD'),
-    'threat' => [1 => __('High'), 2 => __('Medium'), 3 => __('Low'), 4 => __('Undefined')],
-    'analysis' => [0 => __('Initial'), 1 => __('Ongoing'), 2 => __('Completed')],
     'levels' => $levels,
     'aSharingGroup' => __('a sharing group'),
     'fallback' => __('Starts at Your organisation only: {org} shared their event with a sharing group your organisation cannot use.'),
@@ -70,6 +65,9 @@ $strings = [
     'cappedAt' => __('Capped at {label}.'),
     'capPill' => '{label}',
     'pickerHead' => __('Distribution of this result'),
+    'pickerHeadNew' => __('Distribution of the new extension'),
+    'faceLabel' => __('Distribution: {label}'),
+    'inheritCapped' => __('caps the results that inherit it'),
     'inheritAs' => __('as #{id}: {label}'),
     'inheritAsNew' => __('as the new extension: {label}'),
 
@@ -118,3 +116,10 @@ $json = function ($value) {
 ?>
 <script type="application/json" data-extension-import><?= $json($extensionImport) ?></script>
 <script type="application/json" data-extension-import-strings><?= $json($strings) ?></script>
+<?= $this->element('Events/ExtensionImport/new_fields', [
+    'extensionImport' => $extensionImport,
+    'distributions' => $distributions,
+    'sgs' => $sgs ?? [],
+    'threatLevels' => $threatLevels ?? [],
+    'analysisLevels' => $analysisLevels ?? [],
+]) ?>

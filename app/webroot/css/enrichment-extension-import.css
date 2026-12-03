@@ -185,27 +185,32 @@
 }
 .eei-notice > i { font-size: .7rem; }
 
-/* the new extension's fields */
-.eei-fields {
+/* the new extension's fields: the event form's controls, laid out in the strip */
+.eei-nf {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.35fr);
-    gap: .45rem .75rem;
-    margin-top: .4rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem 1.25rem;
+    margin: .6rem 0 .25rem;
 }
-.eei-f { display: flex; flex-direction: column; gap: .15rem; min-width: 0; margin: 0; }
-.eei-f-info { grid-column: 1 / span 2; }
-.eei-f-label {
-    color: var(--bs-secondary-color);
-    font-size: .7rem;
-    line-height: 1rem;
+.eei-nf > * { min-width: 0; }
+.eei-nf .ov-form-line { font-size: .925rem; overflow: hidden; field-sizing: content; }
+/* beside the date box, the same height */
+.eei-nf .eei-dface { min-height: calc(2.35rem + 2px); font-size: .925rem; }
+@container eeidock (min-width: 30rem) {
+    .eei-nf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .eei-nf-info { grid-column: 1 / -1; }
 }
-.eei-f .form-control,
-.eei-f .form-select { font-size: .8125rem; }
-@container eeidock (min-width: 54rem) {
-    .eei-fields {
-        grid-template-columns: minmax(0, 1fr) 7.5rem 6.75rem 6.75rem 11.5rem;
-    }
-    .eei-f-info { grid-column: auto; }
+@container eeidock (min-width: 40rem) {
+    .eei-nf { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .eei-nf-info { grid-column: span 2; }
+}
+@container eeidock (min-width: 56rem) {
+    .eei-nf { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .eei-nf-info,
+    .eei-nf-analysis,
+    .eei-nf-threat { grid-column: span 2; }
+    .eei-nf-date,
+    .eei-nf-dist { grid-column: span 1; }
 }
 .eei-ferr {
     color: var(--bs-form-invalid-color, #dc3545);
@@ -523,7 +528,23 @@
 }
 
 /* ---------- caps on the results ---------- */
-.eei-pick .om-dist-native { pointer-events: none; }
+/* every distribution opens the module's picker: a row's select stays out of the pointer's way */
+.eei-dists .om-dist-native { pointer-events: none; }
+.eei-dface {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    width: 100%;
+    min-height: calc(1.5em + .5rem + 2px);
+    text-align: start;
+    cursor: pointer;
+}
+.eei-dface > div { min-width: 0; }
+.eei-dface > div > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eei-dface[aria-expanded="true"] { border-color: var(--bs-primary); }
+.eei-dface:disabled { cursor: default; }
+.eei-dface.is-invalid-field { border-color: var(--bs-danger); }
+.eei-dface-lock { flex: none; margin-left: auto; color: var(--eei-warn-fg); font-size: .7rem; }
 /* the lock sits on the badge's corner so the column keeps its width */
 .eei-face-lock {
     position: absolute;
@@ -564,7 +585,6 @@
 .eei-why-row > td:first-child { box-shadow: inset 3px 0 0 var(--eei-warn-line); }
 .eei-why-obj { padding: 0 1rem .6rem 1rem; }
 .eei-why-ft { margin-top: .15rem; white-space: normal; }
-.eei-why-editor { margin-top: .35rem; }
 .eei-lockpill {
     display: inline-flex;
     align-items: center;

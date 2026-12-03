@@ -14,9 +14,12 @@
  *
  * The submit becomes a split button naming the target, its ▾ opens the
  * choice; a strip above the buttons says what the target is, holds the new
- * extension's fields and the extended-event tags the import adds. Results
+ * extension's fields (template[data-extension-import-fields], the event
+ * form's controls) and the extended-event tags the import adds. Results
  * wider than the origin's reach are marked capped; the server caps them on
- * save. After the import the strip reports what became of each result.
+ * save. Every distribution on the screen opens the same picker, which locks
+ * those levels and says why. After the import the strip reports what became
+ * of each result.
  */
 (function () {
     'use strict';
@@ -164,14 +167,15 @@
 
     // ---------- mount ----------
     function mount(container) {
+        var submit = container.querySelector('#omResolveSubmit, #ftSubmit');
+        // Mounted already: this screen keeps its state.
+        if (submit && submit.closest('.eei-split')) { return; }
         closePop(false);
         ctx = null;
         var choice = readJson(container, 'script[data-extension-import]');
         var strings = readJson(container, 'script[data-extension-import-strings]');
-        if (!choice || !strings) { return; }
+        if (!choice || !strings || !submit) { return; }
         STRINGS = strings;
-        var submit = container.querySelector('#omResolveSubmit, #ftSubmit');
-        if (!submit || submit.closest('.eei-split')) { return; }
         var legacy = submit.id === 'ftSubmit';
         var n0 = choice.new;
         var c = {
@@ -194,6 +198,7 @@
             answer: null,
             sentRows: null,
             sgs: readSharingGroups(container),
+            newForm: buildNewForm(container),
         };
         if (c.fields.distribution === 4 && c.fields.sharing_group_id === null && c.sgs.length) {
             c.fields.sharing_group_id = c.sgs[0].id;
@@ -205,9 +210,34 @@
         c.bar.classList.add('eei-bar');
         c.dock = el('div', 'eei-dock');
         c.bar.insertBefore(c.dock, c.bar.firstChild);
+        c.scope.classList.add('eei-dists');
         buildSplit(c);
         bind(c);
         renderAll(c);
+    }
+
+    // The event form's own controls, from the template the screen renders.
+    function buildNewForm(container) {
+        var tpl = container.querySelector('template[data-extension-import-fields]');
+        if (!tpl || !tpl.content) { return null; }
+        var node = document.importNode(tpl.content, true).querySelector('.eei-nf');
+        if (!node) { return null; }
+        // Nothing here is posted: the module serialises the fields itself.
+        node.querySelectorAll('[name]').forEach(function (x) { x.removeAttribute('name'); });
+        return node;
+    }
+
+    function initNewForm(c) {
+        var nf = c.newForm;
+        if (!nf || nf.dataset.eeiBound) { return; }
+        nf.dataset.eeiBound = '1';
+        if (typeof window.initChoiceSliders === 'function') { window.initChoiceSliders(nf); }
+        if (typeof window.initDateFields === 'function') { window.initDateFields(nf); }
+        if (typeof window.initTomSelect === 'function') { window.initTomSelect(nf); }
+        dressSelect(c, nf.querySelector('select[data-f="distribution"]'));
+        // What the controls show is what is sent.
+        nf.querySelectorAll('[data-f]').forEach(function (x) { c.fields[x.getAttribute('data-f')] = x.value; });
+        syncInputs(c);
     }
 
     function readSharingGroups(container) {
@@ -277,18 +307,39 @@
                 new MutationObserver(later).observe(cards, { childList: true });
             }
         } else {
+            // A row's badge opens the picker; its invisible select never opens.
             c.scope.addEventListener('click', function (e) {
                 var picker = e.target.closest('.om-dist-picker');
-                if (picker && c.scope.classList.contains('eei-pick') && c.phase === 'edit') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (pop && pop.kind === 'dist' && pop.anchor === picker) { closePop(e.detail === 0); return; }
-                    openDistPicker(c, picker, e.detail === 0);
-                }
+                if (!picker || c.phase !== 'edit') { return; }
+                e.preventDefault();
+                e.stopPropagation();
+                toggleDistPicker(c, picker, picker.querySelector('select'), e.detail === 0);
+            }, true);
+            c.scope.addEventListener('keydown', function (e) {
+                var sel = e.target.closest && e.target.closest('select.om-dist-native');
+                if (!sel || c.phase !== 'edit' || ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].indexOf(e.key) < 0) { return; }
+                e.preventDefault();
+                e.stopPropagation();
+                toggleDistPicker(c, sel.closest('.om-dist-picker'), sel, true);
             }, true);
             c.scope.addEventListener('click', later);
             c.scope.addEventListener('change', later);
         }
+        // The modal body outlives a screen: only the screen mounted last answers.
+        c.body.addEventListener('click', function (e) {
+            var face = e.target.closest('.eei-dface');
+            if (c !== ctx || !face || !face.eeiSelect || c.phase !== 'edit') { return; }
+            toggleDistPicker(c, face, face.eeiSelect, e.detail === 0);
+        });
+        c.body.addEventListener('keydown', function (e) {
+            var face = e.target.closest && e.target.closest('.eei-dface');
+            if (c !== ctx || !face || c.phase !== 'edit' || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) { return; }
+            e.preventDefault();
+            if (!(pop && pop.anchor === face)) { openDistPicker(c, face, face.eeiSelect, true); }
+        });
+        c.body.addEventListener('change', function (e) {
+            if (c === ctx && e.target.eeiFace) { paintFace(c, e.target.eeiFace); }
+        });
     }
 
     function renderAll(c) {
@@ -340,9 +391,19 @@
             html += '<div class="eei-row"><div class="eei-label">' + esc(STRINGS.tags) + '</div><div class="eei-tagline"></div></div>';
         }
         d.innerHTML = html;
-        if (c.target === 'new') { fillFields(c); }
+        var slot = d.querySelector('.eei-nf-slot');
+        if (slot && c.newForm) {
+            slot.replaceWith(c.newForm);
+            initNewForm(c);
+            paintFieldErrors(c);
+            fitInfo(c);
+        }
         renderTagLine(c);
-        d.querySelectorAll('input, select, button').forEach(function (x) { x.disabled = c.phase !== 'edit'; });
+        var busy = c.phase !== 'edit';
+        d.querySelectorAll('input, select, textarea, button').forEach(function (x) { x.disabled = busy; });
+        d.querySelectorAll('select').forEach(function (s) {
+            if (s.tomselect) { s.tomselect[busy ? 'disable' : 'enable'](); }
+        });
     }
 
     function generalErrors(c) {
@@ -377,70 +438,63 @@
 
     function newHtml(c) {
         var org = c.choice.base.orgc.name;
-        var opts = function (map, keys) {
-            return keys.map(function (k) { return '<option value="' + k + '">' + esc(map[k]) + '</option>'; }).join('');
-        };
-        var distKeys = c.sgs.length ? [0, 1, 2, 3, 4] : [0, 1, 2, 3];
-        var sgOpts = c.sgs.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + '</option>'; }).join('');
-        var field = function (cls, label, name, control) {
-            var err = c.errors && c.errors[name];
-            return '<label class="eei-f ' + cls + '"><span class="eei-f-label">' + esc(label) + '</span>' + control
-                + (err ? '<span class="eei-ferr" id="eei-err-' + name + '">' + esc(err) + '</span>' : '') + '</label>';
-        };
-        var invalid = function (name) { return c.errors && c.errors[name] ? ' is-invalid' : ''; };
-        var described = function (name) { return c.errors && c.errors[name] ? ' aria-describedby="eei-err-' + name + '"' : ''; };
-        var sgErr = c.errors && c.errors.sharing_group_id;
         var html = '<div class="eei-target">'
             + '<span class="eei-target-ico"><i class="fas fa-circle-plus"></i></span>'
             + '<span class="eei-target-name">' + esc(STRINGS.newName) + '</span>'
             + '<span class="eei-target-meta">' + esc(t('newMeta', { org: org })) + '</span>'
-            + '</div>'
-            + '<div class="eei-fields">'
-            + field('eei-f-info', STRINGS.fInfo, 'info',
-                '<input type="text" class="form-control form-control-sm' + invalid('info') + '" data-f="info" autocomplete="off"' + described('info') + '>')
-            + field('eei-f-date', STRINGS.fDate, 'date',
-                '<input type="text" class="form-control form-control-sm' + invalid('date') + '" data-f="date" maxlength="10" placeholder="'
-                + esc(STRINGS.datePlaceholder) + '" autocomplete="off"' + described('date') + '>')
-            + field('eei-f-threat', STRINGS.fThreat, 'threat_level_id',
-                '<select class="form-select form-select-sm' + invalid('threat_level_id') + '" data-f="threat_level_id">' + opts(STRINGS.threat, [1, 2, 3, 4]) + '</select>')
-            + field('eei-f-analysis', STRINGS.fAnalysis, 'analysis',
-                '<select class="form-select form-select-sm' + invalid('analysis') + '" data-f="analysis">' + opts(STRINGS.analysis, [0, 1, 2]) + '</select>')
-            + field('eei-f-dist', STRINGS.fDist, 'distribution',
-                '<select class="form-select form-select-sm' + invalid('distribution') + '" data-f="distribution">' + opts(STRINGS.levels, distKeys) + '</select>'
-                + (c.sgs.length ? '<select class="form-select form-select-sm mt-1' + (sgErr ? ' is-invalid' : '') + '" data-f="sharing_group_id" aria-label="'
-                    + esc(STRINGS.levels[4]) + '">' + sgOpts + '</select>' : '')
-                + (sgErr ? '<span class="eei-ferr">' + esc(sgErr) + '</span>' : ''))
             + '</div>';
         if (c.choice.new.distribution_fallback === 'sharing_group_unusable') {
             html += '<div class="eei-fallback"><i class="fas fa-circle-info"></i><span>' + esc(t('fallback', { org: org })) + '</span></div>';
         }
-        return html;
+        return html + '<div class="eei-nf-slot"></div>';
     }
 
-    function fillFields(c) {
-        c.dock.querySelectorAll('[data-f]').forEach(function (x) {
-            var v = c.fields[x.getAttribute('data-f')];
-            x.value = v === null || v === undefined ? '' : String(v);
+    // The info line grows with its text (CSS field-sizing where the browser has it).
+    function fitInfo(c) {
+        var info = c && c.newForm && c.newForm.querySelector('textarea[data-f="info"]');
+        if (!info || !info.isConnected || (window.CSS && CSS.supports('field-sizing', 'content'))) { return; }
+        info.style.height = 'auto';
+        info.style.height = info.scrollHeight ? info.scrollHeight + 'px' : '';
+    }
+
+    // A rejected field looks as it does on the event form: red, one line under its group.
+    function paintFieldErrors(c) {
+        var nf = c.newForm;
+        if (!nf) { return; }
+        nf.querySelectorAll('.eei-nf-err').forEach(function (x) { x.remove(); });
+        nf.querySelectorAll('.is-invalid-field, .ov-date-box.is-invalid').forEach(function (x) {
+            x.classList.remove('is-invalid-field', 'is-invalid');
         });
-        var sg = c.dock.querySelector('[data-f="sharing_group_id"]');
-        if (sg) { sg.hidden = Number(c.fields.distribution) !== 4; }
+        if (!c.errors) { return; }
+        FIELDS.forEach(function (name) {
+            if (!c.errors[name]) { return; }
+            var group = nf.querySelector('[data-nf="' + (name === 'sharing_group_id' ? 'distribution' : name) + '"]');
+            if (!group) { return; }
+            var mark = name === 'date' ? group.querySelector('.ov-date-box')
+                : name === 'info' ? group.querySelector('.ov-form-line')
+                    : name === 'distribution' ? group.querySelector('.eei-dface') : null;
+            if (mark) { mark.classList.add(name === 'date' ? 'is-invalid' : 'is-invalid-field'); }
+            var msg = el('div', 'ov-field-error eei-nf-err', '<i class="fas fa-circle-exclamation"></i><span></span>');
+            msg.querySelector('span').textContent = c.errors[name];
+            group.appendChild(msg);
+        });
     }
 
-    function onField(c, x, committed) {
+    function onField(c, x) {
         var name = x.getAttribute && x.getAttribute('data-f');
         if (!name || c.phase !== 'edit') { return; }
         c.fields[name] = x.value;
+        if (name === 'info') { fitInfo(c); }
         if (c.errors && c.errors[name]) {
             delete c.errors[name];
-            x.classList.remove('is-invalid');
-            x.removeAttribute('aria-describedby');
-            var err = x.parentElement.querySelector('.eei-ferr');
-            if (err) { err.remove(); }
+            paintFieldErrors(c);
         }
-        if (name === 'distribution' && committed) {
-            if (Number(x.value) === 4 && !c.fields.sharing_group_id && c.sgs.length) { c.fields.sharing_group_id = c.sgs[0].id; }
-            var sg = c.dock.querySelector('[data-f="sharing_group_id"]');
-            if (sg) { sg.hidden = Number(x.value) !== 4; sg.value = String(c.fields.sharing_group_id || ''); }
+        if (name === 'distribution') {
+            var four = Number(x.value) === 4;
+            var sgWrap = c.newForm && c.newForm.querySelector('.eei-nf-sg');
+            if (sgWrap) { sgWrap.classList.toggle('d-none', !four); }
+            var sg = c.newForm && c.newForm.querySelector('select[data-f="sharing_group_id"]');
+            if (four && sg) { c.fields.sharing_group_id = sg.value; }
         }
         if (name === 'distribution' || name === 'sharing_group_id') { refreshCaps(c); }
         syncInputs(c);
@@ -501,8 +555,9 @@
                 if (r.dataset.removed === '1') { return; }
                 attrs.push({ el: r, capped: wider(c, levelOfStd(r, 'om-oa')) });
             });
-            var capped = wider(c, levelOfStd(o, 'om-object')) || attrs.some(function (a) { return a.capped; });
-            list.push({ el: o, kind: 'object', capped: capped, attrs: attrs });
+            var own = wider(c, levelOfStd(o, 'om-object'));
+            var capped = own || attrs.some(function (a) { return a.capped; });
+            list.push({ el: o, kind: 'object', capped: capped, own: own, attrs: attrs });
         });
         c.scope.querySelectorAll('.om-attr').forEach(function (r) {
             if (r.dataset.removed === '1') { return; }
@@ -542,9 +597,66 @@
         }
     }
 
+    // ---------- distribution faces ----------
+    /*
+     * A select shown in words (an object's, the legacy editor's, the new
+     * extension's) gets a face of its own that opens the module's picker; the
+     * select, or TomSelect around it, stays as the value the screen reads.
+     */
+    function dressSelect(c, sel) {
+        if (!sel || sel.eeiFace) { return sel ? sel.eeiFace : null; }
+        var face = el('button', 'form-select form-select-sm eei-dface');
+        face.type = 'button';
+        face.setAttribute('aria-haspopup', 'menu');
+        face.setAttribute('aria-expanded', 'false');
+        var host = sel.tomselect ? sel.tomselect.wrapper : sel;
+        host.classList.add('d-none');
+        host.after(face);
+        sel.eeiFace = face;
+        face.eeiSelect = sel;
+        paintFace(c, face);
+        return face;
+    }
+
+    function dressDists(c) {
+        var sels = c.kind === 'legacy'
+            ? c.body.querySelectorAll('#ftCards select.ft-f-dist')
+            : c.scope.querySelectorAll('select.om-object-dist');
+        sels.forEach(function (s) { dressSelect(c, s); });
+    }
+
+    function paintFace(c, face, locked) {
+        var sel = face.eeiSelect;
+        var v = Number(sel.value);
+        var opt = sel.options[sel.selectedIndex];
+        var label = STRINGS.levels[v] || (opt ? opt.textContent.trim() : '');
+        if (locked === undefined) { locked = face.classList.contains('is-capped'); }
+        var sig = v + '|' + label + '|' + locked;
+        if (face.dataset.sig === sig) { return; }
+        face.dataset.sig = sig;
+        face.classList.toggle('is-capped', locked);
+        face.innerHTML = (typeof window.renderDistSelected === 'function'
+            ? window.renderDistSelected({ value: v, text: label }, esc)
+            : badge(v) + ' <span>' + esc(label) + '</span>')
+            + (locked ? '<i class="fas fa-lock eei-dface-lock" aria-hidden="true"></i>' : '');
+        face.setAttribute('aria-label', t('faceLabel', { label: label }));
+    }
+
+    function setDist(sel, value) {
+        if (String(sel.value) === String(value)) { return; }
+        if (sel.tomselect) {
+            sel.tomselect.setValue(String(value));
+        } else {
+            sel.value = String(value);
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
     function paintStd(c, it) {
         it.el.classList.toggle('eei-capped', it.capped);
         if (it.kind === 'object') {
+            var own = it.el.querySelector('select.om-object-dist');
+            if (own && own.eeiFace) { paintFace(c, own.eeiFace, it.own); }
             var aside = it.el.querySelector('.ov-obj-aside');
             var pill = it.el.querySelector('.eei-lockpill');
             if (it.capped && !pill && aside) {
@@ -603,6 +715,9 @@
         } else if (!it.capped && why) {
             why.remove();
         }
+        var editor = row.nextElementSibling;
+        var own = editor && editor.classList.contains('ft-editor') ? editor.querySelector('select.ft-f-dist') : null;
+        if (own && own.eeiFace) { paintFace(c, own.eeiFace, it.capped); }
     }
 
     function greySelects(c) {
@@ -611,10 +726,8 @@
             ? c.body.querySelectorAll('#ftCards select.ft-f-dist')
             : c.scope.querySelectorAll('select.om-dist-native, select.om-object-dist');
         sel.forEach(function (s) {
-            var anyGrey = false;
             [].forEach.call(s.options, function (o) {
                 var off = levelOff(c, Number(o.value));
-                anyGrey = anyGrey || off;
                 if (s.tomselect) {
                     var cur = s.tomselect.options[o.value];
                     if (cur && !!cur.disabled !== off) {
@@ -624,15 +737,6 @@
                     o.disabled = off;
                 }
             });
-            if (c.kind === 'legacy') {
-                var host = s.parentElement;
-                var why = host.querySelector('.eei-why-editor');
-                if (anyGrey && !why) {
-                    host.insertAdjacentHTML('beforeend', whyHtml(c, 'eei-why-editor'));
-                } else if (!anyGrey && why) {
-                    why.remove();
-                }
-            }
         });
         if (a.sharing_group_id !== null) {
             c.body.querySelectorAll('select.om-attr-sg, select.om-oa-sg, select.om-object-sg, select.om-report-sg, select.ft-f-sg')
@@ -644,6 +748,7 @@
 
     function refreshCaps(c) {
         if (c !== ctx || c.phase === 'done') { return; }
+        dressDists(c);
         var items = c.kind === 'legacy' ? legacyItems(c) : stdItems(c);
         var capped = 0;
         items.forEach(function (it) {
@@ -651,7 +756,6 @@
             if (c.kind === 'legacy') { paintLegacy(c, it); } else { paintStd(c, it); }
         });
         greySelects(c);
-        if (c.kind !== 'legacy') { c.scope.classList.toggle('eei-pick', anyOff(c)); }
         var label = esc(c.choice.cap.label);
         var line = c.capline;
         if (capped) {
@@ -820,7 +924,8 @@
     document.addEventListener('pointerdown', function (e) {
         if (pop && !pop.el.contains(e.target) && !pop.anchor.contains(e.target)) { closePop(false); }
     }, true);
-    window.addEventListener('resize', function () { placePop(); });
+    window.addEventListener('resize', function () { placePop(); fitInfo(ctx); });
+    document.addEventListener('shown.bs.modal', function () { fitInfo(ctx); });
     document.addEventListener('scroll', function () { placePop(); }, true);
 
     // the target menu
@@ -919,29 +1024,44 @@
         });
     }
 
-    // a result's distribution picker, with the wider levels greyed
-    function openDistPicker(c, picker, keyboard) {
-        var sel = picker.querySelector('select');
-        var box = openPop('dist', picker, 'eei-distpop', function () { return distHtml(c, sel); },
-            { prefer: 'down', align: 'start', label: STRINGS.pickerHead, keyboard: keyboard });
+    /*
+     * The one distribution picker: a result's levels wider than the origin's
+     * reach are locked; for the new extension itself, which the server does
+     * not cap, they say what they do to the results that inherit it.
+     */
+    function toggleDistPicker(c, anchor, sel, keyboard) {
+        if (pop && pop.kind === 'dist' && pop.anchor === anchor) { closePop(keyboard); return; }
+        openDistPicker(c, anchor, sel, keyboard);
+    }
+
+    function openDistPicker(c, anchor, sel, keyboard) {
+        if (!sel || c.phase !== 'edit') { return; }
+        var own = sel.getAttribute('data-f') === 'distribution';
+        var box = openPop('dist', anchor, 'eei-distpop', function () { return distHtml(c, sel, own); },
+            { prefer: own ? 'up' : 'down', align: 'start', label: own ? STRINGS.pickerHeadNew : STRINGS.pickerHead, keyboard: keyboard });
         box.addEventListener('click', function (e) {
             var item = e.target.closest('[data-level]');
             if (!item || item.getAttribute('aria-disabled') === 'true') { return; }
             closePop(e.detail === 0);
-            sel.value = item.getAttribute('data-level');
-            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            setDist(sel, item.getAttribute('data-level'));
         });
     }
 
-    function distHtml(c, sel) {
+    function distHtml(c, sel, own) {
         var cur = Number(sel.value);
         var tl = targetLevel(c);
+        var anyWide = false;
         var items = [].map.call(sel.options, function (o) {
             var v = Number(o.value);
-            var off = levelOff(c, v);
-            var extra = v === 5
-                ? (c.target === 'new' ? t('inheritAsNew', { label: levelName(c, tl) }) : t('inheritAs', { id: c.target, label: levelName(c, tl) }))
-                : '';
+            var wide = levelOff(c, v);
+            var off = wide && !own;
+            anyWide = anyWide || wide;
+            var extra = '';
+            if (v === 5) {
+                extra = c.target === 'new' ? t('inheritAsNew', { label: levelName(c, tl) }) : t('inheritAs', { id: c.target, label: levelName(c, tl) });
+            } else if (own && wide) {
+                extra = STRINGS.inheritCapped;
+            }
             return '<button type="button" class="eei-item eei-lvl' + (off ? ' is-off' : '') + '" role="menuitemradio" aria-checked="'
                 + (v === cur) + '"' + (off ? ' aria-disabled="true"' : '') + ' data-level="' + v + '">'
                 + badge(v)
@@ -950,8 +1070,9 @@
                 + (off ? '<i class="fas fa-lock eei-lvl-lock" aria-hidden="true"></i>' : '<span class="eei-item-check"><i class="fas fa-check"></i></span>')
                 + '</button>';
         }).join('');
-        return '<div class="eei-pop-head">' + esc(STRINGS.pickerHead) + '</div>' + items
-            + '<div class="eei-pop-why"><i class="fas fa-lock"></i><span>' + esc(c.choice.cap.message) + '</span></div>';
+        var lead = own ? '<strong>' + esc(t('capLineNone', { label: c.choice.cap.label })) + '</strong> ' : '';
+        return '<div class="eei-pop-head">' + esc(own ? STRINGS.pickerHeadNew : STRINGS.pickerHead) + '</div>' + items
+            + (anyWide ? '<div class="eei-pop-why"><i class="fas fa-lock"></i><span>' + lead + esc(c.choice.cap.message) + '</span></div>' : '');
     }
 
     // ---------- the import ----------
@@ -1007,6 +1128,10 @@
     function clearCaps(c) {
         c.body.querySelectorAll('.eei-why, .eei-why-row, .eei-face-lock, .eei-lockpill').forEach(function (x) { x.remove(); });
         c.body.querySelectorAll('.eei-capped').forEach(function (x) { x.classList.remove('eei-capped'); });
+        c.body.querySelectorAll('.eei-dface').forEach(function (face) {
+            paintFace(c, face, false);
+            face.disabled = true;
+        });
         c.capline.hidden = true;
         c.bar.classList.remove('eei-bar-tight');
     }

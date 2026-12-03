@@ -9017,6 +9017,11 @@ class EventsController extends AppController
                 $extensionImport = $this->__extensionImportChoice($model, $id, $eventId);
             }
             $this->set('extensionImport', $extensionImport);
+            if ($extensionImport !== null) {
+                $threatLevels = array_column($this->Event->ThreatLevel->find('all', ['recursive' => -1]), 'ThreatLevel');
+                $this->set('threatLevels', array_column($threatLevels, 'name', 'id'));
+                $this->set('analysisLevels', $this->Event->analysisLevels);
+            }
             $options = [];
             $format = 'simplified';
             $moduleFound = false;
