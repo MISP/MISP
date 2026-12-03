@@ -6984,6 +6984,27 @@ components:
         - "default_restsearch_parameters"
         - "tag_numerical_value_override"
         - "event_index_hide_columns"
+        - "module_api_keys"
+        - "periodic_notification_filters"
+        - "ui_theme"
+        - "ui_bootstrap_theme"
+        - "event_template_user_form_mode"
+        - "dashboard_theme"
+        - "analyst_profile"
+
+    InternalUserSettingName:
+      description: >-
+        Settings MISP maintains itself. setSetting and getSetting refuse them,
+        and only site admins see them in the settings list.
+      type: string
+      enum:
+        - "oidc"
+        - "analyst_profile_comparison_set"
+        - "onboarding_pending"
+        - "value_intelligence_recent"
+        - "active_workspace"
+        - "recent_workspaces"
+        - "mispql_history"
 
     UserSetting:
       type: object
@@ -6991,13 +7012,17 @@ components:
         id:
           $ref: "#/components/schemas/UserSettingId"
         setting:
-          $ref: "#/components/schemas/UserSettingName"
+          anyOf:
+            - $ref: "#/components/schemas/UserSettingName"
+            - $ref: "#/components/schemas/InternalUserSettingName"
         value:
           description: >-
             Its shape depends on the setting; only some settings have a
             dedicated schema below.
           anyOf:
-            - $ref: "#/components/schemas/DashboardUserSetting"
+            - type: array
+              items:
+                $ref: "#/components/schemas/DashboardUserSetting"
             - $ref: "#/components/schemas/PublishAlertFilterUserSetting"
             - $ref: "#/components/schemas/HomepageUserSetting"
             - $ref: "#/components/schemas/DefaultRestSearchParametersUserSetting"
