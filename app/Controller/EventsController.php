@@ -8349,16 +8349,6 @@ class EventsController extends AppController
         $this->set('id', $event['Event']['id']);
     }
 
-    /*
-        public function deleteNode($id) {
-            if (!$this->request->is('post')) throw new MethodNotAllowedException(__('Only POST requests are allowed.'));
-            App::uses('CorrelationGraphTool', 'Tools');
-            $grapher = new CorrelationGraphTool();
-            $grapher->construct($this->Event, $this->Taxonomy, $this->GalaxyCluster, $this->Auth->user(), $this->request->data);
-            $json = $grapher->deleteNode($id);
-        }
-    */
-
     public function updateGraph($id, $type = 'event')
     {
         $user = $this->_closeSession();
