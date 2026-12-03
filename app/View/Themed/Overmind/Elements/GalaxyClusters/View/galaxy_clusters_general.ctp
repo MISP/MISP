@@ -50,6 +50,8 @@ $canEdit = empty($data['default']) && (!empty($isSiteAdmin)
     || (!empty($me['Role']['perm_galaxy_editor']) && ($data['org_id'] ?? null) == ($me['org_id'] ?? null)));
 
 $parent = $data['extended_from']['GalaxyCluster'] ?? null;
+$canMergeParentUpdates = empty($data['default']) && (!empty($isSiteAdmin)
+    || (!empty($me['Role']['perm_galaxy_editor']) && $data['orgc_id'] == $me['org_id']));
 $children = $data['extended_by'] ?? [];
 ?>
 <div class="card mb-3 shadow-sm" data-tour="cluster-general">
@@ -150,11 +152,12 @@ $children = $data['extended_by'] ?? [];
                         <div class="d-flex align-items-center gap-2 p-2 mt-2 rounded-2 bg-warning-subtle text-warning-emphasis border-start border-3 border-warning small">
                             <i class="fas fa-triangle-exclamation"></i>
                             <span class="me-auto"><?= __('Version %s of the original is available.', h($parent['version'])) ?></span>
-                            <?= $this->Form->postLink(
-                                __('Update this cluster'),
-                                $baseurl . '/galaxy_clusters/updateCluster/' . h($data['id']),
-                                ['class' => 'btn btn-sm btn-warning']
-                            ) ?>
+                            <?php if ($canMergeParentUpdates): ?>
+                                <a class="btn btn-sm btn-warning"
+                                   href="<?= h($baseurl . '/galaxy_clusters/updateCluster/' . $data['id']) ?>">
+                                    <?= h(__('Update this cluster')) ?>
+                                </a>
+                            <?php endif; ?>
                         </div>
                     <?php endif; ?>
                 <?php endif; ?>
