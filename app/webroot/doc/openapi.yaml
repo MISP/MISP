@@ -12059,6 +12059,7 @@ components:
                   enum:
                     - "gzip"
                     - "br"
+                    - "zstd"
 
     ServerPyMISPVersionResponse:
       description: "Server PyMISP version"
