@@ -6993,6 +6993,9 @@ components:
         setting:
           $ref: "#/components/schemas/UserSettingName"
         value:
+          description: >-
+            Its shape depends on the setting; only some settings have a
+            dedicated schema below.
           anyOf:
             - $ref: "#/components/schemas/DashboardUserSetting"
             - $ref: "#/components/schemas/PublishAlertFilterUserSetting"
@@ -7000,6 +7003,8 @@ components:
             - $ref: "#/components/schemas/DefaultRestSearchParametersUserSetting"
             - $ref: "#/components/schemas/TagNumericalValueOverrideUserSetting"
             - $ref: "#/components/schemas/EventIndexHideColumnsUserSetting"
+            - type: string
+            - type: boolean
         user_id:
           $ref: "#/components/schemas/UserId"
         timestamp:
