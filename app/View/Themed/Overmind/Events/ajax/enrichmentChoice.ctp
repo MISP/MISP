@@ -4,6 +4,8 @@ if (empty($type)) {
     $type = 'Enrichment';
 }
 $model = $model ?? 'Attribute';
+// The extensions merged into the view the row was clicked in, for the results.
+$extendedIds = $this->request->params['named']['extendedIds'] ?? '';
 
 usort($modules, function ($a, $b) {
     return strcmp(strtolower($a['name']), strtolower($b['name']));
@@ -34,9 +36,10 @@ usort($modules, function ($a, $b) {
             <?php foreach ($modules as $module): ?>
                 <?php
                     $resultUrl = sprintf(
-                        '%s/events/queryEnrichment/%s',
+                        '%s/events/queryEnrichment/%s%s',
                         $baseurl,
-                        implode('/', [h($id), h($module['name']), h($type), h($model)])
+                        implode('/', [h($id), h($module['name']), h($type), h($model)]),
+                        $extendedIds === '' ? '' : '/extendedIds:' . h(rawurlencode($extendedIds))
                     );
                 ?>
                 <button type="button"

@@ -62,6 +62,11 @@ class ExtensionReferenceTable
         return false;
     }
 
+    public function massageValue($type, $value)
+    {
+        return $value;
+    }
+
     public function create($data = [], $filterKey = false) {}
 
     public function save($data = null, $validate = true, $fieldList = [])
