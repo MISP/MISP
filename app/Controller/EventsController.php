@@ -1096,7 +1096,7 @@ class EventsController extends AppController
             // still follow their MISP.show*OnIndex settings via $possibleColumns.
             $attachColumns = array_unique(array_merge(
                 $enabledColumns,
-                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals', 'discussion']),
+                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals']),
                 ['tags', 'clusters', 'attribute_count']
             ));
         }

@@ -17,7 +17,6 @@ class AuditLogsController extends AppController
     /** @var string[] */
     private $models = [
         'Attribute',
-        'Allowedlist',
         'AnalystDataBlocklist',
         'AuthKey',
         'Bookmark',
@@ -35,7 +34,6 @@ class AuditLogsController extends AppController
         'ObjectTemplate',
         'Organisation',
         'OrgBlocklist',
-        'Post',
         'Regexp',
         'Role',
         'Server',
@@ -53,8 +51,6 @@ class AuditLogsController extends AppController
         'Task',
         'Taxonomy',
         'TaxiiServer',
-        'Template',
-        'Thread',
         'User',
         'UserLoginProfile',
         'UserSetting',
