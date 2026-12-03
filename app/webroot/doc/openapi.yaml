@@ -6868,7 +6868,16 @@ components:
         exclusive_predicate:
           type: boolean
         existing_tag:
-          type: boolean
+          description: >-
+            The tag already created on this instance for the entry, or false
+            if it has not been created yet.
+          oneOf:
+            - type: boolean
+              enum: [false]
+            - type: object
+              properties:
+                Tag:
+                  $ref: "#/components/schemas/Tag"
 
     ExtendedTaxonomyEntry:
       allOf:
