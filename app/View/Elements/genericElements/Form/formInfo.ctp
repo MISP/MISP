@@ -2,6 +2,11 @@
 if (!is_array($fieldDesc)) {
     $fieldDesc = [h(Inflector::humanize($field['field'])) => $fieldDesc];
 }
+$fieldPathParts = explode('.', $field['field']);
+if ($fieldPathParts[0] === $modelForForm) {
+    array_shift($fieldPathParts);
+}
+$sourceId = $modelForForm . implode('', array_map(array('Inflector', 'camelize'), $fieldPathParts));
 echo sprintf(
     ' <span id="%sInfoPopover" class="fas fa-info-circle" data-toggle="popover" data-trigger="hover" data-field-desc="%s"></span>',
     h($field['field']),
@@ -14,7 +19,7 @@ echo sprintf(
             html: true,
             content: function() {
                 var fieldDesc = $(this).data('field-desc');
-                var $source = $('#<?php echo h($modelForForm . Inflector::camelize($field['field'])); ?>');
+                var $source = $('[id="<?php echo h($sourceId); ?>"]');
                 if ($source[0].nodeName === "SELECT" && Object.keys(fieldDesc).length > 1) {
                     return $('<div>').append(
                         $('<b>').attr('class', 'blue').text($source.find("option:selected").text())
