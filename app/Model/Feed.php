@@ -2130,36 +2130,34 @@ class Feed extends AppModel
         if (empty($feeds)) {
             return $results;
         }
-        $existingFeeds = $this->find('all', array());
+        $knownUrls = array_fill_keys($this->find('column', [
+            'fields' => ['Feed.url'],
+            'recursive' => -1,
+        ]), true);
         foreach ($feeds as $feed) {
-            if ($default) {
-                $feed['Feed']['default'] = 1;
+            $url = $feed['Feed']['url'] ?? null;
+            if (!is_string($url) || trim($url) === '') {
+                $results['fails']++;
+                continue;
+            }
+            $url = trim($url);
+            if (isset($knownUrls[$url])) {
+                continue;
+            }
+            $feed['Feed']['default'] = $default ? 1 : 0;
+            unset($feed['Feed']['id']);
+            $feed['Feed']['url'] = $url;
+            $feed['Feed']['tag_id'] = 0;
+            if (isset($feed['Tag'])) {
+                $tagId = $this->Tag->captureTag($feed['Tag'], $user);
+                $feed['Feed']['tag_id'] = $tagId ?: 0;
+            }
+            $this->create();
+            if (!$this->save($feed, true, array('name', 'provider', 'url', 'rules', 'source_format', 'fixed_event', 'delta_merge', 'override_ids', 'publish', 'settings', 'tag_id', 'default', 'lookup_visible', 'headers'))) {
+                $results['fails']++;
             } else {
-                $feed['Feed']['default'] = 0;
-            }
-            if (isset($feed['Feed']['id'])) {
-                unset($feed['Feed']['id']);
-            }
-            $found = false;
-            foreach ($existingFeeds as $existingFeed) {
-                if ($existingFeed['Feed']['url'] == $feed['Feed']['url']) {
-                    $found = true;
-                }
-            }
-            if (!$found) {
-                $feed['Feed']['tag_id'] = 0;
-                if (isset($feed['Tag'])) {
-                    $tag_id = $this->Tag->captureTag($feed['Tag'], $user);
-                    if ($tag_id) {
-                        $feed['Feed']['tag_id'] = $tag_id;
-                    }
-                }
-                $this->create();
-                if (!$this->save($feed, true, array('name', 'provider', 'url', 'rules', 'source_format', 'fixed_event', 'delta_merge', 'override_ids', 'publish', 'settings', 'tag_id', 'default', 'lookup_visible', 'headers'))) {
-                    $results['fails']++;
-                } else {
-                    $results['successes']++;
-                }
+                $results['successes']++;
+                $knownUrls[$url] = true;
             }
         }
         return $results;

@@ -1,186 +1,178 @@
 <?php
-$existingFeedUrls = array_values($existingFeedUrls ?? []);
+$indexUrl = $this->Html->url(['action' => 'index']);
+$title = __('Import feeds');
+$description = __('Paste MISP feed metadata from an export. Each new URL is imported once.');
+
+if (!$isModal) {
+    $this->set('headerTitle', $title);
+    $this->set('headerDescription', h($description));
+    $this->set('headerBreadcrumb', [
+        ['label' => __('Feeds'), 'url' => $indexUrl],
+        $title,
+    ]);
+}
 ?>
 
+<?php if (!$isModal): ?>
+<div class="container-fluid pb-4">
+<div class="card shadow-sm mx-auto" style="max-width: 56rem">
+<?php endif; ?>
+
 <?= $this->Form->create('Feed', [
-    'url' => $baseurl . '/feeds/importFeeds',
+    'url' => ['action' => 'importFeeds'],
     'id' => 'feedImportForm',
-    'class' => 'feed-import-form',
     'novalidate' => true,
 ]) ?>
 
-<?= $this->element('genericElementsBS5/Forms/modal_header', [
-    'eyebrow' => __('Feeds'),
-    'title' => __('Import Feeds'),
-    'description' => __('Paste feed metadata to create the feeds it describes — a feed already known by its URL is skipped.'),
-    'titleIcon' => 'fas fa-file-import',
-    'icon' => 'fas fa-rss',
-]) ?>
+<?php if ($isModal): ?>
+    <?= $this->element('genericElementsBS5/Forms/modal_header', [
+        'eyebrow' => __('Feeds'),
+        'title' => $title,
+        'description' => $description,
+        'titleIcon' => 'fas fa-file-import',
+        'icon' => 'fas fa-rss',
+    ]) ?>
+<?php endif; ?>
 
-<div class="container-fluid px-4 py-4">
+<div class="p-3 p-md-4">
+    <?php if ($importError !== null): ?>
+        <div class="alert alert-danger" role="alert"><?= h($importError) ?></div>
+    <?php endif; ?>
 
-    <div class="d-flex flex-column gap-4">
-
-        <!-- ── JSON ────────────────────────────────────────────── -->
-        <div class="w-100 px-2">
-            <?php
-            /* The field parses, reports and re-indents the document; what is
-             * specific to a feed import is the list under it, which the
-             * script below builds from a `misp:json-change`. */
-            ?>
-            <?= $this->element('genericElementsBS5/Forms/json_field', [
-                'field' => 'json',
-                'label' => __('Feed Metadata'),
-                'required' => true,
-                'id' => 'FeedImportJson',
-                'rows' => 12,
-                'placeholder' => "[\n    {\n        \"Feed\": {\n            \"name\": \"CIRCL OSINT feed\",\n            \"provider\": \"CIRCL\",\n            \"url\": \"https://www.circl.lu/doc/misp/feed-osint\",\n            \"source_format\": \"misp\"\n        }\n    }\n]",
-                'hint' => __('Takes the output of a feed index export — one feed object or a list of them.'),
-                'preview' => true,
-                'previewLabel' => __('What will be imported'),
-                'toolbar' => '<span id="feedImportCounts" class="d-flex align-items-center gap-1"></span>',
-            ]) ?>
-        </div>
-
-    </div>
-
-    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
-        'metaId' => 'feedImportSummary',
-        'hint' => __('%s feed(s) already on this instance.', count($existingFeedUrls)),
-        'submit' => ['label' => __('Import'), 'icon' => 'fas fa-file-import'],
+    <?= $this->element('genericElementsBS5/Forms/json_field', [
+        'field' => 'json',
+        'label' => __('Feed metadata'),
+        'required' => true,
+        'id' => 'FeedImportJson',
+        'rows' => 10,
+        'placeholder' => "{\n    \"Feed\": {\n        \"name\": \"Example feed\",\n"
+            . "        \"provider\": \"Example\",\n        \"url\": \"https://example.org/feed\",\n"
+            . "        \"source_format\": \"misp\"\n    }\n}",
+        'hint' => __('You can paste one feed object or an array of feed objects.'),
+        'preview' => true,
+        'previewLabel' => __('Import preview'),
     ]) ?>
 
+    <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+        'metaHtml' => '<span id="feedImportSummary" role="status"></span>',
+        'cancel' => $isModal ? ['label' => __('Cancel')] : [
+            'label' => __('Cancel'),
+            'href' => $indexUrl,
+            'attrs' => [],
+        ],
+        'submit' => ['label' => __('Import'), 'icon' => 'fas fa-file-import'],
+    ]) ?>
 </div>
 
 <?= $this->Form->end() ?>
 
+<?php if (!$isModal): ?>
+</div>
+</div>
+<?php endif; ?>
+
 <script>
 (function () {
-    var EXISTING = <?= json_encode($existingFeedUrls, JSON_HEX_TAG | JSON_HEX_AMP
-        | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]' ?>;
-    var L = {
-        entryShape: <?= json_encode(__('Entry %s carries no "Feed" object.')) ?>,
-        entryUrl: <?= json_encode(__('Entry %s has no url — a feed is recognised by its url.')) ?>,
-        ready: <?= json_encode(__('%s to import')) ?>,
-        nothingNew: <?= json_encode(__('Nothing new')) ?>,
-        newBadge: <?= json_encode(__('NEW')) ?>,
-        knownBadge: <?= json_encode(__('KNOWN')) ?>,
-        newCount: <?= json_encode(__('%s new')) ?>,
-        knownCount: <?= json_encode(__('%s already present')) ?>,
-        noName: <?= json_encode(__('(unnamed)')) ?>
-    };
+    const existing = new Set(<?= JsonTool::encodeForScript(array_values($existingFeedUrls)) ?: '[]' ?>);
+    const labels = <?= JsonTool::encodeForScript([
+        'empty' => __('Add at least one feed to import.'),
+        'entryShape' => __('Entry %s must include a Feed object.'),
+        'entryUrl' => __('Entry %s must include a feed URL.'),
+        'ready' => __('Ready to import'),
+        'nothingNew' => __('Nothing new to import'),
+        'summary' => __('New: %s · Skipped: %s'),
+        'new' => __('New'),
+        'known' => __('Already configured'),
+        'duplicate' => __('Repeated URL'),
+        'noName' => __('Unnamed feed'),
+    ]) ?>;
 
-    var jsonEl = document.getElementById('FeedImportJson');
-    var countsEl = document.getElementById('feedImportCounts');
-    if (!jsonEl) { return; }
+    const input = document.getElementById('FeedImportJson');
+    const summary = document.getElementById('feedImportSummary');
+    const submit = input.form.querySelector('[type="submit"]');
 
-    /* Feed::importFeeds() wraps a lone object into a list, so accept both */
-    function toEntries(parsed) {
-        return Array.isArray(parsed) ? parsed : [parsed];
-    }
+    function previewRow(feed, state) {
+        const row = document.createElement('li');
+        row.className = 'list-group-item d-flex gap-2 align-items-start justify-content-between';
 
-    function badge(text, kind) {
-        var span = document.createElement('span');
-        span.className = 'badge flex-shrink-0 ' + kind;
-        span.style.fontSize = '.6rem';
-        span.textContent = text;
-        return span;
-    }
+        const source = document.createElement('div');
+        source.className = 'text-break';
+        const name = document.createElement('div');
+        name.className = 'fw-semibold';
+        name.textContent = feed.name || labels.noName;
+        const meta = document.createElement('div');
+        meta.className = 'text-body-secondary small';
+        meta.textContent = [feed.provider, feed.source_format, feed.url].filter(Boolean).join(' · ');
+        source.append(name, meta);
 
-    function buildRow(entry, isNew) {
-        var feed = entry.Feed || {};
-        var row = document.createElement('div');
-        row.className = 'd-flex align-items-center gap-2 px-2 py-2 border-bottom';
-        if (!isNew) { row.style.opacity = '.6'; }
-
-        row.appendChild(badge(isNew ? L.newBadge : L.knownBadge,
-            isNew ? 'text-bg-success' : 'text-bg-secondary'));
-
-        var body = document.createElement('div');
-        body.className = 'flex-fill';
-        body.style.minWidth = '0';
-
-        var title = document.createElement('div');
-        title.className = 'fw-semibold text-truncate';
-        title.style.fontSize = '.8rem';
-        title.textContent = feed.name || L.noName;
-        if (feed.provider) {
-            var provider = document.createElement('span');
-            provider.className = 'text-muted fw-normal ms-1';
-            provider.style.fontSize = '.75rem';
-            provider.textContent = '· ' + feed.provider;
-            title.appendChild(provider);
-        }
-        body.appendChild(title);
-
-        var url = document.createElement('div');
-        url.className = 'text-muted font-monospace text-truncate';
-        url.style.fontSize = '.72rem';
-        url.textContent = feed.url || '';
-        body.appendChild(url);
-        row.appendChild(body);
-
-        if (feed.source_format) {
-            row.appendChild(badge(feed.source_format, 'text-bg-light border'));
-        }
+        const status = document.createElement('span');
+        status.className = 'badge flex-shrink-0 ' + (state === 'new' ? 'text-bg-success' : 'text-bg-secondary');
+        status.textContent = labels[state];
+        row.append(source, status);
         return row;
     }
 
-    /* First entry Feed::importFeeds() would not know what to do with */
-    function findProblem(entries) {
-        for (var i = 0; i < entries.length; i++) {
-            var entry = entries[i];
-            if (!entry || typeof entry !== 'object' || !entry.Feed) {
-                return L.entryShape.replace('%s', '#' + (i + 1));
+    function problem(entries) {
+        if (!entries.length) {
+            return labels.empty;
+        }
+        for (const [index, entry] of entries.entries()) {
+            if (!entry || !entry.Feed || typeof entry.Feed !== 'object' || Array.isArray(entry.Feed)) {
+                return labels.entryShape.replace('%s', index + 1);
             }
-            if (!entry.Feed.url) {
-                return L.entryUrl.replace('%s', '#' + (i + 1));
+            if (typeof entry.Feed.url !== 'string' || entry.Feed.url.trim() === '') {
+                return labels.entryUrl.replace('%s', index + 1);
             }
         }
         return null;
     }
 
-    jsonEl.addEventListener('misp:json-change', function (e) {
-        var field = e.detail.field;
-        countsEl.innerHTML = '';
-        if (!e.detail.valid) {
+    submit.disabled = true;
+    input.addEventListener('misp:json-change', function (event) {
+        const {field, valid, parsed} = event.detail;
+        submit.disabled = true;
+        summary.textContent = '';
+        if (!valid) {
             field.setPreview(null);
             return;
         }
 
-        var entries = toEntries(e.detail.parsed);
-        var problem = findProblem(entries);
-        if (problem) {
-            field.setProblem(problem);
+        const entries = Array.isArray(parsed) ? parsed : [parsed];
+        const issue = problem(entries);
+        if (issue) {
+            field.setProblem(issue);
             field.setPreview(null);
             return;
         }
 
-        var list = document.createElement('div');
-        var newCount = 0;
-        entries.forEach(function (entry) {
-            var isNew = EXISTING.indexOf(entry.Feed.url) === -1;
-            if (isNew) { newCount++; }
-            list.appendChild(buildRow(entry, isNew));
-        });
-        var knownCount = entries.length - newCount;
-
-        countsEl.appendChild(badge(L.newCount.replace('%s', newCount),
-            'text-bg-success'));
-        if (knownCount) {
-            countsEl.appendChild(badge(L.knownCount.replace('%s', knownCount),
-                'text-bg-secondary'));
+        const seen = new Set();
+        const list = document.createElement('ul');
+        list.className = 'list-group list-group-flush';
+        let newCount = 0;
+        for (const {Feed: feed} of entries) {
+            const url = feed.url.trim();
+            const state = existing.has(url) ? 'known' : seen.has(url) ? 'duplicate' : 'new';
+            if (state === 'new') {
+                newCount++;
+            }
+            seen.add(url);
+            list.append(previewRow(feed, state));
         }
 
-        field.setStatus(newCount ? 'success' : 'secondary',
-            newCount ? L.ready.replace('%s', newCount) : L.nothingNew);
+        submit.disabled = newCount === 0;
+        summary.textContent = labels.summary.replace('%s', newCount).replace('%s', entries.length - newCount);
+        field.setStatus(newCount ? 'success' : 'secondary', newCount ? labels.ready : labels.nothingNew);
         field.setPreview(list);
     });
 
-    /* initJsonFields() runs after this script in both paths — the modal open
-     * and the page load — so its own first refresh already reaches the
-     * listener above. This only covers a container initialised the other way
-     * round, and costs one parse. */
-    if (jsonEl.jsonField) { jsonEl.jsonField.refresh(); }
+    input.form.addEventListener('submit', function (event) {
+        if (submit.disabled) {
+            event.preventDefault();
+            input.focus();
+        }
+    });
+    if (input.jsonField) {
+        input.jsonField.refresh();
+    }
 })();
 </script>
