@@ -4391,6 +4391,162 @@ class RestrictedTagAttachById(unittest.TestCase):
 
 
 
+class RestrictedTagAttachOnCapture(unittest.TestCase):
+    """A tag restricted to an organisation cannot be attached to an attribute by numeric id
+    through the attribute capture paths (tag_ids, AttributeTag, Tag.id) by anyone else.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.tag_ids = []
+        cls.counter = 0
+        try:
+            role = least_privileged_role(cls.admin, 'perm_tagger', 'perm_add')
+            cls.org_v = make_org(cls.admin, 'regression capture tag org V')
+            cls.org_a = make_org(cls.admin, 'regression capture tag org A')
+            cls.created_orgs = [cls.org_v, cls.org_a]
+            user_v = make_user(cls.admin, cls.org_v.id, role)
+            user_a = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users = [user_v, user_a]
+            cls.v = PyMISP(url, user_v.authkey)
+            cls.v.global_pythonify = False
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.a.global_pythonify = False
+            token = random()
+            cls.open_name = 'regression-capture-open-%s' % token
+            made = send(cls.admin, 'POST', 'tags/add', data={
+                'name': 'regression-capture-restricted-%s' % token, 'org_id': int(cls.org_v.id)})
+            cls.restricted = int(made['Tag']['id'])
+            cls.tag_ids.append(cls.restricted)
+            made = send(cls.admin, 'POST', 'tags/add', data={'name': cls.open_name})
+            cls.open = int(made['Tag']['id'])
+            cls.tag_ids.append(cls.open)
+            cls.a_event, cls.a_attr = cls._event(cls.a, 'A', token)
+            cls.v_event, _ = cls._event(cls.v, 'V', token)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _value(cls):
+        cls.counter += 1
+        return '192.0.2.%d' % (int(random(), 16) % 40 * 6 + cls.counter % 6 + 1)
+
+    @classmethod
+    def _event(cls, connector, label, token):
+        made = send(connector, 'POST', 'events/add', data={
+            'info': 'regression capture tag %s %s' % (label, token), 'distribution': 0,
+            'Attribute': [{'type': 'ip-dst', 'category': 'Network activity',
+                           'value': '192.0.2.250', 'distribution': 5}]})['Event']
+        cls.event_ids.append(int(made['id']))
+        cls.event_uuids.append(made['uuid'])
+        return int(made['id']), int(made['Attribute'][0]['id'])
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        for tag_id in getattr(cls, 'tag_ids', []):
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        for user in getattr(cls, 'created_users', []):
+            cls.admin.delete_user(user)
+        for org in getattr(cls, 'created_orgs', []):
+            send(cls.admin, 'POST', 'admin/organisations/delete/%s' % org.id, check_errors=False)
+
+    def _attr(self, **extra):
+        attribute = {'type': 'ip-dst', 'category': 'Network activity', 'value': self._value()}
+        attribute.update(extra)
+        return attribute
+
+    def _add(self, connector, event_id, **extra):
+        r = connector._prepare_request('POST', 'attributes/add/%d' % event_id,
+                                       data=self._attr(**extra))
+        try:
+            return int(r.json()['Attribute']['id'])
+        except (ValueError, KeyError, TypeError):
+            self.fail('attribute not created: %s %s' % (r.status_code, r.text[:200]))
+
+    def _attr_tags(self, event_id, attr_id):
+        event = send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        for attr in event['Attribute']:
+            if int(attr['id']) == attr_id:
+                return {int(t['id']) for t in attr.get('Tag', [])}
+        self.fail('attribute %d not found on event' % attr_id)
+
+    def _event_attr_tags(self, event_id):
+        event = send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        return {int(t['id']) for attr in event['Attribute'] for t in attr.get('Tag', [])}
+
+    def _edit(self, connector, attr_id, **extra):
+        return connector._prepare_request('POST', 'attributes/edit/%d' % attr_id,
+                                          data=self._attr(**extra))
+
+    def test_add_tag_ids_restricted_refused(self):
+        attr = self._add(self.a, self.a_event, tag_ids=[self.restricted])
+        self.assertNotIn(self.restricted, self._attr_tags(self.a_event, attr))
+
+    def test_add_attribute_tag_list_restricted_refused(self):
+        attr = self._add(self.a, self.a_event, AttributeTag=[{'tag_id': self.restricted}])
+        self.assertNotIn(self.restricted, self._attr_tags(self.a_event, attr))
+
+    def test_edit_tag_ids_restricted_refused(self):
+        attr = self._add(self.a, self.a_event)
+        r = self._edit(self.a, attr, tag_ids=[self.restricted])
+        self.assertNotIn(self.restricted, self._attr_tags(self.a_event, attr))
+        self.assertEqual(200, r.status_code, r.text[:200])
+
+    def test_edit_tag_id_restricted_refused(self):
+        attr = self._add(self.a, self.a_event)
+        r = self._edit(self.a, attr, Tag=[{'id': self.restricted}])
+        self.assertNotIn(self.restricted, self._attr_tags(self.a_event, attr))
+        self.assertEqual(200, r.status_code, r.text[:200])
+
+    def test_module_results_tag_ids_restricted_refused(self):
+        setting = send(self.admin, 'GET', 'servers/getSetting/MISP.background_jobs')
+        if setting.get('value'):
+            self.skipTest('MISP.background_jobs is on, so module results are queued and the '
+                          'workers are not running')
+        before = self._event_attr_tags(self.a_event)
+        r = self.a._prepare_request('POST', 'events/handleModuleResults/%d' % self.a_event, data={
+            'Event': {'JsonObject': json.dumps({'Attribute': [self._attr(
+                          tag_ids=[self.restricted], distribution=5)]}),
+                      'data': '{}', 'default_comment': ''}})
+        self.assertNotIn(self.restricted, self._event_attr_tags(self.a_event) - before)
+        self.assertNotIn(self.restricted, self._event_attr_tags(self.a_event))
+        self.assertLess(r.status_code, 500)
+
+    def test_add_open_attribute_tag_list_attached(self):
+        attr = self._add(self.a, self.a_event, AttributeTag=[{'tag_id': self.open}])
+        self.assertIn(self.open, self._attr_tags(self.a_event, attr))
+
+    def test_edit_open_tag_id_attached(self):
+        attr = self._add(self.a, self.a_event)
+        r = self._edit(self.a, attr, Tag=[{'id': self.open}])
+        self.assertIn(self.open, self._attr_tags(self.a_event, attr))
+        self.assertEqual(200, r.status_code, r.text[:200])
+
+    def test_owner_org_adds_own_restricted_tag(self):
+        attr = self._add(self.v, self.v_event, AttributeTag=[{'tag_id': self.restricted}])
+        self.assertIn(self.restricted, self._attr_tags(self.v_event, attr))
+
+    def test_add_open_tag_by_name_attached(self):
+        attr = self._add(self.a, self.a_event, Tag=[{'name': self.open_name}])
+        self.assertIn(self.open, self._attr_tags(self.a_event, attr))
+
+
+
 class GalaxyClusterPublishScope(unittest.TestCase):
     """Only the creator organisation may publish or unpublish a galaxy cluster.
 
