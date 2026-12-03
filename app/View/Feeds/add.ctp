@@ -34,7 +34,6 @@ echo $this->element('genericElements/Form/genericForm', [
             [
                 'field' => 'Feed.settings.stream_large_events',
                 'label' => __('Stream large events'),
-                'title' => __('Download and parse individual feed events without buffering the full event in memory. Use this for feeds known to carry very large (100+ MB) individual events. Protected events still require the full event in memory for signature verification.'),
                 'type' => 'checkbox'
             ],
             [
@@ -222,6 +221,9 @@ echo $this->element('genericElements/Form/genericForm', [
             'action' => $this->request->params['action'],
             'ajaxSubmit' => 'submitGenericFormInPlace();'
         ]
+    ],
+    'fieldDesc' => [
+        'Feed.settings.stream_large_events' => __('Download and parse individual feed events without buffering the full event in memory. Use this for feeds known to carry very large (100+ MB) individual events. Protected events still require the full event in memory for signature verification.'),
     ]
 ]);
 ?>
