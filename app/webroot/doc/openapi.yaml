@@ -2,7 +2,7 @@ openapi: 3.0.0
 
 info:
   title: MISP Automation API
-  version: "2.5"
+  version: "3.0"
   description: |
 
     ### Getting Started
@@ -5254,18 +5254,15 @@ components:
         Note:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
         Opinion:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
         Relationship:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
 
     MinimalAnalystDataEmpty:
       description: "Minimal Analyst Data"
@@ -5554,12 +5551,12 @@ components:
         disable_correlation:
           $ref: "#/components/schemas/DisableCorrelationFlag"
         first_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
         last_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
@@ -5681,7 +5678,7 @@ components:
         category:
           $ref: "#/components/schemas/AttributeCategory"
         org:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/OrganisationId"
             - $ref: "#/components/schemas/OrganisationName"
         tags:
@@ -5874,7 +5871,7 @@ components:
         decayed:
           type: boolean
         DecayingModel:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/DecayingModel"
             - $ref: "#/components/schemas/FullDecayingModel"
 
@@ -6209,12 +6206,12 @@ components:
         deleted:
           type: boolean
         first_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
         last_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
@@ -6284,7 +6281,7 @@ components:
         publish_timestamp:
           $ref: "#/components/schemas/Timestamp"
         org:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/OrganisationId"
             - $ref: "#/components/schemas/OrganisationName"
         uuid:
@@ -6868,7 +6865,16 @@ components:
         exclusive_predicate:
           type: boolean
         existing_tag:
-          type: boolean
+          description: >-
+            The tag already created on this instance for the entry, or false
+            if it has not been created yet.
+          oneOf:
+            - type: boolean
+              enum: [false]
+            - type: object
+              properties:
+                Tag:
+                  $ref: "#/components/schemas/Tag"
 
     ExtendedTaxonomyEntry:
       allOf:
@@ -6975,6 +6981,27 @@ components:
         - "default_restsearch_parameters"
         - "tag_numerical_value_override"
         - "event_index_hide_columns"
+        - "module_api_keys"
+        - "periodic_notification_filters"
+        - "ui_theme"
+        - "ui_bootstrap_theme"
+        - "event_template_user_form_mode"
+        - "dashboard_theme"
+        - "analyst_profile"
+
+    InternalUserSettingName:
+      description: >-
+        Settings MISP maintains itself. setSetting and getSetting refuse them,
+        and only site admins see them in the settings list.
+      type: string
+      enum:
+        - "oidc"
+        - "analyst_profile_comparison_set"
+        - "onboarding_pending"
+        - "value_intelligence_recent"
+        - "active_workspace"
+        - "recent_workspaces"
+        - "mispql_history"
 
     UserSetting:
       type: object
@@ -6982,15 +7009,24 @@ components:
         id:
           $ref: "#/components/schemas/UserSettingId"
         setting:
-          $ref: "#/components/schemas/UserSettingName"
-        value:
           anyOf:
-            - $ref: "#/components/schemas/DashboardUserSetting"
+            - $ref: "#/components/schemas/UserSettingName"
+            - $ref: "#/components/schemas/InternalUserSettingName"
+        value:
+          description: >-
+            Its shape depends on the setting; only some settings have a
+            dedicated schema below.
+          anyOf:
+            - type: array
+              items:
+                $ref: "#/components/schemas/DashboardUserSetting"
             - $ref: "#/components/schemas/PublishAlertFilterUserSetting"
             - $ref: "#/components/schemas/HomepageUserSetting"
             - $ref: "#/components/schemas/DefaultRestSearchParametersUserSetting"
             - $ref: "#/components/schemas/TagNumericalValueOverrideUserSetting"
             - $ref: "#/components/schemas/EventIndexHideColumnsUserSetting"
+            - type: string
+            - type: boolean
         user_id:
           $ref: "#/components/schemas/UserId"
         timestamp:
@@ -7054,18 +7090,17 @@ components:
           $ref: "#/components/schemas/RoleId"
         change_pw:
           description: "Password change required."
-          type: string
-          enum:
-            - "0"
-            - "1"
+          type: boolean
         contactalert:
           type: boolean
         disabled:
           type: boolean
         expiration:
+          description: "Date and time the account expires, in the server's time zone."
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
           nullable: true
+          example: "2030-01-01 00:00:00"
         current_login:
           $ref: "#/components/schemas/Timestamp"
         last_login:
@@ -7073,9 +7108,9 @@ components:
         force_logout:
           type: boolean
         date_created:
-          $ref: "#/components/schemas/Timestamp"
+          $ref: "#/components/schemas/NullableTimestamp"
         date_modified:
-          $ref: "#/components/schemas/Timestamp"
+          $ref: "#/components/schemas/NullableTimestamp"
 
     User:
       allOf:
@@ -7165,6 +7200,7 @@ components:
           type: boolean
         restricted_to_domain:
           type: array
+          nullable: true
           items:
             type: string
             format: hostname
@@ -7890,7 +7926,7 @@ components:
       nullable: true
 
     SharingGroupId:
-      oneOf:
+      anyOf:
         - $ref: "#/components/schemas/SharingGroupIntId"
         - $ref: "#/components/schemas/SharingGroupUuidId"
 
@@ -7969,11 +8005,9 @@ components:
             sync_user_id:
               $ref: "#/components/schemas/UserId"
             created:
-              type: string
-              format: date-time
+              $ref: "#/components/schemas/SqlDateTime"
             modified:
-              type: string
-              format: date-time
+              $ref: "#/components/schemas/SqlDateTime"
             roaming:
               type: boolean
 
@@ -8177,8 +8211,7 @@ components:
         title:
           $ref: "#/components/schemas/LogTitle"
         created:
-          type: string
-          format: date-time
+          $ref: "#/components/schemas/SqlDateTime"
         model:
           $ref: "#/components/schemas/ModelName"
         model_id:
@@ -8190,8 +8223,9 @@ components:
         change:
           $ref: "#/components/schemas/LogChange"
         email:
+          description: "Email of the user who acted, or SYSTEM for actions MISP took itself."
           type: string
-          format: email
+          example: "SYSTEM"
         org:
           $ref: "#/components/schemas/OrganisationName"
         description:
@@ -8479,6 +8513,12 @@ components:
       pattern: '^\d+$'
       default: "0"
       example: "1617875568"
+
+    SqlDateTime:
+      description: "Date and time as the database stores it, in the server's time zone."
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
+      example: "2024-01-31 13:45:00"
 
     NullableTimestamp:
       nullable: true
@@ -9004,7 +9044,6 @@ components:
         - rpz
         - snort
         - suricata
-        - text
         - yara
         - yara-json
 
@@ -9043,10 +9082,12 @@ components:
         created:
           $ref: "#/components/schemas/Timestamp"
         expiration:
+          description: >-
+            Unix timestamp after which the key stops working, "0" for a key
+            that never expires.
           type: string
-          format: date-time
-          example: "1970-01-01 00:00:00"
-          nullable: true
+          pattern: '^\d+$'
+          example: "0"
         read_only:
           $ref: "#/components/schemas/IsReadOnly"
         user_id:
@@ -9061,7 +9102,13 @@ components:
             example: "127.0.0.1"
           nullable: true
         last_used:
-          $ref: "#/components/schemas/NullableTimestamp"
+          type: integer
+          nullable: true
+          description: >-
+            Unix timestamp of the key's last use, null if never used. Only
+            present when MISP.log_user_ips and MISP.log_user_ips_authkeys
+            are enabled.
+          example: 1617875568
 
     ApiError:
       type: object
@@ -10362,7 +10409,7 @@ components:
               category:
                 $ref: "#/components/schemas/AttributeCategory"
               org:
-                oneOf:
+                anyOf:
                   - $ref: "#/components/schemas/OrganisationId"
                   - $ref: "#/components/schemas/OrganisationName"
               tags:
@@ -12043,6 +12090,7 @@ components:
                   enum:
                     - "gzip"
                     - "br"
+                    - "zstd"
 
     ServerPyMISPVersionResponse:
       description: "Server PyMISP version"
