@@ -157,7 +157,7 @@ class EventReportsController extends AppController
             $errors = $this->EventReport->editReport($this->Auth->user(), $newReport, $savedReport['EventReport']['event_id']);
             $redirectTarget = array('controller' => 'eventReports', 'action' => 'view', $id);
             if (!empty($errors)) {
-                return $this->__getFailResponseBasedOnContext($validationErrors, array(), 'edit', $id, $redirectTarget);
+                return $this->__getFailResponseBasedOnContext($errors, null, 'edit', $id, $redirectTarget);
             } else {
                 $successMessage = __('Report saved.');
                 $report = $this->EventReport->simpleFetchById($this->Auth->user(), $this->EventReport->id);

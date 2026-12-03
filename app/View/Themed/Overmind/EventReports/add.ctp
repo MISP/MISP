@@ -22,6 +22,8 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
 
     <div class="d-flex flex-column gap-4 px-2">
 
+        <div id="EventReportSaveError" class="alert alert-danger d-none mb-0" role="alert"></div>
+
         <!-- ── REPORT NAME ─────────────────────────────────────── -->
         <div class="w-100">
             <div class="d-flex align-items-center gap-2 text-report fw-bold
@@ -106,6 +108,7 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     initDistributionSelect('EventReportDistribution', toggleSharingGroup);
 
     var name = document.getElementById('EventReportName');
+    var saveError = document.getElementById('EventReportSaveError');
     var modalEl = name.closest('.modal');
     if (modalEl) {
         // Bootstrap moves focus to the modal itself once it is shown.
@@ -171,11 +174,31 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
             flagSg(true);
             firstInvalid = firstInvalid || (sg.tomselect || sg);
         }
+        e.preventDefault();
         if (firstInvalid) {
-            e.preventDefault();
             e.stopPropagation();
             firstInvalid.focus();
+            return;
         }
+        saveError.classList.add('d-none');
+        submitFormInPlace(name.form, {
+            renewFrom: name.form.action,
+            success: false,
+            failure: <?= json_encode(__('The report could not be saved.')) ?>,
+            error: function (reason) {
+                saveError.textContent = reason;
+                saveError.classList.remove('d-none');
+                saveError.scrollIntoView({ block: 'nearest' });
+            },
+            done: function (data) {
+                showToastAfterReload((data && data.message) || <?= json_encode(__('Report saved.')) ?>);
+<?php if ($isEdit): ?>
+                window.location.href = baseurl + '/event_reports/view/' + <?= json_encode((string)$id) ?>;
+<?php else: ?>
+                returnToEventView(<?= json_encode((string)$event_id) ?>);
+<?php endif; ?>
+            },
+        });
     });
 })();
 </script>
