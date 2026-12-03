@@ -5554,12 +5554,12 @@ components:
         disable_correlation:
           $ref: "#/components/schemas/DisableCorrelationFlag"
         first_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
         last_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
@@ -5681,7 +5681,7 @@ components:
         category:
           $ref: "#/components/schemas/AttributeCategory"
         org:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/OrganisationId"
             - $ref: "#/components/schemas/OrganisationName"
         tags:
@@ -5874,7 +5874,7 @@ components:
         decayed:
           type: boolean
         DecayingModel:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/DecayingModel"
             - $ref: "#/components/schemas/FullDecayingModel"
 
@@ -6209,12 +6209,12 @@ components:
         deleted:
           type: boolean
         first_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
         last_seen:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/NullableMicroTimestamp"
             - type: string
               format: date-time
@@ -6284,7 +6284,7 @@ components:
         publish_timestamp:
           $ref: "#/components/schemas/Timestamp"
         org:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/OrganisationId"
             - $ref: "#/components/schemas/OrganisationName"
         uuid:
@@ -10377,7 +10377,7 @@ components:
               category:
                 $ref: "#/components/schemas/AttributeCategory"
               org:
-                oneOf:
+                anyOf:
                   - $ref: "#/components/schemas/OrganisationId"
                   - $ref: "#/components/schemas/OrganisationName"
               tags:
