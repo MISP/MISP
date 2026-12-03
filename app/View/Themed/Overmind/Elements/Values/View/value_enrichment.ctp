@@ -541,6 +541,7 @@ $headerExtra .= $service['reachable']
                         'current' => __('still current when asked'),
                         'newest' => __('newest to appear'),
                         'longest' => __('longest'),
+                        'known' => __('already in MISP'),
                     ),
                     'group' => __('%1$s · %2$s'),
                     'groupAbove' => __('%1$s · %2$s (+%3$s above)'),

@@ -25,7 +25,7 @@
     var PUSH_MS = 220;
     var SLOTS = 7;
     var SHAPES = ['circle', 'diamond', 'square', 'triangle', 'hexagon', 'plus', 'star'];
-    var WHY = ['current', 'newest', 'longest'];
+    var WHY = ['current', 'newest', 'longest', 'known'];
     // A topic keeps its colour from one value to the next.
     var SLOT_OF = {
         'shape:resolution-timeline': 0,
@@ -101,6 +101,18 @@
         var b = el('button', cls, text);
         b.type = 'button';
         return b;
+    }
+
+    // What the known-values request returned, once it has.
+    function knownPayload(panel) {
+        return panel.vpKnown && panel.vpKnown.state === 'ready' ? panel.vpKnown.known : null;
+    }
+
+    // `events` or `common` when MISP holds this row's key value, else ''.
+    function knownState(panel, row) {
+        var kn = knownPayload(panel);
+        var v = kn && row && row.key ? kn.values[row.key.value] : null;
+        return !v ? '' : v.events ? 'events' : v.common ? 'common' : '';
     }
 
     function copy(o) {
@@ -251,6 +263,11 @@
                     lane.known = okAt[mod];
                 }
             });
+            var kn = knownPayload(panel);
+            if (kn && kn.notable && kn.notable[l.topic] && !lane.bars) {
+                lane.notable = lane.notable || {};
+                lane.notable.known = kn.notable[l.topic];
+            }
             laneOf[l.topic] = lane;
             return lane;
         });
@@ -483,6 +500,12 @@
     }
 
     function wirePanel(panel) {
+        panel.addEventListener('vp-known', function (e) {
+            var st = panel.vpEtl;
+            if (e.detail && e.detail.state === 'ready' && st && st.root && st.root.isConnected) {
+                mount(panel);
+            }
+        });
         panel.addEventListener('vp-ef-window', function (e) {
             var st = panel.vpEtl;
             if (!e.detail && st && st.window) {
@@ -836,6 +859,7 @@
         st.nav = st.items.slice().sort(function (a, b) { return a.cx - b.cx || a.cy - b.cy; });
         paintNow(panel);
         drawLanes(panel);
+        panel.dispatchEvent(new CustomEvent('vp-etl-layout'));
     }
 
     function uniqRows(entries) {
@@ -1112,8 +1136,11 @@
         st.askCache = null;
         st.col = sv('rect', {'class': 'vp-etl-col', x: 0, y: RAIL, width: 0, height: H - RAIL - 1}, g);
 
+        var isKnown = function (m) {
+            return m.members.some(function (e) { return knownState(st.panel, e.row) !== ''; });
+        };
         spans.forEach(function (s) {
-            var node = sv('g', {'class': 'vp-etl-mk vp-etl-c' + s.lane.slot}, g);
+            var node = sv('g', {'class': 'vp-etl-mk vp-etl-c' + s.lane.slot + (isKnown(s) ? ' is-known' : '')}, g);
             sv('rect', {x: s.x0 - 2, y: s.y - 2, width: s.x1 - s.x0 + 4, height: s.h + 4, rx: 3,
                 'class': 'vp-etl-halo'}, node);
             sv('rect', {x: s.x0, y: s.y, width: s.x1 - s.x0, height: s.h, rx: s.h / 2, 'class': 'vp-etl-fill'}, node);
@@ -1124,7 +1151,7 @@
             items.push(s);
         });
         dots.forEach(function (d) {
-            var node = sv('g', {'class': 'vp-etl-mk vp-etl-c' + d.lane.slot}, g);
+            var node = sv('g', {'class': 'vp-etl-mk vp-etl-c' + d.lane.slot + (isKnown(d) ? ' is-known' : '')}, g);
             sv('circle', {cx: d.x, cy: d.y, r: 7, 'class': 'vp-etl-halo'}, node);
             glyph(node, d.lane.slot, d.x, d.y, 1);
             if (d.label) {
@@ -2033,6 +2060,9 @@
                     b.style.top = (top + idx * LANE_ROW) + 'px';
                     b.style.height = LANE_ROW + 'px';
                     b.dataset.vpEtlRow = row.id;
+                    if (knownState(st.panel, row)) {
+                        b.dataset.vpEtlKnown = knownState(st.panel, row);
+                    }
                     var lo = 1e9;
                     var hi = -1e9;
                     var marks = sv('svg', {'class': 'vp-etl-lrow-g', width: st.W + 2 * PAD, height: LANE_ROW,
@@ -2217,6 +2247,9 @@
         b.style.top = top + 'px';
         b.style.height = LANE_ROW + 'px';
         b.dataset.vpEtlRow = it.row.id;
+        if (knownState(st.panel, it.row)) {
+            b.dataset.vpEtlKnown = knownState(st.panel, it.row);
+        }
         var marks = sv('svg', {'class': 'vp-etl-lrow-g', width: width, height: LANE_ROW, 'aria-hidden': 'true'});
         var mid = LANE_ROW / 2;
         if (it.ents.length > 1) {
@@ -2374,5 +2407,17 @@
     }
 
     window.VP = window.VP || {};
-    window.VP.timeline = {mount: mount, read: read};
+    /**
+     * Where a date sits on the drawn axis: `x(at)` in pixels from the left
+     * of `plot`, the element the marks are drawn in. Null until drawn.
+     *
+     * @param {Element} panel
+     * @return {?{x: Function, plot: Element}}
+     */
+    function scale(panel) {
+        var st = panel.vpEtl;
+        return st && st.x && st.plot && st.plot.isConnected ? {x: st.x, plot: st.plot} : null;
+    }
+
+    window.VP.timeline = {mount: mount, read: read, scale: scale};
 })();
