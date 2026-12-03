@@ -174,7 +174,7 @@ $reportSub = function (array $row) use ($extensionEvents, $data, $eventId) {
              data-eo-event-uuid="<?= h($event['uuid'] ?? '') ?>"
              data-eo-text-summary="<?= h(__('%s linked objects and attributes — too many to draw here.')) ?>"
              data-eo-text-failed="<?= h(__('The graph could not be drawn.')) ?>"
-             data-eo-text-counts="<?= h(__('%1$s objects, %2$s references')) ?>"
+             data-eo-text-counts="<?= h(__('%1$s objects, %2$s links')) ?>"
              data-eo-text-saved="<?= h(__('“%1$s” by %2$s')) ?>"
              data-eo-text-saved-count="<?= h(__('%s saved graphs')) ?>"
              data-eo-text-node-one="<?= h(__('%s node')) ?>"
