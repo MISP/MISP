@@ -14792,8 +14792,9 @@ class ValueIntelligence extends AppModel
      * @param array $facts From `rendererFacts()`
      * @param bool $seen Whether the reader can see an occurrence
      * @param array|null|false $profile false resolves the viewer's
-     * @return array|null [`signal`, `title`, `note`, `state`], or null
-     *     when the profile switches the assessment or both signals off
+     * @return array|null [`signal`, `title`, `note`, `state`, `module`,
+     *     `shape`], or null when the profile switches the assessment or
+     *     both signals off
      */
     private function enrichmentCounted(array $user, $value, array $runs,
         array $facts, $seen, $profile = false
@@ -14869,12 +14870,17 @@ class ValueIntelligence extends AppModel
             $rows = isset($result['signal'])
                 ? array($result)
                 : (array)($result['rows'] ?? array());
+            $shape = $entry['id'] === 'enrichment.registration_age'
+                ? 'registration'
+                : null;
             foreach ($rows as $row) {
                 $out[] = array(
                     'signal' => $entry['id'],
                     'title' => $row['signal'],
                     'note' => $row['evidence'],
                     'state' => 'counted',
+                    'module' => $row['module'] ?? null,
+                    'shape' => $row['shape'] ?? $shape,
                 );
             }
             foreach ((array)($result['not_counted'] ?? array()) as $note) {
@@ -14883,6 +14889,8 @@ class ValueIntelligence extends AppModel
                     'title' => $note['title'],
                     'note' => $note['note'],
                     'state' => 'aside',
+                    'module' => $note['module'] ?? null,
+                    'shape' => $note['shape'] ?? $shape,
                 );
             }
         }

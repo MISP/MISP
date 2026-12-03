@@ -10,6 +10,9 @@
  * @var array|null $readout From ValueEnrichmentReadoutTool::build
  */
 $findLabel = __('View in Findings');
+$readout = isset($readout) ? $readout : null;
+$agreement = $readout['agreement'] ?? array();
+$counted = (array)($readout['counted'] ?? array());
 ?>
 <div class="vp-e-sum" data-vp-e-summary
      data-vp-e-answered="<?= (int)$summary['answered'] ?>"
@@ -20,7 +23,8 @@ $findLabel = __('View in Findings');
             number_format($summary['answered'])
         )) ?>">
     <?= $this->element('Values/View/value_enrichment_readout', array(
-        'readout' => isset($readout) ? $readout : null,
+        'readout' => $readout,
+        'shapes' => $summary['shapes'],
     )) ?>
     <div class="vp-etl" data-vp-etl>
         <script type="application/json" data-vp-etl-data><?= json_encode(
@@ -40,10 +44,27 @@ $findLabel = __('View in Findings');
                     $end .= '<button type="button" class="vp-e-allopen" data-vp-e-topicfind="'
                         . h($shape['topic']) . '">' . h($findLabel) . '</button>';
                 }
+                $more = '';
+                if (!empty($readout['shape']) && $readout['shape']['topic'] === $shape['topic']) {
+                    $more .= $this->element('Values/View/value_enrichment_readout_shape', array(
+                        'shape' => $readout['shape'],
+                    ));
+                }
+                $more .= $this->element('Values/View/value_enrichment_assessed', array(
+                    'lines' => array_values(array_filter($counted, function ($line) use ($shape) {
+                        return ($line['shape'] ?? null) === $shape['shape'];
+                    })),
+                ));
                 ?>
                 <?= $this->element('Values/View/value_enrichment_shape', array(
                     'shape' => $shape,
+                    'nameEnd' => isset($agreement[$shape['shape']])
+                        ? $this->element('Values/View/value_enrichment_readout_mark', array(
+                            'agreement' => $agreement[$shape['shape']],
+                        ))
+                        : '',
                     'headEnd' => $end,
+                    'headMore' => trim($more),
                 )) ?>
             <?php endforeach; ?>
         </div>

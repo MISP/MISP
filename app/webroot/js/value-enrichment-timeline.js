@@ -1493,6 +1493,7 @@
         if (window.VP.findings) {
             window.VP.findings.window(panel, st.window);
         }
+        panel.dispatchEvent(new CustomEvent('vp-etl-window', {detail: st.window}));
     }
 
     // Findings is told once the keys settle, not on every press.

@@ -493,6 +493,41 @@ class ValueEnrichmentReadoutToolTest extends TestCase
         );
         $this->assertSame(['ipasn', 'geo'], $out['readings'][0]['sources']);
         $this->assertSame('Registered 2020-05-01.', $out['readings'][2]['text']);
+        $this->assertSame(
+            [['network-ownership', 'geolocation'], ['resolution-timeline'],
+                ['registration']],
+            array_column($out['readings'], 'shapes')
+        );
+    }
+
+    public function testShapePartsMarkWhatTheReadingSays()
+    {
+        $names = [];
+        for ($i = 0; $i < 6; $i++) {
+            $names[] = "h$i.pool.example.org";
+        }
+        $objects = array_merge(
+            $this->resolutions($names),
+            $this->resolutions(['zone.example.com'], 'NS')
+        );
+        $shape = $this->build([$this->answer('pdns', $objects)])['shape'];
+        $this->assertSame(
+            ['count' => true, 'types' => false, 'top' => true,
+                'approx' => false],
+            array_column($shape['parts'], 'said', 'kind')
+        );
+        $this->assertSame(
+            $shape['line'],
+            implode('; ', array_column($shape['parts'], 'text'))
+        );
+
+        // A reading naming only a reverse name does not count the records.
+        $shape = $this->build([$this->answer('rdns',
+            $this->resolutions(['dns.example.net'], 'PTR'))])['shape'];
+        $this->assertSame(
+            ['count' => false],
+            array_column($shape['parts'], 'said', 'kind')
+        );
     }
 
     public function testNothingAnsweredReadsNothing()

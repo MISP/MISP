@@ -39,7 +39,8 @@ class ValueEnrichmentReadoutTool
      *     `ValueFindingsTool::all`), `timeline` (its payload), `counted`
      *     (Assessment lines, or null), `suffixes` (a suffix set, or null),
      *     `now`
-     * @return array `head`, `agreement`, `counted`, `shape`, `readings`
+     * @return array `head`, `agreement`, `counted`, `shape` (its `parts`
+     *     marked where a reading says them), `readings`
      */
     public static function build(array $in)
     {
@@ -61,18 +62,26 @@ class ValueEnrichmentReadoutTool
             }
         }
         $shape = self::shapeLine($in['all'], $in['suffixes']);
+        $readings = self::readings(
+            $drawn,
+            $agreement,
+            $shape,
+            $in['all'],
+            $in['timeline']
+        );
+        if ($shape !== null) {
+            $shape['parts'] = self::shapeParts(
+                $shape,
+                in_array($shape['topic'], array_column($readings, 'topic'),
+                    true)
+            );
+        }
         return array(
             'head' => self::head($in, $drawn),
             'agreement' => $agreement,
             'counted' => $in['counted'],
             'shape' => $shape,
-            'readings' => self::readings(
-                $drawn,
-                $agreement,
-                $shape,
-                $in['all'],
-                $in['timeline']
-            ),
+            'readings' => $readings,
         );
     }
 
@@ -309,8 +318,23 @@ class ValueEnrichmentReadoutTool
      */
     private static function shapeSentence(array $shape)
     {
-        $parts = array();
-        $parts[] = $shape['domains'] > 0
+        return implode('; ', array_column(
+            self::shapeParts($shape, false),
+            'text'
+        ));
+    }
+
+    /**
+     * The shape line in parts, each marked when the resolutions reading
+     * already says it.
+     *
+     * @param array $shape
+     * @param bool $read Whether the resolutions reading is shown
+     * @return array [`kind` (count, types, top, approx), `text`, `said`]
+     */
+    private static function shapeParts(array $shape, $read)
+    {
+        $count = $shape['domains'] > 0
             ? sprintf(
                 __n('%1$s record over %2$s domain',
                     '%1$s records over %2$s domains', $shape['records']),
@@ -321,20 +345,40 @@ class ValueEnrichmentReadoutTool
                 __n('%s record', '%s records', $shape['records']),
                 number_format($shape['records'])
             );
+        $parts = array(array(
+            'kind' => 'count',
+            'text' => $count,
+            // The resolutions reading counts unless it names only PTRs.
+            'said' => $read && ($shape['domains'] > 0
+                || $shape['addresses'] > 0
+                || count($shape['reverse']) !== $shape['records']),
+        ));
         if (count($shape['types']) > 1) {
             $types = array();
             foreach ($shape['types'] as $type) {
                 $types[] = $type['record'] . ' ' . number_format($type['n']);
             }
-            $parts[] = implode(' · ', $types);
+            $parts[] = array(
+                'kind' => 'types',
+                'text' => implode(' · ', $types),
+                'said' => false,
+            );
         }
         if ($shape['top'] !== null) {
-            $parts[] = self::topPhrase($shape['top']);
+            $parts[] = array(
+                'kind' => 'top',
+                'text' => self::topPhrase($shape['top']),
+                'said' => $read,
+            );
         }
         if (!empty($shape['approx'])) {
-            $parts[] = __('domains approximate');
+            $parts[] = array(
+                'kind' => 'approx',
+                'text' => __('domains approximate'),
+                'said' => false,
+            );
         }
-        return implode('; ', $parts);
+        return $parts;
     }
 
     /**
@@ -369,7 +413,8 @@ class ValueEnrichmentReadoutTool
      * @param array|null $shape
      * @param array $all
      * @param array $timeline
-     * @return array [`text`, `sources`, `topic`]
+     * @return array [`text`, `sources`, `topic`, `shapes` (the widgets
+     *     it speaks for)]
      */
     private static function readings(array $drawn, array $agreement,
         $shape, array $all, array $timeline
@@ -411,11 +456,13 @@ class ValueEnrichmentReadoutTool
         $parts = array();
         $sources = array();
         $topic = null;
+        $shapes = array();
         foreach (array('network-ownership', 'geolocation') as $id) {
             if (!isset($agreement[$id])) {
                 continue;
             }
             $topic = $topic ?? $drawn[$id]['topic'];
+            $shapes[] = $id;
             $sources = array_merge($sources, $drawn[$id]['modules']);
         }
         if ($network !== null) {
@@ -448,6 +495,7 @@ class ValueEnrichmentReadoutTool
             )),
             'sources' => array_values(array_unique($sources)),
             'topic' => $topic,
+            'shapes' => $shapes,
         );
     }
 
@@ -522,6 +570,7 @@ class ValueEnrichmentReadoutTool
             'text' => self::sentence(implode('; ', $parts)),
             'sources' => $drawn['resolution-timeline']['modules'],
             'topic' => $shape['topic'],
+            'shapes' => array('resolution-timeline'),
         );
     }
 
@@ -576,7 +625,10 @@ class ValueEnrichmentReadoutTool
                 self::splitList($created)
             );
         } else {
-            $text = sprintf(__('Registered %s'), $created['values'][0]['label']);
+            $text = sprintf(
+                __('Registered %s'),
+                $created['values'][0]['label']
+            );
             $reading = null;
             foreach ($shape['data']['records'] ?? array() as $record) {
                 if (!empty($record['reading'])) {
@@ -603,6 +655,7 @@ class ValueEnrichmentReadoutTool
             'text' => self::sentence($text),
             'sources' => $shape['modules'],
             'topic' => $shape['topic'],
+            'shapes' => array('registration'),
         );
     }
 
@@ -617,11 +670,13 @@ class ValueEnrichmentReadoutTool
         $sources = array();
         $topic = null;
         $split = false;
+        $shapes = array();
         foreach (self::VERDICT_SHAPES as $id) {
             if (!isset($agreement[$id])) {
                 continue;
             }
             $topic = $topic ?? $drawn[$id]['topic'];
+            $shapes[] = $id;
             $split = $split || $agreement[$id]['state'] === 'split';
             foreach ($agreement[$id]['values'] as $value) {
                 $said[] = $value;
@@ -646,6 +701,7 @@ class ValueEnrichmentReadoutTool
             )),
             'sources' => array_values(array_unique($sources)),
             'topic' => $topic,
+            'shapes' => $shapes,
         );
     }
 

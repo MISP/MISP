@@ -278,7 +278,7 @@ class EnrichmentAnswer extends ValueSignalBase
                 $points = -$points;
             }
             $age = max(0, $now - (int)$verdict['ran_at']);
-            $rows[] = $this->row(
+            $rows[] = $this->drawnBy($verdict) + $this->row(
                 $points,
                 sprintf(
                     __('%1$s · %2$s'),
@@ -529,6 +529,7 @@ class EnrichmentAnswer extends ValueSignalBase
                     $out[] = $verdict + array(
                         'reading' => $reading,
                         'word' => $this->wordFor($verdict, $reading),
+                        'shape' => $shape,
                     );
                 }
                 continue;
@@ -546,6 +547,7 @@ class EnrichmentAnswer extends ValueSignalBase
                         'reading' => $reading,
                         'word' => $report['ratio'],
                         'classification' => null,
+                        'shape' => $shape,
                     );
                 }
                 continue;
@@ -566,6 +568,7 @@ class EnrichmentAnswer extends ValueSignalBase
                         ? __('known good')
                         : __('known bad'),
                     'classification' => null,
+                    'shape' => $shape,
                 );
             }
         }
@@ -596,6 +599,21 @@ class EnrichmentAnswer extends ValueSignalBase
     }
 
     /**
+     * The module and the widget behind a row, so the Enrichment tab can
+     * place it.
+     *
+     * @param array $verdict
+     * @return array
+     */
+    private function drawnBy(array $verdict)
+    {
+        return array(
+            'module' => (string)$verdict['module'],
+            'shape' => $verdict['shape'] ?? null,
+        );
+    }
+
+    /**
      * A row that stays on the page and out of the sum.
      *
      * @param string $module
@@ -605,7 +623,7 @@ class EnrichmentAnswer extends ValueSignalBase
      */
     private function aside($module, array $verdict, $why)
     {
-        return array(
+        return $this->drawnBy($verdict) + array(
             'title' => sprintf(
                 __('%1$s · %2$s'),
                 $module,

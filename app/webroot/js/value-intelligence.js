@@ -4830,9 +4830,83 @@
         if (window.VP.timeline) {
             window.VP.timeline.mount(panel);
         }
+        paintReadoutScope(panel, panel.vpEtl ? panel.vpEtl.window : null);
     }
 
     window.VP.summary = { swap: swapEnrichSummary };
+
+    /**
+     * The readout covers every answer: while a window narrows the
+     * timeline and Findings, say so beside it.
+     *
+     * @param {Element} panel
+     */
+    function initEnrichReadout(panel) {
+        if (panel.vpErdWired) {
+            return;
+        }
+        panel.vpErdWired = true;
+        ['vp-etl-window', 'vp-ef-window'].forEach(function (name) {
+            panel.addEventListener(name, function (event) {
+                paintReadoutScope(panel, event.detail || null);
+            });
+        });
+    }
+
+    /**
+     * @param {Element} panel
+     * @param {?{from: number, to: number}} w Unix seconds
+     */
+    function paintReadoutScope(panel, w) {
+        var node = panel.querySelector('[data-vp-erd-scope]');
+        if (!node) {
+            return;
+        }
+        var day = function (at) {
+            return new Date(at * 1000).toISOString().slice(0, 10);
+        };
+        node.hidden = !(w && w.from && w.to);
+        node.textContent = node.hidden ? '' : node.dataset.vpErdScope
+            .replace('%1$s', day(w.from))
+            .replace('%2$s', day(w.to));
+    }
+
+    /**
+     * Bring a widget of Summary into view and ring it for a moment.
+     *
+     * @param {Element} panel
+     * @param {string} shape
+     */
+    function showEnrichWidget(panel, shape) {
+        var cell = Array.prototype.find.call(
+            panel.querySelectorAll('[data-vp-e-sumgrid] > .vp-e-shape'),
+            function (one) {
+                return one.dataset.vpEShape === shape;
+            }
+        );
+        if (!cell) {
+            return;
+        }
+        // The fixed navigation and the sticky tabs cover the page's top.
+        var covered = 0;
+        ['nav.rc-nav', '.ov-view-tabs'].forEach(function (selector) {
+            var bar = document.querySelector(selector);
+            var position = bar ? getComputedStyle(bar).position : '';
+            if (position === 'fixed' || position === 'sticky') {
+                covered = Math.max(covered, bar.getBoundingClientRect().bottom);
+            }
+        });
+        var top = cell.getBoundingClientRect().top + window.scrollY - covered - 12;
+        var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({top: Math.max(0, top), behavior: still ? 'auto' : 'smooth'});
+        cell.classList.remove('vp-erd-flash');
+        void cell.offsetWidth;
+        cell.classList.add('vp-erd-flash');
+        clearTimeout(cell.vpErdFlash);
+        cell.vpErdFlash = setTimeout(function () {
+            cell.classList.remove('vp-erd-flash');
+        }, 2600);
+    }
 
 
     /**
@@ -5841,6 +5915,7 @@
             if (window.VP.timeline) {
                 window.VP.timeline.mount(panel);
             }
+            initEnrichReadout(panel);
             enrichAutoFire(panel);
             openLinkedEnrichModule(panel);
         });
@@ -6416,6 +6491,28 @@
         var view = event.target.closest('[data-vp-e-view]');
         if (view) {
             showEnrichView(view.closest('[data-vp-enrich]'), view.dataset.vpEView);
+            return true;
+        }
+
+        var go = event.target.closest('[data-vp-erd-go]');
+        if (go) {
+            showEnrichWidget(go.closest('[data-vp-enrich]'), go.dataset.vpErdGo);
+            return true;
+        }
+
+        var fold = event.target.closest('[data-vp-erd-fold]');
+        if (fold) {
+            var note = document.getElementById(fold.getAttribute('aria-controls'));
+            var open = fold.getAttribute('aria-expanded') !== 'true';
+            fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (note) {
+                note.hidden = !open;
+            }
+            return true;
+        }
+
+        if (event.target.closest('[data-vp-erd-assess]')) {
+            window.location.hash = '#tab-assessment';
             return true;
         }
 

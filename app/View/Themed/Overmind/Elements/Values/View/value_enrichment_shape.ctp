@@ -14,7 +14,9 @@
  * A plain partial, not an endpoint.
  *
  * @var array $shape One entry from `ValueRendererTool::drawFor`
+ * @var string|null $nameEnd HTML after the name (Summary's agreement mark)
  * @var string|null $headEnd HTML closing the head line (Summary's sources)
+ * @var string|null $headMore HTML under the head line (Summary's readout)
  */
 if ($shape['full'] === null) {
     return;
@@ -26,9 +28,11 @@ if ($shape['full'] === null) {
         <span class="vp-e-shape-name"><?= h(ucfirst(
             str_replace('-', ' ', $shape['shape'])
         )) ?></span>
+        <?= empty($nameEnd) ? '' : $nameEnd ?>
         <span class="vp-e-shape-sub"><?=
             h($shape['description']) ?></span>
         <?= empty($headEnd) ? '' : $headEnd ?>
+        <?= empty($headMore) ? '' : $headMore ?>
     </div>
     <?= $this->element($shape['full'], array(
         'data' => $shape['data'],
