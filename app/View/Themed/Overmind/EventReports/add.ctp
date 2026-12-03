@@ -117,12 +117,55 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
             flag(false);
         }
     });
+
+    var dist = document.getElementById('EventReportDistribution');
+    var sg = document.getElementById('EventReportSharingGroupId');
+    var sgFeedback = document.createElement('div');
+    sgFeedback.className = 'invalid-feedback';
+    sgFeedback.textContent = <?= json_encode(__('Select a sharing group, or pick another distribution.')) ?>;
+    var sgMissing = function () {
+        return sg && dist && parseInt(dist.value, 10) === 4 && !sg.value;
+    };
+    var flagSg = function (invalid) {
+        if (!sg) {
+            return;
+        }
+        // TomSelect wraps the select after this script runs, so look it up late.
+        var target = sg.tomselect ? sg.tomselect.wrapper : sg;
+        if (target.nextElementSibling !== sgFeedback) {
+            target.after(sgFeedback);
+        }
+        target.classList.toggle('is-invalid', invalid);
+    };
+    if (sg) {
+        sg.addEventListener('change', function () {
+            if (!sgMissing()) {
+                flagSg(false);
+            }
+        });
+    }
+    if (dist) {
+        dist.addEventListener('change', function () {
+            if (!sgMissing()) {
+                flagSg(false);
+            }
+        });
+    }
+
     name.form.addEventListener('submit', function (e) {
+        var firstInvalid = null;
         if (!name.value.trim()) {
+            flag(true);
+            firstInvalid = name;
+        }
+        if (sgMissing()) {
+            flagSg(true);
+            firstInvalid = firstInvalid || (sg.tomselect || sg);
+        }
+        if (firstInvalid) {
             e.preventDefault();
             e.stopPropagation();
-            flag(true);
-            name.focus();
+            firstInvalid.focus();
         }
     });
 })();
