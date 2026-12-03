@@ -281,6 +281,21 @@ class ValueEnrichmentKnownToolTest extends TestCase
         ])['shared']);
     }
 
+    public function testValuesAreNamedAsTheirRowsLabelThem()
+    {
+        $rows = [$this->row('f1', self::OWNERSHIP, '64496', [], ['label' => 'AS64496']),
+            $this->row('f2', self::RESOLUTIONS, 'a.example')];
+        $known = ValueEnrichmentKnownTool::build([
+            'rows' => $rows,
+            'asks' => ValueEnrichmentKnownTool::asks($rows),
+            'capped' => ['64496' => true],
+            'labels' => ['64496' => ['malware' => $this->tag('malware')],
+                'a.example' => ['malware' => $this->tag('malware')]],
+        ]);
+        $this->assertStringContainsString('AS64496 is too common to count', $known['line']);
+        $this->assertSame('AS64496 and a.example are both tagged malware in MISP.', $known['shared']['line']);
+    }
+
     public function testManyValuesAreCountedNotListed()
     {
         $labels = [];

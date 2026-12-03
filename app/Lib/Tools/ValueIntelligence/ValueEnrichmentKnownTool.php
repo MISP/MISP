@@ -165,6 +165,12 @@ class ValueEnrichmentKnownTool
         );
         $asked = count($in['asks']);
         $of = $in['of'] === null ? $asked : max($asked, (int)$in['of']);
+        $labelOf = array();
+        foreach ($in['rows'] as $row) {
+            if (isset($row['key']['label'], $row['key']['value'])) {
+                $labelOf[(string)$row['key']['value']] = (string)$row['key']['label'];
+            }
+        }
 
         $values = array();
         $lists = array();
@@ -238,8 +244,9 @@ class ValueEnrichmentKnownTool
             'values' => (object)$values,
             'lists' => (object)$lists,
             'notable' => (object)$notable,
-            'line' => self::line($asked, $of, $counted, $common, $listed),
-            'shared' => self::shared($in, count($counted)),
+            'line' => self::line($asked, $of, self::labelled($counted, $labelOf),
+                self::labelled($common, $labelOf), self::labelled($listed, $labelOf)),
+            'shared' => self::shared($in, count($counted), $labelOf),
         );
     }
 
@@ -305,9 +312,10 @@ class ValueEnrichmentKnownTool
      *
      * @param array $in As build()
      * @param int $counted Known values MISP could count
+     * @param array $labelOf value => how its Findings row names it
      * @return array|null
      */
-    private static function shared(array $in, $counted)
+    private static function shared(array $in, $counted, array $labelOf)
     {
         $read = array_keys($in['labels'] + $in['events']);
         if (count($read) < 2) {
@@ -379,22 +387,36 @@ class ValueEnrichmentKnownTool
             'of' => max($counted, count($read)),
             'labels' => $labels,
             'events' => $events,
-            'line' => self::sharedLine($labels, $events),
+            'line' => self::sharedLine($labels, $events, $labelOf),
         );
+    }
+
+    /**
+     * @param array $values
+     * @param array $labelOf
+     * @return array The values as their Findings rows name them
+     */
+    private static function labelled(array $values, array $labelOf)
+    {
+        return array_map(function ($value) use ($labelOf) {
+            return $labelOf[$value] ?? $value;
+        }, array_values($values));
     }
 
     /**
      * @param array $labels
      * @param array $events
+     * @param array $labelOf
      * @return string
      */
-    private static function sharedLine(array $labels, array $events)
-    {
+    private static function sharedLine(array $labels, array $events,
+        array $labelOf
+    ) {
         if (!empty($labels)) {
             $label = $labels[0];
             $n = count($label['values']);
             $who = $n <= self::NAMES_MAX
-                ? self::names($label['values'], $n)
+                ? self::names(self::labelled($label['values'], $labelOf), $n)
                 : sprintf(__('%s of the known values'), number_format($n));
             if (isset($label['galaxy'])) {
                 $format = array(
@@ -421,7 +443,8 @@ class ValueEnrichmentKnownTool
         $event = $events[0];
         return sprintf(
             __('%1$s are in the same event: %2$s.'),
-            self::names($event['values'], count($event['values'])),
+            self::names(self::labelled($event['values'], $labelOf),
+                count($event['values'])),
             $event['info']
         );
     }
