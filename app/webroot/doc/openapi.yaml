@@ -5254,18 +5254,15 @@ components:
         Note:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
         Opinion:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
         Relationship:
           type: object
           additionalProperties:
-            type: string
-            format: date-time
+            $ref: "#/components/schemas/SqlDateTime"
 
     MinimalAnalystDataEmpty:
       description: "Minimal Analyst Data"
@@ -7102,9 +7099,11 @@ components:
         disabled:
           type: boolean
         expiration:
+          description: "Date and time the account expires, in the server's time zone."
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
           nullable: true
+          example: "2030-01-01 00:00:00"
         current_login:
           $ref: "#/components/schemas/Timestamp"
         last_login:
@@ -8009,11 +8008,9 @@ components:
             sync_user_id:
               $ref: "#/components/schemas/UserId"
             created:
-              type: string
-              format: date-time
+              $ref: "#/components/schemas/SqlDateTime"
             modified:
-              type: string
-              format: date-time
+              $ref: "#/components/schemas/SqlDateTime"
             roaming:
               type: boolean
 
@@ -8217,8 +8214,7 @@ components:
         title:
           $ref: "#/components/schemas/LogTitle"
         created:
-          type: string
-          format: date-time
+          $ref: "#/components/schemas/SqlDateTime"
         model:
           $ref: "#/components/schemas/ModelName"
         model_id:
@@ -8519,6 +8515,12 @@ components:
       pattern: '^\d+$'
       default: "0"
       example: "1617875568"
+
+    SqlDateTime:
+      description: "Date and time as the database stores it, in the server's time zone."
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
+      example: "2024-01-31 13:45:00"
 
     NullableTimestamp:
       nullable: true
