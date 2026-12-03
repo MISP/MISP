@@ -19,6 +19,7 @@ App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentKnownTool', 'Tools/ValueIntelligence');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
@@ -15100,6 +15101,137 @@ class ValueIntelligence extends AppModel
             }
         }
         return $out;
+    }
+
+    /**
+     * Which of the values the Findings list shows MISP already holds for
+     * this reader, which are on a warninglist, and what the known ones
+     * share. Asked after the tab is drawn, so a reader who never looks
+     * does not wait for it. Reads the store; asks no module.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As `forEnrichment`
+     * @return array From `ValueEnrichmentKnownTool::build`
+     */
+    public function forEnrichmentKnown(array $user, $value,
+        array $options = array()
+    ) {
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        $all = ValueFindingsTool::all(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $this->enrichmentShapeOrder($catalogue)
+        );
+        $rows = ValueFindingsTool::cap($all)['rows'];
+        $asks = ValueEnrichmentKnownTool::asks($rows);
+        $of = count($asks);
+        $asks = array_slice($asks, 0, Value::PREVALENCE_PROBE_CAP);
+
+        $valueModel = $this->model('Value');
+        $prevalence = array('counts' => array(), 'capped' => array());
+        if (!empty($asks)) {
+            $prevalence = $valueModel->prevalenceFor(
+                $user,
+                array_column($asks, 'value')
+            );
+        }
+        $hits = ValueWarninglistTool::hitsFor(
+            $this->model('Warninglist'),
+            $asks,
+            false
+        );
+
+        $events = array();
+        $labels = array();
+        $tags = array();
+        $last = array();
+        $read = ValueEnrichmentKnownTool::sharedCandidates(
+            $prevalence['counts']
+        );
+        if (count($read) >= 2) {
+            foreach ($read as $known) {
+                $held = $valueModel->occurrenceEventsFor($user, $known, array(
+                    'limit' => ValueEnrichmentKnownTool::EVENTS_EACH,
+                ));
+                $events[$known] = array_keys($held);
+                foreach ($held as $id => $row) {
+                    $last[$id] = max($last[$id] ?? 0, $row['last']);
+                }
+                $own = $valueModel->topTagsFor(
+                    $user,
+                    $known,
+                    ValueEnrichmentKnownTool::LABELS_EACH,
+                    ValueEnrichmentKnownTool::LABELS_EACH
+                );
+                $theirs = $valueModel->eventTagsFor(
+                    $user,
+                    $known,
+                    ValueEnrichmentKnownTool::LABELS_EACH
+                );
+                $labels[$known] = array();
+                foreach (array($own['tags'], $own['galaxy'], $theirs) as $set) {
+                    foreach ($set as $name => $row) {
+                        $labels[$known][$name] = $row['tag'];
+                        $tags[$name] = $row;
+                    }
+                }
+            }
+        }
+
+        $clusters = array();
+        foreach ($this->galaxyClusters($user, $tags) as $name => $row) {
+            $clusters[$name] = array(
+                'value' => $row['GalaxyCluster']['value'],
+                'type' => $row['GalaxyCluster']['type'],
+            );
+        }
+        $eventInfo = array();
+        $shared = array_keys(
+            ValueEnrichmentKnownTool::sharedEvents($events, $last)
+        );
+        if (!empty($shared)) {
+            $found = $this->model('Event')->fetchSimpleEvents(
+                $user,
+                array('conditions' => array('Event.id' => $shared)),
+                true
+            );
+            foreach ($found as $event) {
+                $id = (int)$event['Event']['id'];
+                $eventInfo[$id] = array(
+                    'info' => $event['Event']['info'],
+                    'date' => $event['Event']['date'],
+                    'org' => $event['Orgc']['name'] ?? '',
+                    'last' => $last[$id] ?? 0,
+                );
+            }
+        }
+
+        $timeline = ValueEnrichmentTimelineTool::build($all, $runs, null, time());
+        $crowded = array();
+        foreach ($timeline['lanes'] as $lane) {
+            if (empty($lane['bars'])) {
+                $crowded[] = $lane['topic'];
+            }
+        }
+
+        return ValueEnrichmentKnownTool::build(array(
+            'rows' => $rows,
+            'asks' => $asks,
+            'of' => $of,
+            'counts' => $prevalence['counts'],
+            'capped' => $prevalence['capped'],
+            'hits' => $hits,
+            'crowded' => $crowded,
+            'labels' => $labels,
+            'clusters' => $clusters,
+            'events' => $events,
+            'eventInfo' => $eventInfo,
+        ));
     }
 
     /**

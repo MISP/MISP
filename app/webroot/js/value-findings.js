@@ -968,6 +968,9 @@
                 objs.title = fmt(S.objectsTitle, num(row.objects));
                 cKey.appendChild(objs);
             }
+            knownTags(panel, row.key ? row.key.value : null).forEach(function (tag) {
+                cKey.appendChild(tag);
+            });
 
             var cKind = el('span', 'vp-ef-c vp-ef-c-kind');
             cKind.setAttribute('role', 'cell');
@@ -1463,6 +1466,11 @@
                 paintPickAll();
             }
         });
+        panel.addEventListener('vp-known', function () {
+            if (wrap.isConnected) {
+                draw();
+            }
+        });
 
         function syncSticky() {
             var topH = top.offsetHeight;
@@ -1626,7 +1634,111 @@
             if (summary && window.VP.summary) {
                 window.VP.summary.swap(panel, summary);
             }
+            loadKnown(panel);
         }).catch(function () { /* the list keeps what it had */ });
+    }
+
+    /**
+     * Ask which of the listed values MISP already holds: once the tab is
+     * drawn, and again after a run's refresh. `vp-known` fires on the
+     * panel as the state changes; its detail is `{state, known}`, state
+     * `loading`, `ready` or `failed`.
+     *
+     * @param {Element} panel
+     * @return {Promise}
+     */
+    function loadKnown(panel) {
+        var host = panel.querySelector('[data-vp-ef]');
+        if (!host || !host.dataset.vpEfKnown) {
+            return Promise.resolve();
+        }
+        var ticket = (panel.vpKnownTicket || 0) + 1;
+        panel.vpKnownTicket = ticket;
+        setKnown(panel, 'loading', null);
+        return fetch(host.dataset.vpEfKnown, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error(String(response.status));
+            }
+            return response.json();
+        }).then(function (body) {
+            if (panel.vpKnownTicket === ticket) {
+                setKnown(panel, 'ready', body && body.known ? body.known : null);
+            }
+        }).catch(function () {
+            if (panel.vpKnownTicket === ticket) {
+                setKnown(panel, 'failed', null);
+            }
+        });
+    }
+
+    function setKnown(panel, state, known) {
+        panel.vpKnown = {state: state, known: known};
+        paintKnownLine(panel);
+        panel.dispatchEvent(new CustomEvent('vp-known', {detail: panel.vpKnown}));
+    }
+
+    /**
+     * What MISP holds of one returned value, once known has landed.
+     *
+     * @param {Element} panel
+     * @param {?string} value
+     * @return {?Object} `events`, `common`, `lists`, `address`
+     */
+    function knownOf(panel, value) {
+        var k = panel.vpKnown && panel.vpKnown.known;
+        if (!k || value === null || value === undefined) {
+            return null;
+        }
+        return Object.prototype.hasOwnProperty.call(k.values, value) ? k.values[value] : null;
+    }
+
+    function knownTags(panel, value) {
+        var facts = knownOf(panel, value);
+        if (!facts) {
+            return [];
+        }
+        var S = strings(panel).findings;
+        var out = [];
+        if (facts.events) {
+            out.push(el('span', 'vp-ef-tag vp-ef-known',
+                facts.events === 1 ? S.knownEvent : fmt(S.knownEvents, num(facts.events))));
+        } else if (facts.common) {
+            out.push(el('span', 'vp-ef-tag vp-ef-known', S.knownCommon));
+        }
+        if (facts.lists && facts.lists.length) {
+            out.push(el('span', 'vp-ef-tag vp-ef-known', S.knownListed));
+        }
+        return out;
+    }
+
+    // A plain stand-in under the readout: the known line and what they share.
+    function paintKnownLine(panel) {
+        var root = panel.querySelector('[data-vp-ek-root]');
+        if (!root) {
+            return;
+        }
+        root.textContent = '';
+        var st = panel.vpKnown;
+        if (!st || st.state === 'failed') {
+            return;
+        }
+        if (st.state === 'loading') {
+            root.appendChild(el('div', 'vp-ek-line', strings(panel).findings.knownChecking));
+            return;
+        }
+        var k = st.known;
+        if (!k) {
+            return;
+        }
+        [k.line, k.shared ? k.shared.line : null].forEach(function (text) {
+            if (text) {
+                root.appendChild(el('div', 'vp-ek-line', text));
+            }
+        });
     }
 
     /**
@@ -1706,5 +1818,12 @@
         topic: topic,
         reveal: reveal,
         window: setWindow
+    };
+    window.VP.known = {
+        load: loadKnown,
+        get: function (panel) {
+            return panel.vpKnown || null;
+        },
+        of: knownOf
     };
 })();

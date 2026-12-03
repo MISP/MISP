@@ -491,6 +491,11 @@ $headerExtra .= $service['reachable']
                     'noneAction' => __('Choose modules'),
                     'window' => __('Dated %1$s – %2$s'),
                     'windowTitle' => __('Only the rows with a date in this window. Press to list every row again.'),
+                    'knownEvents' => __('in MISP · %s events'),
+                    'knownEvent' => __('in MISP · 1 event'),
+                    'knownCommon' => __('in MISP · too common to count'),
+                    'knownListed' => __('on a warninglist'),
+                    'knownChecking' => __('Checking what MISP already holds…'),
                 ),
                 'timeline' => array(
                     'title' => __('Dates in the answers'),
@@ -638,6 +643,7 @@ $headerExtra .= $service['reachable']
                  data-vp-ef-url="<?= h($baseurl . '/values/viewEnrichmentFinding/' . $valueB64) ?>"
                  data-vp-ef-refresh="<?= h($baseurl . '/values/viewEnrichmentFindings/' . $valueB64 . $asQuery) ?>"
                  data-vp-ef-items="<?= h($baseurl . '/values/viewEnrichmentItems/' . $valueB64 . $asQuery) ?>"
+                 data-vp-ef-known="<?= h($baseurl . '/values/viewEnrichmentKnown/' . $valueB64 . $asQuery) ?>"
                  <?= $canPick ? 'data-vp-ef-pick' : '' ?>>
                 <?= $this->element('Values/View/value_enrichment_findings', array(
                     'value' => $profile['value'],

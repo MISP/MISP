@@ -5916,6 +5916,9 @@
                 window.VP.timeline.mount(panel);
             }
             initEnrichReadout(panel);
+            if (window.VP.known) {
+                window.VP.known.load(panel);
+            }
             enrichAutoFire(panel);
             openLinkedEnrichModule(panel);
         });

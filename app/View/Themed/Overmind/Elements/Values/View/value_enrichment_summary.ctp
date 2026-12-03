@@ -26,6 +26,7 @@ $counted = (array)($readout['counted'] ?? array());
         'readout' => $readout,
         'shapes' => $summary['shapes'],
     )) ?>
+    <div class="vp-ek-root" data-vp-ek-root></div>
     <div class="vp-etl" data-vp-etl>
         <script type="application/json" data-vp-etl-data><?= json_encode(
             array('value' => $value) + $timeline,

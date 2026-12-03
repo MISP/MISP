@@ -1618,6 +1618,28 @@ class ValuesController extends AppController
     }
 
     /**
+     * Which of the values the Findings list shows are already in MISP for
+     * this reader, on a warninglist, and what the known ones share. Asked
+     * by the page once the tab is drawn. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnown($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('known' => $this->ValueIntelligence->forEnrichmentKnown(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                is_string($as) && $as !== '' ? array('as' => $as) : array()
+            )),
+            'json'
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the
