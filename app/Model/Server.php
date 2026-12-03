@@ -7025,7 +7025,7 @@ class Server extends AppModel
                 ),
                 'syslog' => array(
                     'level' => 0,
-                    'description' => __('Enable this setting to pass all audit log entries directly to syslog. Keep in mind, this is verbose and will include user, organisation, event data.'),
+                    'description' => __('Send application log entries (except request actions) and enabled audit log entries to local syslog using facility LOCAL0. Routine records use INFO. Messages can include user, organisation and event data.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',
@@ -7033,7 +7033,7 @@ class Server extends AppModel
                 ),
                 'syslog_json_format' => array(
                     'level' => self::SETTING_OPTIONAL,
-                    'description' => __('If enabled, syslog messages will be formatted in JSON rather than the custom format used by MISP historically.'),
+                    'description' => __('Format application log entries sent to syslog as JSON. The new audit log sends the action and title as text.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',
