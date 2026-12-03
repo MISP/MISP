@@ -826,7 +826,9 @@ class SharingGroup extends AppModel
         }
         // TODO: reconsider this, org admins will be blocked from legitimate edits if they have sync permissions.
         // We need a mechanism to check whether we're in sync context.
-        return $sharingGroup['SharingGroup']['org_id'] == $user['org_id'];
+        // Event import reaches here too: using a group in data is not managing it
+        return !empty($user['Role']['perm_sharing_group'])
+            && $sharingGroup['SharingGroup']['org_id'] == $user['org_id'];
     }
 
     /**

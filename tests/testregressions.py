@@ -6265,5 +6265,195 @@ class CspReportBodyLimit(unittest.TestCase):
                 self.assertEqual(413, r.status_code, r.text[:200])
 
 
+class SharingGroupImportNeedsSharingGroupPermission(unittest.TestCase):
+    """Event import updated an existing sharing group for any user of the owning organisation.
+
+    Renaming a group or widening its roster through a SharingGroup block in an imported event
+    must need the sharing-group permission, as managing a group through its own endpoints does.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.group_ids = []
+        cls.event_ids = []
+        cls.label = random()
+        try:
+            cls.manager_role = least_privileged_role(cls.admin, 'perm_sharing_group', 'perm_add')
+            cls.member_role = cls._member_role()
+            cls.org_a = make_org(cls.admin, 'regression sg import org A')
+            cls.org_b = make_org(cls.admin, 'regression sg import org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            manager = make_user(cls.admin, cls.org_a.id, cls.manager_role)
+            member = make_user(cls.admin, cls.org_a.id, cls.member_role)
+            cls.created_users = [manager, member]
+            cls.manager = PyMISP(url, manager.authkey)
+            cls.manager.global_pythonify = False
+            cls.member = PyMISP(url, member.authkey)
+            cls.member.global_pythonify = False
+            cls.baseurl = cls.admin.get_server_setting('MISP.baseurl')['value']
+            cls.sg_name = 'regression sg import %s' % cls.label
+            made = send(cls.manager, 'POST', 'sharingGroups/add', data={
+                'name': cls.sg_name, 'releasability': 'original releasability',
+                'description': 'original description'})
+            cls.group_id = int(made['SharingGroup']['id'])
+            cls.group_ids.append(cls.group_id)
+            cls.group_uuid = made['SharingGroup']['uuid']
+            view = send(cls.member, 'GET', 'sharingGroups/view/%d' % cls.group_id,
+                        check_errors=False)
+            if not isinstance(view, dict) or 'SharingGroup' not in view:
+                send(cls.admin, 'POST', 'sharingGroups/addOrg/%d/%s' % (
+                    cls.group_id, cls.org_a.id), data={'extend': 0})
+                view = send(cls.member, 'GET', 'sharingGroups/view/%d' % cls.group_id)
+            cls.initial = cls._state()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _member_role(cls):
+        best = None
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry.get('Role', entry)
+            if int(role.get('perm_site_admin', 0) or 0) or int(role.get('perm_sync', 0) or 0):
+                continue
+            if int(role.get('perm_sharing_group', 0) or 0) or not int(role.get('perm_add', 0) or 0):
+                continue
+            weight = sum(1 for k, v in role.items() if k.startswith('perm_') and int(v or 0))
+            if best is None or (weight, int(role['id'])) < best:
+                best = (weight, int(role['id']))
+        if best is None:
+            raise unittest.SkipTest('no role with perm_add and without perm_sharing_group')
+        return best[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        for group_id in getattr(cls, 'group_ids', []):
+            send(cls.admin, 'POST', 'sharingGroups/delete/%s' % group_id, check_errors=False)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    @classmethod
+    def _state(cls):
+        view = send(cls.admin, 'GET', 'sharingGroups/view/%d' % cls.group_id)
+        group = view['SharingGroup']
+        return {
+            'name': group['name'], 'releasability': group['releasability'],
+            'description': group['description'], 'roaming': bool(int(group['roaming'])),
+            'orgs': sorted(str(o['org_id']) for o in view.get('SharingGroupOrg', [])),
+            'servers': sorted((str(s['server_id']), bool(int(s['all_orgs'])))
+                              for s in view.get('SharingGroupServer', [])),
+        }
+
+    def setUp(self):
+        if str(self.org_b.id) in self._state()['orgs']:
+            send(self.admin, 'POST', 'sharingGroups/removeOrg/%d/%s' % (
+                self.group_id, self.org_b.id), check_errors=False)
+        send(self.admin, 'POST', 'sharingGroups/edit/%d' % self.group_id, check_errors=False,
+             data={'name': self.initial['name'], 'releasability': self.initial['releasability'],
+                   'description': self.initial['description'],
+                   'roaming': 1 if self.initial['roaming'] else 0,
+                   'SharingGroupServer': [{'all_orgs': 0, 'Server': {
+                       'url': self.baseurl, 'all_orgs': 0}}]})
+
+    def _block(self, name=None):
+        return {
+            'uuid': self.group_uuid,
+            'name': name or 'regression sg renamed %s' % random(),
+            'releasability': 'widened releasability',
+            'description': 'widened description',
+            'roaming': True,
+            'SharingGroupOrg': [{'extend': 1, 'Organisation': {
+                'uuid': self.org_b.uuid, 'name': self.org_b.name}}],
+            'SharingGroupServer': [{'all_orgs': 1, 'Server': {'url': self.baseurl, 'all_orgs': 1}}],
+        }
+
+    def _info(self):
+        return 'regression sg import event %s' % random()
+
+    def _created(self, response):
+        event = response.get('Event', {}) if isinstance(response, dict) else {}
+        if event.get('id'):
+            self.event_ids.append(int(event['id']))
+        return event
+
+    def _stored(self, event_id):
+        return send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+
+    def test_event_level_block_does_not_update_group(self):
+        info = self._info()
+        before = self._state()
+        response = send(self.member, 'POST', 'events/add', check_errors=False, data={'Event': {
+            'info': info, 'distribution': 4, 'sharing_group_id': self.group_id,
+            'SharingGroup': self._block()}})
+        event = self._created(response)
+        after = self._state()
+        self.assertEqual(before, after)
+        self.assertTrue(event.get('id'), response)
+        stored = self._stored(int(event['id']))
+        self.assertEqual(info, stored['info'])
+        self.assertEqual('4', str(stored['distribution']))
+        self.assertEqual(str(self.group_id), str(stored['sharing_group_id']))
+
+    def test_attribute_level_block_does_not_update_group(self):
+        info = self._info()
+        value = 'regression-%s.example.com' % random()
+        before = self._state()
+        response = send(self.member, 'POST', 'events/add', check_errors=False, data={'Event': {
+            'info': info, 'distribution': 0, 'Attribute': [{
+                'type': 'domain', 'category': 'Network activity', 'value': value,
+                'distribution': 4, 'SharingGroup': self._block()}]}})
+        event = self._created(response)
+        after = self._state()
+        self.assertEqual(before, after)
+        self.assertTrue(event.get('id'), response)
+        attributes = self._stored(int(event['id'])).get('Attribute', [])
+        self.assertEqual([value], [a['value'] for a in attributes])
+        self.assertEqual('4', str(attributes[0]['distribution']))
+        self.assertEqual(str(self.group_id), str(attributes[0]['sharing_group_id']))
+
+    def test_edit_with_block_does_not_update_group(self):
+        info = self._info()
+        made = send(self.member, 'POST', 'events/add', data={'Event': {
+            'info': info, 'distribution': 0}})
+        event = self._created(made)
+        self.assertTrue(event.get('id'), made)
+        before = self._state()
+        response = send(self.member, 'POST', 'events/edit/%s' % event['id'], check_errors=False,
+                        data={'Event': {'distribution': 4, 'sharing_group_id': self.group_id,
+                                        'SharingGroup': self._block()}})
+        after = self._state()
+        self.assertEqual(before, after)
+        stored = self._stored(int(event['id']))
+        self.assertEqual('4', str(stored['distribution']), response)
+        self.assertEqual(str(self.group_id), str(stored['sharing_group_id']))
+
+    def test_manager_import_still_updates_group(self):
+        name = 'regression sg managed %s' % random()
+        block = self._block(name)
+        block['SharingGroupOrg'] = []
+        block['SharingGroupServer'] = []
+        original = self._state()
+        try:
+            response = send(self.manager, 'POST', 'events/add', check_errors=False, data={
+                'Event': {'info': self._info(), 'distribution': 4,
+                          'sharing_group_id': self.group_id, 'SharingGroup': block}})
+            event = self._created(response)
+            after = self._state()
+            self.assertEqual(name, after['name'])
+            self.assertEqual('widened releasability', after['releasability'])
+            self.assertTrue(event.get('id'), response)
+        finally:
+            send(self.admin, 'POST', 'sharingGroups/edit/%d' % self.group_id, check_errors=False,
+                 data={'name': original['name'], 'releasability': original['releasability'],
+                       'description': original['description'],
+                       'roaming': 1 if original['roaming'] else 0})
+
+
 if __name__ == '__main__':
     unittest.main()
