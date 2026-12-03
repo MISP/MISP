@@ -1054,3 +1054,232 @@
     color: var(--bs-secondary-color);
     font-weight: 400;
 }
+
+/* ------------------------------------------------------------------
+ * Known to MISP: a thin strip under the axis, MISP's ink mark per dated
+ * row whose value MISP holds, named when there is room.
+ * ------------------------------------------------------------------ */
+
+.vp-etl-ks {
+    position: relative;
+    height: 36px;
+    margin: 0 0 2px;
+}
+
+.vp-etl-ks[hidden] {
+    display: none;
+}
+
+.vp-etl-ks-track {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 20px;
+}
+
+.vp-etl-ks-line {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    left: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--vp-ek-known) 28%, transparent);
+}
+
+.vp-etl-ks[data-vp-etl-ks="loading"] .vp-etl-ks-line {
+    border-top-style: dashed;
+    animation: vp-ek-pulse 1.4s ease-in-out infinite;
+}
+
+.vp-etl-ks[data-vp-etl-ks="failed"] .vp-etl-ks-line {
+    border-top: 1px dashed var(--bs-border-color);
+}
+
+.vp-etl-ks-mk {
+    position: absolute;
+    top: 2px;
+    width: calc(var(--vp-etl-ks-span, 0px) + 11px);
+    height: 11px;
+    margin-left: -5.5px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.vp-etl-ks-mk.is-t2 {
+    top: 9px;
+}
+
+.vp-etl-ks-mk::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 5.5px;
+    width: var(--vp-etl-ks-span, 0px);
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--vp-ek-known) 45%, transparent);
+}
+
+.vp-etl-ks-mk::after {
+    content: "";
+    position: absolute;
+    top: 1.5px;
+    left: 1.5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--vp-ek-known);
+    box-shadow: 0 0 0 2px var(--vp-etl-surface, var(--bs-body-bg));
+    transition: transform 0.1s;
+}
+
+.vp-etl-ks-mk.is-common::after {
+    background: var(--vp-etl-surface, var(--bs-body-bg));
+    box-shadow: inset 0 0 0 1.5px var(--vp-ek-known), 0 0 0 2px var(--vp-etl-surface, var(--bs-body-bg));
+}
+
+.vp-etl-ks-mk.is-listed::after {
+    box-shadow: 0 0 0 1.5px var(--vp-etl-surface, var(--bs-body-bg)), 0 0 0 3px var(--vp-ek-wl);
+}
+
+.vp-etl-ks-mk:hover::after,
+.vp-etl-ks-mk.is-hot::after {
+    transform: scale(1.3);
+}
+
+.vp-etl-ks-mk:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
+.vp-etl-ks-mk.is-out,
+.vp-etl-ks-lb.is-out {
+    opacity: 0.3;
+}
+
+.vp-etl-ks-labels {
+    position: absolute;
+    top: 20px;
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 15px;
+    padding-left: 8px;
+    line-height: 15px;
+}
+
+.vp-etl-ks-cap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--vp-ek-known);
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.vp-etl-ks-hex {
+    width: 11px;
+    height: 10px;
+    color: var(--vp-ek-known);
+}
+
+.vp-etl-ks-st {
+    color: var(--bs-secondary-color);
+    font-size: 0.68rem;
+    white-space: nowrap;
+}
+
+.vp-etl-ks-lb {
+    position: absolute;
+    top: 0;
+    color: var(--bs-body-color);
+    font-family: var(--bs-font-monospace);
+    font-size: 0.66rem;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.vp-etl-ks-lb:hover,
+.vp-etl-ks-lb.is-hot {
+    color: var(--bs-emphasis-color);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.vp-etl-kstip {
+    position: absolute;
+    z-index: 12;
+    min-width: 11rem;
+    max-width: 22rem;
+    padding: 7px 10px 8px;
+    border: 1px solid var(--vp-ef-menu-border, var(--bs-border-color));
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--vp-ef-menu-bg, var(--bs-body-bg));
+    box-shadow: var(--vp-ef-menu-shadow, 0 8px 24px rgba(0, 0, 0, 0.18));
+    color: var(--vp-ef-menu-fg, var(--bs-body-color));
+    font-size: 0.76rem;
+    line-height: 1.3;
+    pointer-events: none;
+}
+
+.vp-etl-kstip-v {
+    color: var(--bs-emphasis-color);
+    font-family: var(--bs-font-monospace);
+    font-size: 0.8rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.vp-etl-kstip-k {
+    color: var(--vp-ef-menu-muted, var(--bs-secondary-color));
+    font-size: 0.72rem;
+}
+
+.vp-etl-kstip-s {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    margin: 5px 0 3px;
+}
+
+.vp-etl-kstip-n {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--bs-emphasis-color);
+    font-weight: 600;
+}
+
+.vp-etl-kstip-n.is-common {
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+.vp-etl-kstip-d {
+    color: var(--vp-ef-menu-muted, var(--bs-secondary-color));
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-etl-kstip-go {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--vp-ef-divider, var(--bs-border-color));
+    color: var(--vp-ef-menu-muted, var(--bs-secondary-color));
+    font-size: 0.68rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vp-etl-ks[data-vp-etl-ks="loading"] .vp-etl-ks-line {
+        animation: none;
+    }
+}

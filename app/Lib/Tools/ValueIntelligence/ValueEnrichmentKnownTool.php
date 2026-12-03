@@ -29,6 +29,9 @@ class ValueEnrichmentKnownTool
     /** Values a sentence names before it counts them instead. */
     const NAMES_MAX = 3;
 
+    /** A cluster's description, as its chip's title carries it. */
+    const DESCRIPTION_CAP = 300;
+
     /** Tag namespaces that say how a record is handled, not what it is. */
     const SKIP_NAMESPACES = array(
         'tlp', 'pap', 'misp', 'osint', 'type', 'workflow',
@@ -339,11 +342,24 @@ class ValueEnrichmentKnownTool
                             ? (string)$in['clusters'][$name]['value']
                             : (string)$name,
                         'colour' => (string)($tag['colour'] ?? ''),
+                        'tag_id' => (int)($tag['id'] ?? 0),
                         'values' => array(),
                     );
                     if ($galaxy) {
-                        $labels[$name]['galaxy'] =
-                            (string)$in['clusters'][$name]['type'];
+                        $cluster = $in['clusters'][$name];
+                        $labels[$name]['galaxy'] = (string)$cluster['type'];
+                        $labels[$name]['cluster'] = array(
+                            'id' => (int)($cluster['id'] ?? 0),
+                            'value' => (string)$cluster['value'],
+                            'galaxy' => (string)($cluster['galaxy'] ?? $cluster['type']),
+                            'galaxy_id' => (int)($cluster['galaxy_id'] ?? 0),
+                            'iconClass' => $cluster['iconClass'] ?? null,
+                            'description' => self::cutText(
+                                (string)($cluster['description'] ?? ''),
+                                self::DESCRIPTION_CAP
+                            ),
+                            'tag_id' => (int)($tag['id'] ?? 0),
+                        );
                     }
                 }
                 if (!in_array((string)$value, $labels[$name]['values'], true)) {
@@ -447,6 +463,21 @@ class ValueEnrichmentKnownTool
                 count($event['values'])),
             $event['info']
         );
+    }
+
+    /**
+     * @param string $text
+     * @param int $chars
+     * @return string At most $chars characters, an ellipsis when cut
+     */
+    private static function cutText($text, $chars)
+    {
+        $text = trim($text);
+        if (preg_match_all('/./us', $text) <= $chars) {
+            return $text;
+        }
+        preg_match('/^.{' . (int)$chars . '}/us', $text, $m);
+        return rtrim($m[0]) . '…';
     }
 
     /**

@@ -474,6 +474,15 @@
     display: none;
 }
 
+/* What MISP knows stays at hand when every row is on screen; the topics step aside. */
+.vp-ef-tb.is-compact + .vp-ef-topics.has-known {
+    display: flex;
+}
+
+.vp-ef-tb.is-compact + .vp-ef-topics.has-known > :is(.vp-ef-tchip, .vp-ek-sep) {
+    display: none;
+}
+
 .vp-ef-tb.is-compact {
     padding-top: .45rem;
     padding-bottom: .45rem;
@@ -1435,6 +1444,585 @@
     .vp-ec-pop,
     .vp-ef-menu,
     .vp-ec-pulse {
+        animation: none;
+    }
+}
+
+/* ------------------------------------------------------------------
+ * Known to MISP: one mark, MISP's hexagon in ink, wherever a returned
+ * value MISP holds shows; a warninglist hit in the page's magenta.
+ * ------------------------------------------------------------------ */
+
+[data-vp-enrich] {
+    --vp-ek-known: #1f262d;
+    --vp-ek-known-ink: #fff;
+    --vp-ek-known-soft: color-mix(in srgb, var(--vp-ek-known) 5%, var(--bs-body-bg));
+    --vp-ek-known-tint: color-mix(in srgb, var(--vp-ek-known) 11%, var(--bs-body-bg));
+    --vp-ek-known-rule: color-mix(in srgb, var(--vp-ek-known) 30%, var(--bs-border-color));
+    --vp-ek-wl: var(--warninglist, #9d174d);
+    --vp-ek-wl-soft: var(--warninglist-soft, #fce7f3);
+    --vp-ek-wl-rule: color-mix(in srgb, var(--vp-ek-wl) 38%, var(--bs-border-color));
+}
+
+[data-misp-mode="dark"] [data-vp-enrich] {
+    --vp-ek-known: #e3e8ec;
+    --vp-ek-known-ink: #14181c;
+    --vp-ek-known-soft: color-mix(in srgb, var(--vp-ek-known) 6%, var(--bs-body-bg));
+    --vp-ek-known-tint: color-mix(in srgb, var(--vp-ek-known) 13%, var(--bs-body-bg));
+    --vp-ek-wl-soft: color-mix(in srgb, var(--vp-ek-wl) 14%, var(--bs-body-bg));
+    --vp-ek-wl-rule: color-mix(in srgb, var(--vp-ek-wl) 35%, var(--bs-border-color));
+}
+
+.vp-ek-hex {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 13px;
+    color: var(--vp-ek-known);
+    vertical-align: -2px;
+}
+
+@keyframes vp-ek-pulse {
+    50% {
+        opacity: 0.25;
+    }
+}
+
+/* A Findings key's marks */
+
+.vp-ek-mk,
+.vp-ek-wl {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 19px;
+    border: 1px solid var(--vp-ek-known-rule);
+    border-radius: 999px;
+    font-family: var(--bs-body-font-family);
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background-color 0.1s, border-color 0.1s;
+}
+
+.vp-ek-mk {
+    flex: none;
+    padding: 0 7px 0 3px;
+    background: var(--vp-ek-known-soft);
+    color: var(--bs-emphasis-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ek-mk:hover,
+.vp-ek-mk:focus-visible {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known-tint);
+    color: var(--bs-emphasis-color);
+}
+
+.vp-ek-mk.is-common {
+    border-style: dashed;
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+.vp-ek-mk.is-common .vp-ek-hex {
+    opacity: 0.7;
+}
+
+/* The list's name takes the room the key leaves, never the key's own. */
+.vp-ek-wl {
+    flex: 1 1 0px;
+    min-width: 6rem;
+    max-width: max-content;
+    padding: 0 8px 0 6px;
+    overflow: hidden;
+    border-color: var(--vp-ek-wl-rule);
+    background: var(--vp-ek-wl-soft);
+    color: var(--vp-ek-wl);
+}
+
+[data-misp-mode="dark"] .vp-ek-wl {
+    color: var(--bs-body-color);
+}
+
+.vp-ek-wl:hover,
+.vp-ek-wl:focus-visible {
+    border-color: var(--vp-ek-wl);
+    color: var(--vp-ek-wl);
+}
+
+[data-misp-mode="dark"] .vp-ek-wl:hover {
+    color: var(--bs-emphasis-color);
+}
+
+.vp-ek-wl-i {
+    flex: none;
+    color: var(--vp-ek-wl);
+    font-size: 0.6rem;
+}
+
+.vp-ek-wl-t {
+    min-width: 0;
+    max-width: 24rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vp-ek-wl-more {
+    flex: none;
+    opacity: 0.75;
+}
+
+:is(.vp-ek-mk, .vp-ek-wl, .vp-ek-kc, .vp-ek-sh-b, .vp-ek-go, .vp-ek-again):focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
+/* An other value MISP holds: the hexagon inside its chip, its count after it. */
+.vp-ef-chip.vp-ek-chip {
+    display: inline-flex;
+    align-items: stretch;
+    padding: 0;
+    border-color: var(--vp-ek-known-rule);
+    background: var(--vp-ek-known-soft);
+}
+
+.vp-ef-chip.vp-ek-chip.is-listed {
+    border-color: var(--vp-ek-wl-rule);
+}
+
+.vp-ek-chip-a {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    padding: 0 0.35rem 0 3px;
+    overflow: hidden;
+    color: var(--bs-emphasis-color);
+    text-decoration: none;
+}
+
+.vp-ek-chip-a .vp-ek-hex {
+    width: 12px;
+    height: 11px;
+}
+
+.vp-ek-chip-a:hover .vp-ek-chip-v {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.vp-ek-chip-a:focus-visible {
+    border-radius: 3px;
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+}
+
+.vp-ek-chip-v {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.vp-ek-chip-wl {
+    flex: none;
+    color: var(--vp-ek-wl);
+    font-size: 0.56rem;
+}
+
+.vp-ek-chip-n {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: 0 0.35rem;
+    border-left: 1px solid var(--vp-ek-known-rule);
+    color: var(--bs-emphasis-color);
+    font-family: var(--bs-body-font-family);
+    font-size: 0.62rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ek-chip.is-common .vp-ek-chip-n {
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+/* The Known chip, then what the known values share: filters, before the topics. */
+.vp-ek-kc {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 24px;
+    padding: 0 0.6rem 0 0.45rem;
+    border: 1px solid var(--vp-ek-known-rule);
+    border-radius: 999px;
+    background: var(--vp-ek-known-soft);
+    color: var(--bs-emphasis-color);
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.1s, border-color 0.1s;
+}
+
+.vp-ek-kc:hover:not(:disabled) {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known-tint);
+}
+
+.vp-ek-kc-n {
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ek-kc.is-on {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known);
+    color: var(--vp-ek-known-ink);
+}
+
+.vp-ek-kc.is-on:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--vp-ek-known) 86%, var(--bs-body-bg));
+}
+
+.vp-ek-kc.is-on .vp-ek-hex,
+.vp-ek-kc.is-on .vp-ek-kc-n {
+    color: inherit;
+}
+
+.vp-ek-kc.is-on .vp-ek-kc-n {
+    opacity: 0.75;
+}
+
+.vp-ek-kc.is-empty,
+.vp-ek-kc.is-failed,
+.vp-ek-kc.is-wait:disabled {
+    border-style: dashed;
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-weight: 500;
+}
+
+.vp-ek-kc:disabled {
+    cursor: default;
+}
+
+.vp-ek-kc.is-empty {
+    opacity: 0.6;
+}
+
+.vp-ek-kc.is-empty .vp-ek-hex,
+.vp-ek-kc.is-failed .vp-ek-hex {
+    opacity: 0.5;
+}
+
+.vp-ek-kc.is-wait .vp-ek-hex {
+    animation: vp-ek-pulse 1.2s ease-in-out infinite;
+}
+
+.vp-ek-kc-dots::after {
+    content: "\2026";
+}
+
+.vp-ek-kc-r {
+    font-size: 0.62rem;
+}
+
+.vp-ek-kc.is-failed:hover {
+    color: var(--bs-body-color);
+}
+
+.vp-ek-shbar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.vp-ek-shbar-l {
+    margin: 0 0.1rem 0 0.35rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.vp-ek-sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 0.25rem 0 0.15rem;
+    background: var(--bs-border-color);
+}
+
+/* A shared label or event: MISP's own chip inside a filter button. */
+.vp-ek-sh {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-body-bg);
+}
+
+.vp-ek-sh:hover {
+    border-color: var(--vp-ek-known-rule);
+}
+
+.vp-ek-sh.is-on {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known-tint);
+}
+
+/* A label is MISP's own chip: no second frame around it until it filters. */
+.vp-ek-sh.is-label {
+    border-color: transparent;
+    background: none;
+}
+
+.vp-ek-sh.is-label:hover .vp-ek-sh-n {
+    background: var(--vp-ek-known-tint);
+    color: var(--bs-emphasis-color);
+}
+
+.vp-ek-sh.is-label.is-on {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known-soft);
+}
+
+.vp-ek-sh.is-label .vp-ek-sh-b {
+    padding: 0 0.3rem 0 0.1rem;
+}
+
+.vp-ek-sh-b {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    height: 22px;
+    padding: 0 0.5rem 0 0.2rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--bs-body-color);
+    font-size: 0.72rem;
+    cursor: pointer;
+}
+
+.vp-ek-sh.is-event .vp-ek-sh-b {
+    padding-left: 0.3rem;
+}
+
+.vp-ek-sh-lab {
+    display: inline-flex;
+    min-width: 0;
+    pointer-events: none;
+}
+
+.vp-ek-sh-lab .hg {
+    margin: 0;
+}
+
+.vp-ek-sh-d {
+    color: var(--bs-secondary-color);
+    font-family: var(--bs-font-monospace);
+    font-size: 0.66rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ek-sh-t {
+    min-width: 0;
+    max-width: 18rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-ek-sh-n {
+    flex: none;
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: 0.64rem;
+    font-weight: 700;
+    line-height: 15px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.vp-ek-sh.is-on .vp-ek-sh-n {
+    background: var(--vp-ek-known);
+    color: var(--vp-ek-known-ink);
+}
+
+/* On a Findings row: the label alone, as small as the row's other marks. */
+.vp-ek-sh.is-row {
+    flex: none;
+    font-size: 0.86em;
+}
+
+.vp-ek-sh.is-row .vp-ek-sh-b {
+    height: 19px;
+    padding: 0 0.1rem;
+}
+
+.vp-ek-ev {
+    flex: none;
+    gap: 4px;
+    padding-left: 0.45rem;
+}
+
+/* Summary: two rows of the readout block */
+
+.vp-erd-reads > .vp-ek-li.vp-ek-first {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--vp-erd-hair);
+}
+
+.vp-erd-reads.vp-ek-reads > .vp-ek-li.vp-ek-first {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.vp-erd-read.vp-ek-read {
+    cursor: default;
+}
+
+.vp-erd-read.vp-ek-read:hover {
+    background: transparent;
+}
+
+.vp-ek-topic {
+    color: var(--vp-ek-known);
+}
+
+.vp-ek-topic > .vp-ek-hex {
+    align-self: center;
+}
+
+.vp-ek-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 12px;
+}
+
+.vp-ek-lists,
+.vp-ek-shs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+}
+
+.vp-ek-list {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 1px 9px 1px 7px;
+    border: 1px solid var(--vp-ek-wl-rule);
+    border-radius: 999px;
+    background: var(--vp-ek-wl-soft);
+    color: var(--vp-ek-wl);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
+.vp-ek-list > i {
+    font-size: 0.6rem;
+}
+
+[data-misp-mode="dark"] .vp-ek-list {
+    color: var(--bs-body-color);
+}
+
+[data-misp-mode="dark"] .vp-ek-list > i {
+    color: var(--vp-ek-wl);
+}
+
+.vp-ek-go-slot {
+    align-self: center;
+}
+
+.vp-ek-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 9px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--bs-body-color);
+    font-size: 0.7rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.vp-ek-go > i {
+    color: var(--bs-secondary-color);
+    font-size: 0.6rem;
+}
+
+.vp-ek-go:hover {
+    border-color: var(--vp-ek-known);
+    background: var(--vp-ek-known-soft);
+    color: var(--bs-emphasis-color);
+}
+
+.vp-ek-go:hover > i {
+    color: inherit;
+}
+
+.vp-ek-muted,
+.vp-ek-li.is-none .vp-erd-read-text {
+    color: var(--bs-secondary-color);
+}
+
+.vp-ek-li.is-wait .vp-ek-hex {
+    animation: vp-ek-pulse 1.2s ease-in-out infinite;
+}
+
+.vp-ek-li:is(.is-wait, .is-failed, .is-none) .vp-ek-topic {
+    color: var(--vp-erd-muted, var(--bs-secondary-color));
+}
+
+.vp-ek-li:is(.is-failed, .is-none) .vp-ek-hex {
+    opacity: 0.45;
+}
+
+.vp-ek-again {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bs-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.vp-ek-again:hover {
+    text-decoration: underline;
+}
+
+/* No readout to join: the rows stand alone, where the readout would be. */
+.vp-erd.vp-ek-lone {
+    padding-bottom: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vp-ek-kc.is-wait .vp-ek-hex,
+    .vp-ek-li.is-wait .vp-ek-hex {
         animation: none;
     }
 }

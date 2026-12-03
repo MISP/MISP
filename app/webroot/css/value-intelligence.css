@@ -7678,15 +7678,9 @@ tr.vp-rel-k-external > td:first-child {
     color: var(--bs-body-color);
 }
 
-/* Known to MISP: a plain stand-in under the readout */
+/* Known to MISP, where no readout block holds its rows */
 .vp-ek-root:empty {
     display: none;
-}
-
-.vp-ek-root {
-    padding: 0 20px 12px;
-    font-size: 0.85rem;
-    color: var(--bs-secondary-color);
 }
 
 .vp-erd-k {

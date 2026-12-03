@@ -19,6 +19,8 @@ echo $this->element('genericElements/assetLoader', array(
         'value-palette', 'value-widgets', 'misp-brush', 'misp-matrix',
         'tile-drawer', 'value-intelligence', 'value-findings', 'value-enrichment-timeline',
         'value-new-event',
+        // An event's peek, on the events the Enrichment tab names.
+        'events-index-cards',
         // The Collaboration tab's reports are the reports index's card tiles.
         'event-reports-index',
         // Enrichment answers draw their objects as the objects index rows.

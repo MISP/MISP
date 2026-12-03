@@ -239,11 +239,21 @@ class ValueEnrichmentKnownToolTest extends TestCase
         }
         $known = ValueEnrichmentKnownTool::build([
             'labels' => $labels,
-            'clusters' => [$actor => ['value' => 'APT99', 'type' => 'threat-actor']],
+            'clusters' => [$actor => ['value' => 'APT99', 'type' => 'threat-actor', 'id' => 42,
+                'galaxy' => 'Threat Actor', 'galaxy_id' => 7, 'iconClass' => 'fas fa-user-secret',
+                'description' => str_repeat('d', 400)]],
         ]);
         $shared = $known['shared'];
         $this->assertSame([$actor, 'malware'], array_column($shared['labels'], 'name'));
         $this->assertSame('threat-actor', $shared['labels'][0]['galaxy']);
+        $cluster = $shared['labels'][0]['cluster'];
+        $this->assertSame(42, $cluster['id']);
+        $this->assertSame('Threat Actor', $cluster['galaxy']);
+        $this->assertSame('fas fa-user-secret', $cluster['iconClass']);
+        $this->assertSame(crc32($actor), $cluster['tag_id']);
+        $this->assertSame(301, preg_match_all('/./us', $cluster['description']));
+        $this->assertArrayNotHasKey('cluster', $shared['labels'][1]);
+        $this->assertSame(crc32('malware'), $shared['labels'][1]['tag_id']);
         $this->assertSame(
             'a.example, b.example and c.example all carry the threat-actor cluster APT99 in MISP.',
             $shared['line']

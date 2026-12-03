@@ -502,8 +502,13 @@
     function wirePanel(panel) {
         panel.addEventListener('vp-known', function (e) {
             var st = panel.vpEtl;
-            if (e.detail && e.detail.state === 'ready' && st && st.root && st.root.isConnected) {
+            if (!e.detail || !st || !st.root || !st.root.isConnected) {
+                return;
+            }
+            if (e.detail.state === 'ready') {
                 mount(panel);
+            } else {
+                paintKnownStrip(panel);
             }
         });
         panel.addEventListener('vp-ef-window', function (e) {
@@ -634,6 +639,9 @@
         st.fg = sv('svg', {'class': 'vp-etl-fg', tabindex: '0', role: 'group', 'aria-label': S.marksLabel});
         plot.appendChild(st.fg);
         wrap.appendChild(plot);
+        st.ks = el('div', 'vp-etl-ks');
+        st.ks.hidden = true;
+        wrap.appendChild(st.ks);
 
         var win = el('div', 'vp-etl-win');
         win.setAttribute('aria-live', 'polite');
@@ -648,6 +656,7 @@
         wireBrush(panel);
         wireMarks(panel);
         wireWindowRow(panel);
+        wireKnownStrip(panel);
     }
 
     function laneCount(lane) {
@@ -859,6 +868,7 @@
         st.nav = st.items.slice().sort(function (a, b) { return a.cx - b.cx || a.cy - b.cy; });
         paintNow(panel);
         drawLanes(panel);
+        paintKnownStrip(panel);
         panel.dispatchEvent(new CustomEvent('vp-etl-layout'));
     }
 
@@ -1572,6 +1582,7 @@
         if (!st || !st.m || st.m.empty) {
             return;
         }
+        dimKnownStrip(st);
         var w = st.window;
         if (st.strip && st.scale) {
             var bk = bucketsOf(st, w);
@@ -2407,6 +2418,272 @@
     }
 
     window.VP = window.VP || {};
+    /* ---------------------------------------------------------------
+     * Known to MISP: a thin strip under the axis, one mark per dated row
+     * whose key or another value MISP holds, named when there is room.
+     * ------------------------------------------------------------- */
+
+    var KS_GAP = 9;
+
+    function hoverCardOn(panel) {
+        var all = readJSON(panel.querySelector('[data-vp-e-strings]'));
+        return !!(all && all.known && all.known.hoverCard);
+    }
+
+    function factsOf(k, value) {
+        return k && value !== null && value !== undefined
+            && Object.prototype.hasOwnProperty.call(k.values, value) ? k.values[value] : null;
+    }
+
+    function heldFacts(f) {
+        return !!(f && (f.events || f.common));
+    }
+
+    // A row's span, or its earliest single date.
+    function spanOf(row) {
+        if (row.first && row.last) {
+            return {from: Math.min(row.first, row.last), to: Math.max(row.first, row.last)};
+        }
+        var ats = [];
+        if (row.first || row.last) {
+            ats.push(row.first || row.last);
+        }
+        (row.dates || []).forEach(function (d) {
+            if (d.at) {
+                ats.push(d.at);
+            }
+        });
+        if (!ats.length) {
+            return null;
+        }
+        var at = Math.min.apply(null, ats);
+        return {from: at, to: at};
+    }
+
+    // The dated rows MISP holds a value of, each led by that value.
+    function knownMarks(m, k) {
+        var out = [];
+        m.rows.forEach(function (row) {
+            var key = row.key ? factsOf(k, row.key.value) : null;
+            var lead = heldFacts(key)
+                ? {value: row.key.value, label: row.key.label || row.key.value, f: key} : null;
+            if (!lead) {
+                (row.others || []).forEach(function (o) {
+                    var f = factsOf(k, o.value);
+                    if (heldFacts(f) && (!lead || (f.events || 1e9) < (lead.f.events || 1e9))) {
+                        lead = {value: o.value, label: o.value, f: f};
+                    }
+                });
+            }
+            var d = lead ? spanOf(row) : null;
+            if (d) {
+                var listed = (key && key.lists && key.lists.length) || (row.others || []).some(function (o) {
+                    var f = factsOf(k, o.value);
+                    return f && f.lists && f.lists.length;
+                });
+                out.push({row: row, lead: lead, from: d.from, to: d.to, listed: !!listed});
+            }
+        });
+        return out;
+    }
+
+    function knownCount(f) {
+        return f.events ? (f.events === 1 ? S.stripEvent : fmt(S.stripEvents, num(f.events))) : S.stripCommon;
+    }
+
+    function paintKnownStrip(panel) {
+        var st = panel.vpEtl;
+        var ks = st && st.ks;
+        if (!ks || !st.x) {
+            return;
+        }
+        hideKnownTip(st);
+        ks.textContent = '';
+        var status = panel.vpKnown || null;
+        var k = status ? status.known : null;
+        var state = status ? status.state : null;
+        if (!state || (state === 'ready' && !(k && (k.counted || k.common)))) {
+            ks.hidden = true;
+            return;
+        }
+        ks.hidden = false;
+        ks.dataset.vpEtlKs = state;
+        ks.setAttribute('role', 'group');
+        ks.setAttribute('aria-label', S.stripLabel);
+        var track = el('div', 'vp-etl-ks-track');
+        track.appendChild(el('span', 'vp-etl-ks-line'));
+        var labels = el('div', 'vp-etl-ks-labels');
+        var cap = el('span', 'vp-etl-ks-cap');
+        cap.append(el('i', 'misp-icon misp-icon-misp misp-hexagone vp-etl-ks-hex'), el('span', null, S.strip));
+        labels.appendChild(cap);
+        ks.append(track, labels);
+        if (state !== 'ready') {
+            labels.appendChild(el('span', 'vp-etl-ks-st', state === 'loading' ? S.stripChecking : S.stripNotChecked));
+            return;
+        }
+        var marks = knownMarks(st.m, k);
+        if (!marks.length) {
+            labels.appendChild(el('span', 'vp-etl-ks-st', S.stripNoDates));
+            return;
+        }
+        var x = st.x;
+        marks.forEach(function (mk) {
+            mk.x0 = x(mk.from);
+            mk.x1 = Math.max(x(mk.to), mk.x0);
+        });
+        marks.sort(function (a, b) { return a.x0 - b.x0 || a.x1 - b.x1; });
+        // Two tracks: a mark takes the first whose last mark it clears.
+        var ends = [-1e9, -1e9];
+        marks.forEach(function (mk) {
+            var t = ends[0] + KS_GAP <= mk.x0 ? 0 : ends[1] + KS_GAP <= mk.x0 ? 1 : (ends[0] <= ends[1] ? 0 : 1);
+            mk.track = t;
+            ends[t] = mk.x1;
+        });
+        marks.forEach(function (mk) {
+            var b = button('vp-etl-ks-mk' + (mk.lead.f.events ? '' : ' is-common') + (mk.listed ? ' is-listed' : '')
+                + (mk.track ? ' is-t2' : ''));
+            b.dataset.vpEtlKsRow = mk.row.id;
+            b.style.left = mk.x0 + 'px';
+            if (mk.x1 - mk.x0 >= 6) {
+                b.style.setProperty('--vp-etl-ks-span', (mk.x1 - mk.x0) + 'px');
+            }
+            b.setAttribute('aria-label', mk.lead.label + ', ' + knownCount(mk.lead.f) + ', '
+                + (mk.from === mk.to ? day(mk.from) : fmt(S.fromTo, day(mk.from), day(mk.to))));
+            b.vpMark = mk;
+            track.appendChild(b);
+        });
+        // Labels under their marks, rarest first; one that would collide is left out.
+        var W = st.plot.clientWidth;
+        var taken = [[0, cap.offsetLeft + cap.offsetWidth + 10]];
+        var cardOn = hoverCardOn(panel);
+        marks.slice().sort(function (a, b) {
+            return (a.lead.f.events || 1e9) - (b.lead.f.events || 1e9) || a.x0 - b.x0;
+        }).forEach(function (mk) {
+            var lb = el('a', 'vp-etl-ks-lb', mk.lead.label);
+            lb.href = (typeof baseurl === 'string' ? baseurl : '') + '/values/view/' + mk.lead.f.address;
+            if (cardOn) {
+                lb.classList.add('vp-hc-trigger');
+                lb.dataset.vpHcValue = mk.lead.f.address;
+            }
+            labels.appendChild(lb);
+            var w = lb.offsetWidth;
+            var a = [mk.x0 - 3, mk.x0 + 3 - w].filter(function (at) {
+                return at >= 2 && at + w <= W - 6 && !taken.some(function (iv) {
+                    return at < iv[1] + 8 && at + w > iv[0] - 8;
+                });
+            })[0];
+            if (a === undefined) {
+                lb.remove();
+                return;
+            }
+            taken.push([a, a + w]);
+            lb.style.left = a + 'px';
+            mk.label = lb;
+        });
+        dimKnownStrip(st);
+    }
+
+    // Marks outside the window fade, as the band's do.
+    function dimKnownStrip(st) {
+        if (!st.ks || st.ks.hidden) {
+            return;
+        }
+        var w = st.window;
+        st.ks.querySelectorAll('.vp-etl-ks-mk').forEach(function (b) {
+            var mk = b.vpMark;
+            var out = !!w && !(mk.to >= w.from && mk.from <= w.to);
+            b.classList.toggle('is-out', out);
+            if (mk.label) {
+                mk.label.classList.toggle('is-out', out);
+            }
+        });
+    }
+
+    function showKnownTip(st, b) {
+        hideKnownTip(st);
+        var mk = b.vpMark;
+        if (!mk) {
+            return;
+        }
+        var tip = el('div', 'vp-etl-kstip');
+        tip.setAttribute('role', 'tooltip');
+        tip.appendChild(el('div', 'vp-etl-kstip-v', mk.lead.label));
+        var kind = (mk.row.template || mk.row.kind || '') + (mk.row.record ? ' · ' + mk.row.record : '');
+        if (mk.lead.value !== (mk.row.key ? mk.row.key.value : null)) {
+            kind = (mk.row.key ? (mk.row.key.label || mk.row.key.value) + ' · ' : '') + kind;
+        }
+        if (kind) {
+            tip.appendChild(el('div', 'vp-etl-kstip-k', kind));
+        }
+        var line = el('div', 'vp-etl-kstip-s');
+        var n = el('span', 'vp-etl-kstip-n' + (mk.lead.f.events ? '' : ' is-common'));
+        n.append(el('i', 'misp-icon misp-icon-misp misp-hexagone vp-etl-ks-hex'),
+            el('span', null, knownCount(mk.lead.f)));
+        line.append(n, el('span', 'vp-etl-kstip-d',
+            mk.from === mk.to ? day(mk.from) : fmt(S.fromTo, day(mk.from), day(mk.to))));
+        tip.appendChild(line);
+        tip.appendChild(el('div', 'vp-etl-kstip-go', S.stripOpen));
+        st.wrap.appendChild(tip);
+        var fr = st.wrap.getBoundingClientRect();
+        var br = b.getBoundingClientRect();
+        var left = Math.max(4, Math.min(br.left - fr.left - 10, fr.width - tip.offsetWidth - 4));
+        tip.style.left = left + 'px';
+        tip.style.top = (br.top - fr.top - tip.offsetHeight - 8) + 'px';
+        st.ksTip = {el: tip, anchor: b};
+        b.classList.add('is-hot');
+        if (mk.label) {
+            mk.label.classList.add('is-hot');
+        }
+    }
+
+    function hideKnownTip(st) {
+        if (!st || !st.ksTip) {
+            return;
+        }
+        var t = st.ksTip;
+        st.ksTip = null;
+        t.anchor.classList.remove('is-hot');
+        if (t.anchor.vpMark && t.anchor.vpMark.label) {
+            t.anchor.vpMark.label.classList.remove('is-hot');
+        }
+        t.el.remove();
+    }
+
+    function wireKnownStrip(panel) {
+        var st = panel.vpEtl;
+        var ks = st.ks;
+        ks.addEventListener('mouseover', function (e) {
+            var b = e.target.closest('.vp-etl-ks-mk');
+            if (b && (!st.ksTip || st.ksTip.anchor !== b)) {
+                showKnownTip(st, b);
+            }
+        });
+        ks.addEventListener('mouseout', function (e) {
+            var b = e.target.closest('.vp-etl-ks-mk');
+            if (b && st.ksTip && st.ksTip.anchor === b && !b.contains(e.relatedTarget)) {
+                hideKnownTip(st);
+            }
+        });
+        ks.addEventListener('focusin', function (e) {
+            var b = e.target.closest('.vp-etl-ks-mk');
+            if (b) {
+                showKnownTip(st, b);
+            }
+        });
+        ks.addEventListener('focusout', function (e) {
+            if (e.target.closest('.vp-etl-ks-mk')) {
+                hideKnownTip(st);
+            }
+        });
+        ks.addEventListener('click', function (e) {
+            var b = e.target.closest('.vp-etl-ks-mk');
+            if (b) {
+                hideKnownTip(st);
+                openRow(panel, b.vpMark.row);
+            }
+        });
+    }
+
     /**
      * Where a date sits on the drawn axis: `x(at)` in pixels from the left
      * of `plot`, the element the marks are drawn in. Null until drawn.

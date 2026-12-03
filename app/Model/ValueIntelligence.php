@@ -20,6 +20,7 @@ App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentKnownTool', 'Tools/ValueIntelligence');
+App::uses('FontAwesomeHelper', 'View/Helper');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
@@ -15185,9 +15186,19 @@ class ValueIntelligence extends AppModel
 
         $clusters = array();
         foreach ($this->galaxyClusters($user, $tags) as $name => $row) {
+            $cluster = $row['GalaxyCluster'];
+            $galaxy = $cluster['Galaxy'] ?? $row['Galaxy'] ?? array();
+            $icon = (string)($galaxy['icon'] ?? '');
             $clusters[$name] = array(
-                'value' => $row['GalaxyCluster']['value'],
-                'type' => $row['GalaxyCluster']['type'],
+                'id' => (int)$cluster['id'],
+                'value' => $cluster['value'],
+                'type' => $cluster['type'],
+                'galaxy' => empty($galaxy['name']) ? $cluster['type'] : $galaxy['name'],
+                'galaxy_id' => (int)($cluster['galaxy_id'] ?? 0),
+                'iconClass' => $icon === ''
+                    ? null
+                    : FontAwesomeHelper::findNamespace($icon) . ' fa-' . $icon,
+                'description' => (string)($cluster['description'] ?? ''),
             );
         }
         $eventInfo = array();
