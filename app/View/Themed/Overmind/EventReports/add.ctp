@@ -40,6 +40,9 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
                     . ' outline:none;',
                 'placeholder' => __('Enter a descriptive name for this report…'),
             ]) ?>
+            <div class="invalid-feedback">
+                <?= __('A report name is required.') ?>
+            </div>
         </div>
 
         <!-- ── DISTRIBUTION / SHARING GROUP ───────────────────── -->
@@ -101,5 +104,26 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     }
 
     initDistributionSelect('EventReportDistribution', toggleSharingGroup);
+
+    var name = document.getElementById('EventReportName');
+    var flag = function (invalid) {
+        name.classList.toggle('is-invalid', invalid);
+        name.style.setProperty('border-bottom-color', invalid
+            ? 'var(--bs-form-invalid-border-color)'
+            : 'var(--misp-field-line, #d8dde3)', 'important');
+    };
+    name.addEventListener('input', function () {
+        if (name.value.trim()) {
+            flag(false);
+        }
+    });
+    name.form.addEventListener('submit', function (e) {
+        if (!name.value.trim()) {
+            e.preventDefault();
+            e.stopPropagation();
+            flag(true);
+            name.focus();
+        }
+    });
 })();
 </script>
