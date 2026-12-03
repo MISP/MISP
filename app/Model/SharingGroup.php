@@ -1033,17 +1033,18 @@ class SharingGroup extends AppModel
                 $sg['SharingGroupServer'][0] = $temp;
             }
             foreach ($sg['SharingGroupServer'] as $k => $server) {
+                // Sync payloads carry all_orgs next to Server, not inside it
+                $allOrgs = !empty($server['all_orgs']);
                 if (isset($server['Server'])) {
                     $server = $server['Server'];
                 }
                 if (isset($server[0])) {
                     $server = $server[0];
                 }
-                if (!isset($server['all_orgs'])) {
-                    $sg['SharingGroupServer'][$k]['all_orgs'] = 0;
-                }
+                $allOrgs = $allOrgs || !empty($server['all_orgs']);
+                $sg['SharingGroupServer'][$k]['all_orgs'] = $allOrgs ? 1 : 0;
                 $sg['SharingGroupServer'][$k]['server_id'] = $this->SharingGroupServer->Server->captureServer($server, $user, $force);
-                if ($sg['SharingGroupServer'][$k]['server_id'] == 0 && !empty($sg['SharingGroupServer'][$k]['all_orgs'])) {
+                if ($sg['SharingGroupServer'][$k]['server_id'] == 0 && $allOrgs) {
                     $creatorOrgFound = true;
                 }
                 if ($sg['SharingGroupServer'][$k]['server_id'] === false) {
@@ -1060,16 +1061,16 @@ class SharingGroup extends AppModel
                         ));
                         if (empty($temp)) {
                             $this->SharingGroupServer->create();
-                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                         } else {
-                            if ($temp['SharingGroupServer']['all_orgs'] != $sg['SharingGroupServer'][$k]['all_orgs']) {
+                            if ((int)$temp['SharingGroupServer']['all_orgs'] !== $sg['SharingGroupServer'][$k]['all_orgs']) {
                                 $temp['SharingGroupServer']['all_orgs'] = $sg['SharingGroupServer'][$k]['all_orgs'];
                                 $this->SharingGroupServer->save($temp['SharingGroupServer']);
                             }
                         }
                     } else {
                         $this->SharingGroupServer->create();
-                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                     }
                 }
             }
