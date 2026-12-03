@@ -1972,100 +1972,100 @@ class Feed extends AppModel
         return true;
     }
 
-    public function compareFeeds($limited = false)
+    /**
+     * The matrix UI needs each target's type to distinguish feed and server IDs.
+     * REST callers retain the original ComparedFeed fields.
+     */
+    public function compareFeeds($limited = false, $includeSourceType = false)
     {
         $redis = $this->setupRedis();
         if ($redis === false) {
-            return array();
+            return [];
         }
-        $fields = array('id', 'input_source', 'source_format', 'url', 'provider', 'name', 'default');
+
+        $fields = ['id', 'input_source', 'source_format', 'url', 'provider', 'name', 'default'];
         $conditions = ['Feed.caching_enabled' => 1];
         if ($limited) {
             $conditions['Feed.lookup_visible'] = 1;
         }
-        $feeds = $this->find('all', array(
+        $feeds = $this->find('all', [
             'recursive' => -1,
             'fields' => $fields,
-            'conditions' => $conditions
-        ));
-        // we'll use this later for the intersect
-        $fields[] = 'values';
-        $fields = array_flip($fields);
-        // Get all of the feed cache cardinalities for all feeds - if a feed is not cached remove it from the list
-        foreach ($feeds as $k => $feed) {
-            if (!$redis->exists('misp:feed_cache:' . $feed['Feed']['id'])) {
-                unset($feeds[$k]);
-                continue;
-            }
-            $feeds[$k]['Feed']['values'] = $redis->sCard('misp:feed_cache:' . $feed['Feed']['id']);
-        }
-        $feeds = array_values($feeds);
-        $servers = [];
+            'conditions' => $conditions,
+        ]);
+
         if (!$limited) {
             $this->Server = ClassRegistry::init('Server');
-            $servers = $this->Server->find('all', array(
+            $servers = $this->Server->find('all', [
                 'recursive' => -1,
-                'fields' => array('id', 'url', 'name'),
-                'contain' => array('RemoteOrg' => array('fields' => array('RemoteOrg.id', 'RemoteOrg.name'))),
-                'conditions' => array('Server.caching_enabled' => 1)
-            ));
-            foreach ($servers as $k => $server) {
-                if (!$redis->exists('misp:server_cache:' . $server['Server']['id'])) {
-                    unset($servers[$k]);
+                'fields' => ['id', 'url', 'name'],
+                'contain' => [
+                    'RemoteOrg' => ['fields' => ['RemoteOrg.id', 'RemoteOrg.name']],
+                ],
+                'conditions' => ['Server.caching_enabled' => 1],
+            ]);
+            foreach ($servers as $server) {
+                $server['Feed'] = $server['Server'] + [
+                    'input_source' => 'network',
+                    'source_format' => 'misp',
+                    'provider' => $server['RemoteOrg']['name'] ?? null,
+                    'default' => false,
+                    'is_misp_server' => true,
+                ];
+                unset($server['Server']);
+                $feeds[] = $server;
+            }
+        }
+
+        $cached = [];
+        $keys = [];
+        foreach ($feeds as $entry) {
+            $source = $entry['Feed'];
+            $prefix = empty($source['is_misp_server']) ? 'feed' : 'server';
+            $key = 'misp:' . $prefix . '_cache:' . $source['id'];
+            $size = $redis->sCard($key);
+            if ($size > 0) {
+                $entry['Feed']['values'] = $size;
+                $cached[] = $entry;
+                $keys[] = $key;
+            }
+        }
+
+        $fields[] = 'values';
+        if ($includeSourceType) {
+            $fields[] = 'is_misp_server';
+        }
+        $fields = array_flip($fields);
+        $summaries = [];
+        foreach ($cached as $entry) {
+            $summaries[] = array_intersect_key($entry['Feed'], $fields);
+        }
+
+        // Intersection size is symmetric. Each percentage uses its own source's size.
+        $sourceCount = count($cached);
+        for ($left = 0; $left < $sourceCount; $left++) {
+            for ($right = $left + 1; $right < $sourceCount; $right++) {
+                $intersection = $redis->sInter($keys[$left], $keys[$right]);
+                if ($intersection === false) {
                     continue;
                 }
-                $servers[$k]['Server']['input_source'] = 'network';
-                $servers[$k]['Server']['source_format'] = 'misp';
-                $servers[$k]['Server']['provider'] = $servers[$k]['RemoteOrg']['name'];
-                $servers[$k]['Server']['default'] = false;
-                $servers[$k]['Server']['is_misp_server'] = true;
-                $servers[$k]['Server']['values'] = $redis->sCard('misp:server_cache:' . $server['Server']['id']);
-            }
-        }
-        foreach ($feeds as $k => $feed) {
-            foreach ($feeds as $k2 => $feed2) {
-                if ($k == $k2) {
+                $shared = count($intersection);
+                unset($intersection);
+                if ($shared > min($summaries[$left]['values'], $summaries[$right]['values'])) {
                     continue;
                 }
-                $intersect = $redis->sInter('misp:feed_cache:' . $feed['Feed']['id'], 'misp:feed_cache:' . $feed2['Feed']['id']);
-                $feeds[$k]['Feed']['ComparedFeed'][] = array_merge(array_intersect_key($feed2['Feed'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $feeds[$k]['Feed']['values']),
-                ));
-            }
-            foreach ($servers as $k2 => $server) {
-                $intersect = $redis->sInter('misp:feed_cache:' . $feed['Feed']['id'], 'misp:server_cache:' . $server['Server']['id']);
-                $feeds[$k]['Feed']['ComparedFeed'][] = array_merge(array_intersect_key($server['Server'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $feeds[$k]['Feed']['values']),
-                ));
+                $cached[$left]['Feed']['ComparedFeed'][] = $summaries[$right] + [
+                    'overlap_count' => $shared,
+                    'overlap_percentage' => round(100 * $shared / $summaries[$left]['values']),
+                ];
+                $cached[$right]['Feed']['ComparedFeed'][] = $summaries[$left] + [
+                    'overlap_count' => $shared,
+                    'overlap_percentage' => round(100 * $shared / $summaries[$right]['values']),
+                ];
             }
         }
-        foreach ($servers as $k => $server) {
-            foreach ($feeds as $k2 => $feed2) {
-                $intersect = $redis->sInter('misp:server_cache:' . $server['Server']['id'], 'misp:feed_cache:' . $feed2['Feed']['id']);
-                $servers[$k]['Server']['ComparedFeed'][] = array_merge(array_intersect_key($feed2['Feed'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $servers[$k]['Server']['values']),
-                ));
-            }
-            foreach ($servers as $k2 => $server2) {
-                if ($k == $k2) {
-                    continue;
-                }
-                $intersect = $redis->sInter('misp:server_cache:' . $server['Server']['id'], 'misp:server_cache:' . $server2['Server']['id']);
-                $servers[$k]['Server']['ComparedFeed'][] = array_merge(array_intersect_key($server2['Server'], $fields), array(
-                    'overlap_count' => count($intersect),
-                    'overlap_percentage' => round(100 * count($intersect) / $servers[$k]['Server']['values']),
-                ));
-            }
-        }
-        foreach ($servers as $k => $server) {
-            $server['Feed'] = $server['Server'];
-            unset($server['Server']);
-            $feeds[] = $server;
-        }
-        return $feeds;
+
+        return $cached;
     }
 
     public function importFeeds($feeds, $user, $default = false)

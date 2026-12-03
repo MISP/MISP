@@ -1736,12 +1736,15 @@ class FeedsController extends AppController
 
     public function compareFeeds($id = false)
     {
-        $feeds = $this->Feed->compareFeeds($this->__limitedToLookupVisibleFeeds());
-        if ($this->_isRest()) {
+        $isRest = $this->_isRest();
+        $feeds = $this->Feed->compareFeeds(
+            $this->__limitedToLookupVisibleFeeds(),
+            !$isRest
+        );
+        if ($isRest) {
             return $this->RestResponse->viewData($feeds, $this->response->type());
-        } else {
-            $this->set('feeds', $feeds);
         }
+        $this->set('feeds', $feeds);
     }
 
     public function toggleSelected($enable = false, $cache = false, $feedList = false)

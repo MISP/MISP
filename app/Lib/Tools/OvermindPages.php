@@ -119,7 +119,7 @@ class OvermindPages
         'feeds' => array(
             'index', 'add', 'edit', 'view', 'importFeeds',
             'deleteSelection', 'previewIndex', 'previewEvent',
-            'getSelectedEvents', 'fetchSelectedFeeds'
+            'getSelectedEvents', 'fetchSelectedFeeds', 'compareFeeds'
         ),
         'taxiiServers' => array(
             'index', 'add', 'edit', 'delete', 'view', 'collectionsIndex',
