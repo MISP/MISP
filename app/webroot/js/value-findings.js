@@ -570,7 +570,8 @@
         var pickLabel = bar && bar.dataset.pick ? bar.dataset.pick : S.pick;
 
         // `window` is set by the timeline: {from, to} in unix seconds.
-        var filter = {text: '', topic: '', module: '', window: null};
+        var filter = {text: '', topic: '', module: '', window: null, known: false};
+        var ordering = null;
         var openRows = {};
         var details = {};
         var collapsed = {};
@@ -747,6 +748,9 @@
             if (filter.module && row.sources.indexOf(filter.module) === -1) {
                 return false;
             }
+            if (filter.known && knownRank(row) > 2) {
+                return false;
+            }
             if (filter.window && !touches(row, filter.window)) {
                 return false;
             }
@@ -758,7 +762,32 @@
         }
 
         function filtered() {
-            return !!(filter.text || filter.topic || filter.module || filter.window);
+            return !!(filter.text || filter.topic || filter.module || filter.window || filter.known);
+        }
+
+        // 0 key in MISP, 1 key too common to count, 2 another value in MISP, 3 none.
+        function knownRank(row) {
+            var key = knownOf(panel, row.key ? row.key.value : null);
+            if (key && key.events) {
+                return 0;
+            }
+            if (key && key.common) {
+                return 1;
+            }
+            return (row.others || []).some(function (o) {
+                var f = knownOf(panel, o.value);
+                return f && (f.events || f.common);
+            }) ? 2 : 3;
+        }
+
+        // Known rows first, the rarest key first among them; the rest keep their order.
+        function knownFirst(rows) {
+            return rows.map(function (row, i) {
+                var key = knownOf(panel, row.key ? row.key.value : null);
+                return {row: row, i: i, rank: knownRank(row), n: key && key.events ? key.events : 0};
+            }).sort(function (a, b) {
+                return a.rank - b.rank || a.n - b.n || a.i - b.i;
+            }).map(function (x) { return x.row; });
         }
 
         // The Timeline tab's overlap rule: a span touching the window, or
@@ -795,6 +824,9 @@
         function refilter(keep) {
             topics.forEach(function (topic) {
                 topic.base = topic.rows.filter(matches);
+                if (ordering === 'known') {
+                    topic.base = knownFirst(topic.base);
+                }
                 var kinds = Object.keys(topic.kinds);
                 topic.matched = kinds.length
                     ? topic.base.filter(function (r) { return topic.kinds[r.kindText]; })
@@ -1242,6 +1274,7 @@
             paintCount();
             fitAll();
             syncSticky();
+            panel.dispatchEvent(new CustomEvent('vp-ef-drawn'));
         }
 
         function redrawTopic(topic) {
@@ -1254,6 +1287,7 @@
                 sec.querySelectorAll('.vp-ef-chips').forEach(fitChips);
             }
             paintCount();
+            panel.dispatchEvent(new CustomEvent('vp-ef-drawn', {detail: {topic: topic.t.id}}));
             return sec;
         }
 
@@ -1344,6 +1378,7 @@
 
         function resetFilters() {
             filter.text = filter.topic = filter.module = '';
+            filter.known = false;
             input.value = '';
             topics.forEach(function (t) {
                 Object.keys(t.kinds).forEach(function (k) { delete t.kinds[k]; });
@@ -1468,7 +1503,7 @@
         });
         panel.addEventListener('vp-known', function () {
             if (wrap.isConnected) {
-                draw();
+                refilter(true);
             }
         });
 
@@ -1500,6 +1535,19 @@
 
         return {
             // Narrow to one module, as Summary's "View findings" asks.
+            // Only rows whose key or another value MISP holds, or every row.
+            knownOnly: function (on) {
+                filter.known = !!on;
+                refilter();
+            },
+            // 'known': rows whose values MISP holds first; null: newest first.
+            order: function (mode) {
+                ordering = mode === 'known' ? 'known' : null;
+                refilter(true);
+            },
+            state: function () {
+                return {knownOnly: filter.known, order: ordering};
+            },
             only: function (module) {
                 filter.text = filter.topic = '';
                 filter.module = module;
@@ -1819,6 +1867,41 @@
         reveal: reveal,
         window: setWindow
     };
+    /**
+     * Narrow Findings to the rows MISP already holds a value of, or let go.
+     *
+     * @param {Element} panel
+     * @param {boolean} on
+     */
+    function knownOnly(panel, on) {
+        var host = panel.querySelector('[data-vp-ef]');
+        mount(panel);
+        if (host && host.vpEf) {
+            host.vpEf.knownOnly(on);
+        }
+    }
+
+    /**
+     * List the rows MISP already holds first ('known'), or newest first (null).
+     *
+     * @param {Element} panel
+     * @param {?string} mode
+     */
+    function order(panel, mode) {
+        var host = panel.querySelector('[data-vp-ef]');
+        mount(panel);
+        if (host && host.vpEf) {
+            host.vpEf.order(mode);
+        }
+    }
+
+    window.VP.findings.knownOnly = knownOnly;
+    window.VP.findings.order = order;
+    window.VP.findings.state = function (panel) {
+        var host = panel.querySelector('[data-vp-ef]');
+        return host && host.vpEf ? host.vpEf.state() : null;
+    };
+
     window.VP.known = {
         load: loadKnown,
         get: function (panel) {
