@@ -6036,5 +6036,78 @@ class SyncServerUrlComponents(unittest.TestCase):
             self.assertNotIn('errors', answer, answer)
 
 
+class CspReportBodyLimit(unittest.TestCase):
+    """The anonymous servers/cspReport endpoint refuses bodies over 65536 bytes
+    with 413 and logs a report as one line of compact JSON."""
+
+    LIMIT = 65536
+    TYPES = ('application/csp-report', 'application/json')
+
+    def _post(self, body, ctype, path='/servers/cspReport'):
+        return requests.post(url + path, data=body, headers={'Content-Type': ctype}, timeout=30)
+
+    def _small(self):
+        marker = uuidlib.uuid4().hex
+        report = {'csp-report': {
+            'document-uri': 'https://example.invalid/page/' + marker,
+            'referrer': '',
+            'violated-directive': 'script-src-elem',
+            'effective-directive': 'script-src-elem',
+            'original-policy': "default-src 'self'; script-src 'self'",
+            'blocked-uri': 'inline',
+            'status-code': 200,
+        }}
+        return marker, report
+
+    def _sized(self, size):
+        marker = uuidlib.uuid4().hex
+        report = {'csp-report': {'document-uri': 'https://example.invalid/' + marker, 'script-sample': ''}}
+        base = len(json.dumps(report, separators=(',', ':')).encode())
+        report['csp-report']['script-sample'] = 'A' * (size - base)
+        body = json.dumps(report, separators=(',', ':')).encode()
+        self.assertEqual(size, len(body))
+        return body
+
+    def _check_log(self, marker, report):
+        path = os.environ.get('MISP_ERROR_LOG')
+        if not path:
+            return
+        time.sleep(1)
+        with open(path, 'rb') as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 200 * 1024))
+            tail = f.read().decode('utf-8', 'replace')
+        expected = json.dumps(report['csp-report'], separators=(',', ':'))
+        lines = [l for l in tail.splitlines() if marker in l and 'CSP reported violation' in l]
+        self.assertTrue(lines, 'no log line carries the marker')
+        self.assertTrue(any(expected in l for l in lines),
+                        'log line does not hold the compact JSON of the report')
+
+    def _small_report(self, ctype):
+        marker, report = self._small()
+        body = json.dumps(report, separators=(',', ':'))
+        r = self._post(body, ctype)
+        self._check_log(marker, report)
+        self.assertEqual(204, r.status_code, r.text[:200])
+
+    def test_small_report_csp_content_type(self):
+        self._small_report(self.TYPES[0])
+
+    def test_small_report_json_content_type(self):
+        self._small_report(self.TYPES[1])
+
+    def test_report_at_limit_accepted(self):
+        for ctype in self.TYPES:
+            with self.subTest(ctype=ctype):
+                r = self._post(self._sized(self.LIMIT), ctype)
+                self.assertEqual(204, r.status_code, r.text[:200])
+
+    def test_report_over_limit_refused(self):
+        for ctype in self.TYPES:
+            with self.subTest(ctype=ctype):
+                r = self._post(self._sized(self.LIMIT + 1), ctype)
+                self.assertEqual(413, r.status_code, r.text[:200])
+
+
 if __name__ == '__main__':
     unittest.main()
