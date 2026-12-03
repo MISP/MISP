@@ -425,10 +425,18 @@ class SharingGroup extends AppModel
     public function checkIfAuthorised($user, $id, $adminCheck = true)
     {
         $adminCheck = (bool)$adminCheck;
+        $isUuid = is_string($id) && Validation::uuid($id);
+        if (!$isUuid) {
+            // A float would read a truncated cache key and be rounded by the database
+            $id = self::idFromInput($id);
+            if ($id === false) {
+                return false;
+            }
+        }
         if (isset($this->__sgAuthorisationCache['access'][$adminCheck][$id])) {
             return $this->__sgAuthorisationCache['access'][$adminCheck][$id];
         }
-        if (Validation::uuid($id)) {
+        if ($isUuid) {
             $sgid = $this->find('first', array(
                 'conditions' => array('SharingGroup.uuid' => $id),
                 'recursive' => -1,
@@ -462,6 +470,56 @@ class SharingGroup extends AppModel
             $this->__sgAuthorisationCache['access'][$adminCheck][$uuid] = $authorized;
         }
         return $authorized;
+    }
+
+    /**
+     * A sharing group id from request data as a positive integer, or false
+     *
+     * @param mixed $id
+     * @return int|false
+     */
+    public static function idFromInput($id)
+    {
+        if (is_string($id) && ctype_digit($id)) {
+            $id = (int)$id;
+        }
+        return is_int($id) && $id > 0 ? $id : false;
+    }
+
+    /**
+     * The id under which data from request may be stored in the sharing group it names, or false
+     *
+     * @param array $user
+     * @param mixed $id
+     * @return int|false
+     */
+    public function authorisedIdFromInput(array $user, $id)
+    {
+        $id = self::idFromInput($id);
+        return $id !== false && $this->checkIfAuthorised($user, $id) ? $id : false;
+    }
+
+    /**
+     * An element shared with a sharing group the user may not use falls back to distribution 0,
+     * as Event::captureSGForElement() does for imports
+     *
+     * @param array $user
+     * @param array $element
+     * @return array
+     */
+    public function restrictElementToUsableGroup(array $user, array $element)
+    {
+        if (!isset($element['distribution']) || $element['distribution'] != 4) {
+            return $element;
+        }
+        $id = $this->authorisedIdFromInput($user, $element['sharing_group_id'] ?? null);
+        if ($id === false) {
+            $element['distribution'] = 0;
+            $element['sharing_group_id'] = 0;
+        } else {
+            $element['sharing_group_id'] = $id;
+        }
+        return $element;
     }
 
     /**

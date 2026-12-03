@@ -6912,7 +6912,7 @@ class Event extends AppModel
             $sg = $this->SharingGroup->captureSG($element['SharingGroup'], $user, $server);
             unset($element['SharingGroup']);
         } elseif (isset($element['sharing_group_id'])) {
-            $sg = $this->SharingGroup->checkIfAuthorised($user, $element['sharing_group_id']) ? $element['sharing_group_id'] : false;
+            $sg = $this->SharingGroup->authorisedIdFromInput($user, $element['sharing_group_id']);
         } else {
             $sg = false;
         }
@@ -10725,6 +10725,7 @@ class Event extends AppModel
                 if ($attribute['distribution'] != 4) {
                     $attribute['sharing_group_id'] = 0;
                 }
+                $attribute = $this->SharingGroup->restrictElementToUsableGroup($user, $attribute);
                 if (!empty($attribute['data']) && !empty($attribute['encrypt'])) {
                     $attribute = $this->Attribute->onDemandEncrypt($attribute);
                 }
@@ -10788,6 +10789,7 @@ class Event extends AppModel
                     $object['comment'] = $default_comment;
                 }
                 $object['event_id'] = $id;
+                $object = $this->SharingGroup->restrictElementToUsableGroup($user, $object);
                 if (isset($object['id']) && $object['id'] == $initial_object_id) {
                     $initial_object = $resolved_data['initialObject'];
                     $recovered_uuids[$object['uuid']] = $initial_object['Object']['uuid'];
@@ -10953,6 +10955,7 @@ class Event extends AppModel
                 // not strip it) - matching the attribute and object loops above.
                 unset($report['id']);
                 $report['event_id'] = $id;
+                $report = $this->SharingGroup->restrictElementToUsableGroup($user, $report);
                 unset($report[$this->EventReport->alias]);
                 if ($this->EventReport->save($report)) {
                     $saved_reports++;
@@ -11139,6 +11142,7 @@ class Event extends AppModel
         if ($attribute['distribution'] != 4) {
             $attribute['sharing_group_id'] = 0;
         }
+        $attribute = $this->SharingGroup->restrictElementToUsableGroup($user, $attribute);
         if (!empty($attribute['data']) && !empty($attribute['encrypt'])) {
             $attribute = $this->Attribute->onDemandEncrypt($attribute);
         }

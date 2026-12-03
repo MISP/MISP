@@ -6455,5 +6455,176 @@ class SharingGroupImportNeedsSharingGroupPermission(unittest.TestCase):
                        'roaming': 1 if original['roaming'] else 0})
 
 
+class SharingGroupIdMustBeAnInteger(unittest.TestCase):
+    """A fractional sharing group id read another group's cached authorisation and was stored
+    rounded into the next group.
+
+    The authorisation cache truncated a float id to its integer key, so the id passed for group
+    A + 0.6 and the database rounded it into group A + 1. Module results stored any sharing
+    group without a check.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.group_ids = []
+        cls.event_ids = []
+        cls.label = random()
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.org_x = make_org(cls.admin, 'regression sg int org X')
+            cls.org_y = make_org(cls.admin, 'regression sg int org Y')
+            cls.created_orgs = [cls.org_x, cls.org_y]
+            user = make_user(cls.admin, cls.org_x.id, role)
+            cls.created_users = [user]
+            cls.member = PyMISP(url, user.authkey)
+            cls.member.global_pythonify = False
+            cls.admin_raw = PyMISP(url, key)
+            cls.admin_raw.global_pythonify = False
+            cls._make_groups()
+            for attempt in range(3):
+                if cls.group_b == cls.group_a + 1:
+                    break
+                cls._drop_groups()
+                cls._make_groups()
+            if cls.group_b != cls.group_a + 1:
+                raise unittest.SkipTest('could not create sharing groups with consecutive ids')
+            seen = send(cls.member, 'GET', 'sharingGroups/view/%d' % cls.group_a,
+                        check_errors=False)
+            if not isinstance(seen, dict) or 'SharingGroup' not in seen:
+                raise Exception('member cannot view group A: %s' % seen)
+            seen = send(cls.member, 'GET', 'sharingGroups/view/%d' % cls.group_b,
+                        check_errors=False)
+            if isinstance(seen, dict) and 'SharingGroup' in seen:
+                raise Exception('member can view group B')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _make_groups(cls):
+        def make(name, org):
+            made = send(cls.admin_raw, 'POST', 'sharingGroups/add', data={
+                'name': '%s %s %s' % (name, cls.label, random()),
+                'releasability': 'regression', 'description': 'regression'})
+            group_id = int(made['SharingGroup']['id'])
+            cls.group_ids.append(group_id)
+            send(cls.admin_raw, 'POST', 'sharingGroups/addOrg/%d/%s' % (group_id, org.id),
+                 data={'extend': 0})
+            return group_id
+        cls.group_a = make('regression sg int A', cls.org_x)
+        cls.group_b = make('regression sg int B', cls.org_y)
+
+    @classmethod
+    def _drop_groups(cls):
+        while cls.group_ids:
+            send(cls.admin, 'POST', 'sharingGroups/delete/%s' % cls.group_ids.pop(),
+                 check_errors=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        cls._drop_groups_safe()
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    @classmethod
+    def _drop_groups_safe(cls):
+        if getattr(cls, 'group_ids', None):
+            cls._drop_groups()
+
+    def _post(self, path, body):
+        r = requests.post('%s/%s' % (url, path), data=json.dumps(body), headers={
+            'Authorization': self.member.key, 'Accept': 'application/json',
+            'Content-Type': 'application/json'})
+        try:
+            parsed = r.json()
+        except ValueError:
+            parsed = {}
+        return r, parsed
+
+    def _import(self, **element):
+        body = {'Event': {'info': 'regression sg int event %s' % random(), 'distribution': 4,
+                          'sharing_group_id': self.group_a}}
+        body['Event'].update(element)
+        r, parsed = self._post('events/add', body)
+        event = parsed.get('Event', {}) if isinstance(parsed, dict) else {}
+        if event.get('id'):
+            self.event_ids.append(int(event['id']))
+        self.assertTrue(event.get('id'), '%s %s' % (r.status_code, r.text[:200]))
+        return send(self.admin, 'GET', 'events/view/%d' % int(event['id']))['Event']
+
+    def _attribute(self, **extra):
+        attribute = {'type': 'domain', 'category': 'Network activity',
+                     'value': 'regression-%s.example.com' % random()}
+        attribute.update(extra)
+        return attribute
+
+    def test_fractional_group_id_on_attribute_not_rounded_into_next_group(self):
+        value = 'regression-%s.example.com' % random()
+        stored = self._import(Attribute=[self._attribute(
+            value=value, distribution=4, sharing_group_id=self.group_a + 0.6)])
+        self.assertEqual([value], [a['value'] for a in stored.get('Attribute', [])])
+        attribute = stored['Attribute'][0]
+        self.assertNotEqual(str(self.group_b), str(attribute['sharing_group_id']),
+                            'attribute stored in group B with distribution %s' %
+                            attribute['distribution'])
+        self.assertEqual(str(self.group_a), str(stored['sharing_group_id']))
+
+    def test_fractional_group_id_on_object_not_rounded_into_next_group(self):
+        value = 'regression-%s.example.com' % random()
+        templates = send(self.admin_raw, 'GET', 'objectTemplates/index')
+        template = [t['ObjectTemplate'] for t in templates
+                    if t['ObjectTemplate']['name'] == 'domain-ip']
+        if not template:
+            self.skipTest('no domain-ip object template on this instance')
+        stored = self._import(Object=[{
+            'name': 'domain-ip', 'meta-category': 'network', 'distribution': 4,
+            'template_uuid': template[0]['uuid'], 'template_version': template[0]['version'],
+            'sharing_group_id': self.group_a + 0.6,
+            'Attribute': [self._attribute(
+                value=value, object_relation='domain', distribution=5)]}])
+        self.assertEqual(1, len(stored.get('Object', [])))
+        obj = stored['Object'][0]
+        self.assertNotEqual(str(self.group_b), str(obj['sharing_group_id']),
+                            'object stored in group B with distribution %s' %
+                            obj['distribution'])
+        self.assertEqual(str(self.group_a), str(stored['sharing_group_id']))
+
+    def test_integer_and_digit_string_group_ids_stored_in_group(self):
+        for group_id in (self.group_a, str(self.group_a)):
+            value = 'regression-%s.example.com' % random()
+            stored = self._import(Attribute=[self._attribute(
+                value=value, distribution=4, sharing_group_id=group_id)])
+            self.assertEqual([value], [a['value'] for a in stored.get('Attribute', [])])
+            attribute = stored['Attribute'][0]
+            self.assertEqual('4', str(attribute['distribution']), repr(group_id))
+            self.assertEqual(str(self.group_a), str(attribute['sharing_group_id']),
+                             repr(group_id))
+
+    def test_module_results_attribute_in_unauthorised_group_not_stored_there(self):
+        setting = send(self.admin, 'GET', 'servers/getSetting/MISP.background_jobs')
+        if setting.get('value'):
+            self.skipTest('MISP.background_jobs is on, so module results are queued and the '
+                          'workers are not running')
+        made = send(self.member, 'POST', 'events/add', data={'Event': {
+            'info': 'regression sg int module %s' % random(), 'distribution': 0}})
+        event_id = int(made['Event']['id'])
+        self.event_ids.append(event_id)
+        value = 'regression-%s.example.com' % random()
+        r, _ = self._post('events/handleModuleResults/%d' % event_id, {'Event': {
+            'JsonObject': json.dumps({'Attribute': [self._attribute(
+                value=value, distribution=4, sharing_group_id=self.group_b)]}),
+            'data': '{}', 'default_comment': ''}})
+        stored = send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        self.assertEqual([value], [a['value'] for a in stored.get('Attribute', [])])
+        self.assertNotEqual(str(self.group_b), str(stored['Attribute'][0]['sharing_group_id']))
+        self.assertLess(r.status_code, 500)
+
+
 if __name__ == '__main__':
     unittest.main()
