@@ -1,6 +1,9 @@
 <?php
 
 use MaxMind\Exception\InvalidInputException;
+use JsonMachine\Items;
+use JsonMachine\Exception\JsonMachineException;
+use JsonMachine\JsonDecoder\ExtJsonDecoder;
 
 App::uses('AppModel', 'Model');
 App::uses('RandomTool', 'Tools');
@@ -9,6 +12,7 @@ App::uses('TmpFileTool', 'Tools');
 App::uses('AttributeValidationTool', 'Tools');
 App::uses('DecompressTool', 'Tools');
 App::uses('GatheringFeedTool', 'Tools');
+App::uses('CurlClient', 'Tools');
 
 class Feed extends AppModel
 {
@@ -2264,6 +2268,15 @@ class Feed extends AppModel
             throw new InvalidArgumentException("Given event UUID '$eventUuid' is invalid.");
         }
 
+        if (
+            $this->streamLargeEvents($feed)
+            && $HttpSocket instanceof CurlClient
+            && !$this->isGatheringFeed($feed)
+            && !$this->isFeedLocal($feed)
+        ) {
+            return $this->downloadAndParseEventFromFeedStreaming($feed, $eventUuid, $HttpSocket, $permissive, $error_message, $fingerprint);
+        }
+
         $path = $feed['Feed']['url'] . '/' . $eventUuid . '.json';
         $raw_data = $this->feedGetUri($feed, $path, $HttpSocket);
 
@@ -2271,27 +2284,155 @@ class Feed extends AppModel
             $error_message = "Could not parse event JSON with UUID '$eventUuid' from feed";
             $data = JsonTool::decodeArray($raw_data);
             if (!empty($data['Event']['protected'])) {
-                $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
-                $sig = $this->feedGetUri($feed, $path, $HttpSocket);
-                if (empty($sig)) {
-                    $error_message = __('Signature file for protected event %s not found.', $eventUuid);
-                    if (!$permissive) {
-                        throw new NotFoundException($error_message);
-                    }
-                }
-                $this->Event = ClassRegistry::init('Event');
-                $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $data);
-                if (!$fingerprint) {
-                    $error_message = __('Protected event %s signature validation failed.', $eventUuid);
-                    if (!$permissive) {
-                        throw new InvalidInputException($error_message);
-                    }
-                }
+                $this->verifyProtectedEventSignature($raw_data, $data, $feed, $eventUuid, $HttpSocket, $permissive, $error_message, $fingerprint);
             }
             return $data;
         } catch (Exception $e) {
             throw new Exception($error_message, 0, $e);
         }
+    }
+
+    /**
+     * Opt-in (Feed.settings.stream_large_events) counterpart to
+     * downloadAndParseEventFromFeed(): downloads the event JSON to a temp
+     * file instead of buffering it as a PHP string, and decodes it with
+     * JsonMachine instead of JsonTool::decodeArray(). The raw body never
+     * coexists with the fully decoded array as two separate PHP values,
+     * which is what exhausts memory on very large (100+ MB) individual
+     * events (MISP/MISP#11317).
+     *
+     * A protected event still needs its full raw body for signature
+     * verification, so that case reads the temp file whole - no worse than
+     * the non-streaming path, just without a second HTTP request for it.
+     *
+     * @param array $feed
+     * @param string $eventUuid
+     * @param CurlClient $HttpSocket
+     * @param bool $permissive
+     * @param string|null $error_message
+     * @param string|false $fingerprint
+     * @return array
+     * @throws Exception
+     */
+    private function downloadAndParseEventFromFeedStreaming($feed, $eventUuid, CurlClient $HttpSocket, $permissive, &$error_message, &$fingerprint)
+    {
+        $path = $feed['Feed']['url'] . '/' . $eventUuid . '.json';
+        $tmpFile = $this->downloadFeedResourceToFile($feed, $path, $HttpSocket);
+        try {
+            $error_message = "Could not parse event JSON with UUID '$eventUuid' from feed";
+            try {
+                $eventBody = [];
+                // JsonMachine's default decoder yields JSON objects as
+                // stdClass; __prepareEvent()/Event::_add() expect plain
+                // associative arrays throughout, like json_decode($s, true).
+                $decoder = new ExtJsonDecoder(true);
+                foreach (Items::fromFile($tmpFile, ['pointer' => ['/Event'], 'decoder' => $decoder]) as $key => $value) {
+                    $eventBody[$key] = $value;
+                }
+            } catch (JsonMachineException $e) {
+                throw new Exception($error_message, 0, $e);
+            }
+            $data = ['Event' => $eventBody];
+            if (!empty($data['Event']['protected'])) {
+                $raw_data = FileAccessTool::readFromFile($tmpFile);
+                $this->verifyProtectedEventSignature($raw_data, $data, $feed, $eventUuid, $HttpSocket, $permissive, $error_message, $fingerprint);
+            }
+            return $data;
+        } catch (Exception $e) {
+            throw new Exception($error_message, 0, $e);
+        } finally {
+            FileAccessTool::deleteFileIfExists($tmpFile);
+        }
+    }
+
+    /**
+     * @param array $feed
+     * @return bool Whether this feed opted into streaming large events (Feed.settings.stream_large_events).
+     */
+    private function streamLargeEvents(array $feed)
+    {
+        return !empty($feed['Feed']['settings']['stream_large_events']);
+    }
+
+    /**
+     * Shared by the buffered and streaming download paths: verify a
+     * protected event's signature against its raw body.
+     *
+     * @param string $raw_data
+     * @param array $data
+     * @param array $feed
+     * @param string $eventUuid
+     * @param HttpSocket|null $HttpSocket
+     * @param bool $permissive
+     * @param string|null $error_message
+     * @param string|false $fingerprint
+     * @return void
+     * @throws Exception
+     */
+    private function verifyProtectedEventSignature($raw_data, array $data, array $feed, $eventUuid, HttpSocket $HttpSocket = null, $permissive = false, &$error_message = null, &$fingerprint = false)
+    {
+        $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
+        $sig = $this->feedGetUri($feed, $path, $HttpSocket);
+        if (empty($sig)) {
+            $error_message = __('Signature file for protected event %s not found.', $eventUuid);
+            if (!$permissive) {
+                throw new NotFoundException($error_message);
+            }
+        }
+        $this->Event = ClassRegistry::init('Event');
+        $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $data);
+        if (!$fingerprint) {
+            $error_message = __('Protected event %s signature validation failed.', $eventUuid);
+            if (!$permissive) {
+                throw new InvalidInputException($error_message);
+            }
+        }
+    }
+
+    /**
+     * Download a feed resource straight to a temp file via CurlClient's
+     * streaming download, through the same redirect/SSRF validation every
+     * other feed request goes through.
+     *
+     * @param array $feed
+     * @param string $uri
+     * @param CurlClient $HttpSocket
+     * @return string Path to a freshly created temp file holding the response body.
+     * @throws Exception
+     */
+    private function downloadFeedResourceToFile(array $feed, $uri, CurlClient $HttpSocket)
+    {
+        $request = $this->__createFeedRequest($feed['Feed']['headers']);
+        // Deliberately not Configure::read('MISP.tmpdir'): an admin may point
+        // that at a tmpfs/RAM-backed mount for speed elsewhere, which would
+        // silently defeat the whole point of streaming here (download the
+        // large body to disk, not into memory). app/tmp is where MISP
+        // already keeps sessions/cache/logs, so it is expected to be on real
+        // disk regardless of what MISP.tmpdir is configured to.
+        $streamDir = APP . 'tmp' . DS . 'feed_streaming';
+        if (!is_dir($streamDir) && !mkdir($streamDir, 0750, true) && !is_dir($streamDir)) {
+            throw new Exception("Could not create the feed streaming directory '$streamDir'.");
+        }
+        $destination = $streamDir . DS . 'feed_stream_' . bin2hex(random_bytes(16)) . '.json';
+        try {
+            $response = $this->getFollowRedirect($HttpSocket, $uri, $request, $destination);
+        } catch (Exception $e) {
+            FileAccessTool::deleteFileIfExists($destination);
+            throw new Exception("Fetching the '$uri' failed with exception: {$e->getMessage()}", 0, $e);
+        }
+        if ($response->code != 200) { // intentionally !=
+            FileAccessTool::deleteFileIfExists($destination);
+            throw new HttpSocketHttpException($response, $uri);
+        }
+        $contentType = $response->getHeader('content-type');
+        if ($contentType === 'application/zip') {
+            FileAccessTool::deleteFileIfExists($destination);
+            throw new Exception(
+                "Fetching the '$uri' failed: ZIP-compressed feed events are not supported with 'Stream large events' " .
+                'enabled. Disable that setting for this feed, or ask the feed operator to serve uncompressed JSON.'
+            );
+        }
+        return $destination;
     }
 
     /**
@@ -2376,13 +2517,22 @@ class Feed extends AppModel
      * @return false|HttpSocketResponse
      * @throws Exception
      */
-    private function getFollowRedirect(HttpSocket $HttpSocket, $url, $request, $iterations = 5)
+    private function getFollowRedirect(HttpSocket $HttpSocket, $url, $request, $destination = null, $iterations = 5)
     {
         App::uses('UrlEgressValidator', 'Tools');
         App::uses('CurlClient', 'Tools');
 
         for ($i = 0; $i < $iterations; $i++) {
-            $response = $HttpSocket->get($url, [], $request);
+            if ($destination !== null) {
+                // Streamed to $destination without ever buffering the body in
+                // PHP memory (CurlClient::download()). A redirect hop's body
+                // is small and thrown away by the next iteration's overwrite;
+                // only the final 200 response's body matters here.
+                FileAccessTool::deleteFileIfExists($destination);
+                $response = $HttpSocket->download($url, $destination, $request);
+            } else {
+                $response = $HttpSocket->get($url, [], $request);
+            }
             if (!$response->isRedirect()) {
                 return $response;
             }
