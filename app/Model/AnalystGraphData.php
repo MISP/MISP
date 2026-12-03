@@ -3,6 +3,8 @@ App::uses('AppModel', 'Model');
 App::uses('AnalystData', 'Model');
 App::uses('AnalystGraphDocumentTool', 'Tools');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
+App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
+App::uses('StandaloneObject', 'Model');
 
 /**
  * An analyst graph as one user sees it: the nodes they may read, their
@@ -1139,20 +1141,48 @@ class AnalystGraphData extends AppModel
     }
 
     /**
-     * The values of these answers that MISP holds where the user can see
-     * them: the "already in MISP" chips, recomputed for each reader.
+     * The values of these answers and standalone objects that MISP holds
+     * where the user can see them: the "already in MISP" chips, recomputed
+     * for each reader.
      *
      * @param array $user
      * @param array $nodes Visible nodes
+     * @param array $standalone Standalone object records, as resolve() gives them
      * @return string[]
      */
-    public function knownAnswerValues(array $user, array $nodes)
+    public function knownAnswerValues(array $user, array $nodes, array $standalone = [])
     {
-        $answers = $this->answersOf($nodes);
-        if (empty($answers)) {
+        $contents = array_column($this->answersOf($nodes), 'content');
+        foreach ($standalone as $record) {
+            $contents[] = StandaloneObject::content($record);
+        }
+        if (empty($contents)) {
             return [];
         }
-        return $this->model('ValueIntelligence')->knownAnswerValues($user, array_column($answers, 'content'));
+        return $this->model('ValueIntelligence')->knownAnswerValues($user, $contents);
+    }
+
+    /**
+     * Each value with the types it reads as, the freetext reading the
+     * Enrichment tab gives a value no occurrence types, so a graph can
+     * offer enriching it.
+     *
+     * @param array $values As resolve() gives them
+     * @return array The same, each with `read_types`
+     */
+    public function withReadTypes(array $values)
+    {
+        if (empty($values)) {
+            return $values;
+        }
+        $warninglist = $this->model('Warninglist');
+        $tlds = $warninglist->fetchTLDLists();
+        $vendors = $warninglist->fetchSecurityVendorDomains();
+        $types = array_map('strval', array_keys($this->model('MispAttribute')->typeDefinitions));
+        foreach ($values as $i => $value) {
+            $values[$i]['read_types'] = ValueTypeGuessTool::read($value['value'], $types, $tlds, $vendors);
+        }
+        return $values;
     }
 
     /**
