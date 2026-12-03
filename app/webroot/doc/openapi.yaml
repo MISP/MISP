@@ -9061,7 +9061,13 @@ components:
             example: "127.0.0.1"
           nullable: true
         last_used:
-          $ref: "#/components/schemas/NullableTimestamp"
+          type: integer
+          nullable: true
+          description: >-
+            Unix timestamp of the key's last use, null if never used. Only
+            present when MISP.log_user_ips and MISP.log_user_ips_authkeys
+            are enabled.
+          example: 1617875568
 
     ApiError:
       type: object
