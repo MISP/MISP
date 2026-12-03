@@ -13460,10 +13460,22 @@ class Event extends AppModel
                 $carried[(int)$link['EventTag']['event_id']][(int)$link['EventTag']['tag_id']] = true;
             }
         }
+        $groupIds = [];
+        foreach ($listed as $row) {
+            if ((int)$row['Event']['distribution'] === 4) {
+                $groupIds[] = (int)$row['Event']['sharing_group_id'];
+            }
+        }
+        $groupNames = empty($groupIds) ? [] : $this->SharingGroup->find('list', [
+            'recursive' => -1,
+            'conditions' => ['SharingGroup.id' => array_values(array_unique($groupIds))],
+            'fields' => ['SharingGroup.id', 'SharingGroup.name'],
+        ]);
         $list = [];
         foreach ($listed as $row) {
             $event = $row['Event'];
             $id = (int)$event['id'];
+            $groupId = (int)$event['distribution'] === 4 ? (int)$event['sharing_group_id'] : null;
             $list[] = [
                 'id' => $id,
                 'uuid' => $event['uuid'],
@@ -13472,7 +13484,8 @@ class Event extends AppModel
                 'published' => (bool)$event['published'],
                 'attribute_count' => (int)$event['attribute_count'],
                 'distribution' => (int)$event['distribution'],
-                'sharing_group_id' => (int)$event['distribution'] === 4 ? (int)$event['sharing_group_id'] : null,
+                'sharing_group_id' => $groupId,
+                'sharing_group_name' => $groupId === null ? null : ($groupNames[$groupId] ?? null),
                 'merged' => isset($merged[$id]),
                 'tags' => array_values(array_intersect_key($tagNames, $carried[$id] ?? [])),
             ];

@@ -111,6 +111,8 @@ if (substr($currentAction, 0, 6) === 'admin_') {
                 ['description-text', ['preload' => true]],
                 // Analyst data threads also arrive in modals, which bring no assets.
                 ['analyst-rail', ['preload' => true]],
+                // So do enrichment results going to an extension.
+                ['enrichment-extension-import', ['preload' => true]],
                 empty($sidePanels) ? null : ['side-panel', ['preload' => true]],
                 empty($sidePanels['news']) ? null : ['news-panel', ['preload' => true]],
                 empty($sidePanels['bookmarks']) ? null : ['bookmarks-panel', ['preload' => true]],
@@ -120,6 +122,7 @@ if (substr($currentAction, 0, 6) === 'admin_') {
                 ['tom-select.complete.min', ['preload' => true]],
                 ['tag-chips', ['preload' => true]],
                 ['value-address', ['preload' => true]],
+                ['enrichment-extension-import', ['preload' => true]],
             ];
         } else {
             $css = [

@@ -166,26 +166,33 @@ if ($isImport) {
 } else {
     $eyebrow = $type === 'Cortex' ? __('Cortex') : __('Enrichment');
 }
+// Results that cannot go into this event go to an extension the user's
+// organisation owns (EventsController::queryEnrichment).
+$toExtension = !$isAi && !$isImport && !empty($extensionImport);
+$extendedIds = $this->request->params['named']['extendedIds'] ?? '';
 if ($isAi) {
     $backOnclick = sprintf("openModal('%s', 'md');", h(!empty($backUrl) ? $backUrl : $baseurl . '/events/aiExtractIndicators/' . $eventId));
 } elseif ($isImport) {
     $backOnclick = sprintf("openModalChained('%s%s');", $baseurl, h($backPath));
 } else {
     $backOnclick = sprintf(
-        "openModal('%s/events/queryEnrichment/%s/0/%s/%s');",
-        $baseurl, h($sourceId), h($backType), h($backModel)
+        "openModal('%s/events/queryEnrichment/%s/0/%s/%s%s');",
+        $baseurl, h($sourceId), h($backType), h($backModel),
+        $extendedIds === '' ? '' : '/extendedIds:' . h(rawurlencode($extendedIds))
     );
 }
+$headerTitle = $isAi ? __('Extracted indicators') : ($isImport ? __('Import results') : __('Enrichment results'));
 ?>
 <?= $this->element('genericElementsBS5/Forms/modal_header', [
     'accent' => $accent,
-    'eyebrow' => $eyebrow,
-    'title' => $isAi
-        ? __('Extracted indicators')
-        : ($isImport ? __('Import results') : __('Enrichment results')),
-    'description' => $isAi
-        ? __('Event #%s — what the AI module read out of the event reports; remove anything wrong, then import.', h($eventId))
-        : __('Event') . ': #' . h($eventId),
+    'eyebrow' => $toExtension ? h($eyebrow) : $eyebrow,
+    'title' => $toExtension ? h($headerTitle) : $headerTitle,
+    'description' => $toExtension
+        ? $this->element('Events/ExtensionImport/origin', ['extensionImport' => $extensionImport])
+        : ($isAi
+            ? __('Event #%s — what the AI module read out of the event reports; remove anything wrong, then import.', h($eventId))
+            : __('Event') . ': #' . h($eventId)),
+    'escape' => !$toExtension,
     'titleIcon' => $isAi
         ? 'fas fa-robot'
         : ($isImport ? 'fas fa-file-import' : 'fas fa-wand-magic-sparkles'),
@@ -221,7 +228,18 @@ if ($isAi) {
     echo $this->Form->input('data', ['type' => 'hidden', 'value' => json_encode($event)]);
     echo $this->Form->input('JsonObject', ['type' => 'text', 'label' => false, 'div' => false, 'id' => 'ResolvedJsonObject', 'value' => '', 'style' => 'display:none;']);
     echo $this->Form->input('default_comment', ['type' => 'text', 'label' => false, 'div' => false, 'value' => $importComment, 'style' => 'display:none;']);
+    if ($toExtension) {
+        // Text inputs hidden by style: a hidden input's value is locked by the form token.
+        foreach (['extension', 'extension_event', 'extension_tags'] as $field) {
+            echo $this->Form->input($field, ['type' => 'text', 'label' => false, 'div' => false, 'value' => '', 'style' => 'display:none;', 'autocomplete' => 'off']);
+        }
+        echo $this->Form->input('origin', ['type' => 'text', 'label' => false, 'div' => false, 'style' => 'display:none;', 'autocomplete' => 'off',
+            'value' => json_encode(['model' => $extensionImport['origin']['model'], 'id' => $extensionImport['origin']['id']])]);
+    }
     echo $this->Form->end();
+    if ($toExtension) {
+        echo $this->element('Events/ExtensionImport/data', ['extensionImport' => $extensionImport, 'distributions' => $distributions]);
+    }
     ?>
 
     <!-- event-level tags carried for the payload (read-only) -->
@@ -480,16 +498,22 @@ if ($isAi) {
 
     <?= $this->element('genericElementsBS5/Forms/modal_footer', [
         'accent' => $accent,
-        'hint' => $isAi
-            ? __('Remove anything wrong, then import into event #%s; every element carries the ai-computer-assisted tags', $eventId)
-            : __('Review and remove anything you don\'t want, then import into event #%s', $eventId),
+        'hint' => $toExtension
+            ? __('Nothing is written to %s\'s event.', $extensionImport['base']['orgc']['name'])
+            : ($isAi
+                ? __('Remove anything wrong, then import into event #%s; every element carries the ai-computer-assisted tags', $eventId)
+                : __('Review and remove anything you don\'t want, then import into event #%s', $eventId)),
         'buttons' => [[
             'label' => __('Back'),
             'icon' => 'fas fa-arrow-left',
             'attrs' => ['onclick' => $backOnclick],
         ]],
         'submit' => [
-            'label' => __('Import'),
+            'label' => !$toExtension
+                ? __('Import')
+                : ($extensionImport['selected'] === 'new'
+                    ? __('Import into a new extension')
+                    : __('Import into extension #%s', $extensionImport['selected'])),
             'id' => 'omResolveSubmit',
             'type' => 'button',
             'class' => 'btn-event text-white',
@@ -504,6 +528,8 @@ if ($isAi) {
     var form = document.getElementById('resolvedMispForm');
     var root = document.getElementById('omResolveRoot');
     if (!form || !root) { return; }
+    var container = root.parentElement;
+    var toExtension = !!window.EnrichmentExtensionImport && !!form.querySelector('[name="data[Event][extension]"]');
 
     form.addEventListener('submit', function (e) { e.preventDefault(); });
 
@@ -767,9 +793,17 @@ if ($isAi) {
             body: new FormData(form),
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
-        .then(function (r) { return r.text(); })
-        .then(function () { returnToEventView(EVENT_ID); })
-        .catch(function () { submitBtn.disabled = false; });
+        .then(function (r) {
+            // Into an extension the answer says what landed: the modal reports it.
+            if (toExtension) { return EnrichmentExtensionImport.answered(container, r); }
+            return r.text().then(function () { returnToEventView(EVENT_ID); });
+        })
+        .catch(function () {
+            if (toExtension) { EnrichmentExtensionImport.failed(container); }
+            submitBtn.disabled = false;
+        });
     });
+
+    if (toExtension) { EnrichmentExtensionImport.mount(container); }
 })();
 </script>

@@ -67,8 +67,20 @@ class ExtensionImportTest extends TestCase
         $this->assertSame([
             'id' => 21, 'uuid' => 'e1000000-0000-4000-8000-000000000021', 'info' => 'Extension 21', 'timestamp' => 300,
             'published' => true, 'attribute_count' => 21, 'distribution' => 1, 'sharing_group_id' => null,
-            'merged' => false, 'tags' => [],
+            'sharing_group_name' => null, 'merged' => false, 'tags' => [],
         ], $choice['candidates'][0]);
+    }
+
+    public function testACandidateSharedWithAGroupNamesIt()
+    {
+        $event = $this->event();
+        $this->addExtension($event, 20, 100, ['distribution' => 4, 'sharing_group_id' => 6]);
+        $this->addExtension($event, 21, 200, ['distribution' => 4, 'sharing_group_id' => 9]);
+
+        $candidates = array_column($this->choice($event)['candidates'], null, 'id');
+
+        $this->assertSame([6, 'Telcos'], [$candidates[20]['sharing_group_id'], $candidates[20]['sharing_group_name']]);
+        $this->assertSame([9, null], [$candidates[21]['sharing_group_id'], $candidates[21]['sharing_group_name']]);
     }
 
     public function testTheExtensionMergedIntoTheViewIsSelected()

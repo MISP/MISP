@@ -102,6 +102,9 @@ class ExtensionImportSharingGroups extends ExtensionEnrichmentSharingGroups
 
     public function find($type, $options = [])
     {
+        if ($type === 'list') {
+            return array_intersect_key($this->names, array_flip((array)$options['conditions']['SharingGroup.id']));
+        }
         $id = (int)$options['conditions']['SharingGroup.id'];
         return isset($this->names[$id]) ? ['SharingGroup' => ['name' => $this->names[$id]]] : [];
     }
