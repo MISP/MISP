@@ -5,6 +5,13 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../Vendor/autoload.php';
 require_once __DIR__ . '/../Lib/Tools/FeedOverlap.php';
 
+if (!function_exists('__')) {
+    function __($singular, ...$args)
+    {
+        return $args ? vsprintf($singular, $args) : $singular;
+    }
+}
+
 class FeedOverlapTest extends TestCase
 {
     public function testSummaryDistinguishesFeedAndServerWithTheSameId()
@@ -66,5 +73,13 @@ class FeedOverlapTest extends TestCase
         $this->assertCount(10, $comparison['topPairs']);
         $this->assertSame(['left' => 'F24', 'right' => 'F25', 'shared' => 9], $comparison['topPairs'][0]);
         $this->assertSame([9], $comparison['matrix'][23]);
+    }
+
+    public function testPercentageLabelRoundsLikeTheMatrix()
+    {
+        $this->assertSame('13%', FeedOverlap::percentageLabel(1296, 10000));
+        $this->assertSame('12.9%', FeedOverlap::percentageLabel(1294, 10000));
+        $this->assertSame('50%', FeedOverlap::percentageLabel(1, 2));
+        $this->assertSame('0.1%', FeedOverlap::percentageLabel(1, 1000));
     }
 }

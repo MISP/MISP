@@ -2013,11 +2013,14 @@ class Feed extends AppModel
         return $cached;
     }
 
-    public function feedOverlapSummary($limited = false): array
+    /**
+     * @return array|null null when the feed cache cannot be reached
+     */
+    public function feedOverlapSummary($limited = false): ?array
     {
         $redis = $this->setupRedis();
         if ($redis === false) {
-            return FeedOverlap::summarise([], []);
+            return null;
         }
         [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
         return FeedOverlap::summarise(

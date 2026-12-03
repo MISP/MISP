@@ -76,8 +76,9 @@ class FeedOverlap
         if ($percentage > 99.9 && $percentage < 100) {
             return __('>99.9%');
         }
-        return $percentage == round($percentage)
-            ? __('%s%%', number_format($percentage))
-            : __('%s%%', number_format($percentage, 1));
+        $rounded = round($percentage, 1);
+        return $rounded == round($rounded)
+            ? __('%s%%', number_format($rounded))
+            : __('%s%%', number_format($rounded, 1));
     }
 }

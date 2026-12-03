@@ -9,7 +9,17 @@ $this->set('headerActions', [[
     'icon' => 'arrow-left',
     'url' => $baseurl . '/feeds/index',
 ]]);
-echo $this->Html->css('feed-overlap');
+
+if ($comparison === null): ?>
+    <div class="container-fluid px-3 px-md-4 pb-4">
+        <div class="alert alert-warning" role="alert">
+            <?= __('The feed cache is currently unavailable.') ?>
+        </div>
+    </div>
+    <?php return;
+endif;
+
+echo $this->element('genericElements/assetLoader', ['css' => ['feed-overlap']]);
 
 $sources = $comparison['sources'];
 $sourceCount = count($sources);
@@ -269,6 +279,6 @@ uasort($rankedSources, function ($a, $b) {
                 </div>
             </div>
         </section>
-        <?= $this->Html->script('feed-overlap') ?>
+        <?= $this->element('genericElements/assetLoader', ['js' => ['feed-overlap']]) ?>
     <?php endif; ?>
 </div>
