@@ -53,8 +53,8 @@ if (!empty($syncOrg)) {
 
 // The Assessment card is drawn as on the event view.
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['event-overview', 'sharing-group-view'],
-    'js' => ['event-overview'],
+    'css' => ['event-overview', 'sharing-group-view', 'org-peek'],
+    'js' => ['event-overview', 'org-peek'],
 ]);
 
 echo $this->element('genericElementsBS5/Layout/view_layout', [

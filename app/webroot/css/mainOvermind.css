@@ -424,6 +424,7 @@ html.ig-so-docked:not(.ig-so-left) #flashOverlay {
     max-height: 60vh;
 }
 
+
 .table-scroll td {
     overflow-wrap:break-word;
     word-break: break-word; /* legacy WebKit/Safari fallback */
@@ -1236,6 +1237,20 @@ th .sort-icon::before {
 
 
 /* view_layout's tab strip: an edge-to-edge band that pins under the navbar */
+/* view_layout `bands`: a band's columns end level, the last card of each
+   growing into the band's spare height, so the next band starts level. */
+@media (min-width: 992px) {
+    .ov-band-col { display: flex; flex-direction: column; }
+    .ov-band-fill { flex: 1 1 auto; display: flex; flex-direction: column; }
+    .ov-band-fill > .card,
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { flex: 1 1 auto; }
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { display: flex; flex-direction: column; }
+    .ov-band-fill > .ajax-card > .card,
+    .ov-band-fill > .ajax-tab-content > .card { flex: 1 1 auto; }
+}
+
 .ov-view-tabs {
     position: sticky;
     top: 56px;

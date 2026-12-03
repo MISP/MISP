@@ -7,7 +7,7 @@
  * One row per organisation: its name, its users (when the reader may see the
  * organisation index), the events it created in this group and its
  * membership. Its id, UUID and profile are in the card its name opens on
- * hover (sharing-group-view.css .sgm-peek).
+ * hover (Badges/organisation_peek).
  */
 $sharingGroup = $sg['SharingGroup'] ?? [];
 $listed = isset($sg['SharingGroupOrg']);
@@ -27,15 +27,6 @@ $cardHeader = function ($title, $subtitle, $extra = '') {
         h($title),
         $subtitle,
         $extra
-    );
-};
-$pill = function ($icon, $text, $class, $title = '') {
-    return sprintf(
-        '<span class="badge rounded-pill fw-normal flex-shrink-0 %s"%s><i class="%s me-1"></i>%s</span>',
-        $class,
-        $title === '' ? '' : ' title="' . h($title) . '"',
-        h($icon),
-        h($text)
     );
 };
 
@@ -179,37 +170,11 @@ if ($total > 0) {
                             data-extend="<?= $row['extend'] ? '1' : '0' ?>"
                             data-text="<?= h(mb_strtolower($haystack)) ?>">
                             <td class="sgm-org">
-                                <span class="sgm-peek-ref" data-sgm-peek>
-                                    <?= $this->element('genericElementsBS5/Badges/organisation', ['org' => $org]) ?>
-                                    <template>
-                                        <div class="sgm-peek">
-                                            <div class="sgm-peek-head">
-                                                <span class="sgm-peek-tile"><?= $this->EventIndex->orgTile($org, 36) ?></span>
-                                                <div class="min-w-0">
-                                                    <a class="sgm-peek-name" href="<?= h($baseurl . '/organisations/view/' . $row['id']) ?>"><?= h($org['name'] ?? '') ?></a>
-                                                    <div class="sgm-peek-meta">
-                                                        <span><i class="fas <?= $row['local'] ? 'fa-house' : 'fa-globe' ?>"></i><?= $row['local'] ? __('Local') : __('Remote') ?></span>
-                                                        <?php if ($profile['nationality'] !== ''): ?>
-                                                            <span class="d-inline-flex align-items-center gap-1">
-                                                                <?= empty($profile['country_code']) ? '<i class="fas fa-flag"></i>' : $this->Icon->countryFlag($profile['country_code'], $profile['nationality']) ?>
-                                                                <?= h($profile['nationality']) ?>
-                                                            </span>
-                                                        <?php endif; ?>
-                                                        <?php if (!empty($profileLine)): ?>
-                                                            <span><i class="fas fa-industry"></i><?= h(implode(' · ', $profileLine)) ?></span>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="sgm-peek-id">
-                                                <?= $this->element('genericElementsBS5/Badges/identity_pill', [
-                                                    'id' => $row['id'],
-                                                    'uuid' => $org['uuid'] ?? '',
-                                                ]) ?>
-                                            </div>
-                                        </div>
-                                    </template>
-                                </span>
+                                <?= $this->element('genericElementsBS5/Badges/organisation_peek', [
+                                    'org' => $org,
+                                    'local' => $row['local'],
+                                    'profile' => $profile,
+                                ]) ?>
                             </td>
                             <?php if ($showUsers): ?>
                                 <td class="text-end text-nowrap sgm-num">
@@ -233,17 +198,15 @@ if ($total > 0) {
                             </td>
                             <td>
                                 <div class="d-flex flex-wrap gap-1">
-                                    <?= $row['local']
-                                        ? $pill('fas fa-house', __('Local'), 'text-bg-success')
-                                        : $pill('fas fa-globe', __('Remote'), 'border bg-body text-body-secondary') ?>
+                                    <?= $this->element('genericElementsBS5/Badges/membership_pill', ['origin' => $row['local'] ? 'local' : 'remote']) ?>
                                     <?php if ($row['owner']): ?>
-                                        <?= $pill('fas fa-crown', __('Creator'), 'bg-primary-subtle text-primary-emphasis border border-primary-subtle', __('Created this sharing group')) ?>
+                                        <?= $this->element('genericElementsBS5/Badges/membership_pill', ['icon' => 'fas fa-crown', 'text' => __('Creator'), 'tone' => 'primary', 'title' => __('Created this sharing group')]) ?>
                                     <?php endif; ?>
                                     <?php if ($row['extend']): ?>
-                                        <?= $pill('fas fa-user-plus', __('Can extend'), 'border bg-body text-body-secondary', __('Can add organisations and instances to this group')) ?>
+                                        <?= $this->element('genericElementsBS5/Badges/membership_pill', ['icon' => 'fas fa-user-plus', 'text' => __('Can extend'), 'title' => __('Can add organisations and instances to this group')]) ?>
                                     <?php endif; ?>
                                     <?php if ($row['you']): ?>
-                                        <?= $pill('fas fa-circle-user', __('You'), 'border bg-body text-body-secondary', __('Your organisation')) ?>
+                                        <?= $this->element('genericElementsBS5/Badges/membership_pill', ['icon' => 'fas fa-circle-user', 'text' => __('You'), 'title' => __('Your organisation')]) ?>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -374,90 +337,6 @@ if ($total > 0) {
         });
     });
 
-    /*
-     * A member's card, opened by hovering (or focusing) its name: it stays
-     * open while the pointer is on it, so the id and UUID can be copied.
-     */
-    if (window.sgmPeekBound) {
-        return;
-    }
-    window.sgmPeekBound = true;
-    var REF = '[data-sgm-peek]';
-    var POP = '.sgm-peek-popover';
-    var current = null;
-    var openTimer = null;
-    var closeTimer = null;
-
-    function show(ref) {
-        clearTimeout(closeTimer);
-        if (current === ref) return;
-        hide();
-        var tpl = ref.querySelector('template');
-        var popover = bootstrap.Popover.getOrCreateInstance(ref, {
-            trigger: 'manual',
-            html: true,
-            animation: false,
-            // Below the name, so it never hides the row's own figures.
-            placement: 'bottom',
-            fallbackPlacements: ['top'],
-            container: 'body',
-            customClass: 'ev-peek-popover sgm-peek-popover',
-            popperConfig: function (config) {
-                config.modifiers.push({ name: 'preventOverflow', options: { padding: 8 } });
-                return config;
-            },
-            // An element is placed as is, past the sanitizer: it is the server's markup.
-            content: function () { return tpl.content.firstElementChild.cloneNode(true); },
-        });
-        current = ref;
-        ref.classList.add('is-open');
-        popover.show();
-    }
-
-    function hide() {
-        if (!current) return;
-        var ref = current;
-        current = null;
-        ref.classList.remove('is-open');
-        var popover = bootstrap.Popover.getInstance(ref);
-        if (popover) popover.hide();
-    }
-
-    function closeSoon() {
-        clearTimeout(openTimer);
-        clearTimeout(closeTimer);
-        closeTimer = setTimeout(hide, 200);
-    }
-
-    document.addEventListener('mouseover', function (event) {
-        var target = event.target && event.target.closest ? event.target : null;
-        if (!target) return;
-        var ref = target.closest(REF);
-        if (ref) {
-            clearTimeout(closeTimer);
-            clearTimeout(openTimer);
-            openTimer = setTimeout(function () { show(ref); }, current ? 0 : 150);
-            return;
-        }
-        if (current && target.closest(POP)) clearTimeout(closeTimer);
-    });
-    document.addEventListener('mouseout', function (event) {
-        var from = event.target && event.target.closest ? event.target.closest(REF + ', ' + POP) : null;
-        if (!from) return;
-        if (event.relatedTarget && from.contains(event.relatedTarget)) return;
-        closeSoon();
-    });
-    document.addEventListener('focusin', function (event) {
-        var ref = event.target && event.target.closest ? event.target.closest(REF) : null;
-        if (ref) {
-            show(ref);
-        } else if (current && !(event.target.closest && event.target.closest(POP))) {
-            hide();
-        }
-    });
-    document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') hide();
-    });
 })();
 </script>
 <?php endif; ?>

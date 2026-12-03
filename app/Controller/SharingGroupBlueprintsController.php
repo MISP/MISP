@@ -167,20 +167,42 @@ class SharingGroupBlueprintsController extends AppController
         $this->set('id', $id);
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'viewMG'));
         $this->__setRuleVocabulary();
+        $generatedId = $this->viewVars['data']['SharingGroup']['id'] ?? null;
+        $generatedMemberIds = null;
+        if (!empty($generatedId)) {
+            $generatedMemberIds = array_values(array_filter(array_map('intval', $this->SharingGroupBlueprint->SharingGroup->SharingGroupOrg->find('column', [
+                'conditions' => ['SharingGroupOrg.sharing_group_id' => $generatedId],
+                'fields' => ['SharingGroupOrg.org_id'],
+            ])), function ($orgId) {
+                return $orgId > 0;
+            }));
+        }
+        $this->set('generatedMemberIds', $generatedMemberIds);
+        $this->set('generatedMemberCount', $generatedMemberIds === null ? null : count($generatedMemberIds));
+        $this->set('ruleFacts', $this->SharingGroupBlueprint->ruleFacts($this->viewVars['data'], $this->__ownerUser($this->viewVars['data'])));
+        $Organisation = $this->SharingGroupBlueprint->SharingGroup->Organisation;
+        $countryCodes = [];
         try {
             $orgIds = $this->__matchingOrgIds($this->viewVars['data']);
-            $matchingOrgs = empty($orgIds) ? [] : $this->SharingGroupBlueprint->SharingGroup->Organisation->find('all', [
+            $matchingOrgs = empty($orgIds) ? [] : $Organisation->find('all', [
                 'recursive' => -1,
                 'fields' => ['id', 'uuid', 'name', 'sector', 'type', 'nationality', 'local'],
                 'conditions' => ['id' => $orgIds],
                 'order' => ['Organisation.name'],
             ]);
+            foreach ($matchingOrgs as $org) {
+                $nationality = trim((string)$org['Organisation']['nationality']);
+                if ($nationality !== '' && !array_key_exists($nationality, $countryCodes)) {
+                    $countryCodes[$nationality] = $Organisation->getCountryCode($nationality);
+                }
+            }
             $this->set('matchingOrgs', $matchingOrgs);
             $this->set('matchingOrgCount', count($matchingOrgs));
         } catch (Exception $e) {
             $this->set('matchingOrgs', null);
             $this->set('matchingOrgCount', null);
         }
+        $this->set('countryCodes', $countryCodes);
     }
 
     /**
@@ -192,17 +214,27 @@ class SharingGroupBlueprintsController extends AppController
      */
     private function __matchingOrgIds(array $sharingGroupBlueprint)
     {
-        $creator = [
-            'Role' => [
-                'perm_site_admin' => false
-            ],
-            'org_id' => $sharingGroupBlueprint['SharingGroupBlueprint']['org_id'],
-            'id' => 1
-        ];
+        $creator = $this->__ownerUser($sharingGroupBlueprint);
         $rules = $sharingGroupBlueprint['SharingGroupBlueprint']['rules'];
         $sharingGroupBlueprint['SharingGroupBlueprint']['rules'] = json_encode(json_decode($rules, true));
         $result = $this->SharingGroupBlueprint->evaluateSharingGroupBlueprint($sharingGroupBlueprint, $creator);
         return array_values(array_unique($result['orgs'] ?? []));
+    }
+
+    /**
+     * The blueprint's owner organisation as a plain user, the way a run
+     * evaluates its rules.
+     *
+     * @param array $sharingGroupBlueprint
+     * @return array
+     */
+    private function __ownerUser(array $sharingGroupBlueprint)
+    {
+        return [
+            'Role' => ['perm_site_admin' => false],
+            'org_id' => $sharingGroupBlueprint['SharingGroupBlueprint']['org_id'],
+            'id' => 1,
+        ];
     }
 
     /**

@@ -320,6 +320,109 @@ class SharingGroupBlueprint extends AppModel
         return [];
     }
 
+    /**
+     * What the rules card says beside the rules: how many organisations each
+     * top-level condition selects, evaluated as $user, and what each value a
+     * filter names stands for.
+     *
+     * @param array $sharingGroupBlueprint
+     * @param array $user
+     * @return array ['branches' => [key => int|null], 'values' => [filter => [lowercased value => facts]]]
+     */
+    public function ruleFacts(array $sharingGroupBlueprint, array $user)
+    {
+        $facts = ['branches' => [], 'values' => []];
+        $rules = json_decode((string)$sharingGroupBlueprint['SharingGroupBlueprint']['rules'], true);
+        if (!is_array($rules)) {
+            return $facts;
+        }
+        foreach ($rules as $key => $value) {
+            try {
+                $orgs = $this->__recursiveEvaluate($user, [$key => $value], 'OR')['orgs'] ?? [];
+                $facts['branches'][$key] = count(array_filter(array_unique(array_map('intval', $orgs)), function ($id) {
+                    return $id > 0;
+                }));
+            } catch (Exception $e) {
+                $facts['branches'][$key] = null;
+            }
+        }
+
+        $named = [];
+        $collect = function (array $node) use (&$collect, &$named) {
+            foreach ($node as $key => $value) {
+                if (in_array($key, $this->operands, true)) {
+                    if (is_array($value)) {
+                        $collect($value);
+                    }
+                    continue;
+                }
+                foreach ((array)$value as $item) {
+                    if (is_scalar($item) && (string)$item !== '') {
+                        $named[$key][] = (string)$item;
+                    }
+                }
+            }
+        };
+        $collect($rules);
+
+        $Organisation = $this->SharingGroup->Organisation;
+        foreach ($this->validFilters['org'] as $filter => $column) {
+            if (empty($named[$filter])) {
+                continue;
+            }
+            $values = array_values(array_unique($named[$filter]));
+            if (in_array($column, ['id', 'uuid', 'name'], true)) {
+                $orgs = $Organisation->find('all', [
+                    'recursive' => -1,
+                    'conditions' => ['Organisation.' . $column => $values],
+                    'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name', 'Organisation.local'],
+                ]);
+                foreach ($orgs as $org) {
+                    $facts['values'][$filter][mb_strtolower((string)$org['Organisation'][$column])] = ['org' => $org['Organisation']];
+                }
+                continue;
+            }
+            $counts = $Organisation->find('all', [
+                'recursive' => -1,
+                'conditions' => ['Organisation.' . $column => $values],
+                'fields' => ['Organisation.' . $column, 'COUNT(Organisation.id) AS org_count'],
+                'group' => ['Organisation.' . $column],
+            ]);
+            foreach ($counts as $count) {
+                $stored = (string)$count['Organisation'][$column];
+                $facts['values'][$filter][mb_strtolower($stored)] = [
+                    'count' => (int)$count[0]['org_count'],
+                    'country_code' => $column === 'nationality' ? $Organisation->getCountryCode($stored) : null,
+                ];
+            }
+        }
+
+        foreach ($this->validFilters['sharing_group'] as $filter => $column) {
+            if (empty($named[$filter])) {
+                continue;
+            }
+            $sgs = $this->SharingGroup->find('all', [
+                'recursive' => -1,
+                'conditions' => ['SharingGroup.' . $column => array_values(array_unique($named[$filter]))],
+                'fields' => ['SharingGroup.id', 'SharingGroup.uuid', 'SharingGroup.name', 'SharingGroup.org_id'],
+                'contain' => ['SharingGroupOrg.org_id'],
+            ]);
+            foreach ($sgs as $sg) {
+                $orgIds = array_column($sg['SharingGroupOrg'], 'org_id');
+                $orgIds[] = $sg['SharingGroup']['org_id'];
+                $facts['values'][$filter][mb_strtolower((string)$sg['SharingGroup'][$column])] = [
+                    'sg' => ['id' => (int)$sg['SharingGroup']['id'], 'name' => $sg['SharingGroup']['name']],
+                    'count' => count(array_filter(array_unique(array_map('intval', $orgIds)), function ($id) {
+                        return $id > 0;
+                    })),
+                    // __evaluateSGLeaf() skips a group the evaluating organisation cannot see.
+                    'visible' => $this->SharingGroup->checkIfAuthorised($user, $sg['SharingGroup']['id']),
+                ];
+            }
+        }
+        return $facts;
+    }
+
     public function validateBlueprintPermissions($sg, $user)
     {
         if ($user['Role']['perm_site_admin']) {

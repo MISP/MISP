@@ -2,6 +2,7 @@
 /**
  * List body: compact rows of records. Shares draw a meter, and so do counts
  * when they differ; a badge on every row also draws a band, oldest first.
+ * Rows past `more.fold` stay folded until the footer opens them in place.
  */
 $rc = $this->RailCard;
 $rows = $card['rows'];
@@ -11,6 +12,8 @@ $countBars = count($counts) > 1 && count(array_unique($counts)) > 1;
 $allBadged = count($rows) > 1 && count(array_filter($rows, function ($row) {
     return in_array($row['badge']['tone'] ?? null, RailCardHelper::TONES, true);
 })) === count($rows);
+$fold = (int)($card['more']['fold'] ?? 0);
+$folding = $fold > 0 && count($rows) > $fold;
 ?>
 <?php if ($allBadged): ?>
     <div class="rcard-band" role="img" aria-label="<?= h(implode(', ', array_column(array_column($rows, 'badge'), 'label'))) ?>">
@@ -21,13 +24,17 @@ $allBadged = count($rows) > 1 && count(array_filter($rows, function ($row) {
     </div>
 <?php endif; ?>
 <ul class="rcard-rows">
-    <?php foreach ($rows as $row): ?>
+    <?php foreach ($rows as $i => $row): ?>
         <?php
         $hasShare = is_numeric($row['share']);
         $showIcon = !empty($row['icon']) && $row['icon'] !== $card['icon'];
         $meta = array_values(array_filter($row['meta'], 'strlen'));
+        $foldClass = '';
+        if ($folding) {
+            $foldClass = $i >= $fold ? ' rcard-row-folded' : ($i === $fold - 1 ? ' rcard-row-fold-edge' : '');
+        }
         ?>
-        <li class="rcard-row<?= $rc->toneClass($row['tone']) ?><?= $showIcon ? ' rcard-row-iconed' : '' ?>">
+        <li class="rcard-row<?= $rc->toneClass($row['tone']) ?><?= $showIcon ? ' rcard-row-iconed' : '' ?><?= $foldClass ?>">
             <?= $showIcon ? $rc->icon($row['icon']) : '' ?>
             <div class="rcard-row-main">
                 <?= $rc->link($row['href'], 'rcard-row-label', h($row['label']), $row['label']) ?>
@@ -80,7 +87,17 @@ $allBadged = count($rows) > 1 && count(array_filter($rows, function ($row) {
         </li>
     <?php endforeach; ?>
 </ul>
-<?php if (!empty($card['more'])): ?>
+<?php if ($folding): ?>
+    <div class="rcard-foot">
+        <details class="rcard-fold">
+            <summary class="rcard-more">
+                <span class="rcard-fold-closed"><?= h($card['more']['label']) ?></span>
+                <span class="rcard-fold-open"><?= __('Show fewer') ?></span>
+                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+            </summary>
+        </details>
+    </div>
+<?php elseif (!empty($card['more']) && !$fold): ?>
     <div class="rcard-foot">
         <?= $rc->link($card['more']['href'], 'rcard-more',
             h($card['more']['label']) . ' <i class="fas fa-chevron-right" aria-hidden="true"></i>') ?>

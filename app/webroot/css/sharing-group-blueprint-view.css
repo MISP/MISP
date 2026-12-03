@@ -1,0 +1,372 @@
+/* The sharing group blueprint view (SharingGroupBlueprints/View/*). */
+
+/* Rules: numbered conditions joined by "or" (sharingGroupBlueprints_general) */
+.sgb-conds {
+    --sgb-num: 1.75rem;
+    --sgb-pad: .875rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+.sgb-cond {
+    display: grid;
+    grid-template-columns: var(--sgb-num) minmax(0, 1fr) auto;
+    column-gap: .75rem;
+    align-items: start;
+    padding: .7rem var(--sgb-pad);
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    background: var(--bs-body-bg);
+}
+.sgb-cond-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--sgb-num);
+    height: var(--sgb-num);
+    border-radius: 50%;
+    font-size: .8rem;
+    font-weight: 700;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+.sgb-cond-main { min-width: 0; }
+.sgb-cond-count {
+    min-width: 4.5rem;
+    text-align: right;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+.sgb-cond-count strong { display: block; font-size: 1.1rem; color: var(--bs-emphasis-color); }
+.sgb-cond-count span { font-size: .7rem; color: var(--bs-secondary-color); }
+.sgb-cond-count.is-none strong { color: var(--bs-tertiary-color); }
+
+/* The "or" between two conditions, on a line from one number to the next. */
+.sgb-or {
+    position: relative;
+    height: 1.6rem;
+    margin-left: calc(var(--sgb-pad) + var(--sgb-num) / 2 - 1px);
+    border-left: 2px dashed var(--bs-border-color);
+}
+.sgb-or span {
+    position: absolute;
+    top: 50%;
+    left: .7rem;
+    transform: translateY(-50%);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+
+/* One filter: what it looks at, then the values it names. */
+.sgb-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem .5rem;
+    min-height: var(--sgb-num);
+    font-size: .85rem;
+}
+.sgb-line-icon { width: 1.1rem; text-align: center; color: var(--bs-secondary-color); }
+.sgb-line-field { font-weight: 600; color: var(--bs-emphasis-color); }
+.sgb-line-verb { color: var(--bs-secondary-color); }
+.sgb-line-key {
+    margin-left: auto;
+    font-size: .68rem;
+    color: var(--bs-tertiary-color);
+}
+.sgb-line.is-problem { color: var(--bs-warning-text-emphasis); }
+.sgb-line.is-problem .sgb-line-icon { color: inherit; }
+
+.sgb-chips { display: inline-flex; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+.sgb-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    max-width: 100%;
+    padding: .1rem .55rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+    font-size: .78rem;
+    line-height: 1.5;
+    color: var(--bs-emphasis-color);
+    text-decoration: none;
+    white-space: nowrap;
+}
+a.sgb-chip:hover,
+a.sgb-chip:focus-visible { border-color: var(--bs-primary); color: var(--bs-link-color); }
+.sgb-chip > i { font-size: .85em; color: var(--bs-secondary-color); }
+.sgb-chip img { height: 12px !important; border-radius: 2px; }
+.sgb-chip-tile { display: inline-flex; }
+.sgb-chip-tile > .dk-logo { width: 16px; height: 16px; border-radius: 50%; font-size: 7px; }
+.sgb-chip-tile > .dk-logo img { max-width: 16px; max-height: 16px; height: auto !important; }
+.sgb-chip-count {
+    padding-left: .4rem;
+    border-left: 1px solid var(--bs-border-color);
+    font-size: .7rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+.sgb-chip.is-void { border-style: dashed; background: transparent; color: var(--bs-secondary-color); }
+.sgb-chip.is-warn {
+    border-color: var(--bs-warning-border-subtle);
+    background: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+.sgb-chip.is-warn > i { color: inherit; }
+
+/* A branch: what its lines combine into, then the lines on a rail. */
+.sgb-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem .5rem;
+    min-height: var(--sgb-num);
+}
+.sgb-op { padding: .1rem .55rem; border-radius: .4rem; font-size: .8rem; font-weight: 700; }
+.sgb-op-and { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+.sgb-op-or { background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.sgb-op-not { background: var(--bs-danger-bg-subtle); color: var(--bs-danger-text-emphasis); }
+.sgb-group-hint { font-size: .75rem; color: var(--bs-secondary-color); }
+.sgb-group-body {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    margin: .3rem 0 0 .6rem;
+    padding-left: .85rem;
+    border-left: 2px solid var(--sgb-rail, var(--bs-border-color));
+}
+.sgb-group-and > .sgb-group-body { --sgb-rail: var(--bs-primary-border-subtle); }
+.sgb-group-or > .sgb-group-body { --sgb-rail: var(--bs-info-border-subtle); }
+.sgb-group-not > .sgb-group-body { --sgb-rail: var(--bs-danger-border-subtle); }
+.sgb-group-not .sgb-chip:not(.is-void):not(.is-warn) { border-color: var(--bs-danger-border-subtle); }
+
+/* Selected organisations (sharingGroupBlueprints_orgs_card) */
+.sgb-country { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.sgb-country img { height: 12px !important; border-radius: 2px; }
+.sgb-profile i { margin-right: .35rem; font-size: .9em; color: var(--bs-tertiary-color); }
+
+/* Sharing group rail card (SharingGroupBlueprints/Rail/result), in the
+   sharing group distribution level's colours (--sgbr-tint/ink/line). */
+.sgbr {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: .875rem;
+    min-width: 0;
+}
+.sgbr-id {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .625rem .75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    background: linear-gradient(135deg, var(--sgbr-tint), transparent 75%);
+    color: inherit;
+    text-decoration: none;
+}
+.sgbr-id:hover,
+.sgbr-id:focus-visible { border-color: var(--sgbr-line); }
+.sgbr-id-tile {
+    flex: 0 0 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: .6rem;
+    background: var(--bs-body-bg);
+    box-shadow: inset 0 0 0 1px var(--sgbr-line);
+    color: var(--sgbr-ink);
+    font-size: 1.15rem;
+}
+.sgbr-id-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.sgbr-id-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--bs-emphasis-color);
+}
+.sgbr-id:hover .sgbr-id-name { color: var(--bs-link-color); }
+.sgbr-id-meta { font-size: .75rem; color: var(--bs-secondary-color); }
+.sgbr-id-go { flex: none; font-size: .7rem; color: var(--bs-tertiary-color); }
+
+.sgbr-fact + .sgbr-fact { padding-top: .875rem; border-top: 1px solid var(--bs-border-color); }
+.sgbr-fact-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+.sgbr-fact-label {
+    font-size: .6875rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.sgbr-fact-num {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--bs-emphasis-color);
+    font-variant-numeric: tabular-nums;
+}
+.sgbr-fact-none { font-size: .8125rem; color: var(--bs-secondary-color); }
+
+/* Organisations as overlapping round tiles, then local / remote. */
+.sgbr-tiles { display: flex; align-items: center; padding-left: 4px; }
+.sgbr-tile,
+.sgbr-tile-more {
+    flex: none;
+    margin-left: -4px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--bs-body-bg);
+}
+.sgbr-tile { display: inline-flex; transition: transform .12s ease; }
+.sgbr-tile:hover,
+.sgbr-tile:focus-visible { position: relative; z-index: 1; transform: translateY(-2px); }
+.sgbr-tile > .dk-logo { width: 28px; height: 28px; border-radius: 50%; font-size: 10px; }
+.sgbr-tile > .dk-logo img { max-width: 28px; max-height: 28px; height: auto !important; }
+.sgbr-tile-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 .4rem;
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+    font-size: .7rem;
+    font-weight: 700;
+    color: var(--bs-secondary-color);
+}
+.sgbr-split { display: flex; gap: 2px; height: 6px; margin-top: .625rem; border-radius: 3px; overflow: hidden; }
+.sgbr-split > span { min-width: 3px; }
+.sgbr-split > .is-local,
+.sgbr-dot.is-local { background: var(--bs-success); }
+.sgbr-split > .is-remote,
+.sgbr-dot.is-remote { background: color-mix(in srgb, var(--bs-body-color) 28%, transparent); }
+.sgbr-legend { display: flex; gap: 1rem; margin-top: .375rem; font-size: .75rem; color: var(--bs-secondary-color); }
+.sgbr-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.sgbr-legend b { font-weight: 600; color: var(--bs-emphasis-color); }
+.sgbr-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+.sgbr-event {
+    display: flex;
+    align-items: baseline;
+    gap: .5rem;
+    padding: .4rem .6rem;
+    border-radius: .5rem;
+    background: var(--bs-tertiary-bg);
+    font-size: .8125rem;
+    color: var(--bs-body-color);
+    text-decoration: none;
+}
+.sgbr-event-id { flex: none; font-weight: 700; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.sgbr-event-info { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sgbr-event:hover .sgbr-event-info { color: var(--bs-link-color); text-decoration: underline; }
+.sgbr-event-when { flex: none; font-size: .75rem; color: var(--bs-secondary-color); }
+
+/* How the group stands against the rules: kept at the card's foot, above
+   the "If run now" card that details it. */
+.sgbr-step {
+    margin-top: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: .625rem;
+    padding: .625rem .75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .6rem;
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+}
+.sgbr-step.is-ok { border-color: var(--bs-success-border-subtle); background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.sgbr-step.is-warn { border-color: var(--bs-warning-border-subtle); background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.sgbr-step-icon {
+    flex: 0 0 1.375rem;
+    height: 1.375rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bs-secondary);
+    color: #fff;
+    font-size: .65rem;
+}
+.sgbr-step.is-ok .sgbr-step-icon { background: var(--bs-success); }
+.sgbr-step.is-warn .sgbr-step-icon { background: var(--bs-warning); color: #3d2e00; }
+.sgbr-step-text { min-width: 0; display: flex; flex-direction: column; gap: .2rem; font-size: .75rem; }
+.sgbr-step-text strong { font-size: .8125rem; line-height: 1.375rem; }
+.sgbr-step-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.sgbr-step-chip { padding: 0 .45rem; border-radius: 999px; background: var(--bs-body-bg); font-size: .7rem; font-weight: 600; }
+.sgbr-step-chip.is-add { color: var(--bs-success-text-emphasis); }
+.sgbr-step-chip.is-remove { color: var(--bs-danger-text-emphasis); }
+
+/* None yet, deleted or hidden: one state, centred in whatever height the card gets. */
+.sgbr-void {
+    margin-block: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem .25rem;
+    text-align: center;
+}
+.sgbr-void-mark {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    margin-bottom: .25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed var(--bs-border-color);
+    border-radius: 50%;
+    color: var(--bs-secondary-color);
+    font-size: 1.4rem;
+}
+.sgbr-void-mark.is-warn {
+    border-style: solid;
+    border-color: var(--bs-warning-border-subtle);
+    background: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+.sgbr-void-mark.is-muted { border-style: solid; background: var(--bs-tertiary-bg); }
+.sgbr-void-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+    box-shadow: 0 0 0 1px var(--bs-border-color);
+    font-size: .6rem;
+}
+.sgbr-void-title { font-size: .9375rem; font-weight: 700; color: var(--bs-emphasis-color); }
+.sgbr-void-text { max-width: 22rem; font-size: .8125rem; color: var(--bs-secondary-color); }
+.sgbr-void-join {
+    width: 100%;
+    margin: .25rem 0;
+    padding: .625rem .75rem;
+    border-radius: .6rem;
+    background: var(--bs-tertiary-bg);
+    text-align: left;
+}
+.sgbr-void-join .sgbr-fact-label { display: block; margin-bottom: .4rem; }
+.sgbr-void-join .sgbr-tile,
+.sgbr-void-join .sgbr-tile-more { box-shadow: 0 0 0 2px var(--bs-tertiary-bg); }

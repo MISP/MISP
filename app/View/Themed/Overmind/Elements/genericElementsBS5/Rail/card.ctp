@@ -20,7 +20,8 @@ if ($card['shape'] === 'status') {
 <section class="card shadow-sm mb-3 rcard-card rcard-shape-<?= h($card['shape']) ?>"
     aria-label="<?= h($card['title']) ?>" data-rail-card="<?= h($card['id']) ?>">
     <div class="rcard-head p-3 border-bottom">
-        <div class="rcard-tile rounded-2<?= $this->RailCard->toneClass($state, 'rcard-tile-') ?>">
+        <div class="rcard-tile rounded-2<?= $this->RailCard->toneClass($state, 'rcard-tile-') ?>"<?=
+            $state === null && !empty($card['tint']) ? ' style="' . h('background:' . $card['tint']['bg'] . ';color:' . $card['tint']['fg']) . '"' : '' ?>>
             <?= $this->RailCard->icon($card['icon']) ?>
         </div>
         <div class="rcard-title fw-bold lh-1"><?= h($card['title']) ?></div>

@@ -1,43 +1,8 @@
-/* The sharing group view: the member list's hover card and the Instances route. */
+/* The sharing group view: the member list and the Instances route. The
+   members' hover card is shared: org-peek.css. */
 
 /* Member organisations (SharingGroups/View/sharingGroups_members) */
 .sgm-num { font-variant-numeric: tabular-nums; }
-.sgm-peek-ref { display: inline-flex; max-width: 100%; min-width: 0; vertical-align: middle; }
-.sgm-peek-ref.is-open .org-id-name { text-decoration: underline; }
-
-/* Its card on hover, in the event peek's frame (event-peek.css .ev-peek-popover). */
-/* As wide as its widest line, so the id and UUID pill never spills out. */
-.sgm-peek-popover {
-    --bs-popover-max-width: calc(100vw - 16px);
-    width: max-content; max-width: calc(100vw - 16px);
-}
-.sgm-peek { display: flex; flex-direction: column; }
-.sgm-peek-head {
-    display: flex; align-items: center; gap: 11px;
-    padding: 12px 14px 11px;
-    border-radius: 11px 11px 0 0;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bs-primary) 6%, transparent), transparent);
-}
-.sgm-peek-tile { display: inline-flex; flex: none; }
-.sgm-peek-tile > .dk-logo { width: 36px; height: 36px; border-radius: 8px; }
-.sgm-peek-tile > .dk-logo img { max-width: 36px; max-height: 36px; }
-.sgm-peek-tile > .dk-logo.is-mono { font-size: .85rem; }
-.sgm-peek-name {
-    display: block; max-width: 22rem; font-size: .92rem; font-weight: 700; line-height: 1.28;
-    color: var(--bs-emphasis-color); text-decoration: none; overflow-wrap: anywhere;
-}
-.sgm-peek-name:hover { color: var(--bs-link-color); text-decoration: underline; }
-.sgm-peek-meta {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 3px;
-    font-size: .72rem; color: var(--bs-secondary-color);
-}
-.sgm-peek-meta i { margin-right: 4px; font-size: .9em; color: var(--bs-tertiary-color); }
-.sgm-peek-meta img { height: 11px !important; border-radius: 2px; }
-.sgm-peek-id {
-    padding: 10px 14px 12px;
-    border-top: 1px solid var(--bs-border-color-translucent);
-}
-.sgm-peek-id .ov-copy-target { white-space: nowrap; }
 
 /* Instances (SharingGroups/View/sharingGroups_instances): this instance, then a
    line down to each connected one. */

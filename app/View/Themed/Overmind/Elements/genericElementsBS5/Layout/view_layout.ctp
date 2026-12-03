@@ -127,6 +127,27 @@ $renderRow = function (array $group, $containerClass) use ($renderCard) {
 };
 
 /**
+ * One column of a band: its last card sits in a wrapper that takes the
+ * band's spare height, and the card grows with it (mainOvermind.css).
+ *
+ * @param array $cards
+ * @param string $containerClass As $renderCard
+ * @param string $before HTML that opens the column
+ * @return void
+ */
+$renderBandColumn = function (array $cards, $containerClass, $before = '') use (&$renderColumn) {
+    $cards = array_values(array_filter($cards));
+    $last = array_pop($cards);
+    echo $before;
+    $renderColumn($cards, $containerClass);
+    if ($last !== null) {
+        echo '<div class="ov-band-fill">';
+        $renderColumn([$last], $containerClass);
+        echo '</div>';
+    }
+};
+
+/**
  * A column's whole list, stacking cards and laying out row groups.
  *
  * @param array $cards
@@ -167,6 +188,11 @@ $renderColumn = function ($cards, $containerClass) use (
  *                          (stacked below xl, stretched to one height)
  *     top          array   cards in `left`'s shape, across both columns,
  *                          above them
+ *     bands        array   instead of `left` and `right`: horizontal bands,
+ *                          each ['left' => [...], 'right' => [...]] in those
+ *                          keys' shapes. A band's two columns end level, the
+ *                          last card of the shorter one growing to fill, so
+ *                          the next band's cards start level on both sides
  *   $ownership  array  for a record with a creator org and a distribution:
  *                      Cards/ownership_card's parameters; the card opens the
  *                      first tab's left column
@@ -296,6 +322,26 @@ $tabIconColour = function (array $tab) use ($entityIconColours) {
                 <?php if (!empty($tab['top'])): ?>
                     <?php $renderColumn($tab['top'], 'ajax-tab-content'); ?>
                 <?php endif; ?>
+                <?php if (!empty($tab['bands'])): ?>
+                    <?php foreach (array_values($tab['bands']) as $b => $band): ?>
+                        <?php
+                        $opening = '';
+                        if ($i === 0 && $b === 0 && !empty($ownership)) {
+                            $opening = $this->element('genericElementsBS5/Cards/ownership_card', $ownership);
+                        }
+                        ?>
+                        <div class="row ov-band">
+                            <div class="<?= !empty($band['right']) ? 'col-lg-9' : 'col-12' ?> ov-band-col">
+                                <?php $renderBandColumn($band['left'] ?? [], 'ajax-tab-content', $opening); ?>
+                            </div>
+                            <?php if (!empty($band['right'])): ?>
+                                <div class="col-lg-3 ov-band-col">
+                                    <?php $renderBandColumn($band['right'], 'ajax-card'); ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
                 <div class="row">
                     <!-- LEFT COLUMN -->
                     <div class="<?= !empty($tab['right']) ? 'col-lg-9' : 'col-12' ?>">
@@ -315,6 +361,7 @@ $tabIconColour = function (array $tab) use ($entityIconColours) {
                         </div>
                     <?php endif; ?>
                 </div>
+                <?php endif; ?>
             </div>
         <?php endforeach; ?>
     </div>

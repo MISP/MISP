@@ -17,10 +17,17 @@
  *   $distribution  int|null  0-5
  *   $sharingGroup  array     the sharing group at level 4 (`org_count` adds a chip)
  *   $reach         array     for a record that is itself a way to share (a
- *                            sharing group): what it reaches, drawn in the
- *                            distribution's place with that level's look:
- *                            ['level' => 0-5, 'label', 'meta' => [HTML],
- *                            'chips' => [['icon', 'text', 'title']]]
+ *                            sharing group, a blueprint's generated group):
+ *                            drawn in the distribution's place with that
+ *                            level's look: ['level' => 0-5, 'label',
+ *                            'meta' => [HTML], 'chips' => [['icon', 'text',
+ *                            'title']]], and optionally 'url' (the label
+ *                            links there), 'icon' (in place of the level's),
+ *                            'tone' (a Bootstrap colour: its subtle tile and
+ *                            emphasis text instead of the level's colours,
+ *                            for a state that is no level) and 'action'
+ *                            (['label', 'icon', 'modal' => url, 'danger',
+ *                            'iconOnly']: a button that opens url in the modal)
  *   $link          bool      link the organisations, user and sharing group
  *                            (default true; false for a remote record whose
  *                            ids mean nothing here)
@@ -93,8 +100,19 @@ if (!empty($reach)) {
         'label' => $reach['label'],
         'sub' => strip_tags(implode(' · ', $distributionMeta)),
     ] + $this->DistributionLevel->get($reach['level'] ?? 4);
+    if (!empty($reach['icon'])) {
+        $level['icon'] = $reach['icon'];
+    }
     $levelChips = $reach['chips'] ?? [];
 }
+$levelBg = $this->DistributionLevel->themed($level, 'bg');
+$levelFg = $this->DistributionLevel->themed($level, 'fg');
+if (in_array($reach['tone'] ?? null, ['primary', 'secondary', 'success', 'danger', 'warning', 'info'], true)) {
+    $levelBg = 'var(--bs-' . $reach['tone'] . '-bg-subtle)';
+    $levelFg = 'var(--bs-' . $reach['tone'] . '-text-emphasis)';
+}
+$levelUrl = $link && !empty($reach['url']) ? $reach['url'] : null;
+$levelAction = !empty($reach['action']['modal']) ? $reach['action'] : null;
 
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
@@ -234,6 +252,8 @@ if (!empty($outliers)) {
     /* The organisations' tiles (org-tile.css) at the card's sizes. */
     .ownership-org-tile > .dk-logo { width: 40px; height: 40px; border-radius: var(--bs-border-radius-lg); }
     .ownership-org-tile > .dk-logo.is-mono { font-size: 1rem; }
+    .ownership-reach-link:hover,
+    .ownership-reach-link:focus-visible { text-decoration: underline !important; }
     .ownership-avatar { display: inline-flex; flex: none; }
     .ownership-avatar > .dk-logo { width: 20px; height: 20px; border-radius: 50%; }
     .ownership-avatar > .dk-logo img { max-width: 20px; max-height: 20px; }
@@ -286,14 +306,19 @@ if (!empty($outliers)) {
 
         <div class="ownership-dist min-w-0" style="flex:1 1 0%;">
             <div class="d-flex flex-wrap align-items-start gap-2">
-                <div class="d-flex align-items-center gap-3 min-w-0" style="flex:1 1 auto;">
+                <?php // A long label truncates before the chips and the action leave its line. ?>
+                <div class="d-flex align-items-center gap-3 min-w-0" style="flex:1 1 0%;min-width:10rem;">
                     <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-3"
-                          style="width:40px;height:40px;font-size:1.15rem;background:<?= h($this->DistributionLevel->themed($level, 'bg')) ?>;color:<?= h($this->DistributionLevel->themed($level, 'fg')) ?>;">
+                          style="width:40px;height:40px;font-size:1.15rem;background:<?= h($levelBg) ?>;color:<?= h($levelFg) ?>;">
                         <i class="<?= h($level['icon']) ?>"></i>
                     </span>
                     <div class="min-w-0">
-                        <div class="text-truncate fw-bold lh-sm" style="font-size:1.15rem;color:<?= h($this->DistributionLevel->themed($level, 'fg')) ?>;">
-                            <?= h($level['label']) ?>
+                        <div class="text-truncate fw-bold lh-sm" style="font-size:1.15rem;color:<?= h($levelFg) ?>;">
+                            <?php if ($levelUrl !== null): ?>
+                                <a class="ownership-reach-link text-reset text-decoration-none" href="<?= h($levelUrl) ?>"><?= h($level['label']) ?></a>
+                            <?php else: ?>
+                                <?= h($level['label']) ?>
+                            <?php endif; ?>
                         </div>
                         <div class="text-body-secondary text-truncate lh-sm" style="font-size:.74rem;" title="<?= h($level['sub']) ?>">
                             <?= implode(' &middot; ', $distributionMeta) ?>
@@ -306,6 +331,15 @@ if (!empty($outliers)) {
                         <?= h($chip['text']) ?>
                     </span>
                 <?php endforeach; ?>
+                <?php if ($levelAction !== null): ?>
+                    <?php $iconOnly = !empty($levelAction['iconOnly']); ?>
+                    <button type="button"
+                            class="btn btn-sm <?= empty($levelAction['danger']) ? 'btn-outline-secondary' : 'btn-outline-danger' ?> flex-shrink-0"
+                            onclick="openModal(<?= h(json_encode($levelAction['modal'])) ?>, 'md');"
+                            title="<?= h($levelAction['label']) ?>"<?= $iconOnly ? ' aria-label="' . h($levelAction['label']) . '"' : '' ?>>
+                        <i class="<?= h($levelAction['icon'] ?? 'fas fa-arrow-right') ?><?= $iconOnly ? '' : ' me-1' ?>"></i><?= $iconOnly ? '' : h($levelAction['label']) ?>
+                    </button>
+                <?php endif; ?>
             </div>
             <?= $outlierRow ?>
         </div>
