@@ -6626,5 +6626,143 @@ class SharingGroupIdMustBeAnInteger(unittest.TestCase):
         self.assertLess(r.status_code, 500)
 
 
+class ModuleResultsStayInTheirEvent(unittest.TestCase):
+    """Module results saved into one event must never attach to an object of another event."""
+
+    TEMPLATE = 'domain-ip'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.admin_raw = PyMISP(url, key)
+        cls.admin_raw.global_pythonify = False
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.org_a = make_org(cls.admin, 'regression module org A')
+            cls.org_b = make_org(cls.admin, 'regression module org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            user = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users = [user]
+            cls.user = PyMISP(url, user.authkey)
+            cls.user.global_pythonify = False
+            cls.template = cls._template()
+            cls.own_event = cls._add_event(cls.user)
+            cls.own_object = cls._add_object(cls.own_event)
+            owner = make_user(cls.admin, cls.org_b.id, role)
+            cls.created_users.append(owner)
+            cls.owner = PyMISP(url, owner.authkey)
+            cls.owner.global_pythonify = False
+            cls.foreign_event = cls._add_event(cls.owner)
+            cls.foreign_object = cls._add_object(cls.foreign_event, cls.owner)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _template(cls):
+        for entry in send(cls.admin_raw, 'GET', 'objectTemplates/index'):
+            template = entry.get('ObjectTemplate', entry)
+            if template.get('name') == cls.TEMPLATE:
+                return template
+        raise unittest.SkipTest('no %s object template on this instance' % cls.TEMPLATE)
+
+    @classmethod
+    def _add_event(cls, connector):
+        made = send(connector, 'POST', 'events/add', data={'Event': {
+            'info': 'regression module results %s' % random(), 'distribution': 0}})
+        return int(made['Event']['id'])
+
+    @classmethod
+    def _add_object(cls, event_id, connector=None):
+        made = send(connector or cls.user, 'POST', 'objects/add/%d/%s' % (
+            event_id, cls.template['id']), data={'Object': {
+                'name': cls.TEMPLATE, 'meta-category': cls.template['meta-category'],
+                'template_uuid': cls.template['uuid'],
+                'template_version': cls.template['version'], 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                               'value': 'seed-%s.example.com' % random(),
+                               'distribution': 0}]}})
+        return int(made['Object']['id'])
+
+    def _skip_if_queued(self):
+        setting = send(self.admin_raw, 'GET', 'servers/getSetting/MISP.background_jobs')
+        if setting.get('value'):
+            self.skipTest('MISP.background_jobs is on, so module results are queued and the '
+                          'workers are not running')
+
+    def _results(self, event_id, json_object, data):
+        r = requests.post('%s/events/handleModuleResults/%d' % (url, event_id), data=json.dumps(
+            {'Event': {'JsonObject': json.dumps(json_object), 'data': json.dumps(data),
+                       'default_comment': ''}}), headers={
+            'Authorization': self.user.key, 'Accept': 'application/json',
+            'Content-Type': 'application/json'})
+        return r
+
+    def _object_values(self, object_id):
+        view = send(self.admin_raw, 'GET', 'objects/view/%d' % object_id)
+        return [a['value'] for a in view['Object'].get('Attribute', [])]
+
+    def _stored(self, value):
+        found = send(self.admin_raw, 'POST', 'attributes/restSearch', data={
+            'value': value, 'returnFormat': 'json'})
+        return found['response']['Attribute']
+
+    def _object(self, object_id, value):
+        return {'id': object_id, 'name': self.TEMPLATE, 'uuid': str(uuidlib.uuid4()),
+                'meta-category': self.template['meta-category'],
+                'template_uuid': self.template['uuid'],
+                'template_version': self.template['version'],
+                'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                               'value': value, 'distribution': 0}]}
+
+    def test_module_result_attribute_with_foreign_object_id(self):
+        self._skip_if_queued()
+        value = 'regression-%s.example.com' % random()
+        r = self._results(self.own_event, {'Attribute': [{
+            'type': 'domain', 'value': value, 'object_id': self.foreign_object,
+            'object_relation': 'domain', 'distribution': 0}]}, {})
+        self.assertNotIn(value, self._object_values(self.foreign_object))
+        stored = self._stored(value)
+        self.assertTrue(stored, 'the value was not stored at all')
+        for attribute in stored:
+            self.assertEqual(str(self.own_event), str(attribute['event_id']))
+            self.assertNotEqual(str(self.foreign_object), str(attribute['object_id']))
+        self.assertLess(r.status_code, 500)
+
+    def test_module_result_initial_object_of_another_event(self):
+        self._skip_if_queued()
+        value = 'regression-%s.example.com' % random()
+        initial = {'initialObject': {'Object': {
+            'id': self.foreign_object, 'name': self.TEMPLATE, 'uuid': str(uuidlib.uuid4())}}}
+        r = self._results(self.own_event, {'Object': [
+            self._object(self.foreign_object, value)]}, initial)
+        self.assertNotIn(value, self._object_values(self.foreign_object))
+        stored = self._stored(value)
+        self.assertTrue(stored, 'the value was not stored at all')
+        for attribute in stored:
+            self.assertEqual(str(self.own_event), str(attribute['event_id']))
+            self.assertNotEqual(str(self.foreign_object), str(attribute['object_id']))
+        self.assertLess(r.status_code, 500)
+
+    def test_module_result_initial_object_of_own_event(self):
+        self._skip_if_queued()
+        value = 'regression-%s.example.com' % random()
+        initial = {'initialObject': {'Object': {
+            'id': self.own_object, 'name': self.TEMPLATE, 'uuid': str(uuidlib.uuid4())}}}
+        r = self._results(self.own_event, {'Object': [
+            self._object(self.own_object, value)]}, initial)
+        self.assertIn(value, self._object_values(self.own_object))
+        self.assertLess(r.status_code, 500)
+
+
 if __name__ == '__main__':
     unittest.main()

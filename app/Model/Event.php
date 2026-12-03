@@ -10692,6 +10692,7 @@ class Event extends AppModel
         $items_count = 0;
         $failed = array();
         $recovered_uuids = array();
+        $objects_in_event = array();
         foreach (array('Attribute', 'Object', 'EventReport') as $feature) {
             if (isset($resolved_data[$feature])) {
                 $items_count += count($resolved_data[$feature]);
@@ -10716,6 +10717,12 @@ class Event extends AppModel
                 // creates attributes; strip any client id so it cannot redirect save() onto an
                 // arbitrary attribute row (no fieldList here, create() does not strip it).
                 unset($attribute['id']);
+                if (!empty($attribute['object_id'])) {
+                    $attribute['object_id'] = $this->__moduleResultObjectId($id, $attribute['object_id'], $objects_in_event);
+                    if (!$attribute['object_id']) {
+                        $attribute['object_relation'] = null;
+                    }
+                }
                 if (empty($attribute['comment'])) {
                     $attribute['comment'] = $default_comment;
                 }
@@ -10776,7 +10783,14 @@ class Event extends AppModel
         }
 
         if (!empty($resolved_data['Object'])) {
-            $initial_object_id = isset($resolved_data['initialObject']) ? $resolved_data['initialObject']['Object']['id'] : "0";
+            $initial_object = array();
+            if (isset($resolved_data['initialObject']['Object']['id'])) {
+                $initial_object_id = $this->__moduleResultObjectId($id, $resolved_data['initialObject']['Object']['id'], $objects_in_event);
+                if ($initial_object_id) {
+                    $initial_object = $this->fetchInitialObject($id, $initial_object_id);
+                }
+            }
+            $initial_object_id = empty($initial_object) ? 0 : (int)$initial_object['Object']['id'];
             $total_objects = count($resolved_data['Object']);
             $processedObjects = 0;
             $references = array();
@@ -10790,8 +10804,7 @@ class Event extends AppModel
                 }
                 $object['event_id'] = $id;
                 $object = $this->SharingGroup->restrictElementToUsableGroup($user, $object);
-                if (isset($object['id']) && $object['id'] == $initial_object_id) {
-                    $initial_object = $resolved_data['initialObject'];
+                if ($initial_object_id && isset($object['id']) && $object['id'] == $initial_object_id) {
                     $recovered_uuids[$object['uuid']] = $initial_object['Object']['uuid'];
                     if ($object['name'] != $initial_object['Object']['name']) {
                         throw new NotFoundException(__('Invalid object.'));
@@ -10830,7 +10843,7 @@ class Event extends AppModel
                     $saved_objects++;
                 } else {
                     if (!empty($object['Attribute'])) {
-                        $current_object_id = $this->__findCurrentObjectId($id, $object['Attribute']);
+                        $current_object_id = $this->__moduleResultObjectId($id, $this->__findCurrentObjectId($id, $object['Attribute']), $objects_in_event);
                         if ($current_object_id) {
                             $original_uuid = $this->Object->find('first', array(
                                 'conditions' => array('Object.id' => $current_object_id, 'Object.event_id' => $id,
@@ -11036,6 +11049,28 @@ class Event extends AppModel
             $eventLock->deleteBackgroundJobLock($event['Event']['id'], $jobId);
         }
         return $message;
+    }
+
+    /**
+     * Object ids in module results come from the client, a module or this
+     * event's attribute rows: only an undeleted object of the event is used.
+     *
+     * @return int The object id, or 0
+     */
+    private function __moduleResultObjectId($event_id, $object_id, array &$checked)
+    {
+        $object_id = filter_var($object_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($object_id === false) {
+            return 0;
+        }
+        if (!isset($checked[$object_id])) {
+            $checked[$object_id] = $this->Object->hasAny([
+                'Object.id' => $object_id,
+                'Object.event_id' => $event_id,
+                'Object.deleted' => 0,
+            ]);
+        }
+        return $checked[$object_id] ? $object_id : 0;
     }
 
     private function __apply_inflector($count, $scope)
