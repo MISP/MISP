@@ -19,6 +19,9 @@ class ValueEnrichmentKnownTool
     /** Newest events read per known value. */
     const EVENTS_EACH = 20;
 
+    /** Events a known value's count lists, newest first. */
+    const EVENTS_SHOWN = 10;
+
     /** Tags read per known value, per kind. */
     const LABELS_EACH = 50;
 

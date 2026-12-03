@@ -1520,6 +1520,11 @@
             if (e.target.closest('a[href]')) {
                 return;
             }
+            var evb = e.target.closest('[data-vp-ek-events]');
+            if (evb) {
+                openEvents(panel, evb);
+                return;
+            }
             var kc = e.target.closest('[data-vp-ek-kc]');
             if (kc) {
                 if (kc.dataset.vpEkKc === 'retry') {
@@ -1971,9 +1976,17 @@
         var k = panel.vpKnown.known;
         var out = [];
         if (held(f)) {
-            var mk = valueLink(panel, f, 'vp-ek-mk' + (f.events ? '' : ' is-common'));
-            mk.title = fmt(K.markTitle, name, countText(K, f));
-            mk.append(hex(), el('span', 'vp-ek-mk-t', countText(K, f)));
+            var mk = el('span', 'vp-ek-mk' + (f.events ? '' : ' is-common'));
+            var v = valueLink(panel, f, 'vp-ek-mk-v');
+            v.title = fmt(K.valueTitle, name);
+            v.setAttribute('aria-label', fmt(K.valueTitle, name));
+            v.appendChild(hex());
+            mk.appendChild(v);
+            if (f.events) {
+                mk.appendChild(eventsButton(panel, f, name, 'vp-ek-mk-ev'));
+            } else {
+                v.appendChild(el('span', 'vp-ek-mk-t', K.common));
+            }
             out.push(mk);
         }
         if (listed(f)) {
@@ -1989,6 +2002,136 @@
             out.push(wl);
         }
         return out;
+    }
+
+    // A known value's count: a press lists the events that hold it.
+    function eventsButton(panel, f, name, cls) {
+        var K = knownStrings(panel);
+        var b = button(cls + ' vp-ek-evb');
+        b.dataset.vpEkEvents = f.address;
+        b.dataset.vpEkName = name;
+        b.dataset.vpEkCount = String(f.events);
+        b.title = fmt(K.eventsTitle, name);
+        b.setAttribute('aria-haspopup', 'dialog');
+        b.setAttribute('aria-expanded', 'false');
+        b.append(el('span', null, countText(K, f)), icon('fas fa-chevron-down vp-ek-evb-c'));
+        return b;
+    }
+
+    /**
+     * The events holding one known value, as the reader sees them, newest
+     * first: each with its id and peek, its title opening it. Fetched on the
+     * first press, kept for the page.
+     *
+     * @param {Element} panel
+     * @param {Element} b The count pressed
+     */
+    function openEvents(panel, b) {
+        var open = b.getAttribute('aria-expanded') === 'true';
+        closeMenus();
+        if (open) {
+            return;
+        }
+        var K = knownStrings(panel);
+        var address = b.dataset.vpEkEvents;
+        var count = Number(b.dataset.vpEkCount) || 0;
+        var pop = el('div', 'vp-ek-evpop');
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', fmt(K.eventsHead, b.dataset.vpEkName));
+        var head = el('div', 'vp-ek-evpop-h');
+        head.append(hex(), el('span', 'vp-ek-evpop-t', fmt(K.eventsHead, '')),
+            el('span', 'vp-ek-evpop-v', b.dataset.vpEkName));
+        var list = el('div', 'vp-ek-evpop-l');
+        list.appendChild(el('div', 'vp-ek-evpop-m', K.eventsLoading));
+        pop.append(head, list);
+        document.body.appendChild(pop);
+        var menu = {
+            wrap: pop,
+            close: function (focusBack) {
+                pop.remove();
+                b.setAttribute('aria-expanded', 'false');
+                openMenus = openMenus.filter(function (m) { return m !== menu; });
+                if (focusBack) {
+                    b.focus();
+                }
+            }
+        };
+        // The count itself toggles: a press on it is not a press outside.
+        menu.wrap = {
+            isConnected: true,
+            contains: function (n) { return pop.contains(n) || b.contains(n); }
+        };
+        openMenus.push(menu);
+        b.setAttribute('aria-expanded', 'true');
+        place();
+
+        function place() {
+            var r = b.getBoundingClientRect();
+            var w = pop.offsetWidth;
+            var left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8));
+            var below = window.innerHeight - r.bottom;
+            var top = below >= pop.offsetHeight + 12 || r.top < pop.offsetHeight + 12
+                ? r.bottom + 4 : r.top - pop.offsetHeight - 4;
+            pop.style.left = (left + window.scrollX) + 'px';
+            pop.style.top = (top + window.scrollY) + 'px';
+        }
+
+        var cache = panel.vpEkEvents || (panel.vpEkEvents = {});
+        if (!cache[address]) {
+            cache[address] = fetch(base() + '/values/viewEnrichmentKnownEvents/' + address, {
+                credentials: 'same-origin',
+                headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json'}
+            }).then(function (response) {
+                if (!response.ok) {
+                    throw new Error(String(response.status));
+                }
+                return response.json();
+            }).catch(function (e) {
+                delete cache[address];
+                throw e;
+            });
+        }
+        cache[address].then(function (body) {
+            if (!pop.isConnected) {
+                return;
+            }
+            list.textContent = '';
+            var events = body && body.events ? body.events : [];
+            if (!events.length) {
+                list.appendChild(el('div', 'vp-ek-evpop-m', K.eventsNone));
+            }
+            events.forEach(function (e) {
+                var row = el('div', 'vp-ek-evpop-r');
+                var ref = el('a', 'ev-ref');
+                ref.href = base() + '/events/view/' + e.id;
+                ref.dataset.evPeek = String(e.id);
+                ref.dataset.evPeekUrl = base() + '/events/peek/' + e.id;
+                ref.setAttribute('aria-label', fmt(K.eventLabel, e.id, e.info));
+                var id = el('span', 'ev-ref-id');
+                id.append(el('small', null, '#'), document.createTextNode(String(e.id)));
+                var peek = el('span', 'ev-peek');
+                peek.appendChild(icon('misp-icon misp-icon-event misp-simple'));
+                ref.append(id, peek);
+                var info = el('a', 'vp-ek-evpop-i', e.info);
+                info.href = ref.href;
+                var meta = el('span', 'vp-ek-evpop-d', [e.date, e.org].filter(Boolean).join(' \u00b7 '));
+                row.append(ref, info, meta);
+                list.appendChild(row);
+            });
+            if (count > events.length) {
+                var all = el('a', 'vp-ek-evpop-all');
+                all.href = base() + '/values/view/' + address + '#tab-occurrences';
+                all.append(el('span', null, fmt(K.eventsAll, num(count))), icon('fas fa-arrow-right'));
+                pop.appendChild(all);
+            }
+            place();
+        }, function () {
+            if (pop.isConnected) {
+                list.textContent = '';
+                list.appendChild(el('div', 'vp-ek-evpop-m', K.eventsFailed));
+                place();
+            }
+        });
     }
 
     /**
@@ -2017,8 +2160,10 @@
         }
         a.appendChild(el('span', 'vp-ek-chip-v', o.value));
         chip.appendChild(a);
-        if (held(f)) {
-            chip.appendChild(el('span', 'vp-ek-chip-n', f.events ? countText(K, f) : K.commonShort));
+        if (held(f) && f.events) {
+            chip.appendChild(eventsButton(panel, f, o.value, 'vp-ek-chip-n'));
+        } else if (held(f)) {
+            chip.appendChild(el('span', 'vp-ek-chip-n', K.commonShort));
         }
         chip.title = [o.value + '  ·  ' + o.type + (o.relation ? ' / ' + o.relation : '')]
             .concat(held(f) ? [fmt(K.markTitle, o.value, countText(K, f))] : [])

@@ -1640,6 +1640,25 @@ class ValuesController extends AppController
     }
 
     /**
+     * The events holding one value the Enrichment tab marks as known, as
+     * this reader sees them, newest first. The value comes as its address.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnownEvents($b64value = null)
+    {
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            $this->ValueIntelligence->forEnrichmentKnownEvents(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value)
+            ),
+            'json'
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the

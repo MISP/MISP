@@ -1170,6 +1170,7 @@ class ACLComponent extends Component
             'viewEnrichmentFindings' => array('theming_enabled'),
             'viewEnrichmentItems' => array('theming_enabled'),
             'viewEnrichmentKnown' => array('theming_enabled'),
+            'viewEnrichmentKnownEvents' => array('theming_enabled'),
             // Running a module is the one action on this page that
             // leaves the building, and MISP's own bar for querying one
             // at all is `perm_add` — both `attributes/hoverEnrichment`

@@ -15246,6 +15246,49 @@ class ValueIntelligence extends AppModel
     }
 
     /**
+     * The events holding one returned value MISP holds, as the reader sees
+     * them, newest occurrence first: what a known value's count opens onto
+     * in the Enrichment tab. Asked for one value at a time, on demand.
+     *
+     * @param array $user
+     * @param string $value
+     * @return array `events`: id, info, date, org, published
+     */
+    public function forEnrichmentKnownEvents(array $user, $value)
+    {
+        $held = $this->model('Value')->occurrenceEventsFor($user, $value, array(
+            'limit' => ValueEnrichmentKnownTool::EVENTS_SHOWN,
+        ));
+        if (empty($held)) {
+            return array('events' => array());
+        }
+        $found = $this->model('Event')->fetchSimpleEvents(
+            $user,
+            array('conditions' => array('Event.id' => array_keys($held))),
+            true
+        );
+        $byId = array();
+        foreach ($found as $event) {
+            $byId[(int)$event['Event']['id']] = $event;
+        }
+        $events = array();
+        foreach (array_keys($held) as $id) {
+            if (!isset($byId[$id])) {
+                continue;
+            }
+            $event = $byId[$id];
+            $events[] = array(
+                'id' => $id,
+                'info' => (string)$event['Event']['info'],
+                'date' => (string)$event['Event']['date'],
+                'org' => (string)($event['Orgc']['name'] ?? ''),
+                'published' => !empty($event['Event']['published']),
+            );
+        }
+        return array('events' => $events);
+    }
+
+    /**
      * The order a value's shapes are read in: the profile's ranking, then
      * the shipped order for the value's types.
      *
