@@ -41,6 +41,10 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        if ($this->theme === 'Overmind') {
+            $this->set('blueprintFacts', $this->SharingGroupBlueprint->indexFacts($this->viewVars['data'] ?? []));
+            $this->set('filterLabels', $this->__filterLabels());
+        }
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'indexMG'));
     }
 
@@ -203,6 +207,29 @@ class SharingGroupBlueprintsController extends AppController
             $this->set('matchingOrgCount', null);
         }
         $this->set('countryCodes', $countryCodes);
+        $this->set('filterLabels', $this->__filterLabels());
+    }
+
+    /**
+     * Each rule filter in words, with its icon and the kind of value it names:
+     * what the index and the view call it.
+     *
+     * @return array filter key => ['label', 'icon', 'kind' => org|country|count|sg]
+     */
+    private function __filterLabels()
+    {
+        $org = 'misp-icon misp-icon-organisation misp-simple';
+        $sg = 'misp-icon misp-icon-sharing-group misp-simple';
+        return [
+            'org_id' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_uuid' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_name' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_nationality' => ['label' => __('Country'), 'icon' => 'fas fa-flag', 'kind' => 'country'],
+            'org_sector' => ['label' => __('Sector'), 'icon' => 'fas fa-industry', 'kind' => 'count'],
+            'org_type' => ['label' => __('Type'), 'icon' => 'fas fa-shapes', 'kind' => 'count'],
+            'sharing_group_id' => ['label' => __('Members of'), 'icon' => $sg, 'kind' => 'sg'],
+            'sharing_group_uuid' => ['label' => __('Members of'), 'icon' => $sg, 'kind' => 'sg'],
+        ];
     }
 
     /**

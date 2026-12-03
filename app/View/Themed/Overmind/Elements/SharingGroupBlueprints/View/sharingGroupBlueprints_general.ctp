@@ -17,18 +17,8 @@ foreach (($validFilters ?? []) as $group) {
 }
 $hasRules = is_array($rules) && !empty($rules);
 
-$orgIcon = 'misp-icon misp-icon-organisation misp-simple';
 $sgIcon = 'misp-icon misp-icon-sharing-group misp-simple';
-$filters = [
-    'org_id' => ['label' => __('Organisation'), 'icon' => $orgIcon, 'kind' => 'org'],
-    'org_uuid' => ['label' => __('Organisation'), 'icon' => $orgIcon, 'kind' => 'org'],
-    'org_name' => ['label' => __('Organisation'), 'icon' => $orgIcon, 'kind' => 'org'],
-    'org_nationality' => ['label' => __('Country'), 'icon' => 'fas fa-flag', 'kind' => 'country'],
-    'org_sector' => ['label' => __('Sector'), 'icon' => 'fas fa-industry', 'kind' => 'count'],
-    'org_type' => ['label' => __('Type'), 'icon' => 'fas fa-shapes', 'kind' => 'count'],
-    'sharing_group_id' => ['label' => __('Members of'), 'icon' => $sgIcon, 'kind' => 'sg'],
-    'sharing_group_uuid' => ['label' => __('Members of'), 'icon' => $sgIcon, 'kind' => 'sg'],
-];
+$filters = $filterLabels ?? [];
 $groupLooks = [
     'AND' => ['label' => __('All of'), 'hint' => __('an organisation has to match every line'), 'tone' => 'and'],
     'OR' => ['label' => __('Any of'), 'hint' => __('one matching line is enough'), 'tone' => 'or'],

@@ -423,6 +423,91 @@ class SharingGroupBlueprint extends AppModel
         return $facts;
     }
 
+    /**
+     * What the index shows of each blueprint, evaluated as its owner the way
+     * a run evaluates it: the shape of its rules, the organisations they
+     * select, and the sharing group it keeps against them.
+     *
+     * @param array $blueprints index rows, SharingGroupBlueprint (and SharingGroup)
+     * @return array blueprint id => [
+     *   'conditions' => int, 'filters' => [filter key => values named],
+     *   'selects' => ['count', 'local']|null (null: rules cannot be evaluated),
+     *   'group' => 'none'|'missing'|'live', 'members' => int|null,
+     *   'add' => int|null, 'remove' => int|null]
+     */
+    public function indexFacts(array $blueprints)
+    {
+        $realIds = function (array $ids) {
+            return array_values(array_unique(array_filter(array_map('intval', $ids), function ($id) {
+                return $id > 0;
+            })));
+        };
+        $sgIds = array_values(array_filter(array_map('intval', Hash::extract($blueprints, '{n}.SharingGroupBlueprint.sharing_group_id'))));
+        $members = [];
+        $existing = [];
+        if (!empty($sgIds)) {
+            $existing = array_flip(array_map('intval', $this->SharingGroup->find('column', [
+                'conditions' => ['SharingGroup.id' => $sgIds],
+                'fields' => ['SharingGroup.id'],
+            ])));
+            $rows = $this->SharingGroup->SharingGroupOrg->find('all', [
+                'recursive' => -1,
+                'conditions' => ['SharingGroupOrg.sharing_group_id' => array_keys($existing), 'SharingGroupOrg.org_id >' => 0],
+                'fields' => ['SharingGroupOrg.sharing_group_id', 'SharingGroupOrg.org_id'],
+            ]);
+            foreach ($rows as $row) {
+                $members[(int)$row['SharingGroupOrg']['sharing_group_id']][] = (int)$row['SharingGroupOrg']['org_id'];
+            }
+        }
+        $Organisation = $this->SharingGroup->Organisation;
+        $facts = [];
+        foreach ($blueprints as $blueprint) {
+            $b = $blueprint['SharingGroupBlueprint'];
+            $rules = json_decode((string)($b['rules'] ?? ''), true);
+            $rules = is_array($rules) ? $rules : [];
+            $filters = [];
+            $walk = function (array $node) use (&$walk, &$filters) {
+                foreach ($node as $key => $value) {
+                    if (in_array($key, $this->operands, true)) {
+                        $walk(is_array($value) ? $value : []);
+                        continue;
+                    }
+                    $filters[$key] = ($filters[$key] ?? 0) + count((array)$value);
+                }
+            };
+            $walk($rules);
+
+            $owner = ['Role' => ['perm_site_admin' => false], 'org_id' => $b['org_id'], 'id' => 1];
+            try {
+                $wanted = $realIds($this->__recursiveEvaluate($owner, $rules, 'OR')['orgs'] ?? []);
+                $selects = [
+                    'count' => count($wanted),
+                    'local' => empty($wanted) ? 0 : $Organisation->find('count', [
+                        'recursive' => -1,
+                        'conditions' => ['Organisation.id' => $wanted, 'Organisation.local' => 1],
+                    ]),
+                ];
+            } catch (Exception $e) {
+                $wanted = null;
+                $selects = null;
+            }
+
+            $sgId = (int)($b['sharing_group_id'] ?? 0);
+            $group = $sgId === 0 ? 'none' : (isset($existing[$sgId]) ? 'live' : 'missing');
+            $current = $group === 'live' ? ($members[$sgId] ?? []) : null;
+            $facts[(int)$b['id']] = [
+                'conditions' => count($rules),
+                'filters' => $filters,
+                'selects' => $selects,
+                'group' => $group,
+                'members' => $current === null ? null : count($current),
+                'add' => $current === null || $wanted === null ? null : count(array_diff($wanted, $current)),
+                'remove' => $current === null || $wanted === null ? null : count(array_diff($current, $wanted)),
+            ];
+        }
+        return $facts;
+    }
+
     public function validateBlueprintPermissions($sg, $user)
     {
         if ($user['Role']['perm_site_admin']) {
