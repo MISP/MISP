@@ -49,6 +49,12 @@ class ValueFindingsTool
 
     const TOPIC_TYPE = 'type';
 
+    /** Past this many rows a topic with a headline fact is a list. */
+    const SUGGEST_FACT_ROWS = 3;
+
+    /** The topic whose undated rows are what a live lookup says now. */
+    const SUGGEST_NOW_TOPIC = 'shape:resolution-timeline';
+
     /**
      * @param array $runs Whole runs from the store, each with `module` and
      *     `type`; any not in state `ok` is skipped
@@ -132,6 +138,39 @@ class ValueFindingsTool
             'modules' => $all['modules'],
             'total' => $all['total'],
         );
+    }
+
+    /**
+     * Mark the rows worth picking first: `suggest` is `fact` on every row
+     * of a topic that states one fact and holds few rows, `now` on an
+     * undated resolution, which only a live lookup returns.
+     *
+     * @param array $findings From cap()
+     * @param array $facts Shape ids whose renderer read a headline fact
+     * @return array $findings, its rows marked
+     */
+    public static function suggest(array $findings, array $facts)
+    {
+        $small = array();
+        foreach ($findings['topics'] as $topic) {
+            if ($topic['kind'] === self::TOPIC_SHAPE
+                && in_array($topic['name'], $facts, true)
+                && $topic['total'] <= self::SUGGEST_FACT_ROWS
+            ) {
+                $small[$topic['id']] = true;
+            }
+        }
+        foreach ($findings['rows'] as $i => $row) {
+            if (isset($small[$row['topic']])) {
+                $findings['rows'][$i]['suggest'] = 'fact';
+            } elseif ($row['topic'] === self::SUGGEST_NOW_TOPIC
+                && empty($row['first']) && empty($row['last'])
+                && empty($row['dates'])
+            ) {
+                $findings['rows'][$i]['suggest'] = 'now';
+            }
+        }
+        return $findings;
     }
 
     /**

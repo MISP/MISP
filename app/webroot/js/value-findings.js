@@ -13,6 +13,18 @@
     var SPLIT_AT = 36;
     var KEEP_TAIL = 14;
 
+    // A key typed as free text that reads as an indicator: a host name, an
+    // address, a hash, an email or a URL. Its own tab settles the type.
+    var FREE_TEXT = {text: true, other: true, comment: true};
+    var LOOKS_TYPED = new RegExp('^(?:'
+        + '(?:[a-z0-9_-]{1,63}\\.)+[a-z][a-z0-9-]{1,62}\\.?'
+        + '|\\d{1,3}(?:\\.\\d{1,3}){3}'
+        + '|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}'
+        + '|[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}|[0-9a-f]{128}'
+        + '|[^@\\s]+@[^@\\s]+\\.[a-z]{2,}'
+        + '|https?://\\S+'
+        + ')$', 'i');
+
     var GROUPS = ['run', 'ok', 'fail', 'never', 'other'];
     var GROUP_OF = {
         running: 'run',
@@ -622,7 +634,18 @@
         pickAll.lab = el('span');
         pickAll.append(pickAll.ico, pickAll.lab);
         pickAll.hidden = !canPick;
-        tb.append(search, moduleDd.wrap, winChip, clearAll, el('span', 'vp-ef-sp'), countOut, capNote, pickAll);
+        var pickSug = button('vp-ef-pickall vp-ef-picksug btn-outline-primary');
+        pickSug.ico = icon('fas fa-wand-magic-sparkles');
+        pickSug.lab = el('span');
+        pickSug.append(pickSug.ico, pickSug.lab);
+        pickSug.hidden = true;
+        tb.append(search, moduleDd.wrap, winChip, clearAll, el('span', 'vp-ef-sp'), countOut, capNote,
+            pickSug, pickAll);
+        // The types some module takes: a returned value of one can be enriched next.
+        var offered = {};
+        try {
+            JSON.parse(host.dataset.vpEfOffered || '[]').forEach(function (t) { offered[t] = true; });
+        } catch (e) { /* nothing offered */ }
 
         // One press narrows to a topic; the same press again lets it go.
         var topicBar = el('div', 'vp-ef-topics');
@@ -994,6 +1017,7 @@
             var ne = newEvent();
             if (!canPick || !ne) {
                 pickAll.hidden = true;
+                pickSug.hidden = true;
                 capNote.hidden = true;
                 return;
             }
@@ -1004,19 +1028,95 @@
             var room = Math.max(0, ne.max - ne.count());
             var over = !every && matched.length - picked > room;
             var n = num(matched.length);
+            var w = filter.window;
+            var from = w ? day(w.from) : '';
+            var to = w ? day(w.to) : '';
+            // Set from the timeline, the window is the one filter the button names.
+            var alsoFiltered = !!(filter.text || filter.module || filter.topic || filter.known || filter.shared)
+                || topics.some(function (t) { return Object.keys(t.kinds).length; });
             pickAll.hidden = matched.length === 0;
             pickAll.disabled = over;
             pickAll.classList.toggle('btn-primary', every);
             pickAll.classList.toggle('btn-outline-primary', !every);
             pickAll.setAttribute('aria-pressed', every ? 'true' : 'false');
             pickAll.ico.className = 'fas ' + (every ? 'fa-check' : 'fa-plus');
-            pickAll.lab.textContent = fmt(every ? S.allPicked : S.pickAll, n);
+            pickAll.lab.textContent = w ? fmt(every ? S.allPickedWindow : S.pickAllWindow, n, from, to)
+                : fmt(every ? S.allPicked : S.pickAll, n);
+            var what = w ? fmt(alsoFiltered ? S.pickWindowAlso : S.pickWindowTitle, n, from, to)
+                : fmt(S.pickAllTitle, n);
             pickAll.title = every ? fmt(S.unpickAllTitle, n)
                 : over ? fmt(S.pickCapTitle, num(ne.max))
-                    : picked ? fmt(S.pickAllSome, n, num(picked)) : fmt(S.pickAllTitle, n);
+                    : picked ? fmt(S.pickSome, what, num(picked)) : what;
             capNote.hidden = !over || matched.length === 0;
             capNote.textContent = over ? fmt(S.pickCap, num(room)) : '';
             capNote.title = over ? fmt(S.pickCapTitle, num(ne.max)) : '';
+            paintSuggest(ne, set, room);
+        }
+
+        // What the findings state outright, whatever the filters show: the
+        // one-fact topics and live lookups the server marks, then what MISP holds.
+        function suggested() {
+            var ready = !!(panel.vpKnown && panel.vpKnown.state === 'ready' && panel.vpKnown.known);
+            var out = {rows: [], facts: [], now: [], known: 0};
+            data.rows.forEach(function (row) {
+                if (!row.pick) {
+                    return;
+                }
+                if (row.suggest === 'fact' || row.suggest === 'now') {
+                    out.rows.push(row);
+                    out[row.suggest === 'fact' ? 'facts' : 'now'].push(row.keyText);
+                } else if (ready && knownRank(row) <= 2) {
+                    out.rows.push(row);
+                    out.known++;
+                }
+            });
+            return out;
+        }
+
+        function paintSuggest(ne, set, room) {
+            var sug = suggested();
+            var total = sug.rows.length;
+            var picked = sug.rows.filter(function (r) { return set[r.pick.fp]; }).length;
+            var every = total > 0 && picked === total;
+            var over = !every && total - picked > room;
+            var n = num(total);
+            var groups = [];
+            if (sug.facts.length) {
+                groups.push(sug.facts.join(', '));
+            }
+            if (sug.now.length) {
+                groups.push(sug.now.join(', '));
+            }
+            if (sug.known) {
+                groups.push(sug.known === 1 ? S.suggestKnownOne : fmt(S.suggestKnown, num(sug.known)));
+            }
+            pickSug.hidden = total === 0;
+            pickSug.disabled = over;
+            pickSug.classList.toggle('btn-primary', every);
+            pickSug.classList.toggle('btn-outline-primary', !every);
+            pickSug.setAttribute('aria-pressed', every ? 'true' : 'false');
+            pickSug.ico.className = 'fas ' + (every ? 'fa-check' : 'fa-wand-magic-sparkles');
+            pickSug.lab.textContent = fmt(every ? S.suggestedPicked : S.pickSuggested, n);
+            var what = fmt(S.pickSuggestedTitle, groups.join('; '));
+            pickSug.title = every ? fmt(S.unpickSuggestedTitle, n)
+                : over ? fmt(S.pickSuggestedCap, num(ne.max), n)
+                    : picked ? fmt(S.pickSome, what, num(picked)) : what;
+        }
+
+        function doPickSuggested() {
+            var ne = newEvent();
+            if (!ne || pickSug.disabled) {
+                return;
+            }
+            var rows = suggested().rows;
+            var set = ne.picked();
+            if (rows.length && rows.every(function (r) { return set[r.pick.fp]; })) {
+                ne.remove(rows.map(function (r) { return r.pick.fp; }));
+                return;
+            }
+            ne.add(rows.filter(function (r) { return !set[r.pick.fp]; }).map(function (r) {
+                return {fp: r.pick.fp, module: r.pick.module, type: asked[r.pick.module] || ''};
+            }));
         }
 
         function doPickAll() {
@@ -1170,11 +1270,53 @@
             }
 
             line.append(cPick, cKey, cKind, cSrc, cWhen, cOth);
+            var acts = rowActions(row);
+            if (acts) {
+                line.appendChild(acts);
+            }
             item.appendChild(line);
             if (openRows[row.id]) {
                 showDetail(item, row.id);
             }
             return item;
+        }
+
+        // The key value's own page, and its Enrichment tab set to the row's
+        // type: one hop ahead, read in a new tab, nothing kept or asked.
+        function rowActions(row) {
+            var key = row.key;
+            if (!key || key.cut || !key.value || !window.MispValueAddress) {
+                return null;
+            }
+            var page = base() + '/values/view/' + MispValueAddress.address(key.value);
+            var acts = el('span', 'vp-ef-acts');
+            acts.appendChild(actLink(page, 'fas fa-arrow-up-right-from-square', S.openValue,
+                fmt(S.openValueTitle, row.keyText)));
+            var enrich = null;
+            if (key.type && offered[key.type]) {
+                enrich = actLink(page + '?as=' + encodeURIComponent(key.type) + '#tab-enrichment',
+                    'fas fa-wand-magic-sparkles', S.enrichIt, fmt(S.enrichItTitle, row.keyText, key.type));
+            } else if (FREE_TEXT[key.type] && LOOKS_TYPED.test(key.value)) {
+                // Passive DNS names its hosts as text: their own tab reads what they are.
+                enrich = actLink(page + '#tab-enrichment', 'fas fa-wand-magic-sparkles', S.enrichIt,
+                    fmt(S.enrichItReadTitle, row.keyText));
+            }
+            if (enrich) {
+                enrich.classList.add('is-enrich');
+                acts.appendChild(enrich);
+            }
+            return acts;
+        }
+
+        // Icons on a hovered row; an opened row spells them out.
+        function actLink(href, cls, label, title) {
+            var a = el('a', 'vp-ef-act');
+            a.href = href;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.title = title;
+            a.append(icon(cls), el('span', 'vp-ef-act-l', label));
+            return a;
         }
 
         // text[from, to) into node, the filter's first hit marked.
@@ -1640,6 +1782,7 @@
         });
         clearAll.addEventListener('click', resetFilters);
         pickAll.addEventListener('click', doPickAll);
+        pickSug.addEventListener('click', doPickSuggested);
         document.addEventListener('vp-ne-change', function () {
             if (wrap.isConnected) {
                 paintPickAll();

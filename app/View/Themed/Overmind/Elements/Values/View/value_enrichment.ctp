@@ -447,8 +447,24 @@ $headerExtra .= $service['reachable']
                     'pickAll' => __('Pick all %s'),
                     'allPicked' => __('All %s picked'),
                     'pickAllTitle' => __('Pick the %s rows these filters match, shown or not'),
-                    'pickAllSome' => __('Pick the %1$s rows these filters match; %2$s are already picked'),
+                    'pickSome' => __('%1$s; %2$s are already picked'),
                     'unpickAllTitle' => __('Unpick the %s rows these filters match'),
+                    'pickAllWindow' => __('Pick the %1$s in %2$s – %3$s'),
+                    'allPickedWindow' => __('All %1$s in %2$s – %3$s picked'),
+                    'pickWindowTitle' => __('Pick the %1$s rows dated in %2$s – %3$s, shown or not'),
+                    'pickWindowAlso' => __('Pick the %1$s rows dated in %2$s – %3$s that the other filters match too'),
+                    'pickSuggested' => __('Pick suggested %s'),
+                    'suggestedPicked' => __('%s suggested picked'),
+                    'pickSuggestedTitle' => __('Pick what these answers state outright, whatever the filters show: %s'),
+                    'unpickSuggestedTitle' => __('Unpick the %s suggested rows'),
+                    'pickSuggestedCap' => __('One event takes at most %1$s findings: too few left for the %2$s suggested'),
+                    'suggestKnown' => __('%s already in MISP'),
+                    'suggestKnownOne' => __('1 already in MISP'),
+                    'openValue' => __('Open value'),
+                    'openValueTitle' => __('Open %s on its own page, in a new tab'),
+                    'enrichIt' => __('Enrich it'),
+                    'enrichItTitle' => __('Enrich %1$s next: its Enrichment tab, in a new tab, set to %2$s'),
+                    'enrichItReadTitle' => __('Enrich %s next: its Enrichment tab, in a new tab, typed by what the value reads as'),
                     'pickCap' => __('Narrow to %s or fewer to pick all'),
                     'pickCapTitle' => __('One event takes at most %s findings'),
                     'colKey' => __('Key value'),
@@ -684,6 +700,7 @@ $headerExtra .= $service['reachable']
                  data-vp-ef-refresh="<?= h($baseurl . '/values/viewEnrichmentFindings/' . $valueB64 . $asQuery) ?>"
                  data-vp-ef-items="<?= h($baseurl . '/values/viewEnrichmentItems/' . $valueB64 . $asQuery) ?>"
                  data-vp-ef-known="<?= h($baseurl . '/values/viewEnrichmentKnown/' . $valueB64 . $asQuery) ?>"
+                 data-vp-ef-offered="<?= h(json_encode($enrichment['offered'] ?? array())) ?>"
                  <?= $canPick ? 'data-vp-ef-pick' : '' ?>>
                 <?= $this->element('Values/View/value_enrichment_findings', array(
                     'value' => $profile['value'],

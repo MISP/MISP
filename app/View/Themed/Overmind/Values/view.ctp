@@ -427,6 +427,13 @@ $panel = function ($action, $anchor = null) use ($baseurl, $valueB64,
     return $card;
 };
 
+// The type to enrich an unheld value as, as another value's findings name it.
+$enrichmentCard = $panel('viewEnrichment');
+$enrichAs = $this->request->query('as');
+if (is_string($enrichAs) && $enrichAs !== '') {
+    $enrichmentCard['ajax'] .= '?as=' . rawurlencode($enrichAs);
+}
+
 /*
  * The Assessment tab's state pill. A lean is a state, not a count, so
  * it gets a badge rather than the parenthesised number the other tabs
@@ -787,7 +794,7 @@ $tabRegistry = array(
          * as ordinary a number here as three.
          */
         'left' => array(
-            $panel('viewEnrichment'),
+            $enrichmentCard,
         ),
         'right' => null,
     ),

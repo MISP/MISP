@@ -337,4 +337,40 @@ class ValueFindingsToolTest extends TestCase
         $this->assertSame($a, $b);
         $this->assertCount(count(array_unique($a)), $a);
     }
+
+    private function suggested(array $out)
+    {
+        $marks = [];
+        foreach ($out['rows'] as $row) {
+            if (isset($row['suggest'])) {
+                $marks[] = $row['suggest'] . ' ' . $row['key']['value'];
+            }
+        }
+        return $marks;
+    }
+
+    public function testSuggestMarksSmallFactTopicsAndLiveLookups(): void
+    {
+        $out = ValueFindingsTool::suggest($this->build($this->eightEights()),
+            ['network-ownership', 'geolocation']);
+        $this->assertSame(
+            ['fact United States', 'fact 15169', 'now dns.google'],
+            $this->suggested($out),
+            'registration states no fact here; dated passive DNS is history, not now'
+        );
+    }
+
+    public function testSuggestSkipsAFactTopicHoldingAList(): void
+    {
+        $runs = [$this->answer('ipasn', array_map(function ($asn) {
+            return ['name' => 'asn', 'attributes' => [$this->attr('asn', 'AS', $asn)]];
+        }, ['1', '2', '3', '4']))];
+        $out = ValueFindingsTool::suggest($this->build($runs), ['network-ownership']);
+        $this->assertSame(4, $out['topics'][0]['total']);
+        $this->assertSame([], $this->suggested($out));
+
+        $runs[0]['objects'] = array_slice($runs[0]['objects'], 0, 3);
+        $out = ValueFindingsTool::suggest($this->build($runs), ['network-ownership']);
+        $this->assertSame(['fact 1', 'fact 2', 'fact 3'], $this->suggested($out));
+    }
 }

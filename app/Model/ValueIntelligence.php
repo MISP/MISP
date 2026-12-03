@@ -14713,22 +14713,24 @@ class ValueIntelligence extends AppModel
             time()
         );
         $summary = $this->enrichmentSummary($all, $runs, $facts);
+        $agreement = ValueRendererTool::agreementFor($summary['shapes']);
         $resolutions = in_array(
             'resolution-timeline',
             array_column($all['topics'], 'name'),
             true
         );
         return array(
-            'findings' => ValueFindingsTool::cap($all),
+            'findings' => ValueFindingsTool::suggest(
+                ValueFindingsTool::cap($all),
+                array_map('strval', array_keys($agreement))
+            ),
             'timeline' => $timeline,
             'summary' => $summary,
             'readout' => ValueEnrichmentReadoutTool::build(array(
                 'modules' => $catalogue['modules'],
                 'runs' => $runs,
                 'shapes' => $summary['shapes'],
-                'agreement' => ValueRendererTool::agreementFor(
-                    $summary['shapes']
-                ),
+                'agreement' => $agreement,
                 'ranked' => (array)($catalogue['profile']['shapes']
                     ?? array()),
                 'known' => array_keys(ValueRendererTool::catalogue()),
@@ -15706,12 +15708,12 @@ class ValueIntelligence extends AppModel
             $user,
             $value
         );
+        $offered = $this->enrichmentOfferedTypes($enabled, $plan);
         $typing = null;
         if (empty($types)) {
             $typing = $this->enrichmentTyping(
                 $value,
-                $enabled,
-                $plan,
+                $offered,
                 $stored,
                 isset($options['as']) ? $options['as'] : null
             );
@@ -15725,6 +15727,8 @@ class ValueIntelligence extends AppModel
             'service' => $service,
             'types' => $types,
             'typing' => $typing,
+            // Every type some module takes, whichever this value holds.
+            'offered' => array_map('strval', array_keys($offered)),
             'enabled' => count($modules),
             /*
              * MISP gates `hoverEnrichment` and `queryEnrichment` on
@@ -15762,17 +15766,15 @@ class ValueIntelligence extends AppModel
      * type the organisation has already asked about it under.
      *
      * @param string $value
-     * @param array|string $enabled From `getEnabledModules`
-     * @param array $plan
+     * @param array $offered From `enrichmentOfferedTypes`
      * @param array $stored `module|type` => row
      * @param mixed $as The reader's pick, untrusted
      * @return array `source`, `read`, `chosen`, `choices`,
      *     `workflow_blocks`, `types`
      */
-    private function enrichmentTyping($value, $enabled, array $plan,
-        array $stored, $as
+    private function enrichmentTyping($value, array $offered, array $stored,
+        $as
     ) {
-        $offered = $this->enrichmentOfferedTypes($enabled, $plan);
         $warninglist = $this->model('Warninglist');
         $read = ValueTypeGuessTool::read(
             $value,
