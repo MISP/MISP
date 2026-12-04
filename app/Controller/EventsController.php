@@ -9550,6 +9550,13 @@ class EventsController extends AppController
     public function pushEventToZMQ($id)
     {
         $id = $this->Toolbox->findIdByUuid($this->Event, $id);
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to ZMQ'),
+                __('Are you sure you wish to republish the current event to the ZMQ channel?')
+            );
+        }
         if ($this->request->is('Post')) {
             if (Configure::read('Plugin.ZeroMQ_enable')) {
                 $pubSubTool = $this->Event->getPubSubTool();
@@ -9581,6 +9588,13 @@ class EventsController extends AppController
 
     public function pushEventToKafka($id)
     {
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to Kafka'),
+                __('Are you sure you wish to republish the current event to the Kafka topic?')
+            );
+        }
         if ($this->request->is('Post')) {
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
@@ -9630,6 +9644,28 @@ class EventsController extends AppController
             }
             $this->redirect($this->referer());
         }
+    }
+
+    /**
+     * The confirmation the Overmind event menu opens before a push to ZMQ or
+     * Kafka, which only act on POST.
+     *
+     * @param int|string $id
+     * @param string $title
+     * @param string $question
+     * @return void
+     */
+    private function __renderPushConfirmation($id, $title, $question)
+    {
+        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        $this->set('title', $title);
+        $this->set('question', $question);
+        $this->set('actionName', $title);
+        $this->layout = false;
+        $this->render('/genericTemplates/confirm');
     }
 
     public function runWorkflow($id)
