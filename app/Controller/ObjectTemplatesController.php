@@ -425,6 +425,18 @@ class ObjectTemplatesController extends AppController
         session_abort();
         $this->request->allowMethod(['post']);
 
+        if (isset($this->request->data['typesByRow'])) {
+            $typesByRow = $this->_jsonDecode($this->request->data['typesByRow']);
+            if (!is_array($typesByRow)) {
+                throw new BadRequestException(__('Expected attribute types by row.'));
+            }
+            $attribute = ClassRegistry::init('MispAttribute');
+            $typesByRow = array_filter($typesByRow, static function ($type) use ($attribute) {
+                return is_string($type) && isset($attribute->typeDefinitions[$type]);
+            });
+            return $this->RestResponse->viewData($this->ObjectTemplate->suggestFreetextObjects($typesByRow), 'json');
+        }
+
         $attributeTypes = $this->request->data['attributeTypes'];
         $templates = $this->ObjectTemplate->fetchPossibleTemplatesBasedOnTypes($attributeTypes)['templates'];
 

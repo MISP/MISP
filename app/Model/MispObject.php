@@ -564,6 +564,115 @@ class MispObject extends AppModel
         return $object;
     }
 
+    /** Save the selected groups and remove their rows from the standalone import. */
+    public function importFreetextObjects(array $event, array $user, array &$attributes, array $groups, $defaultComment): int
+    {
+        $templateIds = [];
+        foreach ($groups as $group) {
+            if (!is_array($group) || !is_int($group['id'] ?? null) || !is_array($group['mapping'] ?? null) || count($group['mapping']) < 2) {
+                throw new BadRequestException(__('Invalid freetext object group.'));
+            }
+            $templateIds[] = $group['id'];
+        }
+        if (!$templateIds) {
+            throw new BadRequestException(__('Select an object group to import.'));
+        }
+        $templates = $this->ObjectTemplate->find('all', [
+            'recursive' => -1,
+            'conditions' => ['ObjectTemplate.id' => $templateIds, 'ObjectTemplate.active' => true],
+            'contain' => ['ObjectTemplateElement'],
+        ]);
+        $templatesById = [];
+        foreach ($templates as $template) {
+            $templatesById[$template['ObjectTemplate']['id']] = $template;
+        }
+
+        $objects = $groupedRows = [];
+        foreach ($groups as $group) {
+            $template = $templatesById[$group['id']] ?? null;
+            if (!$template) {
+                throw new BadRequestException(__('The selected object template is no longer active.'));
+            }
+            $relationTypes = array_column($template['ObjectTemplateElement'], 'type', 'object_relation');
+            $members = [];
+            foreach ($group['mapping'] as $row => $relation) {
+                $attribute = $attributes[$row] ?? null;
+                if (isset($groupedRows[$row]) || !is_array($attribute) || !is_string($relation)
+                    || !isset($relationTypes[$relation]) || $relationTypes[$relation] !== ($attribute['type'] ?? null)
+                    || !is_string($attribute['value'] ?? null) || !is_string($attribute['category'] ?? null)
+                    || !empty($attribute['remove_tags'])
+                ) {
+                    throw new BadRequestException(__('The selected attributes no longer match the object template.'));
+                }
+                $distribution = filter_var($attribute['distribution'] ?? 5, FILTER_VALIDATE_INT);
+                $sharingGroupId = filter_var($attribute['sharing_group_id'] ?? 0, FILTER_VALIDATE_INT);
+                if ($distribution === false || !isset($this->Attribute->distributionLevels[$distribution])
+                    || ($distribution === 4 && (!$sharingGroupId || !$this->SharingGroup->canUse($user, $sharingGroupId)))
+                ) {
+                    throw new BadRequestException(__('Invalid distribution or sharing group for an object attribute.'));
+                }
+                $member = [
+                    'type' => $attribute['type'],
+                    'category' => $attribute['category'],
+                    'value' => $attribute['value'],
+                    'object_relation' => $relation,
+                    'to_ids' => !empty($attribute['to_ids']),
+                    'disable_correlation' => !empty($attribute['disable_correlation']),
+                    'comment' => is_string($attribute['comment'] ?? null) && $attribute['comment'] !== '' ? $attribute['comment'] : $defaultComment,
+                    'distribution' => $distribution,
+                    'sharing_group_id' => $distribution === 4 ? $sharingGroupId : 0,
+                ];
+                foreach (explode(',', is_string($attribute['tags'] ?? null) ? $attribute['tags'] : '') as $tag) {
+                    if (trim($tag) !== '') {
+                        $member['Tag'][] = ['name' => trim($tag)];
+                    }
+                }
+                $members[] = $member;
+                $groupedRows[$row] = true;
+            }
+            if ($this->ObjectTemplate->checkTemplateConformity($template, ['Attribute' => $members]) !== true) {
+                throw new BadRequestException(__('The selected attributes no longer meet the object template requirements.'));
+            }
+            $objects[] = $this->fillObjectDataFromTemplate([
+                'Object' => ['distribution' => 5, 'Attribute' => $members],
+            ], $template);
+        }
+
+        $db = $this->getDataSource();
+        $eventId = (int)$event['Event']['id'];
+        $originalDuplicateCache = $this->__objectDuplicationCheckCache;
+        try {
+            $created = AfterCommitTool::transaction($db, function () use ($objects, $eventId, $user, $event) {
+                $created = 0;
+                foreach ($objects as $object) {
+                    if ($this->captureObject($object, $eventId, $user, false, true, $event) !== true) {
+                        throw new BadRequestException(__('Could not create an object from the selected attributes.'));
+                    }
+                    if (!$this->id) { // An identical object is already in the event.
+                        continue;
+                    }
+                    $saved = $this->Attribute->find('count', [
+                        'recursive' => -1,
+                        'conditions' => ['Attribute.object_id' => $this->id],
+                    ]);
+                    if ($saved !== count($object['Object']['Attribute'])) {
+                        throw new BadRequestException(__('An object attribute could not be saved. Check the values and categories in the selected groups.'));
+                    }
+                    $created++;
+                }
+                if ($created && !$this->Event->unpublishEvent($eventId)) {
+                    throw new InternalErrorException(__('Could not update the event.'));
+                }
+                return $created;
+            });
+        } catch (Throwable $e) {
+            $this->__objectDuplicationCheckCache = $originalDuplicateCache;
+            throw $e;
+        }
+        $attributes = array_values(array_diff_key($attributes, $groupedRows));
+        return $created;
+    }
+
     /**
      * @param array $object
      * @param int $eventId
