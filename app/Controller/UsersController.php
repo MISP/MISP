@@ -249,18 +249,20 @@ class UsersController extends AppController
                     }
                 }
             }
-            if (!$abortPost && (!$this->_isRest() || empty($this->request->header('Authorization')))) {
+            if (!$abortPost && !$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     if (!empty($this->request->data['User']['current_password'])) {
                         $hashed = $this->User->verifyPassword($this->Auth->user('id'), $this->request->data['User']['current_password']);
                         if (!$hashed) {
                             $abortPost = true;
-                            $this->Flash->error('Invalid password. Please enter your current password to continue.');
+                            $message = __('Invalid password. Please enter your current password to continue.');
+                            $this->Flash->error($message);
                         }
                         unset($this->request->data['User']['current_password']);
                     } else {
                         $abortPost = true;
-                        $this->Flash->info('Please enter your current password to continue.');
+                        $message = __('Please enter your current password to continue.');
+                        $this->Flash->info($message);
                     }
                 }
             }
@@ -354,7 +356,7 @@ class UsersController extends AppController
                     $this->Flash->error($message);
                 }
                 unset($this->request->data['User']['current_password']);
-            } else if (!$this->_isRest()) {
+            } else if (!$this->_authenticatedByKey()) {
                 $message = __('Please enter your current password to continue.');
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Users', $source, false, $message, $this->response->type());
@@ -1036,7 +1038,7 @@ class UsersController extends AppController
                     'type' => 'json',
                 ));
             };
-            if (!$this->_isRest() || empty($this->request->header('Authorization'))) {
+            if (!$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     $currentPasswordError = false;
                     if (!empty($this->request->data['User']['current_password'])) {

@@ -6764,5 +6764,202 @@ class ModuleResultsStayInTheirEvent(unittest.TestCase):
         self.assertLess(r.status_code, 500)
 
 
+class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
+    """A request that merely looked like an API call skipped form security and password confirmation.
+
+    The exemptions apply only when a key actually authenticated the request. Headers or the URL
+    key that merely look like a key (a conflicting pair, a URL key next to a Basic header) must
+    leave a browser session under CSRF protection, and a bare Authorization header must not
+    skip the current password. Positive controls keep real key authentication working.
+    """
+
+    PROBE = 'nids_sid'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                entry = entry.get('Role', entry)
+                if entry['name'] == 'User':
+                    role = int(entry['id'])
+            if role is None:
+                raise unittest.SkipTest('no stock User role')
+            org = make_org(cls.admin, 'regression session exemption org')
+            cls.created_orgs.append(org)
+            cls.user = make_user(cls.admin, org.id, role)
+            cls.created_users.append(cls.user)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            cls._reset_password()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _reset_password(cls):
+        check_response(cls.admin.update_user(
+            {'password': cls.password, 'confirm_password': cls.password,
+             'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
+
+    def setUp(self):
+        self._reset_password()
+
+    def _setting(self, name, value):
+        previous = self.admin.get_server_setting(name)['value']
+        if previous != value:
+            check_response(self.admin.set_server_setting(name, value, force=True))
+            self.addCleanup(self.admin.set_server_setting, name, previous, force=True)
+
+    @staticmethod
+    def _fields(page, form_marker=None):
+        if form_marker:
+            page = page[page.index(form_marker):]
+            page = page[:page.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', page):
+            name = re.search(r'name="([^"]+)"', tag)
+            if not name:
+                continue
+            kind = re.search(r'type="([^"]+)"', tag)
+            kind = kind.group(1) if kind else 'text'
+            if kind in ('submit', 'button', 'file') or \
+                    (kind in ('checkbox', 'radio') and 'checked' not in tag):
+                continue
+            value = re.search(r'value="([^"]*)"', tag)
+            fields[name.group(1)] = html.unescape(value.group(1)) if value else ''
+        for name, body in re.findall(r'<textarea[^>]*name="([^"]+)"[^>]*>(.*?)</textarea>', page, re.S):
+            fields[name] = html.unescape(body)
+        return fields
+
+    def _login(self, password=None):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        fields = self._fields(login.text, 'id="UserLoginForm"')
+        fields['data[User][email]'] = self.user.email
+        fields['data[User][password]'] = password or self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _logged_in(self, session):
+        r = session.get(url + '/users/view/me.json', headers={'Accept': 'application/json'},
+                        allow_redirects=False)
+        return r.status_code == 200
+
+    def _session(self):
+        session = self._login()
+        self.assertTrue(self._logged_in(session), 'fixture user could not log in')
+        return session
+
+    def _probe(self):
+        view = send(self.admin, 'GET', 'admin/users/view/%s' % self.user.id)
+        return str(view['User'][self.PROBE])
+
+    def _new_value(self):
+        return str(4000000 + int(random(), 16) % 1000000)
+
+    @staticmethod
+    def _fake_key():
+        return ''.join(uuidlib.uuid4().hex)[:32] + uuidlib.uuid4().hex[:8]
+
+    @staticmethod
+    def _basic():
+        return 'Basic ' + base64.b64encode(b'user:pass').decode()
+
+    def _edit_form(self, session):
+        page = session.get(url + '/users/edit')
+        self.assertEqual(200, page.status_code)
+        return self._fields(page.text, 'id="UserEditForm"') if 'id="UserEditForm"' in page.text \
+            else self._fields(page.text)
+
+    def test_conflicting_headers_keep_form_security(self):
+        session = self._session()
+        before = self._probe()
+        value = self._new_value()
+        r = session.post(url + '/users/edit', json={self.PROBE: value}, headers={
+            'Accept': 'application/json', 'Authorization': self._fake_key(),
+            'X-MISP-AUTH': self._basic()}, allow_redirects=False)
+        self.assertEqual(before, self._probe(), 'profile changed without a form token')
+        self.assertFalse(200 <= r.status_code < 300, 'status %s' % r.status_code)
+
+    def test_url_key_with_basic_header_keeps_form_security(self):
+        self._setting('Security.allow_unsafe_apikey_named_param', True)
+        session = self._session()
+        before = self._probe()
+        value = self._new_value()
+        r = session.post('%s/users/edit/apikey:%s.json' % (url, self._fake_key()),
+                         data={'data[User][%s]' % self.PROBE: value},
+                         headers={'Authorization': self._basic()}, allow_redirects=False)
+        self.assertEqual(before, self._probe(), 'profile changed without a form token')
+        self.assertFalse(200 <= r.status_code < 300, 'status %s' % r.status_code)
+
+    def test_authorization_header_does_not_skip_password_confirmation(self):
+        self._setting('Security.require_password_confirmation', True)
+        session = self._session()
+        fields = self._edit_form(session)
+        before = self._probe()
+        fields['data[User][%s]' % self.PROBE] = self._new_value()
+        fields['data[User][current_password]'] = ''
+        r = session.post(url + '/users/edit', data=fields, headers={
+            'Accept': 'application/json', 'Authorization': self._basic()},
+            allow_redirects=False)
+        self.assertEqual(before, self._probe(), 'edited without the current password')
+        self.assertFalse(200 <= r.status_code < 300, 'status %s' % r.status_code)
+
+    def test_change_pw_over_rest_needs_current_password(self):
+        """Checked by a fresh login: the old password must still work."""
+        self._setting('Security.require_password_confirmation', True)
+        session = self._session()
+        page = session.get(url + '/users/change_pw')
+        self.assertEqual(200, page.status_code)
+        fields = self._fields(page.text)
+        new = 'Nw%s-%sBb2!' % (random(), random())
+        fields['data[User][password]'] = new
+        fields['data[User][confirm_password]'] = new
+        fields['data[User][current_password]'] = ''
+        r = session.post(url + '/users/change_pw', data=fields,
+                         headers={'Accept': 'application/json'}, allow_redirects=False)
+        self.assertTrue(self._logged_in(self._login()),
+                        'the old password no longer works')
+        self.assertFalse(200 <= r.status_code < 300, 'status %s' % r.status_code)
+
+    def test_api_key_still_exempt_and_skips_confirmation(self):
+        self._setting('Security.require_password_confirmation', True)
+        auth_key_id = None
+        if self.admin.get_server_setting('Security.advanced_authkeys')['value']:
+            made = send(self.admin, 'POST', 'auth_keys/add/%s' % self.user.id, data={})
+            auth_key_id = made['AuthKey']['id']
+            self.addCleanup(self.admin._prepare_request, 'POST',
+                            'auth_keys/delete/%s' % auth_key_id)
+            api_key = made['AuthKey']['authkey_raw']
+        else:
+            api_key = self.user.authkey
+        value = self._new_value()
+        r = requests.post(url + '/users/edit', json={self.PROBE: value}, headers={
+            'Accept': 'application/json', 'Authorization': api_key})
+        self.assertEqual(value, self._probe())
+        self.assertTrue(200 <= r.status_code < 300, 'status %s' % r.status_code)
+
+    def test_session_with_current_password_still_edits(self):
+        self._setting('Security.require_password_confirmation', True)
+        session = self._session()
+        fields = self._edit_form(session)
+        value = self._new_value()
+        fields['data[User][%s]' % self.PROBE] = value
+        fields['data[User][current_password]'] = self.password
+        r = session.post(url + '/users/edit', data=fields, allow_redirects=False)
+        self.assertEqual(value, self._probe())
+        self.assertLess(r.status_code, 400)
+
+
 if __name__ == '__main__':
     unittest.main()
