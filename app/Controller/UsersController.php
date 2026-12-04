@@ -3596,10 +3596,9 @@ class UsersController extends AppController
             $userIds = [__('Every user') => 'all'];
         }
         if ($this->request->is('post')) {
-            $redis = RedisTool::init();
             $killBefore = time();
             foreach ($userIds as $userId) {
-                $redis->set('misp:session_destroy:' . $userId, $killBefore);
+                $this->User->setSessionDestroyCutoff($userId, $killBefore);
             }
             $message = __(
                 'Session destruction cutoff set to the current timestamp for the given selection (%s). Session(s) will be destroyed on the next user interaction.',

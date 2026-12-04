@@ -2226,6 +2226,19 @@ class User extends AppModel
     }
 
     /**
+     * Web sessions of $userId ('all': every user) created before $timestamp
+     * end at their next request.
+     *
+     * @param int|string $userId
+     * @param int $timestamp
+     * @throws Exception when Redis is unavailable
+     */
+    public function setSessionDestroyCutoff($userId, $timestamp)
+    {
+        RedisTool::init()->set('misp:session_destroy:' . $userId, $timestamp);
+    }
+
+    /**
      * Without session locking, a request still running at logout writes the
      * old session back; the marker ends it at its next request.
      */

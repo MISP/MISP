@@ -162,6 +162,23 @@ class SessionDestructionCutoffTest extends TestCase
         $this->assertFalse($this->check(100, 'sid-b'));
     }
 
+    public function testCutoffHelperEndsOlderSessionsOfThatUser(): void
+    {
+        $this->setCutoffs(false, false);
+        self::user()->setSessionDestroyCutoff(5, 200);
+        $this->assertSame([['misp:session_destroy:5', 200, null]], RedisTool::$instance->writes);
+        $this->assertTrue($this->check(150));
+        $this->assertFalse($this->check(250));
+        self::user()->setSessionDestroyCutoff('all', 300);
+        $this->assertTrue($this->check(250));
+    }
+
+    public function testCutoffHelperFailsLoudlyWithoutRedis(): void
+    {
+        $this->expectException(Exception::class);
+        self::user()->setSessionDestroyCutoff(5, 200);
+    }
+
     public function testRevokeWithoutSessionIdOrRedisIsANoOp(): void
     {
         self::user()->revokeSession('sid-a');
