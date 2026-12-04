@@ -510,6 +510,7 @@ class ACLComponent extends Component
             'viewObjects' => array('theming_enabled'),
             'viewEventReports' => array('theming_enabled'),
             'viewEventTags' => array('theming_enabled'),
+            'viewEventMarkings' => array('theming_enabled'),
             'viewEventGalaxies' => array('theming_enabled'),
             'viewEventInventory' => array('theming_enabled'),
             'viewEventObjectViews' => array('theming_enabled'),

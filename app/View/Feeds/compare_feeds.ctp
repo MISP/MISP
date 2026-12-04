@@ -1,4 +1,5 @@
 <?php
+    App::uses('FeedOverlap', 'Tools');
     $canViewFeedData = $isSiteAdmin || $hostOrgUser;
     $feedTemplate = array(
         'id', 'name', 'provider', 'url'
@@ -60,8 +61,10 @@
                         foreach ($feeds as $item2):
                                     $percentage = -1;
                                     $class = 'bold';
-                                    foreach ($item['Feed']['ComparedFeed'] as $k => $v):
-                                        if ($item2['Feed']['id'] == $v['id']):
+                                    $popover = '';
+                                    $targetKey = FeedOverlap::sourceKey($item2['Feed']);
+                                    foreach ($item['Feed']['ComparedFeed'] ?? [] as $v):
+                                        if ($targetKey === FeedOverlap::sourceKey($v)):
                                             $percentage = $v['overlap_percentage'];
                                             if ($percentage <= 5) $class .= ' green';
                                             else if ($percentage <= 50) $class .= ' orange';
@@ -69,7 +72,6 @@
                                             break;
                                         endif;
                                     endforeach;
-                                    $title = '';
                                     if ($percentage == 0) $popover = __('None or less than 1%% of the data of %s is contained in %s (%s matching values)', $item['Feed']['name'], $item2['Feed']['name'], $v['overlap_count']);
                                     else if ($percentage > 0) $popover = __('%s%% of the data of %s is contained in %s (%s matching values)',$percentage, $item['Feed']['name'], $item2['Feed']['name'], $v['overlap_count'])
                             ?>

@@ -117,9 +117,9 @@ class OvermindPages
             'serverSettings', 'eventBlockRule'
         ),
         'feeds' => array(
-            'index', 'add', 'edit', 'view', 'importFeeds',
+            'index', 'add', 'edit', 'view', 'importFeeds', 'searchCaches',
             'deleteSelection', 'previewIndex', 'previewEvent',
-            'getSelectedEvents', 'fetchSelectedFeeds'
+            'getSelectedEvents', 'fetchSelectedFeeds', 'compareFeeds'
         ),
         'taxiiServers' => array(
             'index', 'add', 'edit', 'delete', 'view', 'collectionsIndex',

@@ -15,9 +15,10 @@ if ($this->Acl->canAccess('feeds', 'searchCaches')) {
 if ($this->Acl->canAccess('feeds', 'compareFeeds')) {
     $headerActions[] = [
         'type' => 'navigate',
-        'label' => __('Feed overlap analysis matrix'),
+        'label' => __('Feed overlap analysis'),
         'icon' => 'table-cells',
         'url' => $baseurl . '/feeds/compareFeeds',
+        'standalone' => true,
     ];
 }
 $headerActions[] = [

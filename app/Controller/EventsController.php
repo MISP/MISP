@@ -2639,8 +2639,9 @@ class EventsController extends AppController
             array_column($withCounts, 'Event'), 'object_count'
         ));
         $this->set('object_count', $objectCount);
-        $this->set('has_object_references', $objectCount > 0
-            && (new EventOverviewTool())->hasReferences($extensionSet['ids']));
+        $overviewTool = new EventOverviewTool();
+        $this->set('has_object_references', ($objectCount > 0 && $overviewTool->hasReferences($extensionSet['ids']))
+            || $overviewTool->hasRelationships($user, $extensionSet['ids']));
         //non-object attributes only (object_id = 0)
         $this->set('attribute_count', array_sum(array_column(
             array_column($withCounts, 'Event'), 'attribute_count_no_objects'
@@ -2677,23 +2678,14 @@ class EventsController extends AppController
         $this->set('eventWarnings', $eventWarnings);
 
         $this->loadModel('AnalystProfile');
-        $profile = $this->AnalystProfile->resolveFor($user);
         $this->set('orgGrading', $this->AnalystProfile->gradingFor($user));
-        $pivotLabels = $this->AnalystProfile->pivotLabels(
-            $user, ValueLabelPriority::planFor($profile)
-        );
-        $context = EventContextTool::rows(
+        $this->set('overviewMarkings', $this->__overviewMarkings(
+            $user,
             count($extensionSet['ids']) > 1
                 ? $this->__extensionSetEventTags($extensionSet['ids'])
                 : $event['EventTag'],
-            $this->__flattenClusters($event),
-            null, [], [], $profile, $pivotLabels['permitted']
-        );
-        $this->set('overviewMarkings', [
-            'declared' => ValueLabelPriority::markings($profile),
-            'present' => $context['markings'],
-            'absent' => $context['markings_absent'],
-        ]);
+            $this->__flattenClusters($event)
+        ));
         $sharingGroupOrgCount = null;
         if ((int)$event['Event']['distribution'] === 4 && !empty($event['Event']['sharing_group_id'])) {
             $sharingGroupOrgCount = $this->Event->SharingGroup->SharingGroupOrg->find('count', [
@@ -2818,6 +2810,33 @@ class EventsController extends AppController
         );
 
         return $set;
+    }
+
+    /**
+     * The marking taxonomies the reader's analyst profile declares, split
+     * into those the event carries and those it lacks.
+     *
+     * @param array $user
+     * @param array $eventTags EventTag rows, each with its Tag
+     * @param array $clusters the event's clusters, as __flattenClusters() gives them
+     * @return array ['declared' => [], 'present' => [], 'absent' => []]
+     */
+    private function __overviewMarkings(array $user, array $eventTags, array $clusters = [])
+    {
+        $this->loadModel('AnalystProfile');
+        $profile = $this->AnalystProfile->resolveFor($user);
+        $pivotLabels = $this->AnalystProfile->pivotLabels(
+            $user, ValueLabelPriority::planFor($profile)
+        );
+        $context = EventContextTool::rows(
+            $eventTags, $clusters, null, [], [], $profile,
+            $pivotLabels['permitted']
+        );
+        return [
+            'declared' => ValueLabelPriority::markings($profile),
+            'present' => $context['markings'],
+            'absent' => $context['markings_absent'],
+        ];
     }
 
     /**
@@ -3712,6 +3731,49 @@ class EventsController extends AppController
             $event, $user
         );
         $this->set('mayModify', $mayModify);
+        $this->layout = false;
+    }
+
+    /**
+     * The ownership card's Marking section on its own, redrawn after the
+     * event's tags change.
+     *
+     * @param int|string $id Event ID or UUID
+     */
+    public function viewEventMarkings($id = null)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent(
+            $user, $id,
+            [
+                'fields'  => ['Event.id', 'Event.orgc_id', 'Event.org_id',
+                              'Event.user_id', 'Event.uuid', 'Event.info',
+                              'Event.extends_uuid', 'Event.protected'],
+                'contain' => [
+                    'EventTag' => [
+                        'Tag'   => ['order' => false],
+                        'order' => false
+                    ]
+                ],
+            ]
+        );
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+
+        $extensionSet = $this->__extensionViewContext($user, $event);
+        if (count($extensionSet['ids']) > 1) {
+            $event['EventTag'] = $this->__extensionSetEventTags(
+                $extensionSet['ids']
+            );
+        }
+
+        $markings = $this->__overviewMarkings($user, $event['EventTag'] ?? []);
+        if ($this->__canModifyTag($event)) {
+            $markings['editUrl'] = $this->baseurl
+                . '/events/editEventTags/' . $event['Event']['id'];
+        }
+        $this->set('markings', $markings);
         $this->layout = false;
     }
 

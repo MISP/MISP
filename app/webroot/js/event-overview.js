@@ -504,6 +504,19 @@
             }
             var objects = res.graph.Event.Object || [];
             var refs = objects.reduce(function (n, o) { return n + (o.ObjectReference || []).length; }, 0);
+            // Analyst relationships come on both ends, outbound and inbound.
+            var relationships = {};
+            var collect = function (record) {
+                (record.Relationship || []).concat(record.RelationshipInbound || []).forEach(function (rel) {
+                    if (rel.uuid) relationships[rel.uuid] = true;
+                });
+            };
+            (res.graph.Event.Attribute || []).forEach(collect);
+            objects.forEach(function (o) {
+                collect(o);
+                (o.Attribute || []).forEach(collect);
+            });
+            refs += Object.keys(relationships).length;
             if (!refs) {
                 noStructure();
                 return;
