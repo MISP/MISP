@@ -148,11 +148,13 @@ $headerActions = array(
 );
 $headerActions = array_values(array_filter($headerActions));
 
+$this->set('title_for_layout', sprintf('%s - %s',
+    mb_strimwidth($profile['value'], 0, 64, '…'), __('Value Intelligence')));
 $this->set('headerTitleHtml', $titleHtml);
 $this->set('headerBreadcrumb', array(
-    array('label' => __('Values'),
+    array('label' => __('Value Intelligence'),
         'url' => array('controller' => 'values', 'action' => 'index')),
-    __('Value Intelligence'),
+    __('View'),
 ));
 $this->set('headerDescription', $description);
 $this->set('headerActions', $headerActions);
