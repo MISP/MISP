@@ -14,9 +14,9 @@ App::uses('EventCardTool', 'Tools/EventOverview');
 
 $id = (int)($event['id'] ?? 0);
 $info = (string)($event['info'] ?? '');
-$eventUrl = $baseurl . '/events/view/' . $id;
-$peek = $event['EventPeek'];
 $ei = $this->EventIndex;
+$eventUrl = $ei->viewUrl($event);
+$peek = $event['EventPeek'];
 $now = time();
 $date = (string)($event['date'] ?? '');
 $changed = (int)($event['timestamp'] ?? 0);
@@ -99,12 +99,12 @@ $rows = $peek['rows'];
 $hasContext = !empty($rows['attribution']) || !empty($rows['behaviour']) || !empty($rows['classification']);
 
 // A count above zero opens the event's tab that lists it.
-$count = function ($n, $tab, $icon, $label, $more = false) use ($ei, $id) {
+$count = function ($n, $tab, $icon, $label, $more = false) use ($ei, $event) {
     $inner = $icon . '<b>' . EventCardTool::compactCount($n) . ($more ? '+' : '') . '</b>' . h($label);
     if (!$n) {
         return '<span class="ev-pop-n is-zero">' . $inner . '</span>';
     }
-    return '<a class="ev-pop-n" href="' . h($ei->tabUrl($id, $tab)) . '">' . $inner . '</a>';
+    return '<a class="ev-pop-n" href="' . h($ei->tabUrl($event, $tab)) . '">' . $inner . '</a>';
 };
 $attributeCount = (int)($event['attribute_count'] ?? 0);
 [$attributesTab] = $ei->attributesTab([

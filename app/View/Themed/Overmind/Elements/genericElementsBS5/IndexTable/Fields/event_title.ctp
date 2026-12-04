@@ -7,7 +7,7 @@ if (empty($event['id']) && empty($field['url'])) {
     return;
 }
 $titleUrl = empty($field['url'])
-    ? $baseurl . '/events/view/' . (int)$event['id']
+    ? $this->EventIndex->viewUrl($event)
     : str_replace(['%id%', '%uuid%'], [(string)($event['id'] ?? ''), (string)($event['uuid'] ?? '')], $field['url']);
 $marker = '';
 if ($card !== null && (!empty($card['extends']) || !empty($card['extended_by']))) {

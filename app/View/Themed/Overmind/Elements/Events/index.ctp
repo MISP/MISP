@@ -38,6 +38,12 @@
 $indexAction = $indexAction ?? 'index';
 $withProposals = $indexAction === 'proposalEventIndex';
 
+// The event's page, by UUID when MISP.use_uuids_in_urls asks for it.
+$ei = $this->EventIndex;
+$eventUrl = function ($row) use ($ei) {
+    return $ei->viewUrl($row['Event']);
+};
+
 $possible = $possibleColumns ?? [];
 $offered = function ($column) use ($possible) {
     return in_array($column, $possible, true);
@@ -149,7 +155,7 @@ $fields = [
         'sort' => 'Event.id',
         'data_path' => 'Event.id',
         'element' => 'id',
-        'url' => $baseurl . '/events/view/%id%',
+        'url' => $eventUrl,
     ]),
     $col('title', [
         'name' => __('Info'),
@@ -238,7 +244,7 @@ $fields = [
                 'type' => 'navigate',
                 'label' => __('View'),
                 'icon' => 'eye',
-                'url' => $baseurl . '/events/view/%id%'
+                'url' => $eventUrl
             ],
             [
                 'type' => 'modal',
@@ -643,7 +649,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             ],
             'fields' => $fields,
             'primary_id_path' => 'Event.id',
-            'row_dblclick_url' => $baseurl . '/events/view/%id%',
+            'row_dblclick_url' => $eventUrl,
             'table_class' => 'te-table',
             'row_class_callable' => function ($row) {
                 return 'te-row';

@@ -38,13 +38,28 @@ class EventIndexHelper extends AppHelper
     }
 
     /**
-     * @param int $eventId
+     * An event's page, by UUID when MISP.use_uuids_in_urls asks for it.
+     *
+     * @param array $event Event row: id, and uuid when it has one
+     * @param string $suffix appended to the path, e.g. a #tab- anchor
+     * @return string
+     */
+    public function viewUrl(array $event, $suffix = '')
+    {
+        $ref = Configure::read('MISP.use_uuids_in_urls') && !empty($event['uuid'])
+            ? $event['uuid']
+            : (int)$event['id'];
+        return $this->baseurl() . '/events/view/' . $ref . $suffix;
+    }
+
+    /**
+     * @param array $event Event row: id, and uuid when it has one
      * @param string $tab the event view's tab, e.g. 'attributes'
      * @return string
      */
-    public function tabUrl($eventId, $tab)
+    public function tabUrl(array $event, $tab)
     {
-        return $this->baseurl() . '/events/view/' . (int)$eventId . '#tab-' . $tab;
+        return $this->viewUrl($event, '#tab-' . $tab);
     }
 
     /**
@@ -349,7 +364,7 @@ class EventIndexHelper extends AppHelper
             $extras[] = sprintf(
                 '<a class="dk-graph" href="%s" aria-label="%s" data-intel-graph-thumb="%s" data-revision="%d" data-surface="peek" data-name="%s"%s>'
                     . '<i class="misp-icon misp-icon-analyst-graph misp-simple text-analystGraph"></i> %d</a>',
-                h($this->baseurl() . ($n === 1 ? '/analyst_graphs/view/' . $graphs[0]['uuid'] : '/events/view/' . (int)$event['id'])),
+                h($n === 1 ? $this->baseurl() . '/analyst_graphs/view/' . $graphs[0]['uuid'] : $this->viewUrl($event)),
                 h($label),
                 h($graphs[0]['uuid']),
                 (int)($graphs[0]['revision'] ?? 0),
@@ -363,7 +378,7 @@ class EventIndexHelper extends AppHelper
             $extras[] = sprintf(
                 '<a class="dk-x-report_count dk-report" href="%s" title="%s">'
                     . '<i class="misp-icon misp-icon-report misp-simple text-report"></i> %s</a>',
-                h($this->tabUrl($event['id'], 'reports')),
+                h($this->tabUrl($event, 'reports')),
                 h($this->plural($n, '%s event report', '%s event reports')),
                 EventCardTool::compactCount($n)
             );
@@ -400,7 +415,7 @@ class EventIndexHelper extends AppHelper
             $ext[] = $parent['id']
                 ? sprintf(
                     '<a href="%s" title="%s"><i class="fas fa-turn-up fa-rotate-90"></i>%s</a>',
-                    h($this->baseurl() . '/events/view/' . $parent['id']),
+                    h($this->viewUrl($parent)),
                     h(__('Extends #%s %s', $parent['id'], $parent['info'])),
                     h($short ? '#' . $parent['id'] : __('extends #%s', $parent['id']))
                 )
