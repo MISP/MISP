@@ -7,12 +7,20 @@ App::uses('LazyRailCards', 'Tools/RailCards');
  */
 class GalaxyClusterRailCards extends LazyRailCards
 {
+    /** The element keys that read first among a cluster's facts */
     const FACT_KEYS = [
         'synonyms', 'country', 'cfr-suspected-state-sponsor', 'attribution-confidence',
         'cfr-type-of-incident', 'cfr-target-category', 'kill_chain', 'external_id',
     ];
 
-    private function factLabel($key)
+    /**
+     * A readable label for an element key: the known ones by name, the rest
+     * with their words spaced and their acronyms in capitals.
+     *
+     * @param string $key
+     * @return string
+     */
+    public static function keyLabel($key)
     {
         $labels = [
             'synonyms' => __('Synonyms'),
@@ -21,15 +29,24 @@ class GalaxyClusterRailCards extends LazyRailCards
             'attribution-confidence' => __('Attribution confidence'),
             'cfr-type-of-incident' => __('Incident types'),
             'cfr-target-category' => __('Targets'),
+            'cfr-suspected-victims' => __('Suspected victims'),
             'kill_chain' => __('Kill chain'),
             'external_id' => __('External ID'),
+            'refs' => __('References'),
         ];
-        return $labels[$key] ?? Inflector::humanize(str_replace('-', '_', $key));
+        if (isset($labels[$key])) {
+            return $labels[$key];
+        }
+        $acronyms = ['cfr', 'mitre', 'id', 'url', 'uuid', 'cve', 'cwe', 'capec', 'ics', 'apt', 'ttp', 'ip', 'tlp', 'os'];
+        $words = preg_split('/[-_\s]+/', (string)$key, -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($words as $i => $word) {
+            if (in_array(strtolower($word), $acronyms, true)) {
+                $words[$i] = strtoupper($word);
+            }
+        }
+        return ucfirst(implode(' ', $words));
     }
-    const FACT_FALLBACK_ROWS = 4;
-    const VALUE_LIMIT = 6;
-    const REF_LIMIT = 3;
-    const RELATED_LIMIT = 5;
+
     const LATEST_LIMIT = 5;
     const ACTIVITY_MONTHS = 12;
     const ACTIVITY_ROW_CAP = 100000;
@@ -43,205 +60,57 @@ class GalaxyClusterRailCards extends LazyRailCards
     {
         return [
             'cluster-activity' => ['activity', __('Activity'), 'fas fa-chart-column', 'activity'],
-            'cluster-latest' => ['list', __('Latest events'), 'misp-icon misp-icon-event misp-simple', 'latest'],
         ];
     }
 
     /**
-     * @param array $cluster
-     * @return array
-     */
-    public function facts(array $cluster)
-    {
-        $byKey = [];
-        foreach ($cluster['GalaxyCluster']['GalaxyElement'] ?? [] as $element) {
-            $byKey[$element['key']][] = $element['value'];
-        }
-        $keys = array_values(array_intersect(self::FACT_KEYS, array_keys($byKey)));
-        if (empty($keys)) {
-            $others = array_diff(array_keys($byKey), ['refs']);
-            $keys = array_slice(array_values($others), 0, self::FACT_FALLBACK_ROWS);
-        }
-        $rows = [];
-        foreach ($keys as $key) {
-            $values = array_values(array_unique($byKey[$key]));
-            $rows[] = [
-                'label' => $this->factLabel($key),
-                'values' => array_map(function ($v) use ($key) {
-                    return ['text' => $key === 'attribution-confidence' && is_numeric($v) ? $v . '%' : (string)$v];
-                }, array_slice($values, 0, self::VALUE_LIMIT)),
-                'more' => max(0, count($values) - self::VALUE_LIMIT),
-            ];
-        }
-        $refs = [];
-        foreach ($byKey['refs'] ?? [] as $url) {
-            $host = preg_match('#^https?://#i', $url) ? parse_url($url, PHP_URL_HOST) : null;
-            if ($host) {
-                $refs += [$host => $url];
-            }
-        }
-        $refs = array_values($refs);
-        if (!empty($refs)) {
-            $rows[] = [
-                'label' => __('References'),
-                'values' => array_map(function ($url) {
-                    return ['text' => parse_url($url, PHP_URL_HOST) ?: $url, 'href' => $url];
-                }, array_slice($refs, 0, self::REF_LIMIT)),
-                'more' => max(0, count($refs) - self::REF_LIMIT),
-            ];
-        }
-        return RailCard::facts(
-            'cluster-facts',
-            __('Key facts'),
-            'fas fa-circle-info',
-            $rows,
-            [
-                'link' => ['label' => __('Elements'), 'href' => '#tab-elements'],
-                'empty' => __('No elements describe this cluster.'),
-            ]
-        );
-    }
-
-    /**
-     * Relations by type in each direction, with the related clusters the
-     * user can see. A relation whose other end is not visible is not counted.
+     * The newest events the user can see that carry the cluster's tag, and
+     * how many carry it.
      *
      * @param array $user
-     * @param array $cluster
-     * @return array
+     * @param int|null $tagId
+     * @return array [rows as RailCard::rows(), int count, string|null newest date]
      */
-    public function relations(array $user, array $cluster)
+    private function latestEvents(array $user, $tagId)
     {
-        $GalaxyCluster = ClassRegistry::init('GalaxyCluster');
-        $edges = [];
-        foreach ($cluster['GalaxyCluster']['GalaxyClusterRelation'] ?? [] as $relation) {
-            $edges[] = ['out', $relation['referenced_galaxy_cluster_type'], (int)$relation['referenced_galaxy_cluster_id']];
+        if (empty($tagId)) {
+            return [[], 0, null];
         }
-        foreach ($cluster['GalaxyCluster']['TargetingClusterRelation'] ?? [] as $relation) {
-            $edges[] = ['in', $relation['referenced_galaxy_cluster_type'], (int)$relation['galaxy_cluster_id']];
-        }
-        $otherIds = array_values(array_unique(array_filter(array_column($edges, 2))));
-        $visible = [];
-        if (!empty($otherIds)) {
-            $rows = $GalaxyCluster->fetchGalaxyClusters($user, [
-                'conditions' => ['GalaxyCluster.id' => $otherIds],
-                'fields' => ['GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.galaxy_id'],
-                'contain' => ['Galaxy' => ['fields' => ['Galaxy.name']]],
-            ]);
-            foreach ($rows as $row) {
-                $visible[(int)$row['GalaxyCluster']['id']] = [
-                    'value' => $row['GalaxyCluster']['value'],
-                    'galaxy' => $row['Galaxy']['name'] ?? null,
-                ];
-            }
-        }
-        $groups = [];
-        $total = 0;
-        foreach ($edges as list($direction, $type, $otherId)) {
-            if (!isset($visible[$otherId])) {
-                continue;
-            }
-            $key = $direction . ':' . $type;
-            if (!isset($groups[$key])) {
-                $groups[$key] = [
-                    'key' => $key,
-                    'label' => $direction === 'out' ? $type : __('%s (inbound)', $type),
-                    'icon' => $direction === 'out' ? 'fas fa-arrow-right' : 'fas fa-arrow-left',
-                    'count' => 0,
-                    'others' => [],
-                ];
-            }
-            $groups[$key]['count']++;
-            $groups[$key]['others'][$otherId] = true;
-            $total++;
-        }
-        uasort($groups, function ($a, $b) {
-            return $b['count'] <=> $a['count'];
-        });
-        foreach ($groups as $key => $group) {
-            $ids = array_keys($group['others']);
-            $facets = [];
-            foreach (array_slice($ids, 0, self::RELATED_LIMIT) as $otherId) {
-                $facets[] = [
-                    'label' => $visible[$otherId]['value'],
-                    'href' => '/galaxy_clusters/view/' . $otherId,
-                ];
-            }
-            unset($groups[$key]['others']);
-            $groups[$key]['facets'] = $facets;
-            $groups[$key]['more'] = max(0, count($ids) - self::RELATED_LIMIT);
-        }
-        return RailCard::inventory(
-            'cluster-relations',
-            __('Relations'),
-            'fas fa-diagram-project',
-            ['count' => $total, 'label' => __n('relation', 'relations', $total)],
-            array_values($groups),
-            true,
-            [
-                'link' => ['label' => __('Relations'), 'href' => '#tab-relations'],
-                'empty' => __('Not related to any other cluster.'),
-            ]
-        );
-    }
-
-    /**
-     * The newest events the user can see that carry the cluster's tag.
-     *
-     * @param array $user
-     * @param array $cluster
-     * @return array
-     */
-    public function latest(array $user, array $cluster)
-    {
-        $tagId = $cluster['GalaxyCluster']['tag_id'] ?? null;
+        $EventTag = ClassRegistry::init('EventTag');
+        $conditions = $EventTag->Event->createEventConditions($user);
+        $conditions['AND'][] = ['EventTag.tag_id' => $tagId];
+        $eventIds = $EventTag->find('column', [
+            'recursive' => -1,
+            'contain' => ['Event'],
+            'fields' => ['EventTag.event_id'],
+            'conditions' => $conditions,
+            'order' => ['Event.date' => 'DESC', 'Event.id' => 'DESC'],
+            'limit' => self::LATEST_LIMIT,
+        ]);
         $rows = [];
-        $count = 0;
-        if (!empty($tagId)) {
-            $EventTag = ClassRegistry::init('EventTag');
-            $conditions = $EventTag->Event->createEventConditions($user);
-            $conditions['AND'][] = ['EventTag.tag_id' => $tagId];
-            $eventIds = $EventTag->find('column', [
+        $newest = null;
+        if (!empty($eventIds)) {
+            $events = $EventTag->Event->find('all', [
                 'recursive' => -1,
-                'contain' => ['Event'],
-                'fields' => ['EventTag.event_id'],
-                'conditions' => $conditions,
+                'conditions' => ['Event.id' => $eventIds],
+                'fields' => ['Event.id', 'Event.info', 'Event.date', 'Event.published'],
+                'contain' => ['Orgc' => ['fields' => ['Orgc.id', 'Orgc.name']]],
                 'order' => ['Event.date' => 'DESC', 'Event.id' => 'DESC'],
-                'limit' => self::LATEST_LIMIT,
             ]);
-            if (!empty($eventIds)) {
-                $events = $EventTag->Event->find('all', [
-                    'recursive' => -1,
-                    'conditions' => ['Event.id' => $eventIds],
-                    'fields' => ['Event.id', 'Event.info', 'Event.date', 'Event.published'],
-                    'contain' => ['Orgc' => ['fields' => ['Orgc.id', 'Orgc.name']]],
-                    'order' => ['Event.date' => 'DESC', 'Event.id' => 'DESC'],
-                ]);
-                foreach ($events as $event) {
-                    $rows[] = [
-                        'label' => $event['Event']['info'],
-                        'href' => '/events/view/' . $event['Event']['id'],
-                        'icon' => 'misp-icon misp-icon-event misp-simple',
-                        'meta' => [$event['Orgc']['name'] ?? '', $event['Event']['date']],
-                        'badge' => $event['Event']['published']
-                            ? null
-                            : ['label' => __('Unpublished'), 'tone' => 'muted'],
-                    ];
-                }
+            foreach ($events as $event) {
+                $newest = $newest ?? $event['Event']['date'];
+                $rows[] = [
+                    'label' => $event['Event']['info'],
+                    'href' => '/events/view/' . $event['Event']['id'],
+                    'icon' => 'misp-icon misp-icon-event misp-simple',
+                    'meta' => [$event['Orgc']['name'] ?? '', $event['Event']['date']],
+                    'badge' => $event['Event']['published']
+                        ? null
+                        : ['label' => __('Unpublished'), 'tone' => 'muted'],
+                ];
             }
-            $count = $EventTag->countForTag($tagId, $user);
         }
-        list(, $title, $icon) = $this->head('cluster-latest');
-        return RailCard::rows(
-            'cluster-latest',
-            $title,
-            $icon,
-            $rows,
-            $count > count($rows)
-                ? ['label' => __n('All %s event', 'All %s events', $count, $count), 'href' => '/events/index/searchtag:' . $tagId]
-                : null,
-            ['empty' => __('No event carries this cluster.'), 'lazy' => true]
-        );
+        return [$rows, $EventTag->countForTag($tagId, $user), $newest];
     }
 
     /**
@@ -281,22 +150,33 @@ class GalaxyClusterRailCards extends LazyRailCards
             }
         }
         $series = RailCard::series($perMonth, 'month', self::ACTIVITY_MONTHS);
-        $total = array_sum(array_column($series, 'count'));
+        $recent = array_sum(array_column($series, 'count'));
+        list($rows, $count, $newest) = $this->latestEvents($user, $tagId);
+        $latest = $latest ?? $newest;
         list(, $title, $icon) = $this->head('cluster-activity');
-        return RailCard::activity(
+        $card = RailCard::activity(
             'cluster-activity',
             $title,
             $icon,
             'month',
             $series,
-            ['count' => $total, 'label' => __n('event in 12 months', 'events in 12 months', $total)],
+            ['count' => $count, 'label' => __n('event', 'events', $count)],
             $latest === null ? null : RailCard::last(strtotime($latest), __('Latest event')),
-            [],
+            [['label' => __('in the last 12 months'), 'value' => $recent]],
             [
-                'empty' => __('No event in the last 12 months.'),
+                'empty' => __('No event carries this cluster.'),
                 'lazy' => true,
                 'note' => $capped ? __('Counted over the first %s events.', self::ACTIVITY_ROW_CAP) : null,
             ]
+        );
+        return RailCard::records(
+            $card,
+            $rows,
+            $count > count($rows)
+                ? ['label' => __n('All %s event', 'All %s events', $count, $count), 'href' => '/events/index/searchtag:' . $tagId]
+                : null,
+            __('Latest events'),
+            'misp-icon misp-icon-event misp-simple'
         );
     }
 }

@@ -1801,11 +1801,26 @@ class FeedsController extends AppController
         } else {
             $enable = 0;
         }
-        try {
-            $feedIds = json_decode($feedList, true);
-        } catch (Exception $e) {
-            $this->Flash->error(__('Invalid feed list received.'));
-            $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+        $isAll = ($feedList === 'all');
+        if ($isAll) {
+            // Only the feeds the toggle would change, so the modal counts those.
+            $feedIds = array();
+            $allFeeds = $this->Feed->find('list', array(
+                'fields' => array('Feed.id', 'Feed.' . $field),
+            ));
+            foreach ($allFeeds as $feedId => $value) {
+                if ($value != $enable) {
+                    $feedIds[] = (int)$feedId;
+                }
+            }
+            $feedList = json_encode($feedIds);
+        } else {
+            try {
+                $feedIds = json_decode($feedList, true);
+            } catch (Exception $e) {
+                $this->Flash->error(__('Invalid feed list received.'));
+                $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+            }
         }
         if ($this->request->is('post')) {
             $feeds = $this->Feed->find('all', array(
@@ -1839,6 +1854,7 @@ class FeedsController extends AppController
             $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
         } else {
             $this->set('feedList', $feedList);
+            $this->set('isAll', $isAll);
             $this->set('enable', $enable);
             $this->set('cache', $cache);
             if ($this->theme === 'Overmind') {

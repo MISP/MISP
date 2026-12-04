@@ -22,6 +22,12 @@ $this->set('headerTitleHtml', sprintf(
     )
 ));
 
+// The Assessment card is drawn as on the event view.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['event-overview', 'galaxy-view'],
+    'js' => ['event-overview'],
+]);
+
 if (!empty($isMatrixGalaxy)) {
     echo $this->element('genericElements/assetLoader', [
         'css' => ['misp-matrix'],
@@ -41,16 +47,14 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'id' => 'general',
             'title' => __('General'),
             'icon' => 'fas fa-info-circle',
-            'left' => [
-                'Galaxies/View/galaxies_general',
-                'Galaxies/View/galaxies_clusters_card',
-            ],
+            'left' => array_merge(
+                ['Galaxies/View/galaxies_general'],
+                $this->RailCard->rail($railCards, ['galaxy-composition'], 'general'),
+                ['Galaxies/View/galaxies_analyst_data']
+            ),
             'right' => array_merge([
                 'Galaxies/View/galaxies_actions',
-                'Galaxies/View/galaxies_analyst_data',
-            ], $this->RailCard->rail($railCards, [
-                'galaxy-composition', 'galaxy-usage',
-            ], 'general')),
+            ], $this->RailCard->rail($railCards, ['galaxy-usage'], 'general')),
         ],
         [
             'id' => 'clusters',
@@ -62,7 +66,6 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
                     'ajax' => $baseurl . '/galaxy_clusters/index/' . h($data['id']),
                 ],
             ],
-            'right' => $this->RailCard->rail($railCards, ['galaxy-composition'], 'clusters'),
         ],
         empty($isMatrixGalaxy) ? null : [
             'id' => 'matrix',

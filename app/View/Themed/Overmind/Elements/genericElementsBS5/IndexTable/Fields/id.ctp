@@ -11,7 +11,10 @@ $urlTemplate = $field['url'] ?? '';
 
 <div class="d-flex flex-wrap gap-2">
     <?php foreach ($values as $id):
-        $currentUrl = str_replace('%id%', $id, $urlTemplate);
+        // A Closure builds the link from the row, for a URL that is not the id.
+        $currentUrl = $urlTemplate instanceof Closure
+            ? (string)$urlTemplate($row)
+            : str_replace('%id%', $id, $urlTemplate);
     ?>
         <a class="text-decoration-underline fw-semibold mb-0 text-dark" href="<?= h($currentUrl) ?>">
             <?= sprintf('#%s', h($id)) ?>

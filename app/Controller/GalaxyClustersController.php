@@ -146,6 +146,25 @@ class GalaxyClustersController extends AppController
             return $this->RestResponse->viewData($clusters, $this->response->type());
         }
 
+        // The Filters panel: each facet's values counted beside the other filters
+        $panelFilters = [];
+        if ($this->theme === 'Overmind') {
+            App::uses('GalaxyClusterIndexFilters', 'Tools');
+            $panelFilters = GalaxyClusterIndexFilters::fromParams($this->params['named']);
+            $facetRows = $this->GalaxyCluster->indexFilterRows($this->Auth->user(), $galaxyId, [
+                'AND' => [$contextConditions, $searchConditions, $aclConditions],
+            ]);
+            $panel = GalaxyClusterIndexFilters::apply($facetRows['rows'], $panelFilters);
+            if ($panel['ids'] !== null) {
+                $searchConditions['AND'][] = ['GalaxyCluster.id' => $panel['ids'] ?: [-1]];
+            }
+            $this->set('panelFacets', [
+                'counts' => $panel['counts'],
+                'labels' => $facetRows['labels'],
+            ]);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         // For the Deleted toggle: the whole galaxy, whatever the search says.
         $this->set('deletedCount', $this->GalaxyCluster->find('count', [
             'recursive' => -1,
@@ -215,6 +234,12 @@ class GalaxyClustersController extends AppController
         $this->loadModel('Event');
         $distributionLevels = $this->Event->shortDist;
         $this->set('distributionLevels', $distributionLevels);
+        if ($this->theme === 'Overmind') {
+            $this->set('clusterFacts', $this->GalaxyCluster->indexCardFacts(
+                $this->Auth->user(),
+                Hash::extract($clusters, '{n}.GalaxyCluster.id')
+            ));
+        }
         $this->set('list', $clusters);
         $this->set('galaxy_id', $galaxyId);
         $this->set('custom_cluster_count', $customClusterCount);
@@ -260,11 +285,13 @@ class GalaxyClustersController extends AppController
             $railCards = new GalaxyClusterRailCards();
             $clusterId = $cluster['GalaxyCluster']['id'];
             $this->set('railCards', RailCard::byId([
-                $railCards->facts($cluster),
-                $railCards->relations($this->Auth->user(), $cluster),
                 $railCards->slot('cluster-activity', $clusterId),
-                $railCards->slot('cluster-latest', $clusterId),
             ]));
+            $this->set('elementsJson', $this->GalaxyCluster->GalaxyElement->getExpandedJSONFromElements(
+                array_map(function ($element) {
+                    return ['GalaxyElement' => $element];
+                }, $cluster['GalaxyCluster']['GalaxyElement'] ?? [])
+            ));
         }
         $this->set('id', $cluster['GalaxyCluster']['id']);
         $this->set('galaxy', ['Galaxy' => $cluster['GalaxyCluster']['Galaxy']]);
@@ -291,7 +318,8 @@ class GalaxyClustersController extends AppController
      * Galaxy clusters for an index filter picker, valued by tag name:
      * GET ?q=<term>, or by UUID with &value=uuid. Narrowed with
      * &galaxy=<type> (an empty term then lists it), &kill_chain=<tactic>,
-     * &in_use=1; &limit= up to 200.
+     * &in_use=1, &only=<type>,<type> for a field held to some galaxy types;
+     * &limit= up to 200.
      */
     public function pickerSearch()
     {
@@ -304,6 +332,7 @@ class GalaxyClustersController extends AppController
                 'kill_chain' => $this->request->query('kill_chain'),
                 'in_use' => $this->request->query('in_use') === '1',
                 'limit' => $this->request->query('limit'),
+                'only' => $this->request->query('only'),
             ]),
             'json'
         );

@@ -1556,6 +1556,109 @@ class ValuesController extends AppController
     }
 
     /**
+     * One finding of the Enrichment tab, drawn as the module panes draw
+     * its objects. Reads the stored answers; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFinding($b64value = null)
+    {
+        $row = $this->request->query('row');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFinding',
+            'value_enrichment_finding',
+            array('row' => is_string($row) ? $row : '')
+        );
+    }
+
+    /**
+     * The Findings rows and the module states again, after a run changed
+     * the stored answers. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFindings($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFindings',
+            'value_enrichment_refresh',
+            is_string($as) && $as !== '' ? array('as' => $as) : array()
+        );
+    }
+
+    /**
+     * Picked findings as a collection takes them, by fingerprint
+     * (`?fp[]=`). Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentItems($b64value = null)
+    {
+        $fps = $this->request->query('fp');
+        $as = $this->request->query('as');
+        $options = array('fps' => is_array($fps) ? array_values($fps) : array());
+        if (is_string($as) && $as !== '') {
+            $options['as'] = $as;
+        }
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('items' => (object)$this->ValueIntelligence->forEnrichmentItems(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                $options
+            )),
+            'json'
+        );
+    }
+
+    /**
+     * Which of the values the Findings list shows are already in MISP for
+     * this reader, on a warninglist, and what the known ones share. Asked
+     * by the page once the tab is drawn. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnown($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('known' => $this->ValueIntelligence->forEnrichmentKnown(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                is_string($as) && $as !== '' ? array('as' => $as) : array()
+            )),
+            'json'
+        );
+    }
+
+    /**
+     * The events holding one value the Enrichment tab marks as known, as
+     * this reader sees them, newest first. The value comes as its address.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnownEvents($b64value = null)
+    {
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            $this->ValueIntelligence->forEnrichmentKnownEvents(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value)
+            ),
+            'json'
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the
@@ -1631,6 +1734,7 @@ class ValuesController extends AppController
                 'mode' => $this->__runParam('mode'),
                 // Every element kept rather than the first 200.
                 'all' => $this->__runParam('all') === '1',
+                'shapes' => true,
             )
         );
     }

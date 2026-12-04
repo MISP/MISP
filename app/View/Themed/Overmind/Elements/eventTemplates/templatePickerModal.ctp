@@ -190,10 +190,10 @@ $__fixCommand = 'cd ' . rtrim(APP, DS) . ' && composer install';
                             <i class="fas fa-wand-magic-sparkles d-block mb-3"
                                style="font-size:2rem; opacity:.35;"></i>
                             <div class="fw-semibold mb-1" style="font-size:.9rem;">
-                                <?= __('No active event template is visible to you.') ?>
+                                <?= __('No enabled event template is visible to you.') ?>
                             </div>
                             <div style="font-size:.8rem;">
-                                <?= __('Templates must be flagged active before they show up here.') ?>
+                                <?= __('Templates must be enabled before they show up here.') ?>
                             </div>
                         </div>
                     <?php endif; ?>

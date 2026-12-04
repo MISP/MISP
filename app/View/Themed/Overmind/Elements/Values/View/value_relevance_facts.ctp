@@ -205,8 +205,18 @@ $state = $relevance['state'];
              */
             ?>
             <div class="vp-shelf-why">
-                <?= h(__('No occurrence says when this value was seen,'
-                    . ' only when it was recorded.')) ?>
+                <?php if (isset($relevance['precision']['object_first_seen'])): ?>
+                    <?= h(sprintf(
+                        __('Only an object field says when this value was'
+                            . ' first seen (%s), and shelf life counts from'
+                            . ' when it was recorded.'),
+                        date('Y-m-d',
+                            (int)$relevance['precision']['object_first_seen'])
+                    )) ?>
+                <?php else: ?>
+                    <?= h(__('No occurrence says when this value was seen,'
+                        . ' only when it was recorded.')) ?>
+                <?php endif; ?>
                 <?php if ($assumed > 0): ?>
                     <?= h(sprintf(
                         __n(

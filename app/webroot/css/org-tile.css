@@ -60,3 +60,9 @@ span.org-id-name { color: var(--bs-secondary-color); }
 .org-hero-tile .dk-logo { width: 100%; height: 100%; border-radius: 50%; }
 .org-hero-tile .dk-logo img { max-width: 72px; max-height: 72px; }
 .org-hero-tile .dk-logo.is-mono { font-size: 2.25rem; letter-spacing: .03em; }
+
+/* An organisation's nationality and its sector · type in a table cell
+   (Badges/organisation_country, Badges/organisation_profile). */
+.org-country { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.org-country img { height: 12px !important; border-radius: 2px; }
+.org-profile i { margin-right: .35rem; font-size: .9em; color: var(--bs-tertiary-color); }

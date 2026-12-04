@@ -150,6 +150,38 @@ class ReputationRenderer extends ValueRendererBase
     }
 
     /**
+     * A source with no opinion neither agrees nor disagrees.
+     */
+    public function agreement(array $prepared)
+    {
+        return $this->agreementOf(
+            __('Reading'),
+            self::readingsSaid((array)($prepared['verdicts'] ?? array()))
+        );
+    }
+
+    /**
+     * @param array $rows Verdicts or reports, each with `reading`, `module`
+     * @return array [reading, label, module]
+     */
+    public static function readingsSaid(array $rows)
+    {
+        $labels = array(
+            self::TOWARD_THREAT => __('a threat'),
+            self::TOWARD_BENIGN => __('benign'),
+        );
+        $said = array();
+        foreach ($rows as $row) {
+            $reading = $row['reading'] ?? null;
+            if (isset($labels[$reading])) {
+                $said[] = array($reading, $labels[$reading],
+                    $row['module'] ?? null);
+            }
+        }
+        return $said;
+    }
+
+    /**
      * Which way one verdict points, or null where it points nowhere.
      *
      * Called by the widget with the defaults above and by the

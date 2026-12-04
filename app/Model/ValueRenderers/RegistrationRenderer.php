@@ -151,6 +151,18 @@ class RegistrationRenderer extends ValueRendererBase
         );
     }
 
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['records'] ?? array()) as $record) {
+            $day = $record['created'] === null
+                ? null
+                : gmdate('Y-m-d', (int)$record['created']);
+            $said[] = array($day, $day, $record['module']);
+        }
+        return $this->agreementOf(__('Created'), $said);
+    }
+
     /**
      * How old the domain was when MISP first saw the value, and what
      * that age reads as.

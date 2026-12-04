@@ -13,7 +13,7 @@ $flags = [
         'on' => (int)($tpl['active'] ?? 0) === 1,
         'colour' => 'success',
         'icon' => 'fas fa-power-off',
-        'label' => [__('Active'), __('Inactive')],
+        'label' => [__('Enabled'), __('Disabled')],
         'sub' => [__('Offered when creating an event'), __('Not offered when creating an event')],
     ],
     [

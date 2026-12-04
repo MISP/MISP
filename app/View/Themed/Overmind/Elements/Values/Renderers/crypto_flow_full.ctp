@@ -15,6 +15,8 @@
  * @var array $data
  */
 $wallet = $data['wallet'];
+$transactions = array_slice($data['transactions'], 0,
+    ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-crypto">
     <?php if ($wallet !== null): ?>
@@ -69,7 +71,7 @@ $wallet = $data['wallet'];
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($data['transactions'] as $tx): ?>
+                <?php foreach ($transactions as $tx): ?>
                     <tr>
                         <td><?= h($tx['at'] === null
                             ? '—' : date('Y-m-d H:i', $tx['at'])) ?></td>
@@ -98,5 +100,9 @@ $wallet = $data['wallet'];
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <?= $this->element('Values/Renderers/list_cut', array(
+            'listed' => count($transactions),
+            'total' => count($data['transactions']),
+        )) ?>
     <?php endif; ?>
 </div>

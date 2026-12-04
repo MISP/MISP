@@ -174,7 +174,9 @@ echo $this->element('genericElements/assetLoader', [
 
             <p class="oml-back">
                 <?php if ($forced): ?>
-                    <a href="<?= $baseurl ?>/users/logout"><?= __('Log out') ?></a>
+                    <?php if (empty(Configure::read('Plugin.CustomAuth_disable_logout'))): ?>
+                        <a href="<?= $baseurl ?>/users/logout"><?= __('Log out') ?></a>
+                    <?php endif; ?>
                 <?php else: ?>
                     <a href="<?= $baseurl ?>/users/view/me"><?= __('Back to my profile') ?></a>
                 <?php endif; ?>

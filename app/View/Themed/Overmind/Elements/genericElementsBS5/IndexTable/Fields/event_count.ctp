@@ -28,7 +28,7 @@ $tag = function ($title, $html) use ($field, $event, $n, $tab) {
     }
     return sprintf(
         '<a class="te-count" href="%s" title="%s">%s</a>',
-        h($this->EventIndex->tabUrl($event['id'], $tab)),
+        h($this->EventIndex->tabUrl($event, $tab)),
         h($title),
         $html
     );

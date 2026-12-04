@@ -149,6 +149,20 @@ if ($inEventView) {
     ];
 }
 
+// Object attributes listed among the standalone ones say which object holds
+// them: a column of an event's flattened tab; on the instance-wide index, with
+// no room for one, a chip leading the value.
+$flattened = $inEventView && !empty($flatten);
+$objectField = [
+    'name' => __('Object'),
+    'data_path' => $inEventView ? $path('Object') : 'Object',
+    'element' => 'attribute_object',
+    'relation_path' => $path('object_relation'),
+    'uuid_path' => $path('uuid'),
+    'event_id_path' => $path('event_id'),
+    'card_section' => 'relation',
+];
+
 $fields = array_merge($fields, [
     [
         'name' => __('Value'),
@@ -157,24 +171,16 @@ $fields = array_merge($fields, [
         'show_distribution' => false,
         // The one cell that wraps, up to about two lines.
         'value_cap' => 128,
+        'object' => empty($show_event_id) ? null : $objectField + ['compact' => true],
         'card_section' => 'value',
         'display_in' => ['table', 'card']
     ],
 ]);
 
-// Object attributes listed among the standalone ones say which object holds them.
-$flattened = $inEventView && !empty($flatten);
 if ($flattened) {
-    $fields[] = [
-        'name' => __('Object'),
-        'data_path' => $path('Object'),
-        'element' => 'attribute_object',
-        'relation_path' => $path('object_relation'),
-        'uuid_path' => $path('uuid'),
-        'event_id_path' => $path('event_id'),
-        'card_section' => 'relation',
-        'display_in' => ['table', 'card'],
-    ];
+    $fields[] = $objectField + ['display_in' => ['table', 'card']];
+} elseif (!empty($show_event_id)) {
+    $fields[] = $objectField + ['display_in' => ['card']];
 }
 
 $fields = array_merge($fields, [

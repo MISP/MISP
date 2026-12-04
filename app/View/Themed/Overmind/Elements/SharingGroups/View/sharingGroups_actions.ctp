@@ -9,6 +9,7 @@ if ($editable) {
         'url' => "$baseurl/SharingGroups/edit/$SharingGroupId",
         'onclick' => "event.preventDefault(); openModal('$baseurl/SharingGroups/edit/$SharingGroupId');",
         'icon' => 'fas fa-pen',
+        'entity' => 'event',
         'label' => __('Edit sharing group'),
         'short' => __('Edit')
     ];

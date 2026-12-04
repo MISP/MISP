@@ -181,6 +181,7 @@ echo $this->Form->create('UserSetting', [
 <script type="application/json" id="UserSettingConfig"><?= json_encode([
     'settings' => $validSettings,
     'descriptions' => $settingDescriptions,
+    'getSettingUrl' => $baseurl . '/user_settings/getSetting/',
 ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 
 <script>
@@ -241,7 +242,7 @@ echo $this->Form->create('UserSetting', [
         var setting = settingSel.value;
         if (!setting) { return; }
 
-        fetch(baseurl + '/user_settings/getSetting/' + encodeURIComponent(userId) + '/' + encodeURIComponent(setting) + '.json', {
+        fetch(config.getSettingUrl + encodeURIComponent(userId) + '/' + encodeURIComponent(setting) + '.json', {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).then(function (resp) {
             if (resp.status === 404) {
@@ -251,8 +252,8 @@ echo $this->Form->create('UserSetting', [
             if (!resp.ok) { throw new Error('HTTP ' + resp.status); }
             return resp.json();
         }).then(function (data) {
-            if (!data || !data.UserSetting) { return; }
-            var value = data.UserSetting.value;
+            if (!data || !('value' in data)) { return; }
+            var value = data.value;
             if (valueField) {
                 valueField.value = (typeof value === 'object' && value !== null)
                     ? JSON.stringify(value, undefined, 4)

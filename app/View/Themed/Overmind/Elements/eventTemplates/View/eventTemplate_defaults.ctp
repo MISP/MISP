@@ -1,34 +1,86 @@
 <?php
 /**
- * What an event created from this template starts with before the reporter
- * types anything: `event_defaults` in the definition. Analysis and threat
- * level use the event view's own scales, so a default reads the same as the
- * event it produces.
+ * The event this template creates, drawn as a small event view: its title
+ * (the event info pattern), its tabs, then the event view's own cards fed
+ * with the event EventTemplate::previewEvent() builds from the definition,
+ * the way a feed's event is previewed. Counts come from the form's fields.
+ *
+ * $templatePreview comes from EventTemplatesController::view().
  */
 $tpl = $data['EventTemplate'] ?? [];
 $definition = is_array($tpl['definition'] ?? null) ? $tpl['definition'] : [];
 $defaults = is_array($definition['event_defaults'] ?? null) ? $definition['event_defaults'] : [];
+$structure = is_array($definition['structure'] ?? null) ? $definition['structure'] : [];
+if (empty($templatePreview)) {
+    return;
+}
+$event = $templatePreview['Event'];
+$overview = $templatePreview['overview'];
+$eventData = ['Event' => $event];
 
-$labelClass = 'text-body-secondary text-uppercase fw-bold';
-$labelStyle = 'font-size:.7rem;';
-$tileStyle = 'width:1.75rem;height:1.75rem;';
+// The event view's overview, report reader and graph (Pivotick).
+echo $this->element('genericElements/assetLoader', [
+    'js' => ['markdown-it', 'font-awesome-helper', 'misp-report-markdown', 'event-report-reader',
+        'pivotick.iife', 'misp-pivot-nodes', 'pivot-sidebar-model', 'pivot-sidebar-view', 'pivot-explorer',
+        'event-overview'],
+    'css' => ['event-overview', 'event-reports-index', 'pivotick', 'pivot-explorer', 'pivot-sidebar',
+        'event-templates-view'],
+]);
 
-$analysisStops = [
-    ['value' => 0, 'title' => __('Initial'),   'tone' => '#0d6efd', 'sub' => __('Raw intelligence')],
-    ['value' => 1, 'title' => __('Ongoing'),   'tone' => '#fd7e14', 'sub' => __('Under investigation')],
-    ['value' => 2, 'title' => __('Completed'), 'tone' => '#198754', 'sub' => __('Verified & closed')],
+$labels = [];
+foreach ($structure as $el) {
+    if (!empty($el['id']) && !empty($el['label'])) {
+        $labels[$el['id']] = $el['label'];
+    }
+}
+// The title: fixed text, and a chip per {{…}} named after what fills it.
+$title = '';
+foreach (preg_split('/(\{\{.*?\}\})/', (string)$event['info'], -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) as $part) {
+    if (!preg_match('/^\{\{(.*?)\}\}$/', $part, $m)) {
+        $title .= h($part);
+        continue;
+    }
+    $key = trim($m[1]);
+    if (strpos($key, 'field:') === 0) {
+        $name = $labels[substr($key, 6)] ?? substr($key, 6);
+        $hint = __('Filled from the field "%s"', $name);
+    } else {
+        $name = $key === 'date' ? __('Event date') : $key;
+        $hint = $key === 'date' ? __('Filled with the event date') : $key;
+    }
+    $title .= '<span class="etv-ph" title="' . h($hint) . '">' . h($name) . '</span>';
+}
+
+$locked = [];
+foreach ((array)($defaults['tags'] ?? []) as $tag) {
+    if (!empty($tag['locked']) && !empty($tag['name'])) {
+        $locked[] = $tag['name'];
+    }
+}
+foreach ((array)($defaults['galaxy_clusters'] ?? []) as $cluster) {
+    if (!empty($cluster['locked']) && !empty($cluster['value'])) {
+        $locked[] = ($cluster['galaxy_type'] ?? '') . ' › ' . $cluster['value'];
+    }
+}
+
+$attributeCount = count($event['Attribute']);
+$objectCount = count($event['Object']);
+$reports = $event['EventReport'];
+$tabs = [
+    ['fas fa-info-circle', __('General'), null],
+    ['misp-icon misp-icon-object misp-simple', __('Objects'), $objectCount],
+    ['misp-icon misp-icon-attribute misp-simple', __('Attributes'), $attributeCount],
+    ['misp-icon misp-icon-report misp-simple', __('Reports'), count($reports)],
 ];
-$threatStops = [
-    ['value' => 4, 'title' => __('Undefined'), 'tone' => '#41464b', 'sub' => __('No risk')],
-    ['value' => 3, 'title' => __('Low'),       'tone' => '#ffc107', 'sub' => __('Opportunistic')],
-    ['value' => 2, 'title' => __('Medium'),    'tone' => '#fd7e14', 'sub' => __('Targeted campaign')],
-    ['value' => 1, 'title' => __('High'),      'tone' => '#dc3545', 'sub' => __('Active exploitation')],
-];
 
-$infoTemplate = (string)($defaults['info_template'] ?? '');
-$defaultTags = is_array($defaults['tags'] ?? null) ? $defaults['tags'] : [];
-$defaultClusters = is_array($defaults['galaxy_clusters'] ?? null) ? $defaults['galaxy_clusters'] : [];
-$instanceDefault = '<span class="small text-body-secondary fst-italic">' . __('Instance default') . '</span>';
+$org = $templatePreview['Orgc'];
+// The reports as the event view lists them: the lead (the instantiation
+// report, written last) then the others, ids the reader is seeded with.
+$now = time();
+$storyReports = [];
+foreach ($reports as $i => $report) {
+    $storyReports[] = $report + ['id' => -$i, 'event_id' => 0, 'timestamp' => $now];
+}
 ?>
 <div class="card mb-3 shadow-sm" data-tour="event-template-defaults">
     <div class="p-3 border-bottom">
@@ -37,128 +89,87 @@ $instanceDefault = '<span class="small text-body-secondary fst-italic">' . __('I
                  style="width:36px;height:36px;background:rgba(var(--bs-event-rgb),.12);color:rgb(var(--bs-event-rgb));">
                 <i class="misp-icon misp-icon-event misp-simple"></i>
             </div>
-            <div>
+            <div class="min-w-0">
                 <div class="fw-bold lh-1"><?= __('Event defaults') ?></div>
-                <div class="small text-muted mt-1"><?= __('What an event created from this template starts with') ?></div>
+                <div class="small text-muted mt-1"><?= __('The event this template creates, before the reporter fills the form in') ?></div>
             </div>
         </div>
     </div>
-    <div class="card-body py-3 d-flex flex-column gap-3">
-
-        <?php if (empty($defaults)): ?>
-            <span class="text-body-secondary fst-italic small">
-                <?= __('None — an event created from this template starts with your instance defaults.') ?>
-            </span>
-        <?php else: ?>
-
-            <div>
-                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Event info') ?></div>
-                <?php if ($infoTemplate !== ''): ?>
-                    <?php
-                    /* The {{…}} placeholders stand out from the fixed text. */
-                    $pattern = preg_replace(
-                        '/\{\{(.*?)\}\}/',
-                        '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle fw-normal">$1</span>',
-                        h($infoTemplate)
-                    );
-                    ?>
-                    <div class="border rounded-3 bg-body-tertiary px-3 py-2 d-flex flex-wrap align-items-center gap-1"><?= $pattern ?></div>
-                    <div class="small text-body-secondary mt-1"><?= __('The highlighted parts are filled from the date and what the reporter enters.') ?></div>
-                <?php else: ?>
-                    <?= $instanceDefault ?>
-                <?php endif; ?>
-            </div>
-
-            <div class="row g-4">
-                <div class="col-12 col-md-6">
-                    <div class="<?= $labelClass ?> mb-2" style="<?= $labelStyle ?>"><?= __('Analysis') ?></div>
-                    <?php if (array_key_exists('analysis', $defaults)): ?>
-                        <?= $this->element('genericElementsBS5/Forms/choice_slider', [
-                            'field' => 'default_analysis',
-                            'value' => (int)$defaults['analysis'],
-                            'options' => $analysisStops,
-                            'readonly' => true,
-                        ]) ?>
-                    <?php else: ?>
-                        <?= $instanceDefault ?>
-                    <?php endif; ?>
+    <div class="card-body">
+        <div class="etv-mini" aria-label="<?= h(__('Preview of the event this template creates')) ?>">
+            <div class="etv-mini-inner">
+                <div class="etv-head">
+                    <div class="etv-crumb"><?= __('Events') ?> › <?= __('View') ?></div>
+                    <h3 class="etv-title"><?= $title === '' ? h(__('Instance default event info')) : $title ?></h3>
+                    <div class="etv-meta">
+                        <span class="etv-pill"><i class="fas fa-hashtag"></i><?= __('new') ?></span>
+                        <span title="<?= h(__('The event date is the day the event is created')) ?>"><i class="fas fa-calendar"></i><?= $this->Time->date(time()) ?></span>
+                        <span class="etv-unpub"><?= __('Unpublished') ?></span>
+                        <?php if ($locked): ?>
+                            <span title="<?= h(__('Locked by the template: %s', implode(', ', $locked))) ?>"><i class="fas fa-lock"></i><?= h(__n('%s locked label', '%s locked labels', count($locked), count($locked))) ?></span>
+                        <?php endif; ?>
+                    </div>
                 </div>
-                <div class="col-12 col-md-6">
-                    <div class="<?= $labelClass ?> mb-2" style="<?= $labelStyle ?>"><?= __('Threat Level') ?></div>
-                    <?php if (array_key_exists('threat_level_id', $defaults)): ?>
-                        <?= $this->element('genericElementsBS5/Forms/choice_slider', [
-                            'field' => 'default_threat_level_id',
-                            'value' => (int)$defaults['threat_level_id'],
-                            'options' => $threatStops,
-                            'readonly' => true,
-                        ]) ?>
-                    <?php else: ?>
-                        <?= $instanceDefault ?>
-                    <?php endif; ?>
-                </div>
-            </div>
+                <ul class="etv-tabs" aria-hidden="true">
+                    <?php foreach ($tabs as $i => list($icon, $name, $count)): ?>
+                        <li class="<?= $i === 0 ? 'is-active' : '' ?>">
+                            <i class="<?= $icon ?>"></i><?= h($name) ?>
+                            <?php if ($count !== null): ?><span class="ov-tab-count"><?= (int)$count ?></span><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
 
-            <div class="row g-3">
-                <div class="col-12 col-md-5">
-                    <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Distribution') ?></div>
-                    <?php if (array_key_exists('distribution', $defaults)): ?>
-                        <?php $level = $this->DistributionLevel->get($defaults['distribution']); ?>
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-3"
-                                  style="<?= $tileStyle ?>background:<?= h($this->DistributionLevel->themed($level, 'bg')) ?>;color:<?= h($this->DistributionLevel->themed($level, 'fg')) ?>;">
-                                <i class="<?= h($level['icon']) ?>"></i>
-                            </span>
-                            <div class="min-w-0">
-                                <div class="fw-semibold lh-sm"><?= h($level['label']) ?></div>
-                                <div class="small text-body-secondary text-truncate"><?= h($level['sub']) ?></div>
-                            </div>
-                        </div>
-                    <?php else: ?>
-                        <?= $instanceDefault ?>
-                    <?php endif; ?>
-                </div>
-                <div class="col-12 col-md-7">
-                    <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= h(__('Tags & clusters applied')) ?></div>
-                    <?php
-                    $tagBadges = '';
-                    foreach ($defaultTags as $defaultTag) {
-                        $tagName = is_array($defaultTag) ? ($defaultTag['name'] ?? '') : (string)$defaultTag;
-                        if ($tagName === '') {
-                            continue;
-                        }
-                        $tagBadges .= '<span class="d-inline-flex align-items-center gap-1">'
-                            . $this->element('genericElementsBS5/Badges/tag', [
-                                'tag' => ['name' => $tagName],
-                                'local' => false,
-                                'hiddenClass' => null,
-                                'showFavourite' => false,
-                            ])
-                            . (!empty($defaultTag['locked'])
-                                ? '<i class="fas fa-lock fa-xs text-body-secondary" title="' . h(__('Locked by the template')) . '"></i>'
-                                : '')
-                            . '</span>';
-                    }
-                    foreach ($defaultClusters as $cluster) {
-                        if (empty($cluster['value'])) {
-                            continue;
-                        }
-                        $tagBadges .= '<span class="badge rounded-pill fw-normal d-inline-flex align-items-center gap-1"'
-                            . ' style="background:rgba(var(--bs-galaxy-rgb),.12);color:rgb(var(--bs-galaxy-rgb));">'
-                            . '<i class="misp-icon misp-icon-galaxy misp-simple"></i>'
-                            . '<span class="opacity-75">' . h($cluster['galaxy_type'] ?? '') . '</span> ' . h($cluster['value'])
-                            . (!empty($cluster['locked']) ? ' <i class="fas fa-lock fa-xs" title="' . h(__('Locked by the template')) . '"></i>' : '')
-                            . '</span>';
-                    }
-                    ?>
-                    <?php if ($tagBadges !== ''): ?>
-                        <div class="d-flex flex-wrap align-items-center gap-1"><?= $tagBadges ?></div>
-                    <?php else: ?>
-                        <span class="small text-body-secondary fst-italic"><?= __('None') ?></span>
-                    <?php endif; ?>
+                <div class="etv-body">
+                    <?= $this->element('genericElementsBS5/Cards/ownership_card', [
+                        'orgc' => $org,
+                        'orgNote' => __('The reporter\'s organisation'),
+                        'distribution' => (int)$event['distribution'],
+                        'markings' => $overview['markings'] ?? [],
+                        'link' => false,
+                    ]) ?>
+
+                    <?= $this->element('Events/View/overview_story', [
+                        'data' => [
+                            'Event' => ['id' => 0, 'uuid' => ''] + $event,
+                            'Orgc' => $org,
+                            'EventReport' => $storyReports[0] ?? null,
+                            'OtherEventReports' => array_slice($storyReports, 1),
+                        ],
+                        'report_count' => count($storyReports),
+                        'object_count' => $objectCount,
+                        'has_object_references' => !empty($templatePreview['graph']),
+                        'graph' => $templatePreview['graph'],
+                        'readOnly' => true,
+                    ]) ?>
+
+                    <?= $this->element('Events/View/overview_facts', [
+                        'data' => $eventData,
+                        'overview' => $overview,
+                    ]) ?>
+                    <?= $this->element('Events/View/overview_details', [
+                        'data' => $eventData,
+                        'activity' => false,
+                        'open' => true,
+                    ]) ?>
                 </div>
             </div>
-
-        <?php endif; ?>
-
+        </div>
+        <div class="small text-body-secondary mt-2">
+            <i class="fas fa-circle-info me-1 opacity-50"></i><?= __('Highlighted parts are filled from what the reporter enters; the counts are the form\'s fields, so optional ones may stay empty.') ?>
+        </div>
     </div>
 </div>
+<?= $this->element('Events/View/report_reader', ['preview' => true]) ?>
+<script>
+(function () {
+    // The other reports exist only here: the reader takes them as given.
+    var reports = <?= json_encode(array_map(function ($r) {
+        return ['id' => (string)$r['id'], 'eventId' => '0', 'name' => $r['name'], 'content' => $r['content']];
+    }, array_slice($storyReports, 1)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    function seed() {
+        if (window.MispReportReader) reports.forEach(window.MispReportReader.seed);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', seed);
+    else seed();
+})();
+</script>

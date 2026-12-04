@@ -9,9 +9,10 @@
  *
  * @var array $data
  */
+$numbers = array_slice($data['numbers'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-phone">
-    <?php foreach ($data['numbers'] as $number): ?>
+    <?php foreach ($numbers as $number): ?>
         <div class="vp-rf-block">
             <div class="vp-rf-head">
                 <?php if ($number['number'] !== null): ?>
@@ -51,4 +52,8 @@
             </dl>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($numbers),
+        'total' => count($data['numbers']),
+    )) ?>
 </div>

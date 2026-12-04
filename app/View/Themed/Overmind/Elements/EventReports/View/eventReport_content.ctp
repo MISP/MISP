@@ -553,7 +553,7 @@ $helpTool = sprintf(
 
     window.erResetRules = function () {
         if (!erRenderer) { return; }
-        ['image', 'link', 'misp'].forEach(function (rule) { erRenderer.setParsingRule(rule, true); });
+        erRenderer.resetParsingRules();
         erRenderer.renderingRuleNames().forEach(function (rule) { erRenderer.setRenderingRule(rule, true); });
         erUpdateRuleUI();
         erRenderLivePreview();

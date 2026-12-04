@@ -218,6 +218,25 @@ class Value extends AppModel
 
     const DATE_TYPE = 'datetime';
 
+    /**
+     * Object fields that state a first or last sighting, for the
+     * modules that write one as an object attribute instead of setting
+     * the object's own `first_seen`/`last_seen`.
+     */
+    const SEEN_FROM_RELATIONS = array(
+        'first-seen',
+        'first_seen',
+        'first-seen-at',
+    );
+    const SEEN_AT_RELATIONS = array(
+        'last-seen',
+        'last_seen',
+        'last-seen-at',
+    );
+
+    /** Occurrences read to find the objects objectSeenFor looks in. */
+    const OBJECT_SEEN_ROW_CAP = 1000;
+
     const CONTEXT_FIELDS = array(
         'Event' => array('fields' => array(
             'Event.id',
@@ -2939,8 +2958,9 @@ class Value extends AppModel
      *
      * @param array $user
      * @param string $value
-     * @param array $options `relation` narrows to one object_relation,
-     *                       `limit` caps the attribute rows read
+     * @param array $options As conditionsFor, plus `relation` to narrow
+     *                       to one object_relation and `limit` to cap
+     *                       the attribute rows read
      * @return array ['ids' => int[], 'truncated' => bool]
      */
     public function objectIdsHolding(array $user, $value,
@@ -2948,7 +2968,7 @@ class Value extends AppModel
     ) {
         $limit = isset($options['limit']) ? (int)$options['limit'] : 10000;
         $conditions = array(
-            $this->conditionsFor($value),
+            $this->conditionsFor($value, $options),
             'Attribute.object_id >' => 0,
             'Attribute.deleted' => 0,
         );
@@ -2968,6 +2988,121 @@ class Value extends AppModel
             'ids' => array_keys($ids),
             'truncated' => count($rows) >= $limit,
         );
+    }
+
+    /**
+     * The earliest first-seen and latest last-seen that the objects
+     * holding this value record in a field of their own
+     * (`SEEN_FROM_RELATIONS`, `SEEN_AT_RELATIONS`), in seconds.
+     *
+     * Both reads are the viewer's: the occurrence that puts the value in
+     * the object and the date row itself. Objects past
+     * `OBJECT_SEEN_ROW_CAP` occurrences go unread.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As conditionsFor
+     * @return array `first` and `last`, each int or null
+     */
+    public function objectSeenFor(array $user, $value,
+        array $options = array()
+    ) {
+        $seen = array('first' => null, 'last' => null);
+        $held = $this->objectIdsHolding($user, $value, array_merge(
+            $options,
+            array('relation' => null, 'limit' => self::OBJECT_SEEN_ROW_CAP)
+        ));
+        if (empty($held['ids'])) {
+            return $seen;
+        }
+        $attributes = $this->attributes();
+        $rows = array();
+        // Chunked: past 1000 ids MariaDB joins the IN list and scans
+        // every row with these relations rather than these objects'.
+        foreach (array_chunk($held['ids'], self::MATCH_CHUNK) as $ids) {
+            $conditions = $attributes->buildConditions($user);
+            $conditions['AND'][] = array(
+                'Attribute.object_id' => $ids,
+                'Attribute.object_relation' => array_merge(
+                    self::SEEN_FROM_RELATIONS,
+                    self::SEEN_AT_RELATIONS
+                ),
+                'Attribute.type' => self::DATE_TYPE,
+                'Attribute.deleted' => 0,
+            );
+            // ISO 8601 as MISP stores a datetime sorts the way it reads.
+            $rows = array_merge($rows, $attributes->find('all', array(
+                'conditions' => $conditions,
+                'fields' => array(
+                    'Attribute.object_relation',
+                    'MIN(SeenValue.value) AS earliest',
+                    'MAX(SeenValue.value) AS latest',
+                ),
+                'joins' => array(array(
+                    'table' => 'attribute_values',
+                    'alias' => 'SeenValue',
+                    'type' => 'INNER',
+                    'conditions' => array(
+                        'SeenValue.id = Attribute.value1_id',
+                    ),
+                )),
+                'group' => array('Attribute.object_relation'),
+                'recursive' => -1,
+                'contain' => array('Event', 'Object'),
+            )));
+        }
+        foreach ($rows as $row) {
+            $relation = $row['Attribute']['object_relation'];
+            if (in_array($relation, self::SEEN_FROM_RELATIONS, true)) {
+                $stamp = strtotime((string)$row[0]['earliest']);
+                if ($stamp > 0
+                    && ($seen['first'] === null || $stamp < $seen['first'])
+                ) {
+                    $seen['first'] = $stamp;
+                }
+            } else {
+                $stamp = strtotime((string)$row[0]['latest']);
+                if ($stamp > 0
+                    && ($seen['last'] === null || $stamp > $seen['last'])
+                ) {
+                    $seen['last'] = $stamp;
+                }
+            }
+        }
+        return $seen;
+    }
+
+    /**
+     * A summary's `oldest`/`newest` widened by `objectSeenFor()`:
+     * an object's first-seen can only move `oldest` earlier and its
+     * last-seen `newest` later. `oldest_from_object`/`newest_from_object`
+     * say whether one did, which makes that end a declared date.
+     *
+     * @param array $summary With `oldest` and `newest`
+     * @param array $seen From objectSeenFor
+     * @return array
+     */
+    public static function withObjectSeen(array $summary, array $seen)
+    {
+        $summary['oldest'] = $summary['oldest'] ?? null;
+        $summary['newest'] = $summary['newest'] ?? null;
+        $summary['oldest_from_object'] = false;
+        $summary['newest_from_object'] = false;
+        $first = $seen['first'] ?? null;
+        $last = $seen['last'] ?? null;
+        if ($first !== null
+            && ($summary['oldest'] === null || $first < $summary['oldest'])
+        ) {
+            $summary['oldest'] = $first;
+            $summary['oldest_from_object'] = true;
+        }
+        if ($last !== null
+            && ($summary['newest'] === null || $last > $summary['newest'])
+        ) {
+            $summary['newest'] = $last;
+            $summary['newest_from_object'] = true;
+        }
+        return $summary;
     }
 
     /**

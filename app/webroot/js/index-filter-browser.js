@@ -182,7 +182,12 @@
             byId: byId, groups: groups, defaultGroup: 'g:tax',
             side: [
                 { head: T('pinnedInProfile'), icon: 'fas fa-thumbtack', items: pinned },
-                { head: T('browse'), icon: 'fas fa-folder-tree', items: [groups['g:tax'], groups['g:ns'], none] },
+                // A group with nothing in it (a picker held to one taxonomy) is left out.
+                {
+                    head: T('browse'), icon: 'fas fa-folder-tree',
+                    items: [groups['g:tax'], nss.length ? groups['g:ns'] : null, d.no_namespace ? none : null]
+                        .filter(Boolean),
+                },
             ],
             all: tax.concat(nss, [none]),
         };
@@ -1609,9 +1614,10 @@
      * The embedded browser. cfg: kind, scopes, source (the search URL), tree
      * (a taxonomy's entries, for tags), label, strings, selection
      * ([{value, local}]), onToggle(row, on) when a value is clicked, and
-     * reserve, the height in pixels the host keeps around the browser.
+     * reserve, the height in pixels the host keeps around the browser, and
+     * open, a namespace or galaxy type to start on.
      * For tags, also collections ([{id, name, tags: [{name, …}]}], a row
-     * then carries `collection`) and open, a namespace to start on.
+     * then carries `collection`).
      */
     function mountIn(host, cfg) {
         if (st) { closePicker(true); }
@@ -1672,7 +1678,8 @@
             if (st !== state) { return; }
             st.model = model;
             var open = st.pending ? scopeOfValue(st.pending)
-                : (st.open ? model.byId['tax:' + lc(st.open)] || model.byId['ns:' + lc(st.open)] : null);
+                : (st.open ? model.byId['tax:' + lc(st.open)] || model.byId['ns:' + lc(st.open)]
+                    || model.byId['gal:' + lc(st.open)] : null);
             if (open) { openScope(open); return; }
             st.path = model.defaultGroup ? [{ k: 'group', id: model.defaultGroup }] : [];
             refresh();
