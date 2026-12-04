@@ -640,33 +640,33 @@ class MispObject extends AppModel
 
         $db = $this->getDataSource();
         $eventId = (int)$event['Event']['id'];
-        $created = 0;
-        $db->begin();
+        $originalDuplicateCache = $this->__objectDuplicationCheckCache;
         try {
-            foreach ($objects as $object) {
-                if ($this->captureObject($object, $eventId, $user, false, true, $event) !== true) {
-                    throw new BadRequestException(__('Could not create an object from the selected attributes.'));
+            $created = AfterCommitTool::transaction($db, function () use ($objects, $eventId, $user, $event) {
+                $created = 0;
+                foreach ($objects as $object) {
+                    if ($this->captureObject($object, $eventId, $user, false, true, $event) !== true) {
+                        throw new BadRequestException(__('Could not create an object from the selected attributes.'));
+                    }
+                    if (!$this->id) { // An identical object is already in the event.
+                        continue;
+                    }
+                    $saved = $this->Attribute->find('count', [
+                        'recursive' => -1,
+                        'conditions' => ['Attribute.object_id' => $this->id],
+                    ]);
+                    if ($saved !== count($object['Object']['Attribute'])) {
+                        throw new BadRequestException(__('An object attribute could not be saved. Check the values and categories in the selected groups.'));
+                    }
+                    $created++;
                 }
-                if (!$this->id) { // An identical object is already in the event.
-                    continue;
+                if ($created && !$this->Event->unpublishEvent($eventId)) {
+                    throw new InternalErrorException(__('Could not update the event.'));
                 }
-                $saved = $this->Attribute->find('count', [
-                    'recursive' => -1,
-                    'conditions' => ['Attribute.object_id' => $this->id],
-                ]);
-                if ($saved !== count($object['Object']['Attribute'])) {
-                    throw new BadRequestException(__('An object attribute could not be saved. Check the values and categories in the selected groups.'));
-                }
-                $created++;
-            }
-            if ($created && !$this->Event->unpublishEvent($eventId)) {
-                throw new InternalErrorException(__('Could not update the event.'));
-            }
-            if (!$db->commit()) {
-                throw new InternalErrorException(__('Could not save the selected objects.'));
-            }
+                return $created;
+            });
         } catch (Throwable $e) {
-            $db->rollback();
+            $this->__objectDuplicationCheckCache = $originalDuplicateCache;
             throw $e;
         }
         $attributes = array_values(array_diff_key($attributes, $groupedRows));
