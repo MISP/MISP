@@ -725,12 +725,6 @@ if (!empty($me)) {
             'url' => empty($homepage['path']) ? $baseurl : $baseurl . h($homepage['path']),
             'html' => $logo
         ),
-        [
-            'type' => 'root',
-            'url' => Configure::read('MISP.menu_custom_right_link'),
-            'html' => Configure::read('MISP.menu_custom_right_link_html'),
-            'requirement' => !empty(Configure::read('MISP.menu_custom_right_link')),
-        ],
         array(
             'type' => 'root',
             'url' => $baseurl . '/users/view/me',
