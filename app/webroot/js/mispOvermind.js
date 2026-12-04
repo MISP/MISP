@@ -152,6 +152,32 @@ function setModalSize(size, dialog) {
     }
 }
 
+/*
+ * Bootstrap ignores show() while a modal fades out, and a show() during the
+ * backdrop's fade-out loses the backdrop both share; wait for `hidden` instead.
+ */
+function isModalClosing(modal) {
+    return !!modal && !modal._isShown
+        && (!!modal._isTransitioning || !!(modal._backdrop && modal._backdrop._isAppended));
+}
+
+function afterModalClosed(el, fn) {
+    const modal = el && window.bootstrap ? bootstrap.Modal.getInstance(el) : null;
+    if (isModalClosing(modal)) {
+        el.addEventListener('hidden.bs.modal', function () { fn(); }, { once: true });
+    } else {
+        fn();
+    }
+}
+
+if (window.bootstrap && !bootstrap.Modal.prototype._showAfterClose) {
+    const bootstrapShow = bootstrap.Modal.prototype.show;
+    bootstrap.Modal.prototype.show = function (relatedTarget) {
+        afterModalClosed(this._element, () => bootstrapShow.call(this, relatedTarget));
+    };
+    bootstrap.Modal.prototype._showAfterClose = true;
+}
+
 /*******************************
  * Confirmation modal (inline — no AJAX)
  *
@@ -226,46 +252,49 @@ document.addEventListener('mouseover', function (event) {
  * Index Filtering Bar
  *******************************/
 function openModal(url, size = 'xl') {
-    setModalSize(size);
-
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(response => response.text())
         .then(html => {
             if (showToastsOnly(html)) {
                 return;
             }
-            const container = document.getElementById('mainModalBody');
-            container.innerHTML = html;
-            container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
-                const newScript = document.createElement('script');
-                if (oldScript.src) {
-                    newScript.src = oldScript.src;
-                } else {
-                    // Wrap in IIFE so const/let declarations don't leak into the
-                    // global scope and cause redeclaration errors on repeated opens.
-                    newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
-                }
-                document.body.appendChild(newScript);
-                document.body.removeChild(newScript);
-            });
-
-            initTomSelect(container);
-            initChoiceFields(container);
-            initJsonFields(container);
-            initDateFields(container);
-            keepTabOnFormReturn(container);
-            initPgpKeyLookup(container);
-            initCollectionForm(container);
-            initServerForm(container);
-            initSharingGroupForm(container);
-            initObjectForm(container);
-            initDeleteConfirmations(container);
-
-            // Reuse the single instance for #mainModal — calling openModal again
-            // while a modal is already open must not spawn a second Bootstrap.Modal instance
-            let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
-            modal.show();
+            afterModalClosed(document.getElementById('mainModal'), () => renderModal(html, size));
         });
+}
+
+function renderModal(html, size) {
+    setModalSize(size);
+    const container = document.getElementById('mainModalBody');
+    container.innerHTML = html;
+    container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
+        const newScript = document.createElement('script');
+        if (oldScript.src) {
+            newScript.src = oldScript.src;
+        } else {
+            // Wrap in IIFE so const/let declarations don't leak into the
+            // global scope and cause redeclaration errors on repeated opens.
+            newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
+        }
+        document.body.appendChild(newScript);
+        document.body.removeChild(newScript);
+    });
+
+    initTomSelect(container);
+    initChoiceFields(container);
+    initJsonFields(container);
+    initDateFields(container);
+    keepTabOnFormReturn(container);
+    initPgpKeyLookup(container);
+    initCollectionForm(container);
+    initServerForm(container);
+    initSharingGroupForm(container);
+    initObjectForm(container);
+    initDeleteConfirmations(container);
+
+    // Reuse the single instance for #mainModal — calling openModal again
+    // while a modal is already open must not spawn a second Bootstrap.Modal instance
+    let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
+    modal.show();
 }
 
 /**
@@ -660,7 +689,9 @@ window.notifyAttributesChanged = notifyAttributesChanged;
     modalEl._backdropReaperBound = true;
     modalEl.addEventListener('hidden.bs.modal', function () {
         window.setTimeout(function () {
-            if (document.querySelector('.modal.show')) {
+            // A modal reopened since is still fading its backdrop in, without .show yet.
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (document.querySelector('.modal.show') || (modal && modal._isShown)) {
                 return;
             }
             document.querySelectorAll('.modal-backdrop').forEach(function (b) { b.remove(); });
