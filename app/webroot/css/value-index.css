@@ -1392,19 +1392,35 @@
  * batch, so they stay borderless beside Open and Dismiss.
  */
 .vi-acts .vi-btn--icon {
-    width: 22px;
-    padding-left: 0;
-    padding-right: 0;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    padding: 0;
 }
 
-.vi-btn--icon .misp-icon {
-    vertical-align: -0.15em;
+.vi-acts .vi-add .ig-add-main .misp-icon {
+    width: 14px;
+    height: 14px;
 }
 
 /* The add control: the workspace glyph and its caret, side by side. */
 .vi-acts .vi-add {
     flex-wrap: nowrap;
+}
+
+/* In the workspace: a tinted square, its tick clear of the glyph. */
+.vi-row .vi-acts .vi-add .ig-add-main[data-intel-graph-in="true"] {
+    border-color: rgba(var(--bs-analystGraph-rgb), .55);
+    background: rgba(var(--bs-analystGraph-rgb), .14);
+    color: var(--ig-add-in-fg);
+}
+
+.vi-row .vi-acts .vi-add .ig-add-main[data-intel-graph-in="true"]:hover {
+    border-color: rgba(var(--bs-analystGraph-rgb), .75);
+    background: rgba(var(--bs-analystGraph-rgb), .24);
+    color: var(--ig-add-in-fg);
 }
 
 /* The bar's hand-over, at the size of the strip's buttons (.ifp-fbtn). */
@@ -1425,15 +1441,15 @@
 }
 
 .vi-acts .vi-btn--caret {
-    width: 14px;
+    width: 18px;
 }
 
 .vi-acts .vi-btn--caret::after {
     margin-left: 0;
-    vertical-align: .15em;
-    border-top-width: .28em;
-    border-right-width: .24em;
-    border-left-width: .24em;
+    vertical-align: 2px;
+    border-top-width: 5px;
+    border-right-width: 4px;
+    border-left-width: 4px;
 }
 
 .vi-row:hover .vi-acts .vi-btn--icon,
@@ -1732,7 +1748,7 @@
     align-items: center;
 }
 
-.vi-listwrap.is-table .vi-acts .vi-btn {
+.vi-listwrap.is-table .vi-acts .vi-btn:not(.vi-btn--icon) {
     padding: 2px 5px;
     font-size: 0.66rem;
 }
