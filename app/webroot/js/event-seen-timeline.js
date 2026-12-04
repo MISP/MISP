@@ -312,6 +312,7 @@
         this.bindBar();
         window.addEventListener('resize', function () {
             self.syncOverview();
+            self.fitLedger();
         });
         this.load(true);
     }
@@ -560,6 +561,8 @@
                     + 'Clear the filters</button></div>';
             }
         });
+        this.ledgerHost = ledgerHost;
+        this.fitLedger();
         ledgerHost.addEventListener('click', function (e) {
             if (e.target.closest('[data-etl-clear]')) {
                 self.clearFilters();
@@ -580,6 +583,23 @@
         this.syncFilterUi();
         if (dropped) {
             this.load(false);
+        }
+    };
+
+    // The ledger fills the screen below what stays pinned on scroll: the
+    // navbar and, under it, the event's sticky tab strip.
+    Tab.prototype.fitLedger = function () {
+        if (!this.ledger) {
+            return;
+        }
+        var strip = document.querySelector('.ov-view-tabs');
+        var style = strip && window.getComputedStyle(strip);
+        if (style && style.position === 'sticky') {
+            var pinned = (parseFloat(style.top) || 0) + strip.offsetHeight;
+            this.ledgerHost.style.setProperty('--etl-pinned', pinned + 'px');
+        }
+        if (this.ledger.flat.length) {
+            this.ledger.draw();
         }
     };
 

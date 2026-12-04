@@ -398,6 +398,13 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 }
 [data-misp-mode="dark"] .etl { --etl-tile-fg: var(--misp-tone-cyan-fg, #6edff6); }
 .etl-busy .etl-ledger, .etl-busy .etl-window { opacity: .55; transition: opacity .15s ease .15s; }
+/* The ledger fills the screen under the bars pinned on scroll (--etl-pinned,
+   measured by the script); at either end, scrolling carries on to the page. */
+.etl-ledger .tl-ledger {
+    max-height: max(24rem, calc(100vh - var(--etl-pinned, 6.5rem) - 1rem));
+    max-height: max(24rem, calc(100dvh - var(--etl-pinned, 6.5rem) - 1rem));
+    overscroll-behavior-y: auto;
+}
 .etl-notice-error { --etl-notice: var(--bs-danger); }
 .etl-notice .btn-link { font-size: inherit; padding: 0; vertical-align: baseline; }
 @media (max-width: 1440px) {
