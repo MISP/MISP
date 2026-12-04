@@ -41,7 +41,6 @@ class ACLComponent extends Component
             'deleteSelection' => array(),
             'edit' => array(),
             'index' => array(),
-            'massDelete' => array(),
         ),
         'analystGraphs' => [
             'addNodes' => ['AND' => ['perm_add', 'perm_analyst_data']],
@@ -511,6 +510,7 @@ class ACLComponent extends Component
             'viewObjects' => array('theming_enabled'),
             'viewEventReports' => array('theming_enabled'),
             'viewEventTags' => array('theming_enabled'),
+            'viewEventMarkings' => array('theming_enabled'),
             'viewEventGalaxies' => array('theming_enabled'),
             'viewEventInventory' => array('theming_enabled'),
             'viewEventObjectViews' => array('theming_enabled'),
@@ -601,7 +601,6 @@ class ACLComponent extends Component
             'deleteSelection' => array(),
             'edit' => array(),
             'index' => array(),
-            'massDelete' => array(),
         ),
         'galaxyClusters' => array(
             'add' => array('perm_galaxy_editor'),
@@ -659,7 +658,6 @@ class ACLComponent extends Component
             'admin_index' => ['perm_audit'],
             'fullChange' => ['perm_audit'],
             'eventIndex' => ['*'],
-            'eventIndexV2' => ['theming_enabled'],
             'eventHistory' => ['theming_enabled'],
             'valueHistory' => ['theming_enabled'],
             'returnDates' => ['*'],

@@ -92,6 +92,14 @@ $_rowMayModify = function ($row) use ($_canModify, $inExtensionView, $extensionE
     $origin = $extensionEvents[(int)($row['event_id'] ?? 0)] ?? null;
     return $origin !== null && !empty($origin['mayModify']);
 };
+// On the event page, a row of an event the user may not modify is enriched
+// into their organisation's extension of it, so adding is enough.
+$_rowMayEnrich = function ($row) use ($_rowMayModify, $_canPropose, $inEventView) {
+    return $_rowMayModify($row) || ($inEventView && $_canPropose);
+};
+$_enrichSuffix = $inExtensionView
+    ? '/extendedIds:' . implode(',', array_map('intval', array_keys($extensionEvents)))
+    : '';
 $_rowMayTag = function ($row) use ($canTagAttr, $inExtensionView, $extensionEvents) {
     if (!$inExtensionView) {
         return $canTagAttr;
@@ -351,17 +359,18 @@ $fields = array_merge($fields, [
             ],
             [
                 'type' => 'divider',
-                'requirement' => function($row) use ($_rowMayModify, $_enrichmentEnabled, $_cortexEnabled) {
-                    return $_rowMayModify($row) && ($_enrichmentEnabled || $_cortexEnabled) && empty($row['deleted']) && empty($row['is_proposal']);
+                'requirement' => function($row) use ($_rowMayModify, $_rowMayEnrich, $_enrichmentEnabled, $_cortexEnabled) {
+                    return (($_rowMayEnrich($row) && $_enrichmentEnabled) || ($_rowMayModify($row) && $_cortexEnabled))
+                        && empty($row['deleted']) && empty($row['is_proposal']);
                 }
             ],
             [
                 'type' => 'modal',
                 'label' => __('Enrich'),
                 'icon' => 'fas fa-wand-magic-sparkles text-enrichment',
-                'url' => $baseurl . '/events/queryEnrichment/%id%/0/Enrichment/Attribute',
-                'requirement' => function($row) use ($_rowMayModify, $_enrichmentEnabled) {
-                    return $_rowMayModify($row) && $_enrichmentEnabled && empty($row['deleted']) && empty($row['is_proposal']);
+                'url' => $baseurl . '/events/queryEnrichment/%id%/0/Enrichment/Attribute' . $_enrichSuffix,
+                'requirement' => function($row) use ($_rowMayEnrich, $_enrichmentEnabled) {
+                    return $_rowMayEnrich($row) && $_enrichmentEnabled && empty($row['deleted']) && empty($row['is_proposal']);
                 }
             ],
             [

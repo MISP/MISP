@@ -110,7 +110,6 @@ class Log extends AppModel
 
     public $searchModelList = [
         'Attribute',
-        'Allowedlist',
         'AuthKey',
         'Event',
         'EventBlocklist',
@@ -121,7 +120,6 @@ class Log extends AppModel
         'EventReport',
         'MispObject',
         'Organisation',
-        'Post',
         'Regexp',
         'Role',
         'Server',
@@ -130,8 +128,6 @@ class Log extends AppModel
         'Tag',
         'Task',
         'Taxonomy',
-        'Template',
-        'Thread',
         'User',
         'Galaxy',
         'GalaxyCluster',

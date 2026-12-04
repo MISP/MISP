@@ -17,7 +17,6 @@ class AuditLogsController extends AppController
     /** @var string[] */
     private $models = [
         'Attribute',
-        'Allowedlist',
         'AnalystDataBlocklist',
         'AuthKey',
         'Bookmark',
@@ -35,7 +34,6 @@ class AuditLogsController extends AppController
         'ObjectTemplate',
         'Organisation',
         'OrgBlocklist',
-        'Post',
         'Regexp',
         'Role',
         'Server',
@@ -53,8 +51,6 @@ class AuditLogsController extends AppController
         'Task',
         'Taxonomy',
         'TaxiiServer',
-        'Template',
-        'Thread',
         'User',
         'UserLoginProfile',
         'UserSetting',
@@ -249,52 +245,6 @@ class AuditLogsController extends AppController
             'menuList' => 'event',
             'menuItem' => 'eventLog'
         ]);
-    }
-
-    public function eventIndexV2($eventId = null)
-    {
-        $params = $this->IndexFilter->harvestParameters([
-            'created', 'org', 'eventId', 'action', 'model'
-        ]);
-        if (!empty($params['eventId'])) {
-            $eventId = $params['eventId'];
-        } else if (empty($eventId)) {
-            $eventId = -1;
-        }
-        $event = $this->AuditLog->Event->fetchSimpleEvent(
-            $this->Auth->user(), $eventId
-        );
-        if (empty($event)) {
-            throw new NotFoundException('Invalid event.');
-        }
-        $this->paginate['conditions'] = $this->__createEventIndexConditions($event);
-        $this->paginate['conditions'][] = $this->__searchConditions($params);
-
-        $limit = (int)($this->paginate['limit'] ?? 60);
-
-        // Run a real COUNT before paginating.
-        $totalCount = $this->AuditLog->find('count', [
-            'conditions' => $this->paginate['conditions'],
-            'recursive'  => -1,
-            'contain'    => [],
-        ]);
-        $pageCount = $limit > 0 ? (int)ceil($totalCount / $limit) : 1;
-
-        $list = $this->paginate();
-
-        $list = $this->__hideForeignUsers($list);
-
-        $curPage = isset($this->request->params['paging']['AuditLog']['page'])
-            ? (int)$this->request->params['paging']['AuditLog']['page']
-            : 1;
-
-        return $this->RestResponse->viewData([
-            'data'      => $list,
-            'page'      => $curPage,
-            'pageCount' => $pageCount,
-            'count'     => $totalCount,
-            'limit'     => $limit,
-        ], 'json');
     }
 
     /**

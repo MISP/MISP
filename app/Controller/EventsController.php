@@ -1096,7 +1096,7 @@ class EventsController extends AppController
             // still follow their MISP.show*OnIndex settings via $possibleColumns.
             $attachColumns = array_unique(array_merge(
                 $enabledColumns,
-                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals', 'discussion']),
+                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals']),
                 ['tags', 'clusters', 'attribute_count']
             ));
         }
@@ -2639,8 +2639,9 @@ class EventsController extends AppController
             array_column($withCounts, 'Event'), 'object_count'
         ));
         $this->set('object_count', $objectCount);
-        $this->set('has_object_references', $objectCount > 0
-            && (new EventOverviewTool())->hasReferences($extensionSet['ids']));
+        $overviewTool = new EventOverviewTool();
+        $this->set('has_object_references', ($objectCount > 0 && $overviewTool->hasReferences($extensionSet['ids']))
+            || $overviewTool->hasRelationships($user, $extensionSet['ids']));
         //non-object attributes only (object_id = 0)
         $this->set('attribute_count', array_sum(array_column(
             array_column($withCounts, 'Event'), 'attribute_count_no_objects'
@@ -2677,23 +2678,14 @@ class EventsController extends AppController
         $this->set('eventWarnings', $eventWarnings);
 
         $this->loadModel('AnalystProfile');
-        $profile = $this->AnalystProfile->resolveFor($user);
         $this->set('orgGrading', $this->AnalystProfile->gradingFor($user));
-        $pivotLabels = $this->AnalystProfile->pivotLabels(
-            $user, ValueLabelPriority::planFor($profile)
-        );
-        $context = EventContextTool::rows(
+        $this->set('overviewMarkings', $this->__overviewMarkings(
+            $user,
             count($extensionSet['ids']) > 1
                 ? $this->__extensionSetEventTags($extensionSet['ids'])
                 : $event['EventTag'],
-            $this->__flattenClusters($event),
-            null, [], [], $profile, $pivotLabels['permitted']
-        );
-        $this->set('overviewMarkings', [
-            'declared' => ValueLabelPriority::markings($profile),
-            'present' => $context['markings'],
-            'absent' => $context['markings_absent'],
-        ]);
+            $this->__flattenClusters($event)
+        ));
         $sharingGroupOrgCount = null;
         if ((int)$event['Event']['distribution'] === 4 && !empty($event['Event']['sharing_group_id'])) {
             $sharingGroupOrgCount = $this->Event->SharingGroup->SharingGroupOrg->find('count', [
@@ -2818,6 +2810,33 @@ class EventsController extends AppController
         );
 
         return $set;
+    }
+
+    /**
+     * The marking taxonomies the reader's analyst profile declares, split
+     * into those the event carries and those it lacks.
+     *
+     * @param array $user
+     * @param array $eventTags EventTag rows, each with its Tag
+     * @param array $clusters the event's clusters, as __flattenClusters() gives them
+     * @return array ['declared' => [], 'present' => [], 'absent' => []]
+     */
+    private function __overviewMarkings(array $user, array $eventTags, array $clusters = [])
+    {
+        $this->loadModel('AnalystProfile');
+        $profile = $this->AnalystProfile->resolveFor($user);
+        $pivotLabels = $this->AnalystProfile->pivotLabels(
+            $user, ValueLabelPriority::planFor($profile)
+        );
+        $context = EventContextTool::rows(
+            $eventTags, $clusters, null, [], [], $profile,
+            $pivotLabels['permitted']
+        );
+        return [
+            'declared' => ValueLabelPriority::markings($profile),
+            'present' => $context['markings'],
+            'absent' => $context['markings_absent'],
+        ];
     }
 
     /**
@@ -3712,6 +3731,49 @@ class EventsController extends AppController
             $event, $user
         );
         $this->set('mayModify', $mayModify);
+        $this->layout = false;
+    }
+
+    /**
+     * The ownership card's Marking section on its own, redrawn after the
+     * event's tags change.
+     *
+     * @param int|string $id Event ID or UUID
+     */
+    public function viewEventMarkings($id = null)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent(
+            $user, $id,
+            [
+                'fields'  => ['Event.id', 'Event.orgc_id', 'Event.org_id',
+                              'Event.user_id', 'Event.uuid', 'Event.info',
+                              'Event.extends_uuid', 'Event.protected'],
+                'contain' => [
+                    'EventTag' => [
+                        'Tag'   => ['order' => false],
+                        'order' => false
+                    ]
+                ],
+            ]
+        );
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event'));
+        }
+
+        $extensionSet = $this->__extensionViewContext($user, $event);
+        if (count($extensionSet['ids']) > 1) {
+            $event['EventTag'] = $this->__extensionSetEventTags(
+                $extensionSet['ids']
+            );
+        }
+
+        $markings = $this->__overviewMarkings($user, $event['EventTag'] ?? []);
+        if ($this->__canModifyTag($event)) {
+            $markings['editUrl'] = $this->baseurl
+                . '/events/editEventTags/' . $event['Event']['id'];
+        }
+        $this->set('markings', $markings);
         $this->layout = false;
     }
 
@@ -7770,6 +7832,17 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        if (isset($this->request->data['Attribute']['extension'])) {
+            $fields = $this->request->data['Attribute'];
+            $items = $this->__jsonField($fields['JsonObject'] ?? null);
+            if (!is_array($items)) {
+                return $this->__extensionImportRefused(400, ['JsonObject' => __('The results to import are missing.')]);
+            }
+            $comment = is_string($fields['default_comment'] ?? null) ? $fields['default_comment'] : '';
+            return $this->__importIntoExtension($event, $fields, function (array $origin, $targetId) use ($items, $comment) {
+                return $this->Event->saveFreeTextIntoExtension($this->Auth->user(), $origin, $targetId, $items, $comment);
+            });
+        }
 
         $this->Event->insertLock($this->Auth->user(), $id);
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
@@ -8337,16 +8410,6 @@ class EventsController extends AppController
         $this->set('mayPublish', $this->__canPublishEvent($event));
         $this->set('id', $event['Event']['id']);
     }
-
-    /*
-        public function deleteNode($id) {
-            if (!$this->request->is('post')) throw new MethodNotAllowedException(__('Only POST requests are allowed.'));
-            App::uses('CorrelationGraphTool', 'Tools');
-            $grapher = new CorrelationGraphTool();
-            $grapher->construct($this->Event, $this->Taxonomy, $this->GalaxyCluster, $this->Auth->user(), $this->request->data);
-            $json = $grapher->deleteNode($id);
-        }
-    */
 
     public function updateGraph($id, $type = 'event')
     {
@@ -9000,6 +9063,17 @@ class EventsController extends AppController
             $this->set('type', $type);
             $this->set('model', $model);
             $this->set('sourceId', $id);
+            $extensionImport = null;
+            if ($type === 'Enrichment' && ($model === 'Attribute' || $model === 'Object')) {
+                $eventId = $model === 'Object' ? $object[0]['Object']['event_id'] : $attribute[0]['Attribute']['event_id'];
+                $extensionImport = $this->__extensionImportChoice($model, $id, $eventId);
+            }
+            $this->set('extensionImport', $extensionImport);
+            if ($extensionImport !== null) {
+                $threatLevels = array_column($this->Event->ThreatLevel->find('all', ['recursive' => -1]), 'ThreatLevel');
+                $this->set('threatLevels', array_column($threatLevels, 'name', 'id'));
+                $this->set('analysisLevels', $this->Event->analysisLevels);
+            }
             $options = [];
             $format = 'simplified';
             $moduleFound = false;
@@ -9225,6 +9299,17 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        if (isset($this->request->data['Event']['extension'])) {
+            $fields = $this->request->data['Event'];
+            $resolved = $this->__jsonField($fields['JsonObject'] ?? null);
+            if (!is_array($resolved)) {
+                return $this->__extensionImportRefused(400, ['JsonObject' => __('The results to import are missing.')]);
+            }
+            $comment = is_string($fields['default_comment'] ?? null) ? $fields['default_comment'] : '';
+            return $this->__importIntoExtension($event, $fields, function (array $origin, $targetId) use ($resolved, $comment) {
+                return $this->Event->saveModuleResultsIntoExtension($this->Auth->user(), $origin, $targetId, $resolved, $comment);
+            });
+        }
         if (!$this->__canModifyEvent($event)) {
             throw new ForbiddenException(__('You don\'t have permission to do that.'));
         }
@@ -9244,6 +9329,212 @@ class EventsController extends AppController
         } else {
             $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
         }
+    }
+
+    /**
+     * What the results screen offers as the place the results go, when they
+     * go to the user's organisation's extension of the event: unless the
+     * event is the user's organisation's and the user may modify it.
+     *
+     * @param string $model Attribute or Object
+     * @param int $id What was enriched
+     * @param int $eventId The event it is in
+     * @return array|null See Event::extensionImportChoice(); null when the
+     *   results go to the event itself
+     */
+    private function __extensionImportChoice($model, $id, $eventId)
+    {
+        $user = $this->Auth->user();
+        $event = $this->Event->fetchSimpleEvent($user, $eventId);
+        if (empty($event) || ((int)$event['Event']['orgc_id'] === (int)$user['org_id'] && $this->__canModifyEvent($event))) {
+            return null;
+        }
+        $extendedIds = $this->request->params['named']['extendedIds'] ?? '';
+        $mergedIds = array_values(array_filter(array_map('intval', explode(',', (string)$extendedIds))));
+        try {
+            return $this->Event->extensionImportChoice(
+                $user,
+                ['model' => $model, 'id' => $id],
+                function (array $candidate) use ($user) {
+                    return $this->ACL->canModifyEvent($user, $candidate);
+                },
+                $this->__mayTagOwnEvent($user),
+                $mergedIds
+            );
+        } catch (NotFoundException $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether the user may tag an event they created, as a new extension is
+     * and a candidate they may modify counts as.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayTagOwnEvent(array $user)
+    {
+        return $this->ACL->canModifyTag($user, ['Event' => [
+            'id' => 0,
+            'org_id' => $user['org_id'],
+            'orgc_id' => $user['org_id'],
+            'user_id' => $user['id'],
+            'protected' => false,
+        ]]);
+    }
+
+    /**
+     * Save an enrichment's results into the user's organisation's extension
+     * of $base, an existing one or one created for them, and say what became
+     * of each. A new extension that received nothing is deleted again.
+     *
+     * @param array $base The event the results came from, as the user sees it
+     * @param array $fields `extension` (new, or an id or uuid),
+     *   `extension_event`, `extension_tags`, `origin`
+     * @param callable $save Given the origin and the extension's id, saves the
+     *   results and returns the outcome
+     * @return CakeResponse
+     * @throws Exception
+     */
+    private function __importIntoExtension(array $base, array $fields, callable $save)
+    {
+        $user = $this->Auth->user();
+        if (empty($user['Role']['perm_add'])) {
+            return $this->__extensionImportRefused(403, ['extension' => __('You do not have permission to add events.')]);
+        }
+        $origin = $this->__jsonField($fields['origin'] ?? null);
+        if (!is_array($origin)) {
+            return $this->__extensionImportRefused(400, ['origin' => __('Name the attribute or object that was enriched.')]);
+        }
+        try {
+            $source = $this->Event->extensionEnrichmentOrigin($user, $origin);
+        } catch (NotFoundException $e) {
+            return $this->__extensionImportRefused(404, ['origin' => $e->getMessage()]);
+        }
+        if ((int)$source['event']['id'] !== (int)$base['Event']['id']) {
+            return $this->__extensionImportRefused(400, ['origin' => __('The enriched attribute or object is not in this event.')]);
+        }
+
+        $tagNames = $this->__jsonField($fields['extension_tags'] ?? null, []);
+        if (!is_array($tagNames) || count(array_filter($tagNames, 'is_string')) !== count($tagNames)) {
+            return $this->__extensionImportRefused(400, ['extension_tags' => __('Give a list of tag names.')]);
+        }
+        $tagNames = array_values(array_unique($tagNames));
+        if (!empty($tagNames)) {
+            $offered = $this->Event->extendedEventTags($user);
+            if ($offered === null) {
+                return $this->__extensionImportRefused(400, ['extension_tags' => __('The %s taxonomy is not enabled.', Event::EXTENDED_EVENT_TAXONOMY)]);
+            }
+            $known = array_flip(array_map('mb_strtolower', array_column($offered, 'name')));
+            $unknown = array_filter($tagNames, function ($name) use ($known) {
+                return !isset($known[mb_strtolower($name)]);
+            });
+            if (!empty($unknown)) {
+                return $this->__extensionImportRefused(400, ['extension_tags' => __('Not a tag of the %s taxonomy you may set: %s', Event::EXTENDED_EVENT_TAXONOMY, implode(', ', $unknown))]);
+            }
+            if (!$this->__mayTagOwnEvent($user)) {
+                return $this->__extensionImportRefused(403, ['extension_tags' => __('You do not have permission to tag events.')]);
+            }
+        }
+
+        $choice = $fields['extension'];
+        $created = false;
+        if ($choice === 'new') {
+            $eventFields = $this->__jsonField($fields['extension_event'] ?? null, []);
+            if (!is_array($eventFields)) {
+                return $this->__extensionImportRefused(400, ['extension_event' => __('Give the new extension\'s fields as an object.')]);
+            }
+            $result = $this->Event->createEnrichmentExtension($user, $source['event'], $eventFields);
+            if (isset($result['errors'])) {
+                return $this->__extensionImportRefused(400, $result['errors']);
+            }
+            $target = $this->Event->fetchSimpleEvent($user, $result['id']);
+            if (empty($target)) {
+                throw new InternalErrorException(__('The new extension could not be read back.'));
+            }
+            $created = true;
+        } else {
+            $target = is_scalar($choice) ? $this->Event->fetchSimpleEvent($user, (string)$choice) : null;
+            if (empty($target)) {
+                return $this->__extensionImportRefused(404, ['extension' => __('Invalid extension.')]);
+            }
+            if (strtolower((string)$target['Event']['extends_uuid']) !== strtolower($base['Event']['uuid'])
+                || (int)$target['Event']['orgc_id'] !== (int)$user['org_id']
+            ) {
+                return $this->__extensionImportRefused(403, ['extension' => __('The target is not your organisation\'s extension of this event.')]);
+            }
+            if (!$this->__canModifyEvent($target) || (!empty($tagNames) && !$this->ACL->canModifyTag($user, $target))) {
+                return $this->__extensionImportRefused(403, ['extension' => __('You don\'t have permission to modify this extension.')]);
+            }
+        }
+
+        $targetId = (int)$target['Event']['id'];
+        $this->Event->insertLock($user, $targetId);
+        try {
+            $outcome = $save($origin, $targetId);
+        } catch (Exception $e) {
+            if ($created) {
+                $this->__dropNewExtension($target);
+            }
+            throw $e;
+        }
+        $tags = ['added' => [], 'present' => [], 'refused' => []];
+        $extension = ['id' => $targetId, 'uuid' => $target['Event']['uuid'], 'info' => $target['Event']['info'], 'created' => $created];
+        if ($created && $outcome['counts']['saved'] === 0) {
+            $this->__dropNewExtension($target);
+            $outcome['event_id'] = null;
+            $extension = null;
+        } elseif (!empty($tagNames)) {
+            $tags = $this->Event->attachExtensionTags($user, $target, $tagNames);
+        }
+        return $this->RestResponse->viewData([
+            'extension' => $extension,
+            'base_event_id' => (int)$base['Event']['id'],
+            'outcome' => $outcome,
+            'tags' => $tags,
+        ], 'json');
+    }
+
+    /**
+     * @param array $event A new extension nothing was saved into
+     */
+    private function __dropNewExtension(array $event)
+    {
+        $this->Event->skipBlocklist = true;
+        $this->Event->quickDelete($event);
+        $this->Event->skipBlocklist = null;
+    }
+
+    /**
+     * @param int $status
+     * @param array $errors By field
+     * @return CakeResponse
+     */
+    private function __extensionImportRefused($status, array $errors)
+    {
+        return new CakeResponse([
+            'body' => json_encode(['saved' => false, 'errors' => $errors]),
+            'status' => $status,
+            'type' => 'json',
+        ]);
+    }
+
+    /**
+     * @param mixed $value A JSON string, as a form posts it, or the value
+     * @param mixed $absent What a missing or empty value stands for
+     * @return mixed The value; false for a malformed string
+     */
+    private function __jsonField($value, $absent = null)
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return $absent;
+        }
+        if (!is_string($value)) {
+            return $value;
+        }
+        $decoded = json_decode($value, true);
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : false;
     }
 
     /**

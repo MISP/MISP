@@ -334,8 +334,8 @@ class EventIndexHelper extends AppHelper
     }
 
     /**
-     * Saved graphs, sightings, proposals and discussion posts, each only
-     * when there are some.
+     * Saved graphs, reports, sightings and proposals, each only when there
+     * are some.
      *
      * @return array html parts
      */
@@ -371,7 +371,6 @@ class EventIndexHelper extends AppHelper
         foreach ([
             ['sightings_count', 'sightings', '<i class="misp-icon misp-icon-sighting misp-simple text-sighting"></i>', '%s sighting', '%s sightings'],
             ['proposals_count', 'proposals', '<i class="fas fa-comment-medical"></i>', '%s proposal', '%s proposals'],
-            ['post_count', 'discussion', '<i class="fas fa-comments"></i>', '%s discussion post', '%s discussion posts'],
         ] as [$key, $column, $icon, $one, $many]) {
             $n = (int)($event[$key] ?? 0);
             if ($n) {

@@ -21,12 +21,20 @@ $backUrl = !empty($backPath) ? ($baseurl . $backPath) : ($baseurl . '/events/pop
 // Distribution visuals (icon + colours), canonical for the whole theme.
 $distMeta = $this->DistributionLevel->all();
 $distFallback = $this->DistributionLevel->fallback();
+
+// An enrichment's rows that cannot go into this event go to an extension the
+// user's organisation owns (EventsController::queryEnrichment).
+$toExtension = !empty($extensionImport) && !empty($resultArray);
+$headerEyebrow = isset($eyebrow) ? $eyebrow : ($toExtension ? __('Enrichment') : __('Freetext Import'));
+$headerTitle = __('Review detected %s', $scope);
 ?>
 
 <?= $this->element('genericElementsBS5/Forms/modal_header', [
     'accent' => 'event',
-    'eyebrow' => isset($eyebrow) ? $eyebrow : __('Freetext Import'),
-    'title' => __('Review detected %s', $scope),
+    'eyebrow' => $toExtension ? h($headerEyebrow) : $headerEyebrow,
+    'title' => $toExtension ? h($headerTitle) : $headerTitle,
+    'description' => $toExtension ? $this->element('Events/ExtensionImport/origin', ['extensionImport' => $extensionImport]) : '',
+    'escape' => !$toExtension,
     'titleBadge' => empty($resultArray)
         ? ''
         : '<span class="badge rounded-pill text-bg-light border">' . count($resultArray) . '</span>',
@@ -151,7 +159,22 @@ $distFallback = $this->DistributionLevel->fallback();
         'label' => false, 'div' => false, 'type' => 'text',
         'value' => $importComment, 'style' => 'display:none;',
     ]);
+    if ($toExtension) {
+        // Text inputs hidden by style: a hidden input's value is locked by the form token.
+        foreach (['extension', 'extension_event', 'extension_tags'] as $field) {
+            echo $this->Form->input('Attribute.' . $field, [
+                'label' => false, 'div' => false, 'type' => 'text', 'value' => '', 'style' => 'display:none;', 'autocomplete' => 'off',
+            ]);
+        }
+        echo $this->Form->input('Attribute.origin', [
+            'label' => false, 'div' => false, 'type' => 'text', 'style' => 'display:none;', 'autocomplete' => 'off',
+            'value' => json_encode(['model' => $extensionImport['origin']['model'], 'id' => $extensionImport['origin']['id']]),
+        ]);
+    }
     echo $this->Form->end();
+    if ($toExtension) {
+        echo $this->element('Events/ExtensionImport/data', ['extensionImport' => $extensionImport, 'distributions' => $distributions]);
+    }
     ?>
 
     <?php
@@ -316,14 +339,19 @@ $distFallback = $this->DistributionLevel->fallback();
 
     <?= $this->element('genericElementsBS5/Forms/modal_footer', [
         'accent' => 'event',
-        'meta' => [['label' => __('Event'), 'id' => $eventId]],
+        'meta' => $toExtension ? [] : [['label' => __('Event'), 'id' => $eventId]],
+        'hint' => $toExtension ? __('Nothing is written to %s\'s event.', $extensionImport['base']['orgc']['name']) : '',
         'buttons' => [[
             'label' => __('Back'),
             'icon' => 'fas fa-arrow-left',
             'attrs' => ['onclick' => sprintf("openModalChained('%s');", $backUrl)],
         ]],
         'submit' => empty($resultArray) ? false : [
-            'label' => __('Create %s', $scope),
+            'label' => !$toExtension
+                ? __('Create %s', $scope)
+                : ($extensionImport['selected'] === 'new'
+                    ? __('Import into a new extension')
+                    : __('Import into extension #%s', $extensionImport['selected'])),
             'id' => 'ftSubmit',
             'type' => 'button',
         ],
@@ -352,6 +380,9 @@ $distFallback = $this->DistributionLevel->fallback();
     // POST with the JS-built JsonObject instead.
     var formEl = document.getElementById('freetextResolveForm');
     if (formEl) { formEl.addEventListener('submit', function (e) { e.preventDefault(); }); }
+    var container = listEl.closest('#mainModalBody') || document.body;
+    var toExtension = !!window.EnrichmentExtensionImport && !!formEl
+        && !!formEl.querySelector('[name="data[Attribute][extension]"]');
 
     function rows() {
         return Array.prototype.slice.call(listEl.querySelectorAll('.ft-row'));
@@ -654,16 +685,22 @@ $distFallback = $this->DistributionLevel->fallback();
             })
             // Reload only on success
             .then(function (r) {
+                // Into an extension the answer says what landed: the modal reports it.
+                if (toExtension) { return EnrichmentExtensionImport.answered(container, r); }
                 if (!r.ok) { throw new Error(r.status); }
                 returnToEventView(EVENT_ID);
             })
             .catch(function () {
                 submitBtn.disabled = false;
-                if (typeof showToast === 'function') {
+                if (toExtension) {
+                    EnrichmentExtensionImport.failed(container);
+                } else if (typeof showToast === 'function') {
                     showToast(L.saveFailed, 'danger');
                 }
             });
         });
     }
+
+    if (toExtension) { EnrichmentExtensionImport.mount(container); }
 })();
 </script>

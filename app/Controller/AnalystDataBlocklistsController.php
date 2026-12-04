@@ -81,42 +81,4 @@ class AnalystDataBlocklistsController extends AppController
         }
         return $this->BlockList->delete($this->_isRest(), $id);
     }
-
-    public function massDelete()
-    {
-        if ($this->request->is('post') || $this->request->is('put')) {
-            if (!isset($this->request->data['AnalystDataBlocklist'])) {
-                $this->request->data = array('AnalystDataBlocklist' => $this->request->data);
-            }
-            $ids = $this->request->data['AnalystDataBlocklist']['ids'];
-            $analyst_data_ids = json_decode($ids, true);
-            if (empty($analyst_data_ids)) {
-                throw new NotFoundException(__('Invalid Analyst Data IDs.'));
-            }
-            $result = $this->AnalystDataBlocklist->deleteAll(array('AnalystDataBlocklist.id' => $analyst_data_ids));
-            if ($result) {
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveSuccessResponse('AnalystDataBlocklist', 'Deleted', $ids, $this->response->type());
-                } else {
-                    $this->Flash->success('Blocklist entry removed');
-                    $this->redirect(array('controller' => 'AnalystDataBlocklists', 'action' => 'index'));
-                }
-            } else {
-                $error = __('Failed to delete Analyst Data from AnalystDataBlocklist. Error: ') . PHP_EOL . h($result);
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveFailResponse('AnalystDataBlocklist', 'Deleted', false, $error, $this->response->type());
-                } else {
-                    $this->Flash->error($error);
-                    $this->redirect(array('controller' => 'AnalystDataBlocklists', 'action' => 'index'));
-                }
-            }
-        } else {
-            $ids = json_decode($this->request->query('ids'), true);
-            if (empty($ids)) {
-                throw new NotFoundException(__('Invalid analyst data IDs.'));
-
-            }
-            $this->set('analyst_data_ids', $ids);
-        }
-    }
 }
