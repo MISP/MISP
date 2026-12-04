@@ -5880,8 +5880,13 @@ class EventsController extends AppController
                 $this->request->data = array('Event' => $this->request->data);
             }
             $message = $this->request->data['Event']['message'];
+            $error = null;
             if (empty($message)) {
                 $error = __('You must specify a message.');
+            } elseif (!is_string($message) || !mb_check_encoding($message, 'UTF-8')) {
+                $error = __('The message must be valid UTF-8 text.');
+            }
+            if ($error !== null) {
                 if ($this->_isRest()) {
                     throw new MethodNotAllowedException($error);
                 } else {
