@@ -266,6 +266,16 @@ class UsersController extends AppController
                     }
                 }
             }
+            if (
+                !$abortPost &&
+                $this->__readOnlyKeyChangesRecovery(
+                    $currentUser['User'],
+                    (array)$this->request->data['User']
+                )
+            ) {
+                $abortPost = true;
+                $message = __('A read-only API key cannot change the e-mail address or the encryption keys of its user.');
+            }
             if (!$abortPost) {
                 // What fields should be saved (allowed to be saved)
                 $fieldList = array('autoalert', 'gpgkey', 'certif_public', 'nids_sid', 'contactalert', 'disabled', 'date_modified', 'notification_daily', 'notification_weekly', 'notification_monthly');
@@ -3471,6 +3481,30 @@ class UsersController extends AppController
         $this->set('summary', $summary);
         $this->set('period', $period);
         $this->set('title_for_layout', __('Periodic summary'));
+    }
+
+    /**
+     * Read-only keys keep self-management; only the fields that steer a
+     * password reset (the address and the keys it is encrypted with) are refused.
+     */
+    private function __readOnlyKeyChangesRecovery(array $stored, array $requested)
+    {
+        if (empty($this->Auth->user('authkey_read_only'))) {
+            return false;
+        }
+        foreach (['email', 'gpgkey', 'certif_public'] as $field) {
+            if (!array_key_exists($field, $requested)) {
+                continue;
+            }
+            $value = $requested[$field];
+            if (!is_scalar($value) && $value !== null) {
+                return true;
+            }
+            if ((string)$value !== (string)($stored[$field] ?? '')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function __canChangePassword()

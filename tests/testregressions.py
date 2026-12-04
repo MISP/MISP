@@ -6961,5 +6961,151 @@ class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
         self.assertLess(r.status_code, 400)
 
 
+class ReadOnlyKeyRecoveryFields(unittest.TestCase):
+    """A read-only key must not change the fields account recovery relies on.
+
+    users/edit with a read-only advanced key is refused when it would change email or gpgkey;
+    other self-managed fields and unchanged values stay editable, and a normal key can edit all.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user = None
+        cls.key_ids = []
+        cls.gpg_home = None
+        cls.gpg_keys = []
+        try:
+            role = None
+            for entry in cls.admin._check_response(cls.admin._prepare_request('GET', 'roles')):
+                entry = entry.get('Role', entry)
+                if entry['name'] == 'User':
+                    role = int(entry['id'])
+            if role is None:
+                raise unittest.SkipTest('no stock User role')
+            cls.org = make_org(cls.admin, 'regression readonly recovery org')
+            cls.user = make_user(cls.admin, cls.org.id, role)
+            uid = int(cls.user.id)
+            made = {}
+            for name, data in (('ro', {'comment': 'regression', 'read_only': 1}),
+                               ('rw', {'comment': 'regression'})):
+                made[name] = cls._raw('POST', 'authKeys/add/%s' % uid, data)
+                cls.key_ids.append(int(made[name]['AuthKey']['id']))
+            view = cls._raw('GET', 'authKeys/view/%s' % cls.key_ids[0])
+            if not int(view['AuthKey'].get('read_only', 0)):
+                raise unittest.SkipTest('read_only flag did not stick (advanced keys off?)')
+            cls.ro = PyMISP(url, made['ro']['AuthKey']['authkey_raw'])
+            cls.rw = PyMISP(url, made['rw']['AuthKey']['authkey_raw'])
+            cls.gpg_reason = None
+            try:
+                cls.gpg_home = tempfile.TemporaryDirectory()
+                for _ in range(2):
+                    cls.gpg_keys.append(cls._gen_key())
+            except (OSError, subprocess.CalledProcessError) as e:
+                cls.gpg_keys = []
+                cls.gpg_reason = 'gpg unavailable or failed: %s' % e
+            setting = cls._raw('GET', 'servers/getSetting/MISP.disable_user_login_change')
+            cls.login_change_off = bool(setting.get('value'))
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _raw(cls, method, path, data=None):
+        r = cls.admin._prepare_request(method, path, data=data or {})
+        assert r.status_code < 300, '%s %s: %s' % (path, r.status_code, r.text[:200])
+        return r.json()
+
+    @classmethod
+    def _gen_key(cls):
+        env = dict(os.environ, GNUPGHOME=cls.gpg_home.name)
+        uid = 'regression <regression-%s@example.org>' % random()
+        subprocess.run(['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', '',
+                        '--quick-gen-key', uid, 'ed25519', 'default', 'never'],
+                       env=env, check=True, capture_output=True)
+        out = subprocess.run(['gpg', '--armor', '--export', uid], env=env, check=True,
+                             capture_output=True)
+        return out.stdout.decode().strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in cls.key_ids:
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+        drop_fixtures(cls.admin, [cls.org] if cls.org is not None else [],
+                      [cls.user] if cls.user is not None else [])
+        if cls.gpg_home is not None:
+            cls.gpg_home.cleanup()
+
+    def _stored(self):
+        body = self._raw('GET', 'admin/users/view/%s' % self.user.id)
+        return body.get('User', body)
+
+    def _seed(self):
+        data = {'email': 'regression-%s@test.local' % random()}
+        if self.gpg_keys:
+            data['gpgkey'] = self.gpg_keys[0]
+        self._raw('POST', 'admin/users/edit/%s' % self.user.id, data)
+        return self._stored()
+
+    def setUp(self):
+        self.seed = self._seed()
+
+    def _post(self, client, data):
+        return client._prepare_request('POST', 'users/edit', data=data)
+
+    def _need_gpg(self):
+        if not self.gpg_keys:
+            self.skipTest(self.gpg_reason)
+
+    def test_read_only_key_cannot_change_email(self):
+        if self.login_change_off:
+            self.skipTest('MISP.disable_user_login_change is on')
+        new = 'regression-%s@example.org' % random()
+        r = self._post(self.ro, {'email': new})
+        self.assertEqual(self.seed['email'], self._stored()['email'])
+        self.assertEqual(403, r.status_code, r.text[:200])
+
+    def test_read_only_key_cannot_replace_gpgkey(self):
+        self._need_gpg()
+        r = self._post(self.ro, {'gpgkey': self.gpg_keys[1]})
+        self.assertEqual(self.seed['gpgkey'], self._stored()['gpgkey'])
+        self.assertEqual(403, r.status_code, r.text[:200])
+
+    def test_read_only_key_cannot_clear_gpgkey(self):
+        self._need_gpg()
+        r = self._post(self.ro, {'gpgkey': ''})
+        self.assertEqual(self.seed['gpgkey'], self._stored()['gpgkey'])
+        self.assertEqual(403, r.status_code, r.text[:200])
+
+    def test_read_only_key_keeps_self_management(self):
+        nids = 1000000 + int(random(), 16) % 8999999
+        data = {'email': self.seed['email'], 'autoalert': 0 if int(self.seed['autoalert']) else 1,
+                'nids_sid': nids}
+        if self.gpg_keys:
+            data['gpgkey'] = self.seed['gpgkey']
+        r = self._post(self.ro, data)
+        stored = self._stored()
+        self.assertEqual(int(data['autoalert']), int(stored['autoalert']))
+        self.assertEqual(nids, int(stored['nids_sid']))
+        self.assertLess(r.status_code, 300, r.text[:200])
+
+    def test_read_write_key_changes_email_and_gpgkey(self):
+        new = 'regression-%s@example.org' % random()
+        data = {'email': new}
+        if self.gpg_keys:
+            data['gpgkey'] = self.gpg_keys[1]
+        r = self._post(self.rw, data)
+        stored = self._stored()
+        if self.gpg_keys:
+            self.assertEqual(self.gpg_keys[1], stored['gpgkey'])
+        if stored['email'] != new and self.login_change_off:
+            self.skipTest('MISP.disable_user_login_change is on')
+        self.assertEqual(new, stored['email'])
+        self.assertLess(r.status_code, 300, r.text[:200])
+
+
 if __name__ == '__main__':
     unittest.main()
