@@ -104,6 +104,9 @@ PHP;
         $app = realpath(__DIR__ . '/..');
         $filter = function ($file) use ($app) {
             $path = substr($file->getPathname(), strlen($app) + 1);
+            if ($file->isLink()) {
+                return false;
+            }
             if ($file->isDir()) {
                 return !in_array($path, self::SKIPPED, true);
             }

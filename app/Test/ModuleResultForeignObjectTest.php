@@ -72,6 +72,11 @@ class ModuleResultForeignObjectTestAttribute
         return $type === 'all' ? $this->rows : [];
     }
 
+    public function massageValue($type, $value)
+    {
+        return $value;
+    }
+
     public function logDropped()
     {
     }
