@@ -54,6 +54,12 @@ class GalaxiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('galaxyList', $this->viewVars['data']);
+        if ($this->theme === 'Overmind') {
+            $this->set('galaxyFacts', $this->Galaxy->indexFacts(
+                $this->Auth->user(),
+                Hash::extract($this->viewVars['data'], '{n}.Galaxy.id')
+            ));
+        }
         $this->set('passedArgsArray', $this->passedArgs);
         $filters = $this->IndexFilter->harvestParameters(['value']);
         $this->set('searchall', $filters['value'] ?? '');
