@@ -126,7 +126,7 @@ $openCard('code-branch', '#0d6efd', __('Version information'),
         </div>
     <?php endif; ?>
 
-    <?php if (!empty($branch) && $branch !== '2.5' && $selfUpdate): ?>
+    <?php if (!empty($branch) && $branch !== '3.0' && $selfUpdate): ?>
         <div class="alert alert-danger d-flex gap-2 mt-3 mb-0" role="alert">
             <i class="fas fa-triangle-exclamation mt-1"></i>
             <div><?= __('You are not on the expected branch — "Update MISP" will fail. Current branch: %s', h($branch)) ?></div>
