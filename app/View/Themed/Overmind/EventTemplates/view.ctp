@@ -10,30 +10,11 @@ $structure = is_array($definition['structure'] ?? null)
     : [];
 $dependencies = $data['EventTemplateObjectDependency'] ?? [];
 
-/*
- * Sections and text blocks lay the form out; everything else is something the
- * user filling the template has to answer, which is the number that describes
- * how heavy this template is.
- */
-$sectionCount = 0;
-$fieldCount = 0;
-$mandatoryCount = 0;
-foreach ($structure as $element) {
-    $type = $element['type'] ?? '';
-    if ($type === 'section') {
-        $sectionCount++;
-        continue;
-    }
-    if ($type === 'text_block') {
-        continue;
-    }
-    $fieldCount++;
-    if (!empty($element['mandatory'])) {
-        $mandatoryCount++;
-    }
-}
-
-$isActive = (int)($tpl['active'] ?? 0) === 1;
+App::uses('EventTemplate', 'Model');
+$shape = EventTemplate::shape($structure);
+$sectionCount = $shape['sections'];
+$fieldCount = $shape['fields'];
+$mandatoryCount = $shape['mandatory'];
 
 $this->set('headerTitle', $tpl['name'] ?? __('Event Template'));
 $this->set('headerTimestamps', $tpl);
@@ -74,14 +55,6 @@ $tabs = [
         'count' => count($dependencies),
         'left' => [
             'eventTemplates/View/eventTemplate_dependencies',
-        ],
-    ],
-    [
-        'id' => 'definition',
-        'title' => __('Definition'),
-        'icon' => 'fas fa-code',
-        'left' => [
-            'eventTemplates/View/eventTemplate_definition',
         ],
     ],
 ];

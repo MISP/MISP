@@ -231,7 +231,15 @@
 
         this.md = window.markdownit({html: false, linkify: true, typographer: true});
         this._installRules();
+        this.resetParsingRules();
         this.ready = this._loadProxy();
+    }
+
+    /* Links start off and images follow MISP.enableEventReportImageParsingRule,
+       as in the classic editor: a report can come from another instance. */
+    function defaultParsingRules() {
+        var meta = document.querySelector('meta[name="misp-report-images"]');
+        return {image: !!meta && meta.content === '1', link: false, misp: true};
     }
 
     Renderer.prototype._installRules = function () {
@@ -312,12 +320,19 @@
             } else {
                 this.md.inline.ruler.disable(['misp_element'], true);
             }
-        } else if (enabled) {
-            this.md.enable([name], true);
         } else {
-            this.md.disable([name], true);
+            // A bare URL is linked by linkify, not by the link rule.
+            var names = name === 'link' ? ['link', 'linkify'] : [name];
+            this.md[enabled ? 'enable' : 'disable'](names, true);
         }
         return true;
+    };
+
+    Renderer.prototype.resetParsingRules = function () {
+        var defaults = defaultParsingRules();
+        Object.keys(defaults).forEach(function (name) {
+            this.setParsingRule(name, defaults[name]);
+        }, this);
     };
 
     Renderer.prototype.getParsingRule = function (name) {

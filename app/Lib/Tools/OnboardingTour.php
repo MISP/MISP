@@ -1809,7 +1809,7 @@ class OnboardingTour
                     . 'searchable.') . '</p>',
             ]),
             self::onPage(self::CLUSTER_VIEW, [
-                'anchor' => '[data-tour="view-tab-relations"]',
+                'anchor' => '[data-cluster-relations]',
                 'placement' => 'bottom',
                 'optional' => true,
                 'title' => __('Relations'),

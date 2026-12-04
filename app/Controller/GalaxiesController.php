@@ -24,13 +24,17 @@ class GalaxiesController extends AppController
 
     /**
      * What an index's Galaxy picker can narrow to: the galaxies with
-     * clusters the reader may see.
+     * clusters the reader may see; ?only=<type>,<type> for a field held to
+     * some galaxy types.
      */
     public function pickerScopes()
     {
         $this->request->allowMethod(['get']);
         App::uses('IndexPicker', 'Tools');
-        return $this->RestResponse->viewData(IndexPicker::galaxyScopes($this->Auth->user()), 'json');
+        return $this->RestResponse->viewData(
+            IndexPicker::galaxyScopes($this->Auth->user(), $this->request->query('only')),
+            'json'
+        );
     }
 
     public function index()
@@ -50,6 +54,12 @@ class GalaxiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('galaxyList', $this->viewVars['data']);
+        if ($this->theme === 'Overmind') {
+            $this->set('galaxyFacts', $this->Galaxy->indexFacts(
+                $this->Auth->user(),
+                Hash::extract($this->viewVars['data'], '{n}.Galaxy.id')
+            ));
+        }
         $this->set('passedArgsArray', $this->passedArgs);
         $filters = $this->IndexFilter->harvestParameters(['value']);
         $this->set('searchall', $filters['value'] ?? '');
@@ -125,27 +135,10 @@ class GalaxiesController extends AppController
             if ($this->theme === 'Overmind') {
                 $railCards = new GalaxyRailCards();
                 $this->set('railCards', RailCard::byId([
-                    $railCards->composition($this->Auth->user(), $galaxy),
+                    $railCards->slot('galaxy-composition', $id),
                     $railCards->slot('galaxy-usage', $id),
                 ]));
                 $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
-                $this->set('clusterPreview', $this->Galaxy->GalaxyCluster->find('all', [
-                    'recursive' => -1,
-                    'fields' => [
-                        'GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.default',
-                        'GalaxyCluster.distribution',
-                        'LEFT(GalaxyCluster.description, 120) AS short_description',
-                    ],
-                    'conditions' => [
-                        'AND' => [
-                            $this->Galaxy->GalaxyCluster->buildConditions($this->Auth->user()),
-                            'GalaxyCluster.galaxy_id' => $id,
-                            'GalaxyCluster.deleted' => false,
-                        ],
-                    ],
-                    'order' => ['GalaxyCluster.value'],
-                    'callbacks' => false,
-                ]));
             }
         }
     }

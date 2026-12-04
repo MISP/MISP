@@ -191,8 +191,6 @@ class ServerSettingGroups
                     'MISP.welcome_text_bottom',
                     'MISP.welcome_logo',
                     'MISP.welcome_logo2',
-                    'MISP.menu_custom_right_link',
-                    'MISP.menu_custom_right_link_html',
                     'MISP.terms_download',
                     'MISP.terms_file',
                 ),

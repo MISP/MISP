@@ -77,6 +77,7 @@ if (substr($currentAction, 0, 6) === 'admin_') {
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="misp-tag-palettes" content="<?= h(implode(' ', $this->TagChip->semanticNamespaces())) ?>">
+    <meta name="misp-report-images" content="<?= Configure::read('MISP.enableEventReportImageParsingRule') === true ? '1' : '0' ?>">
     <link rel="shortcut icon" href="<?= $baseurl ?>/img/faviconOvermind.png">
     <title><?= h($title_for_layout) .  ' - ' . h(Configure::read('MISP.title_text') ?: 'MISP') ?></title>
     <?php

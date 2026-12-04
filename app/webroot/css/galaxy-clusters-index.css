@@ -1,0 +1,56 @@
+/* Overmind galaxy clusters index. The table borrows the events index's
+   publish glyph and counts (events-index-table.css); the cards are the events
+   index's (events-index-cards.css) with the galaxies index's rows
+   (galaxies-index.css). .dk-index carries the tokens both read. */
+
+.gci-index th.gci-c-state,
+.gci-index td.gci-c-state { width: 34px; text-align: center; }
+.gci-index th.gci-c-state .te-hicon i.fas { font-size: .78rem; }
+.gci-index th.te-num,
+.gci-index td.te-num { width: 1%; white-space: nowrap; text-align: right; }
+.gci-index td.te-num { font-weight: 600; }
+.gci-index .te-st.te-faint { cursor: default; color: var(--bs-tertiary-color); }
+
+/* ---------- card view (Elements/GalaxyClusters/index_card) ---------- */
+.dk-card.gck-card { height: 100%; }
+/* The title and description take the lines they need; the foot keeps the
+   cards of a row aligned. */
+.gck-card .dk-title { height: auto; margin-top: 6px; }
+.gck-card .gck-desc { min-height: 0; margin-top: 3px; }
+.gck-card .dk-lead > .misp-icon { color: var(--dk-gx); }
+.gck-card .dk-kick .te-st { width: 18px; height: 18px; }
+.gck-xid {
+    flex: none; padding: 0 5px; border-radius: 4px; line-height: 16px;
+    font-family: var(--bs-font-monospace); font-size: .68rem; font-weight: 600;
+    color: var(--dk-gx-ink); background: var(--dk-gx-wash); border: 1px solid var(--dk-gx-hair);
+}
+.gck-flag { display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; color: var(--bs-danger-text-emphasis); }
+.gck-flag i { font-size: .62rem; }
+
+.gck-card .dk-meta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gck-card .dk-meta .dk-ext { flex: 0 1 auto; }
+.gck-authors { flex: 0 1 auto; cursor: default; }
+.gck-authors small { font-size: .9em; font-weight: 600; color: var(--dk-ink3); }
+.gck-fork { position: relative; z-index: 2; flex: 0 1 auto; max-width: 11rem; color: var(--dk-ink2); text-decoration: none; }
+.gck-fork:hover { color: var(--dk-accent); text-decoration: underline; }
+
+/* rows: each phase in its matrix column's colour, each relation its kind first */
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-chip.gck-tac { border-left: 3px solid var(--kc, var(--dk-line)); padding-left: 6px; }
+[data-misp-mode="dark"] .dk-chip.gck-tac { border-left-color: color-mix(in srgb, var(--kc, var(--dk-line)) 70%, #fff); }
+.gck-rel small { color: var(--dk-ink2); font-size: .92em; }
+.gck-in { font-size: .73rem; color: var(--dk-ink2); white-space: nowrap; }
+.gck-in i { margin-right: 4px; font-size: .62rem; color: var(--dk-ink3); }
+
+.gck-card .dk-foot .dk-n > .misp-icon { width: 14px; height: 14px; }
+.gck-card .dk-foot .dk-n > i.fas { font-size: .8rem; }
+
+/* a deleted cluster, shown only under the Deleted filter */
+.gck-card.is-deleted .dk-title a { color: var(--dk-ink2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dk-ink2) 50%, transparent); }
+
+/* ---------- Filters panel: the galaxy a relation points to ---------- */
+.gci-gtile {
+    flex: none; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center;
+    font-size: .6rem; background: var(--gt-bg); color: var(--gt-fg);
+}

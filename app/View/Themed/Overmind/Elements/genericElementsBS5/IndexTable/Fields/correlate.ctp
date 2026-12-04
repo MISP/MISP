@@ -13,6 +13,10 @@
 $isCard    = isset($viewMode) && $viewMode === 'card';
 $attribute = isset($row['Attribute']) ? $row['Attribute'] : $row;
 $event     = $row['Event'] ?? ($event ?? null);
+// The ACL reads the event under an Event key; index rows carry it flat.
+if ($event && !isset($event['Event'])) {
+    $event = ['Event' => $event];
+}
 
 /*
  * `readonly` reports the state without offering the toggle, as ids.ctp does,

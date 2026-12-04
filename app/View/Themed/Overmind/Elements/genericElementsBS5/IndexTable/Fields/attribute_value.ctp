@@ -10,6 +10,13 @@ if (empty($attribute)) {
 
 $isCard = isset($viewMode) && $viewMode === 'card';
 
+// `object`: an attribute_object field drawn at the head of the value line, for
+// a table with no Object column (a card has its own slot for it).
+$objectHtml = ($isCard || empty($field['object'])) ? '' : $this->element(
+    'genericElementsBS5/IndexTable/Fields/attribute_object',
+    ['row' => $row, 'field' => $field['object']]
+);
+
 if (isset($row['Attribute'])) {
     $row = $row['Attribute'];
 }
@@ -102,6 +109,8 @@ $renderPropActions = function ($pid) use ($canModifyProposal, $baseurl) {
                 );
             }
         ?>
+
+        <?= $objectHtml ?>
 
         <?php if ($isProposalRow): ?>
             <span class="badge bg-warning text-dark text-uppercase" style="font-size:.6rem; letter-spacing:.05em;">

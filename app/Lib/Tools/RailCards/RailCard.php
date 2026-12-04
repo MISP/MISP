@@ -17,13 +17,18 @@ App::uses('CakeTime', 'Utility');
  *   link   array|null   ['label', 'href'] — a header link, e.g. to a tab
  *   empty  string|null  what the body says when it has nothing to show
  *   note   string|null  a per-instance remark (a setting that is off)
+ *   aside  string|null  plain text at the header's end (a count), where
+ *                       no link takes the place
  *   lazy   bool         the page loads the card after first paint
+ *   tint   array|null   ['bg', 'fg'] CSS colours of the header tile, for a
+ *                       card about one kind of record (a distribution
+ *                       level's look); a status card's state wins over it
  *
  * Shape bodies are documented on each constructor.
  */
 class RailCard
 {
-    const SHAPES = ['inventory', 'activity', 'list', 'usage', 'status', 'facts'];
+    const SHAPES = ['inventory', 'activity', 'list', 'usage', 'status', 'facts', 'element'];
 
     const TONES = [null, 'ok', 'info', 'warn', 'danger', 'muted'];
 
@@ -129,7 +134,9 @@ class RailCard
      *                   'count' => int|null, 'share' => float|null (0..1),
      *                   'badge' => ['label', 'tone']|null, 'tone'?,
      *                   'action' => ['label', 'href', 'method', 'confirm']|null]
-     * @param array|null $more ['label', 'href'|null]
+     * @param array|null $more ['label', 'href'|null, 'fold' => int|null]:
+     *                         with fold, $rows holds every row, the first
+     *                         `fold` show and label unfolds the rest in place
      * @param array $options envelope keys
      * @return array
      */
@@ -153,12 +160,38 @@ class RailCard
         }
         if ($more !== null) {
             self::requireKeys($more, ['label'], "$id.more");
-            $more += ['href' => null];
+            $more += ['href' => null, 'fold' => null];
+            if ($more['fold'] !== null && (!is_int($more['fold']) || $more['fold'] < 1)) {
+                throw new InvalidArgumentException("$id.more: fold must be a positive int");
+            }
         }
         return self::envelope('list', $id, $title, $icon, $options) + [
             'rows' => array_values($rows),
             'more' => $more,
         ];
+    }
+
+    /**
+     * Records under a card's body, drawn as a list body: the events behind an
+     * activity strip, say.
+     *
+     * @param array $card a card built by one of the constructors
+     * @param array $rows as rows()
+     * @param array|null $more as rows()
+     * @param string|null $heading the label above them
+     * @param string|null $icon the rows' common icon, left out of each row
+     * @return array the card with `records` => ['heading', 'icon', 'rows', 'more']
+     */
+    public static function records(array $card, array $rows, $more = null, $heading = null, $icon = null)
+    {
+        $list = self::rows($card['id'] . '.records', '', '', $rows, $more);
+        $card['records'] = [
+            'heading' => $heading,
+            'icon' => $icon,
+            'rows' => $list['rows'],
+            'more' => $list['more'],
+        ];
+        return $card;
     }
 
     /**
@@ -231,6 +264,29 @@ class RailCard
         }
         return self::envelope('facts', $id, $title, $icon, $options) + [
             'rows' => array_values($rows),
+        ];
+    }
+
+    /**
+     * A card whose body only one page draws: the shared frame (header, link,
+     * empty state, note, lazy loading) around the element $element, which
+     * gets the card, its `data` among it.
+     *
+     * @param string $id
+     * @param string $title
+     * @param string $icon
+     * @param string $element the body's element path
+     * @param array $data what the element reads
+     * @param bool $blank the card has nothing to show: its `empty` text instead
+     * @param array $options envelope keys
+     * @return array
+     */
+    public static function element($id, $title, $icon, $element, array $data, $blank, array $options = [])
+    {
+        return self::envelope('element', $id, $title, $icon, $options) + [
+            'element' => (string)$element,
+            'data' => $data,
+            'blank' => (bool)$blank,
         ];
     }
 
@@ -348,12 +404,15 @@ class RailCard
 
     private static function envelope($shape, $id, $title, $icon, array $options)
     {
-        $unknown = array_diff(array_keys($options), ['link', 'empty', 'note', 'lazy']);
+        $unknown = array_diff(array_keys($options), ['link', 'empty', 'note', 'lazy', 'aside', 'tint']);
         if (!empty($unknown)) {
             throw new InvalidArgumentException("$id: unknown envelope keys " . implode(', ', $unknown));
         }
         if (!empty($options['link'])) {
             self::requireKeys($options['link'], ['label', 'href'], "$id.link");
+        }
+        if (!empty($options['tint'])) {
+            self::requireKeys($options['tint'], ['bg', 'fg'], "$id.tint");
         }
         return [
             'shape' => $shape,
@@ -363,7 +422,9 @@ class RailCard
             'link' => $options['link'] ?? null,
             'empty' => $options['empty'] ?? null,
             'note' => $options['note'] ?? null,
+            'aside' => $options['aside'] ?? null,
             'lazy' => !empty($options['lazy']),
+            'tint' => empty($options['tint']) ? null : $options['tint'],
         ];
     }
 

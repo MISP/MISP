@@ -23,6 +23,25 @@ $this->set('headerTitleHtml', sprintf(
 $elementCount = isset($data['GalaxyElement']) ? count($data['GalaxyElement']) : 0;
 $railCards = $railCards ?? [];
 
+$canEdit = empty($data['default']) && (!empty($isSiteAdmin)
+    || (!empty($me['Role']['perm_galaxy_editor']) && $data['org_id'] == $me['org_id']));
+if ($canEdit) {
+    $this->set('headerActions', [
+        [
+            'type' => 'modal',
+            'label' => __("Add JSON as cluster's elements"),
+            'icon' => 'plus',
+            'url' => $baseurl . '/galaxy_elements/flattenJson/' . (int)$data['id'],
+        ],
+    ]);
+}
+
+// The Assessment card is drawn as on the event view.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['event-overview', 'galaxy-cluster-view'],
+    'js' => ['event-overview', 'galaxy-cluster-view'],
+]);
+
 if (!empty($matrixReach)) {
     echo $this->element('genericElements/assetLoader', [
         'css' => ['misp-matrix'],
@@ -45,37 +64,32 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'icon' => 'fas fa-info-circle',
             'left' => [
                 'GalaxyClusters/View/galaxy_clusters_general',
+                [
+                    'ajax' => $baseurl . '/galaxy_clusters/viewRelations/' . (int)$data['id'],
+                    'id' => 'cluster-relations',
+                    'placeholder' => [
+                        'element' => 'genericElementsBS5/Layout/ajax_card_skeleton',
+                        'params' => ['cards' => [
+                            ['title' => __('Relations'), 'icon' => 'fas fa-diagram-project', 'lines' => 4],
+                        ]],
+                    ],
+                ],
                 'GalaxyClusters/View/galaxy_clusters_elements_card',
+                'GalaxyClusters/View/galaxy_clusters_analyst_data',
             ],
             'right' => array_merge([
                 'GalaxyClusters/View/galaxy_clusters_actions',
-                'GalaxyClusters/View/galaxy_clusters_analyst_data',
                 'GalaxyClusters/View/galaxy_clusters_investigations',
-            ], $this->RailCard->rail($railCards, [
-                'cluster-facts', 'cluster-relations', 'cluster-activity', 'cluster-latest',
-            ], 'general')),
+            ], $this->RailCard->rail($railCards, ['cluster-activity'], 'general')),
         ],
         [
-            'id' => 'elements',
-            'title' => __('Elements'),
-            'icon' => 'fas fa-list-ul',
+            'id' => 'json',
+            'title' => __('JSON'),
+            'icon' => 'fas fa-code',
             'count' => $elementCount,
             'left' => [
-                [
-                    'ajax' => $baseurl . '/galaxy_elements/index/' . h($data['id']),
-                ],
+                'GalaxyClusters/View/galaxy_clusters_json',
             ],
-        ],
-        [
-            'id' => 'relations',
-            'title' => __('Relations'),
-            'icon' => 'fas fa-diagram-project',
-            'left' => [
-                [
-                    'ajax' => $baseurl . '/galaxy_clusters/viewRelations/' . h($data['id']),
-                ],
-            ],
-            'right' => $this->RailCard->rail($railCards, ['cluster-relations'], 'relations'),
         ],
         empty($matrixReach) ? null : [
             'id' => 'matrix',

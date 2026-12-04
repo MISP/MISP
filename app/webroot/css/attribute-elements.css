@@ -73,6 +73,41 @@
     color: var(--bs-body-bg);
 }
 
+/* The object an attribute sits in (Fields/attribute_object): a chip in the
+   object's colour, then the relation's chip. */
+.attr-object {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.attr-object-name {
+    --ao-ink: var(--bs-object);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 7px 0 5px;
+    border: 1px solid color-mix(in srgb, var(--ao-ink) 30%, transparent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ao-ink) 10%, var(--bs-body-bg));
+    font-size: .72rem;
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--ao-ink);
+    text-decoration: none;
+}
+[data-bs-theme=dark] .attr-object-name {
+    --ao-ink: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color));
+}
+.attr-object-name:hover {
+    border-color: var(--ao-ink);
+    color: var(--ao-ink);
+}
+.attr-object-name > i {
+    font-size: .8rem;
+}
+
 /* The category (Badges/category): muted italics. */
 .om-category {
     font-size: .78rem;

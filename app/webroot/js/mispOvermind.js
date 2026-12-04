@@ -279,17 +279,18 @@ function renderModal(html, size) {
         document.body.removeChild(newScript);
     });
 
-    initTomSelect(container);
-    initChoiceFields(container);
-    initJsonFields(container);
-    initDateFields(container);
-    keepTabOnFormReturn(container);
-    initPgpKeyLookup(container);
-    initCollectionForm(container);
-    initServerForm(container);
-    initSharingGroupForm(container);
-    initObjectForm(container);
-    initDeleteConfirmations(container);
+            initTomSelect(container);
+            initChoiceFields(container);
+            initJsonFields(container);
+            initDateFields(container);
+            requestAnimationFrame(function () { initModalAbout(container); });
+            keepTabOnFormReturn(container);
+            initPgpKeyLookup(container);
+            initCollectionForm(container);
+            initServerForm(container);
+            initSharingGroupForm(container);
+            initObjectForm(container);
+            initDeleteConfirmations(container);
 
     // Reuse the single instance for #mainModal — calling openModal again
     // while a modal is already open must not spawn a second Bootstrap.Modal instance
@@ -4994,6 +4995,29 @@ document.addEventListener('DOMContentLoaded', function () {
  * @param {Element|Document} [container]  defaults to the whole document
  *******************************/
 var dateSubmitGuardInstalled = false;
+
+/* A modal header's block description (modal_header's descriptionHtml): clamped
+ * by CSS, with a Show more once the text runs past the clamp. Measured when the
+ * modal is shown, since a hidden one has no height. */
+function initModalAbout(container) {
+    (container || document).querySelectorAll('[data-modal-about]').forEach(function (about) {
+        var text = about.querySelector('[data-modal-about-text]');
+        var more = about.querySelector('[data-modal-about-more]');
+        if (!text || !more || about.classList.contains('is-open') || !text.clientHeight) { return; }
+        more.classList.toggle('d-none', text.scrollHeight <= text.clientHeight + 1);
+    });
+}
+window.initModalAbout = initModalAbout;
+
+document.addEventListener('shown.bs.modal', function (e) { initModalAbout(e.target); });
+document.addEventListener('click', function (e) {
+    var more = e.target.closest('[data-modal-about-more]');
+    if (!more) { return; }
+    var about = more.closest('[data-modal-about]');
+    if (!more.dataset.more) { more.dataset.more = more.textContent; }
+    var open = about.classList.toggle('is-open');
+    more.textContent = open ? more.dataset.less : more.dataset.more;
+});
 
 function initDateFields(container) {
     var scope = container || document;

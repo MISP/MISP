@@ -2,6 +2,8 @@
 $event = $data['Event'] ?? [];
 // Changes are read from this instance's own copy of the event.
 $activity = $activity ?? true;
+// Folded unless `open`.
+$open = !empty($open);
 $firstPublished = (int)($event['first_publication'] ?? 0);
 $lastPublished = (int)($event['publish_timestamp'] ?? 0);
 $analysisStops = [
@@ -18,13 +20,13 @@ $threatStops = [
 ];
 ?>
 <div class="card shadow-sm mb-3 eo-card eo-details" data-tour="event-general">
-    <button type="button" class="eo-details-toggle collapsed" data-bs-toggle="collapse" data-bs-target="#eo-details" aria-expanded="false" aria-controls="eo-details">
+    <button type="button" class="eo-details-toggle<?= $open ? '' : ' collapsed' ?>" data-bs-toggle="collapse" data-bs-target="#eo-details" aria-expanded="<?= $open ? 'true' : 'false' ?>" aria-controls="eo-details">
         <i class="fas fa-chevron-right eo-chevron"></i><?= __('Details') ?>
         <span class="eo-muted small ms-2"><?= $activity
             ? __('Analysis, threat level, correlation, protection, publication, changes')
             : __('Analysis, threat level, correlation, protection, publication') ?></span>
     </button>
-    <div class="collapse" id="eo-details">
+    <div class="collapse<?= $open ? ' show' : '' ?>" id="eo-details">
         <div class="eo-details-body">
             <div class="row g-4">
                 <div class="col-12 col-md-6">

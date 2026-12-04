@@ -38,53 +38,82 @@
 
     $isModal = !empty($ajax);
     $pageTitle = __('Create Event from Template');
+    // What the template is about heads the form, where a modal says what it
+    // is for; without one, the line on how the form works stands in.
+    $fallbackAbout = $isPreview
+        ? __('Preview — walk through the steps a reporter sees. Nothing is created.')
+        : __('Answer each step — MISP builds the event, its attributes and its objects from your answers.');
+    $aboutHtml = $templateDescription !== '' ? $this->EventTemplateMarkdown->render($templateDescription) : '';
     if (!$isModal) {
         $this->set('headerTitle', $templateName !== '' ? $templateName : $pageTitle);
-        $this->set('headerDescription', __('Fill the template step by step — MISP builds the event, its attributes and its objects from your answers.'));
+        $this->set('headerDescription', $templateDescription !== ''
+            ? trim(preg_replace('/\s+/', ' ', strip_tags($aboutHtml)))
+            : $fallbackAbout);
         $this->set('headerCountText', '');
     }
+
+    // The tag and galaxy browsers of the filter bars and the event's pickers,
+    // which a tag_field or galaxy_field opens (held to its restriction).
+    App::uses('IndexPicker', 'Tools');
+    $labelBrowsers = [
+        'tag' => [
+            'kind' => 'tag',
+            'scopes' => $baseurl . '/tags/pickerScopes?attach=1',
+            'source' => $baseurl . '/tags/pickerSearch?attach=1',
+            'tree' => $baseurl . '/tags/pickerTree?attach=1',
+            'label' => __('Tags'),
+        ],
+        'galaxy' => [
+            'kind' => 'galaxy',
+            'scopes' => $baseurl . '/galaxies/pickerScopes',
+            'source' => $baseurl . '/galaxy_clusters/pickerSearch',
+            'label' => __('Galaxy clusters'),
+        ],
+        'strings' => IndexPicker::browserStrings(),
+    ];
+    $texts = [
+        'remove' => __('Remove'),
+        'browserFailed' => __('The browser could not be loaded.'),
+        'required' => __('This field is required.'),
+        'reading' => __('Reading…'),
+        'readFailed' => __('The file could not be read.'),
+        'filled' => __('filled'),
+        'empty' => __('empty'),
+        'missing' => __('required — empty'),
+        'missingCount' => __('%s mandatory field(s) left'),
+        'ready' => __('Every mandatory field is filled'),
+    ];
 ?>
+
+<?= $this->element('genericElements/assetLoader', [
+    'css' => ['event-templates-user-form'],
+]) ?>
 
 <?php if ($isModal): ?>
 <?= $this->element('genericElementsBS5/Forms/modal_header', [
     'accent' => 'event',
-    'eyebrow' => __('Event Templates'),
+    'eyebrow' => $isPreview ? __('Event Templates · Preview') : __('Event Templates'),
     'title' => $templateName !== '' ? $templateName : $pageTitle,
     'titleIcon' => 'fas fa-' . ($isPreview ? 'eye' : 'bolt'),
-    'description' => $isPreview
-        ? __('Preview — walk through the steps a reporter sees. Nothing is created.')
-        : __('Answer each step — MISP builds the event, its attributes and its objects from your answers.'),
+    'description' => $fallbackAbout,
+    'descriptionHtml' => $aboutHtml,
     'icon' => 'fas fa-wand-magic-sparkles',
 ]) ?>
 <?php endif; ?>
 
-<div class="event-template-user-form <?= $isModal ? 'p-4' : 'container-fluid px-4 py-3' ?>">
+<div class="event-template-user-form et-uf <?= $isModal ? 'p-4' : 'container-fluid px-4 py-3' ?>">
 
     <?php if ($isPreview): ?>
         <div class="alert alert-warning et-preview-banner d-flex align-items-start gap-2" role="alert">
             <i class="fas fa-eye mt-1"></i>
             <div>
                 <strong><?= __('Preview mode') ?>.</strong>
-                <?= __('This is what a template user will see.') ?>
+                <?= __('This is what a template user will see. Nothing is created.') ?>
             </div>
         </div>
     <?php endif; ?>
 
-    <?php if ($templateDescription !== ''): ?>
-        <div class="mb-4">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'primary',
-                'label' => __('About this template'),
-            ]) ?>
-            <div class="et-template-description text-muted" style="font-size:.85rem;">
-                <?= $this->EventTemplateMarkdown->render($templateDescription) ?>
-            </div>
-        </div>
-    <?php endif; ?>
-
-    <div class="et-errors-panel alert alert-danger"
-         id="et-user-form-errors"
-         style="display:none;"></div>
+    <div class="et-errors-panel" id="et-user-form-errors"></div>
 
     <form id="et-user-form"
           data-et-template-id="<?= (int)$templateId ?>"
@@ -150,7 +179,7 @@
                         <div class="accordion-body et-section-body">
 
                             <?php if ($stepHelp !== ''): ?>
-                                <div class="et-section-help text-muted small mb-3">
+                                <div class="et-section-help">
                                     <?= $this->EventTemplateMarkdown->render($stepHelp) ?>
                                 </div>
                             <?php endif; ?>
@@ -163,8 +192,7 @@
                             <?php endforeach; ?>
 
                             <!-- Step navigation, SharingGroups/add style -->
-                            <div class="d-flex justify-content-between align-items-center mt-3 pt-3"
-                                 style="border-top:1px dashed var(--bs-border-color, #dee2e6);">
+                            <div class="et-step-nav">
                                 <?php if ($isFirst): ?>
                                     <span class="text-muted" style="font-size:.75rem;">
                                         <?= __('Step %1$s of %2$s', $stepNumber, $stepCount) ?>
@@ -244,7 +272,10 @@
         baseurl:    <?= json_encode($baseurl, $jsonScriptFlags) ?>,
         templateId: <?= (int)$templateId ?>,
         isPreview:  <?= $isPreview ? 'true' : 'false' ?>,
-        eventViewUrl: <?= json_encode($baseurl . '/events/view/', $jsonScriptFlags) ?>
+        eventViewUrl: <?= json_encode($baseurl . '/events/view/', $jsonScriptFlags) ?>,
+        labels: <?= json_encode($labelBrowsers, $jsonScriptFlags | JSON_UNESCAPED_UNICODE) ?>,
+        browserAssets: <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets') ?>,
+        texts: <?= json_encode($texts, $jsonScriptFlags) ?>
     };
 </script>
 
@@ -264,8 +295,9 @@
 <script>
 /*
  * Step navigation + progress. Bootstrap's accordion already keeps a single step
- * open (data-bs-parent); this only adds the Previous/Next buttons, the footer
- * counter, and the green tick on steps whose mandatory fields are answered.
+ * open (data-bs-parent); this only adds the Previous/Next buttons and the
+ * footer counter. The green tick on a step whose mandatory fields are answered
+ * is user_form_overmind.js's, with the rest of what is missing.
  */
 (function () {
     var root = document.querySelector('.event-template-user-form');
@@ -307,45 +339,9 @@
             .replace('%2$s', total);
     }
 
-    /*
-     * A step is done when none of its mandatory fields is flagged as missing.
-     * The flags are user_form.js's own verdict
-     */
-    function refreshDoneState() {
-        items.forEach(function (item) {
-            var fields = item.querySelectorAll('.et-field[data-et-mandatory="1"]');
-            var done = fields.length > 0;
-            Array.prototype.forEach.call(fields, function (field) {
-                if (field.classList.contains('et-missing')
-                    || field.querySelector('.et-value.et-invalid')) {
-                    done = false;
-                }
-            });
-            if (item.classList.contains('et-step-done') !== done) {
-                item.classList.toggle('et-step-done', done);
-            }
-        });
-    }
-
     accordion.addEventListener('shown.bs.collapse', renderProgress);
     accordion.addEventListener('hidden.bs.collapse', renderProgress);
 
-    var form = document.getElementById('et-user-form');
-    if (form && window.MutationObserver) {
-        new MutationObserver(function (records) {
-            var relevant = records.some(function (record) {
-                return !(record.target.classList
-                    && record.target.classList.contains('et-step-item'));
-            });
-            if (relevant) { refreshDoneState(); }
-        }).observe(form, {
-            attributes: true,
-            attributeFilter: ['class'],
-            subtree: true
-        });
-    }
-
     renderProgress();
-    refreshDoneState();
 }());
 </script>

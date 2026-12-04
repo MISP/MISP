@@ -4,27 +4,32 @@
     $help = isset($element['help']) ? (string)$element['help'] : '';
     $mandatory = !empty($element['mandatory']);
     $defaultContent = isset($element['default_content']) ? (string)$element['default_content'] : '';
+    $domId = 'et-in-' . preg_replace('/[^A-Za-z0-9_-]/', '-', $id);
 ?>
-<div class="et-field et-event-report-field mb-3"
+<div class="et-field et-event-report-field"
      data-et-element-id="<?= h($id) ?>"
      data-et-element-type="event_report"
+     data-et-label="<?= h($label) ?>"
      data-et-mandatory="<?= $mandatory ? '1' : '0' ?>">
-    <label for="et-input-<?= h($id) ?>" class="form-label fw-semibold mb-1">
-        <?= h($label) ?>
-        <?php if ($mandatory): ?>
-            <span class="text-danger" title="<?= __('Mandatory') ?>">*</span>
-        <?php endif; ?>
-        <span class="text-muted small fw-normal">
-            (<?= __('event report') ?>)
-        </span>
-    </label>
-    <?php if ($help !== ''): ?>
-        <div class="et-help text-muted small mb-1">
-            <?= $this->EventTemplateMarkdown->render($help) ?>
-        </div>
-    <?php endif; ?>
-    <textarea id="et-input-<?= h($id) ?>"
-              class="form-control bg-light et-value"
-              data-et-path="<?= h($id) ?>"
-              rows="12"><?= h($defaultContent) ?></textarea>
+    <?= $this->element('eventTemplates/userForm/field_head', [
+        'label' => $label,
+        'accent' => 'event',
+        'required' => $mandatory,
+        'for' => $domId,
+        'kind' => __('event report'),
+        'kindIcon' => 'fas fa-file-lines',
+        'help' => $help,
+    ]) ?>
+    <?= $this->element('genericElementsBS5/Forms/input_field', [
+        'field' => 'EtForm.' . preg_replace('/[^A-Za-z0-9_]/', '_', $domId),
+        'type' => 'textarea',
+        'id' => $domId,
+        'accent' => 'event',
+        'mono' => true,
+        'rows' => 12,
+        'value' => $defaultContent,
+        'footHtml' => '<span><i class="fab fa-markdown me-1"></i>' . h(__('Markdown')) . '</span>'
+            . '<span>' . h(__('Saved as an event report of the new event')) . '</span>',
+        'inputAttrs' => ['class' => 'et-value', 'data-et-path' => $id],
+    ]) ?>
 </div>

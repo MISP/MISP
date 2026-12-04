@@ -3,11 +3,6 @@ $canEdit = ($me['org_id'] == $cluster['GalaxyCluster']['org_id']) || !empty($me[
 
 $fields = [
     [
-        'element' => 'checkbox',
-        'data_path' => 'id',
-        'card_section' => 'selector',
-    ],
-    [
         'name' => __('Direction'),
         'data_path' => 'isInbound',
         'element' => 'custom',
@@ -108,35 +103,87 @@ $fields = [
 $canAddRelation = $this->Acl->canAccess('galaxyClusterRelations', 'add')
     && (!empty($me['Role']['perm_site_admin'])
         || (!empty($me['Role']['perm_galaxy_editor']) && $me['org_id'] == $cluster['GalaxyCluster']['orgc_id']));
-$addRelationButton = '';
-if ($canAddRelation) {
-    $addUrl = $baseurl . '/galaxy_cluster_relations/add/' . (int)$cluster['GalaxyCluster']['id'];
-    $addRelationButton = sprintf(
-        '<button type="button" class="btn btn-sm btn-primary" onclick="openModal(%s)"><i class="fas fa-plus me-1"></i>%s</button>',
-        h(json_encode($addUrl)),
-        __('Add relationship')
-    );
-}
 
-if (empty($relations)) {
-    echo '<div class="text-center text-muted py-5">'
-        . '<i class="fas fa-diagram-project fa-2x mb-2 opacity-50"></i><br>'
-        . __('This cluster has no relationships.')
-        . ($addRelationButton ? '<div class="mt-3">' . $addRelationButton . '</div>' : '')
-        . '</div>';
-} else {
-    if ($addRelationButton) {
-        echo '<div class="d-flex justify-content-end mb-2">' . $addRelationButton . '</div>';
-    }
-    echo $this->element('genericElementsBS5/IndexTable/scaffold', [
-        'scaffold_data' => [
-            'data' => [
-                'data' => $relations,
-                'skip_pagination' => true,
-                'fields' => $fields,
-                'primary_id_path' => 'id',
-            ],
-        ],
-        'item_url' => '/galaxy_clusters/viewRelations/' . h($cluster['GalaxyCluster']['id']),
-    ]);
-}
+/*
+ * The cluster's relations, both ways, as the General tab's Relations card:
+ * the index under a head that counts them by direction and filters on it.
+ * Past the first few rows the rest unfolds in place (galaxy-cluster-view.js).
+ */
+$fold = 10;
+$outCount = count(array_filter($relations, function ($relation) {
+    return empty($relation['isInbound']);
+}));
+$inCount = count($relations) - $outCount;
+$total = $outCount + $inCount;
+$palette = $this->GalaxyColour->palette($cluster['GalaxyCluster']['Galaxy']['name'] ?? '');
+$index = 0;
+$rowClass = function ($row) use (&$index, $fold) {
+    return 'gcr-row ' . (empty($row['isInbound']) ? 'gcr-out' : 'gcr-in') . ($index++ >= $fold ? ' is-folded' : '');
+};
+$summary = [__n('%s outbound', '%s outbound', $outCount, number_format($outCount))];
+$summary[] = __n('%s inbound', '%s inbound', $inCount, number_format($inCount));
+?>
+<section class="card shadow-sm mb-3 gcr-card" data-cluster-relations data-gcr-fold="<?= (int)$fold ?>">
+    <div class="gcr-head p-3 border-bottom">
+        <div class="gcr-tile rounded-2" style="background:<?= h($palette['tintBg']) ?>;color:<?= h($palette['tintIcon']) ?>;">
+            <i class="fas fa-diagram-project" aria-hidden="true"></i>
+        </div>
+        <div class="gcr-title">
+            <div class="fw-bold lh-1"><?= __('Relations') ?></div>
+            <div class="small text-body-secondary mt-1">
+                <?= h(__n('%s relation', '%s relations', $total, number_format($total))) ?>
+                <?php if ($total > 0): ?>
+                    &middot; <?= h(implode(' · ', $summary)) ?>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php if ($outCount > 0 && $inCount > 0): ?>
+            <div class="gcr-dirs" role="group" aria-label="<?= h(__('Direction')) ?>">
+                <button type="button" class="gcr-dir is-on" data-gcr-dir="" aria-pressed="true">
+                    <?= __('All') ?><span class="gcr-dir-n"><?= h(number_format($total)) ?></span>
+                </button>
+                <button type="button" class="gcr-dir" data-gcr-dir="out" aria-pressed="false" title="<?= h(__('Relations this cluster holds towards others')) ?>">
+                    <i class="fas fa-arrow-right-long" aria-hidden="true"></i><?= __('Outbound') ?><span class="gcr-dir-n"><?= h(number_format($outCount)) ?></span>
+                </button>
+                <button type="button" class="gcr-dir" data-gcr-dir="in" aria-pressed="false" title="<?= h(__('Relations other clusters hold towards this one')) ?>">
+                    <i class="fas fa-arrow-left-long" aria-hidden="true"></i><?= __('Inbound') ?><span class="gcr-dir-n"><?= h(number_format($inCount)) ?></span>
+                </button>
+            </div>
+        <?php endif; ?>
+        <?php if ($canAddRelation): ?>
+            <button type="button" class="btn btn-sm btn-outline-primary gcr-add"
+                    onclick="openModal(<?= h(json_encode($baseurl . '/galaxy_cluster_relations/add/' . (int)$cluster['GalaxyCluster']['id'])) ?>)">
+                <i class="fas fa-plus me-1" aria-hidden="true"></i><?= __('Add relationship') ?>
+            </button>
+        <?php endif; ?>
+    </div>
+    <?php if ($total === 0): ?>
+        <div class="gcr-empty">
+            <i class="fas fa-diagram-project" aria-hidden="true"></i>
+            <span><?= __('This cluster is not related to any other cluster.') ?></span>
+        </div>
+    <?php else: ?>
+        <div class="gcr-body">
+            <?= $this->element('genericElementsBS5/IndexTable/index_table', [
+                'scaffold_data' => [
+                    'data' => [
+                        'data' => $relations,
+                        'fields' => $fields,
+                        'primary_id_path' => 'id',
+                        'table_class' => 'gcr-table',
+                        'row_class_callable' => $rowClass,
+                    ],
+                ],
+            ]) ?>
+        </div>
+        <?php if ($total > $fold): ?>
+            <div class="gcr-foot">
+                <button type="button" class="gcr-more" data-gcr-more
+                        data-more="<?= h(__('Show the %s other relations')) ?>" data-less="<?= h(__('Show fewer')) ?>">
+                    <span data-gcr-more-label><?= h(__('Show the %s other relations', number_format($total - $fold))) ?></span>
+                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                </button>
+            </div>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>

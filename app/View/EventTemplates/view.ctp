@@ -17,7 +17,7 @@ $table_data = [
     ['key' => __('Organisation'), 'value' => $org['name'] ?? ''],
     ['key' => __('Creator'), 'value' => $creator['email'] ?? ''],
     ['key' => __('Distribution'), 'value' => $distLabel],
-    ['key' => __('Active'), 'value' => ((int)($tpl['active'] ?? 0) === 1) ? __('Yes') : __('No')],
+    ['key' => __('Enabled'), 'value' => ((int)($tpl['active'] ?? 0) === 1) ? __('Yes') : __('No')],
     ['key' => __('Version'), 'value' => $tpl['version'] ?? ''],
     ['key' => __('Created'), 'value' => $tpl['created'] ?? ''],
     ['key' => __('Modified'), 'value' => $tpl['modified'] ?? ''],

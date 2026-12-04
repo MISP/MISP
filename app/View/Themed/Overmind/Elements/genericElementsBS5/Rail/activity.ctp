@@ -1,7 +1,8 @@
 <?php
 /**
  * Activity body: the total and the last time, a strip of bars per day or
- * month, and the card's stats.
+ * month, and the card's stats. A strip with no bar (a card that still has
+ * records to show) is left out.
  */
 $rc = $this->RailCard;
 $series = $card['series'];
@@ -38,6 +39,7 @@ foreach ($series as $i => $point) {
     <?= $rc->figure($card['total']['count'], $card['total']['label']) ?>
     <?= $rc->last($card['last']) ?>
 </div>
+<?php if ($max > 0): ?>
 <div class="rcard-strip rcard-strip-<?= $bucket ?>">
     <svg class="rcard-strip-svg" viewBox="0 0 <?= $n * $unit ?> <?= $height ?>" preserveAspectRatio="none" role="img"
         aria-label="<?= h($card['title']) ?>"><?= $bars ?></svg>
@@ -58,6 +60,7 @@ foreach ($series as $i => $point) {
         </div>
     <?php endif; ?>
 </div>
+<?php endif; ?>
 <?php if (!empty($card['stats'])): ?>
     <dl class="rcard-stats">
         <?php foreach ($card['stats'] as $stat): ?>

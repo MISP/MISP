@@ -304,7 +304,8 @@ $keyBlock = function ($key, $copyMessage) {
                 }
 
                 if ($customAuthOn) {
-                    $external = !empty($u['external_auth_required']);
+                    $external = !empty($u['external_auth_required'])
+                        || Configure::read('Plugin.CustomAuth_required');
                     $externalSub = $external
                         ? h(__('No MISP password is used'))
                         : h(__('Uses a MISP password'));

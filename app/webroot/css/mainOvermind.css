@@ -424,6 +424,7 @@ html.ig-so-docked:not(.ig-so-left) #flashOverlay {
     max-height: 60vh;
 }
 
+
 .table-scroll td {
     overflow-wrap:break-word;
     word-break: break-word; /* legacy WebKit/Safari fallback */
@@ -1236,6 +1237,20 @@ th .sort-icon::before {
 
 
 /* view_layout's tab strip: an edge-to-edge band that pins under the navbar */
+/* view_layout `bands`: a band's columns end level, the last card of each
+   growing into the band's spare height, so the next band starts level. */
+@media (min-width: 992px) {
+    .ov-band-col { display: flex; flex-direction: column; }
+    .ov-band-fill { flex: 1 1 auto; display: flex; flex-direction: column; }
+    .ov-band-fill > .card,
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { flex: 1 1 auto; }
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { display: flex; flex-direction: column; }
+    .ov-band-fill > .ajax-card > .card,
+    .ov-band-fill > .ajax-tab-content > .card { flex: 1 1 auto; }
+}
+
 .ov-view-tabs {
     position: sticky;
     top: 56px;
@@ -2820,36 +2835,9 @@ tr.evt-extension-row td:first-child { position: relative; }
    Event Templates
    ═══════════════════════════════════════════════════════════ */
 
-.event-template-user-form .et-value.et-invalid {
+.event-template-user-form .form-control.et-invalid {
     border-color: var(--bs-danger);
     box-shadow: 0 0 0 0.15rem rgba(var(--bs-danger-rgb), 0.25);
-}
-.event-template-user-form .et-field.et-missing {
-    outline: 2px solid var(--bs-danger);
-    outline-offset: 2px;
-}
-.event-template-user-form .et-object-entry.et-open .et-object-toggle .et-caret {
-    transform: rotate(90deg);
-}
-.event-template-user-form .et-object-entry.et-open
-    .et-object-entry-title::before { content: attr(data-open-label); }
-.event-template-user-form .et-caret {
-    display: inline-block;
-    width: 10px;
-    transition: transform 0.12s ease;
-    color: var(--misp-ink-muted, #888);
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="filled"] {
-    background-color: var(--misp-tone-green-bg, #e8f5e9) !important;
-    color: var(--misp-tone-green-fg, #2e7d32) !important;
-    border-color: var(--misp-tone-green-border, #c8e6c9) !important;
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="missing"] {
-    background-color: var(--misp-tone-red-bg, #fde8e8) !important;
-    color: var(--misp-tone-red-fg, #c62828) !important;
-    border-color: var(--misp-tone-red-border, #f5c2c2) !important;
 }
 /* A step whose mandatory fields are all answered gets a green tick. */
 .event-template-user-form .et-step-done-icon { display: none; }
@@ -3460,6 +3448,36 @@ tr.evt-extension-row td:first-child { position: relative; }
     font-size: .7rem;
 }
 
+/* A modal header's block description (Forms/modal_header descriptionHtml):
+   rendered markdown kept to three lines until Show more opens it. */
+.ov-modal-about {
+    font-size: .75rem;
+    max-width: 62rem;
+}
+.ov-modal-about-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.ov-modal-about.is-open .ov-modal-about-text {
+    display: block;
+}
+.ov-modal-about-text > :last-child { margin-bottom: 0; }
+.ov-modal-about-text p,
+.ov-modal-about-text ul,
+.ov-modal-about-text ol { margin-bottom: .25rem; }
+.ov-modal-about-text code { font-size: .95em; }
+.ov-modal-about-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-link-color);
+}
+.ov-modal-about-more:hover { text-decoration: underline; }
+
 /* `.ov-form-field` (Forms/input_field) is the date field's box for a text, a
    textarea or a select: the same height, a glyph and a focus ring in the
    modal's accent. A select is TomSelect's wrapper filling the box, with the
@@ -3613,6 +3631,66 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 .ov-form-field > .ts-wrapper.ov-form-select.disabled .ts-control {
     background: transparent;
+}
+
+/* `.ov-option-card` (Forms/option_card) is the attribute and tag modals'
+   option: a bordered card that takes its tone once its checkbox is ticked. */
+.ov-option-card {
+    --ov-option-tone: var(--bs-primary);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--misp-check-off-line, #dee2e6);
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-body-bg);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .15s;
+}
+
+.ov-option-card > .form-check-input {
+    margin-top: 0;
+}
+
+.ov-option-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.ov-option-title {
+    display: block;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.ov-option-hint {
+    display: block;
+    margin-top: .2rem;
+    color: var(--bs-secondary-color);
+    font-size: .76rem;
+    line-height: 1.3;
+}
+
+.ov-option-icon {
+    flex: none;
+    color: var(--misp-check-off-icon, #adb5bd);
+    font-size: .95rem;
+    transition: color .15s;
+}
+
+.ov-option-card:has(> .form-check-input:checked) {
+    border-color: var(--ov-option-tone);
+}
+
+.ov-option-card:has(> .form-check-input:checked) .ov-option-icon {
+    color: var(--ov-option-tone);
 }
 
 /* ═══════════════════════════════════════════════════════════

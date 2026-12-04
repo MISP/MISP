@@ -227,7 +227,7 @@
             </select>
             <label class="checkbox inline" for="et-envelope-active">
                 <input type="checkbox" id="et-envelope-active" checked>
-                <?php echo __('Active'); ?>
+                <?php echo __('Enabled'); ?>
             </label>
             <label class="checkbox inline" for="et-envelope-misp-default"
                    title="<?php echo __('When checked, the template is managed by the misp-event-templates submodule and library updates will overwrite it. Uncheck to fork — your edits will be preserved across library updates.'); ?>">

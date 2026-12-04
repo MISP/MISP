@@ -252,6 +252,31 @@ if ($isPublished && !empty($me['Role']['perm_sighting'])) {
     ];
 }
 
+if (Configure::read('Plugin.ZeroMQ_enable') && $this->Acl->canAccess('events', 'pushEventToZMQ')) {
+    $actions[] = [
+        'url' => "",
+        'onclick' => $modal("$baseurl/events/pushEventToZMQ/$eventId", 'md'),
+        'icon' => 'fas fa-tower-broadcast',
+        'label' => __('Publish event to ZMQ'),
+        'short' => __('ZMQ')
+    ];
+}
+
+if (
+    Configure::read('Plugin.Kafka_enable')
+    && Configure::read('Plugin.Kafka_event_notifications_enable')
+    && Configure::read('Plugin.Kafka_event_notifications_topic')
+    && $this->Acl->canAccess('events', 'pushEventToKafka')
+) {
+    $actions[] = [
+        'url' => "",
+        'onclick' => $modal("$baseurl/events/pushEventToKafka/$eventId", 'md'),
+        'icon' => 'fas fa-satellite-dish',
+        'label' => __('Publish event to Kafka'),
+        'short' => __('Kafka')
+    ];
+}
+
 
 if (Configure::read('MISP.delegation')) {
     $pendingDelegation = empty($delegationRequest) ? null : $delegationRequest;

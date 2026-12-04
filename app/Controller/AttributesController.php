@@ -135,7 +135,7 @@ class AttributesController extends AppController
         // Kept out of $filters: they are not restSearch parameters, and the
         // search token and the export links are built from $filters.
         $yesNoFilters = [];
-        foreach (['toIDS', 'analystData'] as $yesNoKey) {
+        foreach (['toIDS', 'analystData', 'inObject'] as $yesNoKey) {
             $yesNoValue = (int)($this->request->params['named'][$yesNoKey]
                 ?? ($this->request->query[$yesNoKey] ?? 0));
             if ($yesNoValue === 1 || $yesNoValue === 2) {
@@ -219,6 +219,11 @@ class AttributesController extends AppController
         if (isset($yesNoFilters['analystData'])) {
             $conditions['AND'][] = $this->MispAttribute->analystDataCondition($user, $yesNoFilters['analystData']);
         }
+        if (isset($yesNoFilters['inObject'])) {
+            $conditions['AND'][] = $yesNoFilters['inObject']
+                ? ['Attribute.object_id !=' => 0]
+                : ['Attribute.object_id' => 0];
+        }
         $params = !empty($params['enforceWarninglist']) ? ['enforceWarninglist' => 1] : [];
         if (!empty($filters['direction'])) {
             $params['direction'] = $filters['direction'];
@@ -244,6 +249,8 @@ class AttributesController extends AppController
             }
             $attributes = $this->MispAttribute->fetchAttributes($user, $params);
         } else {
+            // An object attribute's value is led by the name of its object.
+            $params['fields'] = ['Object.name', 'Object.meta-category'];
             $params['page'] = !empty($filters['page']) ? $filters['page'] : 1;
             $params['limit'] = !empty($filters['limit']) ? $filters['limit'] : 60;
             $this->paginate['conditions'] = $conditions;

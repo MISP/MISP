@@ -27,7 +27,8 @@
  *   $locked       bool    disabled, with a lock where the chevron was
  *   $lockedTitle  string  why it is locked, as the box's tooltip
  *   $footHtml     string  raw HTML of a strip under a textarea — escape it yourself
- *   $inputAttrs   array   merged into the control's options (data-*, …)
+ *   $inputAttrs   array   merged into the control's options (data-*, …); a
+ *                         class there is added to the control's own
  *   $class        string  extra classes on the box
  */
 $type = in_array($type ?? 'text', ['text', 'textarea', 'select'], true) ? ($type ?? 'text') : 'text';
@@ -35,7 +36,8 @@ $accentMeta = $this->ModalAccent->get($accent ?? 'primary');
 $locked = !empty($locked);
 $hasIcon = !empty($icon);
 
-$controlClass = trim('ov-form-bare' . (!empty($mono) ? ' ov-form-mono' : ''));
+$extraClass = (string)($inputAttrs['class'] ?? '');
+$controlClass = trim('ov-form-bare' . (!empty($mono) ? ' ov-form-mono' : '') . ' ' . $extraClass);
 $attrs = array_merge(array_filter([
     'id' => $id ?? null,
     'placeholder' => $placeholder ?? null,
@@ -71,7 +73,7 @@ $glyph = $hasIcon ? '<i class="' . h($icon) . ' ov-form-glyph" aria-hidden="true
 <?php if ($type === 'select'): ?>
     <?= $glyph ?>
     <?= $this->Form->select($field, $options ?? [], array_merge($attrs, [
-        'class' => 'ov-form-select',
+        'class' => trim('ov-form-select ' . $extraClass),
         'empty' => $empty ?? false,
     ])) ?>
     <i class="fas fa-<?= $locked ? 'lock' : 'chevron-down' ?> ov-form-chev" aria-hidden="true"></i>

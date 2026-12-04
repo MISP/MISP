@@ -6660,22 +6660,6 @@ class Server extends AppModel
                     'null' => true,
                     'cli_only' => true,
                 ],
-                'menu_custom_right_link' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu URL.'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
-                'menu_custom_right_link_html' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu text (it is possible to use HTML).'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
                 'enable_synchronisation_filtering_on_type' => [
                     'level' => self::SETTING_OPTIONAL,
                     'description' => __('Allows server synchronisation connections to be filtered on Attribute type or Object name. Warning: This feature can potentially cause your synchronisation partners to receive incomplete versions of the events you are propagating on behalf of others. This means that even if they would be receiving the unfiltered version through another instance, your filtered version might be the one they receive on a first-come-first-serve basis.'),

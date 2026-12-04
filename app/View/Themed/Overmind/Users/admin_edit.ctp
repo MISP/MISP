@@ -16,6 +16,8 @@ $isTotp = isset($u['totp']);
 $advancedAuthkeys = !empty(Configure::read('Security.advanced_authkeys'));
 $customAuth = (bool)Configure::read('Plugin.CustomAuth_enable');
 $customAuthName = Configure::read('Plugin.CustomAuth_name') ?: __('External authentication');
+// Every account signs in through the header: no MISP password to set.
+$customAuthRequired = $customAuth && (bool)Configure::read('Plugin.CustomAuth_required');
 $syncRoleIds = array_values(array_map('strval', array_keys($syncRoles)));
 $canFetchPgpKey = !empty($canFetchPgpKey);
 $roleChoices = [];
@@ -208,26 +210,35 @@ echo $this->Form->create('User', [
                 <?= $this->element('genericElementsBS5/Forms/section_label', [
                     'label' => h($customAuthName),
                 ]) ?>
-                <div class="row g-2">
-                    <?= $switchTile('external_auth_required', __('%s user', $customAuthName), [
-                        'id' => 'adminExternalAuthReq',
-                        'icon' => 'fas fa-id-badge',
-                        'col' => 'col-12',
-                        'note' => __('The account signs in through %s instead of a MISP password.', $customAuthName),
-                    ]) ?>
-                </div>
-                <div id="externalAuthKeyBlock" class="d-none mt-3">
+                <?php if (!$customAuthRequired): ?>
+                    <div class="row g-2">
+                        <?= $switchTile('external_auth_required', __('%s user', $customAuthName), [
+                            'id' => 'adminExternalAuthReq',
+                            'icon' => 'fas fa-id-badge',
+                            'col' => 'col-12',
+                            'note' => __('The account signs in through %s instead of a MISP password.', $customAuthName),
+                        ]) ?>
+                    </div>
+                <?php endif; ?>
+                <div id="externalAuthKeyBlock"<?= $customAuthRequired ? '' : ' class="d-none mt-3"' ?>>
                     <?= $this->Form->label('external_auth_key', __('External auth key'), ['class' => 'form-label fw-semibold']) ?>
                     <?= $this->Form->text('external_auth_key', ['class' => 'form-control font-monospace']) ?>
+                    <?php if ($customAuthRequired): ?>
+                        <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                            'text' => __('Every account on this instance signs in through %s.', $customAuthName),
+                        ]) ?>
+                    <?php endif; ?>
                 </div>
             </div>
         <?php endif; ?>
 
+        <?php if (!$customAuthRequired || $isTotp): ?>
         <!-- PASSWORD -->
         <div class="w-100 px-2" id="adminPasswordSection">
             <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'label' => __('Password'),
+                'label' => $customAuthRequired ? __('Two-factor authentication') : __('Password'),
             ]) ?>
+            <?php if (!$customAuthRequired): ?>
             <div class="row g-2">
                 <?= $switchTile('enable_password', __('Set a new password'), [
                     'id' => 'adminEnablePassword',
@@ -266,8 +277,9 @@ echo $this->Form->create('User', [
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
             <?php if ($isTotp): ?>
-                <div class="d-flex align-items-center justify-content-between gap-3 border rounded-3 px-3 py-2 mt-3">
+                <div class="d-flex align-items-center justify-content-between gap-3 border rounded-3 px-3 py-2<?= $customAuthRequired ? '' : ' mt-3' ?>">
                     <span class="d-flex align-items-center gap-2" style="min-width:0;">
                         <i class="fas fa-mobile-screen text-warning flex-shrink-0" style="width:1rem; font-size:.8rem;"></i>
                         <span style="min-width:0;">
@@ -286,6 +298,7 @@ echo $this->Form->create('User', [
                 </div>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
 
         <!-- CRYPTO KEYS -->
         <div class="w-100 px-2">
