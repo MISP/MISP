@@ -9,7 +9,6 @@
  *   $objectType    : the record's type (Event, Collection, …)
  *   $objectUuid    : the record's uuid
  *   $prompt        : the empty state's sentence, about this kind of record
- *   $chips         : HTML chips above the thread (optional)
  *   $counts        : ['notes' => [], 'opinions' => [], 'relationships' => []],
  *                    what the head counts; read from the thread when omitted
  *   $class         : extra classes on the card
@@ -21,7 +20,6 @@ $objectUuid = $objectUuid ?? '';
 if ($objectType === '' || $objectUuid === '') {
     return;
 }
-$chips = $chips ?? [];
 $analystData = null;
 if (!isset($counts)) {
     $analystData = ClassRegistry::init('Note')->fetchThreadForObject($me, $objectType, $objectUuid);
@@ -109,7 +107,7 @@ $addMenu = function ($buttonClass) use ($addUrl) {
                 <div class="eo-card-sub eo-assessment-facts"><?= implode('', $facts) ?></div>
             <?php endif; ?>
         </div>
-        <?php if ($hasThread || !empty($chips)): ?>
+        <?php if ($hasThread): ?>
             <div class="input-group input-group-sm eo-filter">
                 <span class="input-group-text border-end-0"><i class="fas fa-search text-muted small"></i></span>
                 <input type="search" class="form-control border-start-0 ps-0" data-eo-assessment-filter
@@ -121,14 +119,8 @@ $addMenu = function ($buttonClass) use ($addUrl) {
         <?php endif; ?>
     </div>
 
-    <?php if (!empty($chips)): ?>
-        <div class="eo-assessment-chips"><?= implode("\n", $chips) ?></div>
-    <?php endif; ?>
-
     <?php if ($hasThread): ?>
         <div class="eo-assessment-thread" data-collapse-tall="350" data-collapse-peek="[data-collapse-peek-label]"><?= $thread ?></div>
-    <?php endif; ?>
-    <?php if ($hasThread || !empty($chips)): ?>
         <div class="eo-empty d-none" data-eo-assessment-none><?= __('No analyst data matches.') ?></div>
     <?php endif; ?>
     <?php if (!$hasThread && $canAdd): ?>

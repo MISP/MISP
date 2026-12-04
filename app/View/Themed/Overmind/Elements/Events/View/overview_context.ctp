@@ -18,6 +18,16 @@ $mark = function (array $item) use ($tagOf) {
     list($source['_eo_tag_id'], $source['_eo_tag_name']) = $tagOf($item);
     return $source;
 };
+$isConfidence = function (array $item) {
+    return in_array($item['key'] ?? null, ['admiralty-scale', 'estimative-language'], true);
+};
+$rows['confidence'] = array_values(array_filter($rows['classification'], $isConfidence));
+$rows['classification'] = array_values(array_filter(
+    $rows['classification'],
+    function (array $item) use ($isConfidence) {
+        return !$isConfidence($item);
+    }
+));
 $inObjects = $inObjects ?? [];
 // Opens the tab most of the carriers sit in, filtered to the label.
 $onIndicators = function ($count, $only, $tagId, $tagName) use ($inObjects, $readOnly) {
@@ -146,7 +156,7 @@ $byGalaxy = function (array $items) use ($baseurl, $techniques) {
 
 $tagCount = 0;
 $clusterCount = 0;
-foreach (['attribution', 'behaviour', 'classification', 'clusters', 'mitigation'] as $row) {
+foreach (['attribution', 'behaviour', 'classification', 'confidence', 'clusters', 'mitigation'] as $row) {
     foreach ($rows[$row] as $item) {
         if ($item['kind'] === 'tag') {
             $tagCount++;
@@ -184,6 +194,20 @@ $hint = function ($text, $source) use ($skeleton, $sources, $mayModifyTags) {
 $ghost = function ($icon, $text, $hintText, $source) use ($hint) {
     return sprintf('<span class="eo-none"><i class="%s"></i>%s</span>', $icon, h($text))
         . $hint($hintText, $source);
+};
+$pinnedAbsent = function (array $items) {
+    $out = '';
+    foreach ($items as $item) {
+        if ($item['kind'] === 'absent') {
+            $out .= sprintf(
+                '<span class="eo-absent" title="%s"><i class="fas fa-thumbtack"></i>%s <em>%s</em></span>',
+                h(__('Pinned by your analyst profile, not on this event')),
+                h($item['key']),
+                h(__('not set'))
+            );
+        }
+    }
+    return $out;
 };
 $hasIndicatorOnly = false;
 foreach ($rows as $items) {
@@ -349,23 +373,31 @@ foreach ($rows as $items) {
             <dt><?= __('Classification') ?></dt>
             <dd>
                 <div class="eo-chips">
-                    <?php foreach ($rows['classification'] as $item): ?>
-                        <?php if ($item['kind'] === 'absent'): ?>
-                            <span class="eo-absent" title="<?= h(__('Pinned by your analyst profile, not on this event')) ?>">
-                                <i class="fas fa-thumbtack"></i><?= h($item['key']) ?> <em><?= __('not set') ?></em>
-                            </span>
-                        <?php endif; ?>
-                    <?php endforeach; ?>
+                    <?= $pinnedAbsent($rows['classification']) ?>
                     <?= $this->TagChip->collection($tags($rows['classification']), $chipOptions) ?>
                     <?php if (!empty($rows['clusters'])): ?>
                         <?= $this->TagChip->clusters($clusters($rows['clusters']), $chipOptions) ?>
                     <?php endif; ?>
-                    <?= $hint(__('Incident type, confidence and other taxonomies'), 'tags') ?>
+                    <?= $hint(__('Incident type and other taxonomies'), 'tags') ?>
                 </div>
             </dd>
         <?php elseif ($skeleton): ?>
             <dt><?= __('Classification') ?></dt>
-            <dd class="eo-skeleton"><?= $ghost('fas fa-tags', __('No tag'), __('Incident type, confidence and other taxonomies'), 'tags') ?></dd>
+            <dd class="eo-skeleton"><?= $ghost('fas fa-tags', __('No tag'), __('Incident type and other taxonomies'), 'tags') ?></dd>
+        <?php endif; ?>
+
+        <?php if (!empty($rows['confidence'])): ?>
+            <dt><?= __('Confidence') ?></dt>
+            <dd>
+                <div class="eo-chips">
+                    <?= $pinnedAbsent($rows['confidence']) ?>
+                    <?= $this->TagChip->collection($tags($rows['confidence']), $chipOptions) ?>
+                    <?= $hint(__('Source reliability, likelihood'), 'tags') ?>
+                </div>
+            </dd>
+        <?php elseif ($skeleton): ?>
+            <dt><?= __('Confidence') ?></dt>
+            <dd class="eo-skeleton"><?= $ghost('fas fa-gauge', __('None stated'), __('Source reliability, likelihood'), 'tags') ?></dd>
         <?php endif; ?>
 
         <?php if (!empty($rows['mitigation'])): ?>

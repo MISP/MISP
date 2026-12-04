@@ -123,7 +123,7 @@
         var expand = card.querySelector('[data-adr-expand]');
         var open = !!expand && expand.getAttribute('aria-expanded') === 'true';
         var shown = 0;
-        card.querySelectorAll('.eo-assessment-chips > *, [data-ad-entry]').forEach(function (el) {
+        card.querySelectorAll('[data-ad-entry]').forEach(function (el) {
             var hit = q === '' || el.textContent.toLowerCase().indexOf(q) !== -1;
             el.classList.toggle('d-none', !hit);
             if (el.classList.contains('adr-more')) el.hidden = q === '' ? !open : !hit;
