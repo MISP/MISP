@@ -310,6 +310,21 @@ a.rcard-chip-more { color: var(--bs-secondary-color); }
 }
 .rcard-band-cell { flex: 1 1 0; border-radius: 2px; }
 .rcard-rows { display: flex; flex-direction: column; min-width: 0; }
+
+/* records under another body */
+.rcard-records {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: 0;
+  padding-top: .75rem;
+  border-top: 1px solid var(--rcard-line);
+}
+.rcard-records-h {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--bs-secondary-color);
+}
 .rcard-row {
   position: relative;
   display: grid;

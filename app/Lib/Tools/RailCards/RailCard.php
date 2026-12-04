@@ -172,6 +172,29 @@ class RailCard
     }
 
     /**
+     * Records under a card's body, drawn as a list body: the events behind an
+     * activity strip, say.
+     *
+     * @param array $card a card built by one of the constructors
+     * @param array $rows as rows()
+     * @param array|null $more as rows()
+     * @param string|null $heading the label above them
+     * @param string|null $icon the rows' common icon, left out of each row
+     * @return array the card with `records` => ['heading', 'icon', 'rows', 'more']
+     */
+    public static function records(array $card, array $rows, $more = null, $heading = null, $icon = null)
+    {
+        $list = self::rows($card['id'] . '.records', '', '', $rows, $more);
+        $card['records'] = [
+            'heading' => $heading,
+            'icon' => $icon,
+            'rows' => $list['rows'],
+            'more' => $list['more'],
+        ];
+        return $card;
+    }
+
+    /**
      * @param string $id
      * @param string $title
      * @param string $icon

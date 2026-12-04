@@ -210,7 +210,7 @@ $relationsTitle = __('%s to other clusters, %s from them', number_format($facts[
     <div class="dk-foot">
         <?= $count($events, $tagId ? $baseurl . '/events/index/searchtag:' . $tagId : '', 'misp-icon misp-icon-event misp-simple text-event', $ei->plural($events, '%s event carries it', '%s events carry it')) ?>
         <?= $count($attributes, $tagId ? $baseurl . '/attributes/index?tags=' . $tagId : '', 'misp-icon misp-icon-attribute misp-simple text-attribute', $ei->plural($attributes, '%s attribute carries it', '%s attributes carry it')) ?>
-        <?= $count($relations, $viewUrl . '#tab-relations', 'fas fa-diagram-project text-galaxy', $relationsTitle) ?>
+        <?= $count($relations, $viewUrl . '#cluster-relations', 'fas fa-diagram-project text-galaxy', $relationsTitle) ?>
         <?= $ei->distribution(EventCardTool::distribution((int)($c['distribution'] ?? 0), $row['SharingGroup'] ?? null)) ?>
     </div>
 </article>

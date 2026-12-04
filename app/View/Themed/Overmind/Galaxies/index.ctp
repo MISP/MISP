@@ -124,6 +124,7 @@ $fields = [
         'sort' => 'name',
         'data_path' => 'Galaxy.name',
         'element' => 'galaxy_name',
+        'link_to_view' => true,
         'display_in' => ['table'],
     ],
     [

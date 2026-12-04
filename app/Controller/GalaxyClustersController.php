@@ -285,11 +285,13 @@ class GalaxyClustersController extends AppController
             $railCards = new GalaxyClusterRailCards();
             $clusterId = $cluster['GalaxyCluster']['id'];
             $this->set('railCards', RailCard::byId([
-                $railCards->facts($cluster),
-                $railCards->relations($this->Auth->user(), $cluster),
                 $railCards->slot('cluster-activity', $clusterId),
-                $railCards->slot('cluster-latest', $clusterId),
             ]));
+            $this->set('elementsJson', $this->GalaxyCluster->GalaxyElement->getExpandedJSONFromElements(
+                array_map(function ($element) {
+                    return ['GalaxyElement' => $element];
+                }, $cluster['GalaxyCluster']['GalaxyElement'] ?? [])
+            ));
         }
         $this->set('id', $cluster['GalaxyCluster']['id']);
         $this->set('galaxy', ['Galaxy' => $cluster['GalaxyCluster']['Galaxy']]);

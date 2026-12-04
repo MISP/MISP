@@ -49,6 +49,22 @@ if ($card['shape'] === 'status') {
                 'card' => $card,
                 'tab' => $tab,
             ]) ?>
+            <?php if (!empty($card['records']['rows'])): ?>
+                <div class="rcard-records">
+                    <?php if (!empty($card['records']['heading'])): ?>
+                        <div class="rcard-records-h"><?= h($card['records']['heading']) ?></div>
+                    <?php endif; ?>
+                    <?= $this->element('genericElementsBS5/Rail/list', [
+                        'card' => [
+                            'title' => $card['records']['heading'] ?? $card['title'],
+                            'icon' => $card['records']['icon'] ?? $card['icon'],
+                            'rows' => $card['records']['rows'],
+                            'more' => $card['records']['more'],
+                        ],
+                        'tab' => $tab,
+                    ]) ?>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
         <?php if (!empty($card['note'])): ?>
             <div class="rcard-note">

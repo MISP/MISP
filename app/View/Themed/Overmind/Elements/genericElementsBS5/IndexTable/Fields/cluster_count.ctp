@@ -14,7 +14,7 @@ switch ($field['count']) {
         $in = (int)$cluster['relation_in_count'];
         $n = $out + $in;
         $title = __('%s to other clusters, %s from them', number_format($out), number_format($in));
-        $url = $baseurl . '/galaxy_clusters/view/' . (int)$cluster['id'] . '#tab-relations';
+        $url = $baseurl . '/galaxy_clusters/view/' . (int)$cluster['id'] . '#cluster-relations';
         break;
     case 'events':
     case 'attributes':

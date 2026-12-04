@@ -79,21 +79,24 @@
                     if (m) { m.hide(); }
                 }
                 showToast(data.message || data.success || 'Elements updated.', 'success');
-                // Reload the Elements tab in place.
+                // An elements index on the page reloads in place; the cluster
+                // view draws them in several places and reloads whole.
                 var container = document.querySelector('.ajax-tab-content[data-url*="galaxy_elements/index"]');
-                if (container && container.dataset.url) {
-                    fetch(container.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(function (res) { return res.text(); })
-                        .then(function (html) {
-                            container.innerHTML = html;
-                            container.querySelectorAll('script').forEach(function (o) {
-                                var s = document.createElement('script');
-                                if (o.src) { s.src = o.src; } else { s.textContent = o.textContent; }
-                                document.head.appendChild(s);
-                                document.head.removeChild(s);
-                            });
-                        });
+                if (!container || !container.dataset.url) {
+                    window.location.reload();
+                    return;
                 }
+                fetch(container.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (res) { return res.text(); })
+                    .then(function (html) {
+                        container.innerHTML = html;
+                        container.querySelectorAll('script').forEach(function (o) {
+                            var s = document.createElement('script');
+                            if (o.src) { s.src = o.src; } else { s.textContent = o.textContent; }
+                            document.head.appendChild(s);
+                            document.head.removeChild(s);
+                        });
+                    });
             } else {
                 showToast(data.errors || data.message || msgFail, 'danger');
                 btn.disabled = false;
