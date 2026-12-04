@@ -1609,6 +1609,9 @@ class UsersController extends AppController
         $user['User']['action'] = 'logout';
         $this->User->save($user['User'], true, array('id'));
         $this->Session->write('otp_secret', null);
+        if ($this->Auth->user('id')) {
+            $this->User->revokeSession($this->Session->id());
+        }
         $this->redirect($this->Auth->logout());
     }
 

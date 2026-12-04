@@ -1,6 +1,6 @@
 <?php
 /**
- * User::checkForSessionDestruction() unit tests.
+ * User::checkForSessionDestruction() and User::revokeSession() unit tests.
  *
  * Pure PHPUnit: App, AppModel and RedisTool are stubbed so the real
  * app/Model/User.php can be loaded without the CakePHP bootstrap.
@@ -54,28 +54,49 @@ class SessionDestructionCutoffTest extends TestCase
         RedisTool::$instance = null;
     }
 
-    private function setCutoffs($userCutoff, $allCutoff): void
+    private function setCutoffs($userCutoff, $allCutoff, array $revoked = []): void
     {
-        RedisTool::$instance = new class ($userCutoff, $allCutoff) {
-            private $values;
+        $values = [
+            'misp:session_destroy:5' => $userCutoff,
+            'misp:session_destroy:all' => $allCutoff,
+        ];
+        foreach ($revoked as $sessionId) {
+            $values['misp:session_revoked:' . $sessionId] = '1';
+        }
+        RedisTool::$instance = new class ($values) {
+            public $values;
+            public $writes = [];
 
-            public function __construct($userCutoff, $allCutoff)
+            public function __construct(array $values)
             {
-                $this->values = [$userCutoff, $allCutoff];
+                $this->values = $values;
             }
 
             public function mGet(array $keys)
             {
-                return $this->values;
+                return array_map(function ($key) {
+                    return $this->values[$key] ?? false;
+                }, $keys);
+            }
+
+            public function set($key, $value, $options = null)
+            {
+                $this->writes[] = [$key, $value, $options];
+                $this->values[$key] = $value;
+                return true;
             }
         };
     }
 
-    private function check($sessionCreated): bool
+    private static function user()
     {
         // User::__construct() needs a datasource
-        $user = (new ReflectionClass('User'))->newInstanceWithoutConstructor();
-        return $user->checkForSessionDestruction(5, $sessionCreated);
+        return (new ReflectionClass('User'))->newInstanceWithoutConstructor();
+    }
+
+    private function check($sessionCreated, $sessionId = null): bool
+    {
+        return self::user()->checkForSessionDestruction(5, $sessionCreated, $sessionId);
     }
 
     public function testNoCutoff(): void
@@ -116,5 +137,37 @@ class SessionDestructionCutoffTest extends TestCase
     public function testRedisUnavailableDoesNotDestroy(): void
     {
         $this->assertFalse($this->check(100));
+        $this->assertFalse($this->check(100, 'sid-a'));
+    }
+
+    public function testRevokedSessionIsDestroyed(): void
+    {
+        $this->setCutoffs(false, false, ['sid-a']);
+        $this->assertTrue($this->check(100, 'sid-a'));
+        $this->assertFalse($this->check(100, 'sid-b'));
+        $this->assertFalse($this->check(100));
+    }
+
+    public function testLogoutMarkerEndsTheRestoredSession(): void
+    {
+        $this->setCutoffs(false, false);
+        self::user()->revokeSession('sid-a');
+        $ttl = (int)ini_get('session.gc_maxlifetime') + 3600;
+        $this->assertSame(
+            [['misp:session_revoked:sid-a', 1, ['ex' => $ttl]]],
+            RedisTool::$instance->writes
+        );
+        $this->assertGreaterThanOrEqual(3600, $ttl);
+        $this->assertTrue($this->check(100, 'sid-a'));
+        $this->assertFalse($this->check(100, 'sid-b'));
+    }
+
+    public function testRevokeWithoutSessionIdOrRedisIsANoOp(): void
+    {
+        self::user()->revokeSession('sid-a');
+        $this->setCutoffs(false, false);
+        self::user()->revokeSession('');
+        self::user()->revokeSession(null);
+        $this->assertSame([], RedisTool::$instance->writes);
     }
 }

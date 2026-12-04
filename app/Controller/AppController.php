@@ -791,7 +791,10 @@ class AppController extends Controller
 
         // kill existing sessions for a user if the admin/instance decides so
         // exclude API authentication as it doesn't make sense
-        if (!$this->isApiAuthed && $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime)) {
+        if (
+            !$this->isApiAuthed &&
+            $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime, $this->Session->id())
+        ) {
             $this->Auth->logout();
             $this->Session->destroy();
             $this->Flash->warning(__('User deauthenticated on administrator request. Please reauthenticate.'));
