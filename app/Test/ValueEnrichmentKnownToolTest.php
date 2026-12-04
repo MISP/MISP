@@ -23,15 +23,7 @@ if (!function_exists('__')) {
         return $args ? vsprintf($singular, $args) : $singular;
     }
 }
-if (!function_exists('__n')) {
-    function __n($singular, $plural, $count, $args = null)
-    {
-        $args = func_get_args();
-        $args = array_slice($args, 3);
-        $text = $count == 1 ? $singular : $plural;
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueUrlTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueFindingsTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueEnrichmentTimelineTool.php';

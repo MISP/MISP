@@ -23,12 +23,7 @@ if (!function_exists('__')) {
     }
 }
 
-if (!function_exists('__n')) {
-    function __n($singular, $plural, $count, ...$args)
-    {
-        return vsprintf($count == 1 ? $singular : $plural, $args ?: [$count]);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 if (!class_exists('Configure')) {
     class Configure
