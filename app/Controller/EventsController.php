@@ -7776,6 +7776,7 @@ class EventsController extends AppController
             $this->set('title', __('Freetext Import Results'));
             $this->set('missingTldLists', $this->Warninglist->missingTldLists());
             if ($overmindModal) {
+                $this->set('suggestObjectTemplates', $this->__canModifyEvent($event));
                 $this->render('freetext_resolution');
             } else {
                 $this->render('resolved_attributes');
@@ -7841,7 +7842,32 @@ class EventsController extends AppController
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
         $defaultComment = $this->request->data['Attribute']['default_comment'];
         $proposals = !$this->__canModifyEvent($event) || (isset($this->request->data['Attribute']['force']) && $this->request->data['Attribute']['force']);
-        $flashMessage = $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals);
+        $flashMessage = '';
+        $objectGroups = $this->request->data['Attribute']['ObjectGroups'] ?? '';
+        if ($objectGroups !== '') {
+            if ($proposals) {
+                throw new ForbiddenException(__('Objects can only be imported directly into events you can modify.'));
+            }
+            $groups = $this->_jsonDecode($objectGroups);
+            if (!is_array($groups) || !is_array($attributes)) {
+                throw new BadRequestException(__('Invalid freetext import data.'));
+            }
+            try {
+                $count = $this->Event->Object->importFreetextObjects($event, $this->Auth->user(), $attributes, $groups, $defaultComment);
+            } catch (BadRequestException $e) {
+                if (!$this->request->is('ajax')) {
+                    throw $e;
+                }
+                // The submitted form token was consumed. Let the user correct the rows and retry.
+                return $this->RestResponse->throwException(400, $e->getMessage(), '', 'json', false, [], [
+                    'csrfToken' => $this->request->params['_Token']['key'] ?? null,
+                ]);
+            }
+            $flashMessage = __n('%s object imported.', '%s objects imported.', $count, $count);
+        }
+        if ($attributes || $flashMessage === '') {
+            $flashMessage = trim($flashMessage . ' ' . $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals));
+        }
         $this->Flash->success($flashMessage);
 
         if ($this->request->is('ajax')) {
