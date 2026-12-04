@@ -287,10 +287,3 @@
 .ai-table tbody td:not(.idx-col-attribute_value) { white-space: nowrap; }
 .ai-table tbody td:not(.idx-col-attribute_value) .flex-wrap { flex-wrap: nowrap !important; }
 
-/* The object a row of the flattened list sits in (Fields/attribute_object) */
-.attr-object { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.attr-object-name {
-    display: inline-flex; align-items: center; gap: 4px;
-    font-size: .85rem; font-weight: 600; text-decoration: none;
-}
-.attr-object-name:hover { text-decoration: underline; }
