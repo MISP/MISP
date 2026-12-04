@@ -1538,6 +1538,12 @@ class ValueIntelligence extends AppModel
     {
         $valueModel = $this->model('Value');
         $summary = $valueModel->occurrenceSummaryFor($user, $value, $options);
+        if ($summary['occurrences'] > 0) {
+            $summary = Value::withObjectSeen(
+                $summary,
+                $valueModel->objectSeenFor($user, $value, $options)
+            );
+        }
         $types = $valueModel->typesFor($user, $value, $options);
         $pairs = array();
         foreach ($types as $type) {
@@ -3250,6 +3256,10 @@ class ValueIntelligence extends AppModel
             'temporal' => array(
                 'occurrences' => $summary['occurrences'],
                 'with_first_seen' => $summary['dated'],
+                'object_seen' => $summary['occurrences'] > 0
+                    ? $this->model('Value')
+                        ->objectSeenFor($user, $value, $options)
+                    : array('first' => null, 'last' => null),
             ),
             'orgs' => $this->verdictOrgs($user, $value, $options),
             'trust' => $this->verdictTrust($profile),
@@ -14699,12 +14709,21 @@ class ValueIntelligence extends AppModel
             ValueRendererTool::byTemplate(),
             $this->enrichmentShapeOrder($catalogue)
         );
-        $seen = $this->model('Value')->occurrenceSummaryFor($user, $value);
+        $valueModel = $this->model('Value');
+        $seen = $valueModel->occurrenceSummaryFor($user, $value);
+        if (!empty($seen['occurrences'])) {
+            $seen = Value::withObjectSeen(
+                $seen,
+                $valueModel->objectSeenFor($user, $value)
+            );
+        }
         $record = empty($seen['occurrences']) ? null : array(
             'first' => $seen['oldest'],
             'last' => $seen['newest'],
-            'first_observed' => $seen['dated_from'] > 0,
-            'last_observed' => $seen['dated_at'] > 0,
+            'first_observed' => $seen['dated_from'] > 0
+                || $seen['oldest_from_object'],
+            'last_observed' => $seen['dated_at'] > 0
+                || $seen['newest_from_object'],
         );
         $timeline = ValueEnrichmentTimelineTool::build(
             $all,
@@ -17584,6 +17603,11 @@ class ValueIntelligence extends AppModel
                 array('profile' => $profile, 'context' => $context)
             ))['verdict'];
         }
+        // After the verdict, which must not score these dates.
+        $context['occurrences'] = Value::withObjectSeen(
+            $context['occurrences'],
+            $context['temporal']['object_seen'] ?? array()
+        );
         $card = ValueHoverTool::cardFor(
             $verdict,
             $context,
@@ -18171,6 +18195,10 @@ class ValueIntelligence extends AppModel
             'temporal' => array(
                 'occurrences' => $record['occurrences'],
                 'with_first_seen' => $record['dated'],
+                // Wording and the hover card only; no signal reads it.
+                'object_seen' => $record['occurrences'] > 0
+                    ? $valueModel->objectSeenFor($user, $value, $options)
+                    : array('first' => null, 'last' => null),
             ),
             'orgs' => $this->verdictOrgs($user, $value, $options),
             /*

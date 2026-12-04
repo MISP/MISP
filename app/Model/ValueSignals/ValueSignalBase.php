@@ -77,7 +77,8 @@
  * publication  ['events','published','unpublished']       aggregate
  * activity     ['months' => ['2025-07' => 3, …], 'active_months',
  *               'span_months','longest_run','gaps']       aggregate
- * temporal     ['occurrences','with_first_seen']              row
+ * temporal     ['occurrences','with_first_seen',
+ *               'object_seen' => ['first','last']]            row
  * sightings    ['total','fp','expiration','orgs','fp_orgs',
  *               'fp_org_names','first_stamp','last_stamp',
  *               'recent','recent_days','by_org_fp',
