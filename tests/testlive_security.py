@@ -1370,8 +1370,11 @@ class TestSecurity(unittest.TestCase):
 
     def test_sg_view_user_can_see_cannot_edit(self):
         org = self.__create_org()
+        self.addCleanup(self.admin_misp_connector.delete_organisation, org)
         sync_user = self.__create_user(org.id, ROLE.SYNC_USER)
+        self.addCleanup(self.admin_misp_connector.delete_user, sync_user)
         sg = self.__create_sharing_group()
+        self.addCleanup(self.admin_misp_connector.delete_sharing_group, sg)
         check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, org.uuid))
 
         logged_in = PyMISP(url, sync_user.authkey)
@@ -1379,45 +1382,57 @@ class TestSecurity(unittest.TestCase):
 
         send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")
 
-        # This was a logic bug that has been corrected by 26ec3274374c4771e6996272c8108422f0fec34e
-        # A sync user should in fact be able to update a sharing group that they can view, even if they're not the creator user
-        # Otherwise race conditions via multiple sync paths may block future updates to the sharing group.
-        # with self.assertRaises(Exception):
-        #    send(logged_in, "POST", f"/sharingGroups/edit/{sg.id}", {"name": "New name1"})
-        # self.assertEqual(sg.name, send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")["SharingGroup"]["name"])
+        # A local SG (created over the API) is not updatable by sync
+        for key in (sg.id, sg.uuid):
+            self.assertErrorResponse(send(logged_in, "POST", f"/sharingGroups/edit/{key}", {"name": "New name1"}, check_errors=False))
+        self.assertEqual(sg.name, send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")["SharingGroup"]["name"])
 
-        # with self.assertRaises(Exception):
-        #     send(logged_in, "POST", f"/sharingGroups/edit/{sg.uuid}", {"name": "New name2"})
-        # self.assertEqual(sg.name, send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")["SharingGroup"]["name"])
-
-        # self.assertErrorResponse(logged_in.add_org_to_sharing_group(sg, self.test_org.uuid))
-        # self.assertErrorResponse(logged_in.remove_org_from_sharing_group(sg, org.uuid))
-        # self.assertErrorResponse(logged_in.delete_sharing_group(sg))
-
-        self.admin_misp_connector.delete_sharing_group(sg)
-        self.admin_misp_connector.delete_user(sync_user)
-        self.admin_misp_connector.delete_organisation(org)
+        self.assertErrorResponse(logged_in.add_org_to_sharing_group(sg, self.test_org.uuid))
+        self.assertErrorResponse(logged_in.remove_org_from_sharing_group(sg, org.uuid))
+        self.assertErrorResponse(logged_in.delete_sharing_group(sg))
 
     def test_sg_view_user_can_see_can_edit(self):
         org = self.__create_org()
+        self.addCleanup(self.admin_misp_connector.delete_organisation, org)
         sync_user = self.__create_user(org.id, ROLE.SYNC_USER)
-        sg = self.__create_sharing_group()
-        check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, org.uuid, True))
+        self.addCleanup(self.admin_misp_connector.delete_user, sync_user)
 
         logged_in = PyMISP(url, sync_user.authkey)
         self.assertTrue(logged_in._current_role.perm_sharing_group, "Sync user should have permission to edit sharing groups")
 
-        send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")
-        after_edit = send(logged_in, "POST", f"/sharingGroups/edit/{sg.id}", {"name": "New name1"})
+        # An SG received through sync (pushed in with an event) stays updatable by sync
+        member = {"uuid": org.uuid, "name": org.name}
+        pushed = send(logged_in, "POST", "/events/add", {"Event": {
+            "info": "Testcases synced SG " + random(),
+            "distribution": 4,
+            "SharingGroup": {
+                "uuid": str(uuid.uuid4()),
+                "name": "Testcases synced SG " + random(),
+                "releasability": "Nic",
+                "Organisation": member,
+                "SharingGroupOrg": [{"extend": False, "Organisation": member}],
+            },
+        }})
+        synced_id = pushed["Event"]["sharing_group_id"]
+        self.addCleanup(self.admin_misp_connector.delete_sharing_group, synced_id)
+        self.addCleanup(self.admin_misp_connector.delete_event, pushed["Event"]["id"])
+        synced = send(self.admin_misp_connector, "GET", f"/sharingGroups/view/{synced_id}")["SharingGroup"]
+        self.assertFalse(int(synced["local"]), "an SG received through sync is not local")
+
+        send(logged_in, "GET", f"/sharingGroups/view/{synced_id}")
+        after_edit = send(logged_in, "POST", f"/sharingGroups/edit/{synced_id}", {"name": "New name1"})
         self.assertEqual("New name1", after_edit["SharingGroup"]["name"])
-        after_edit = send(logged_in, "POST", f"/sharingGroups/edit/{sg.uuid}", {"name": "New name2"})
+        after_edit = send(logged_in, "POST", f"/sharingGroups/edit/{synced['uuid']}", {"name": "New name2"})
         self.assertEqual("New name2", after_edit["SharingGroup"]["name"])
+        self.assertErrorResponse(logged_in.delete_sharing_group(synced_id))
 
-        self.assertErrorResponse(logged_in.delete_sharing_group(sg))
-
-        self.admin_misp_connector.delete_sharing_group(sg)
-        self.admin_misp_connector.delete_user(sync_user)
-        self.admin_misp_connector.delete_organisation(org)
+        # A local SG (created over the API) is not, even with the extend flag
+        sg = self.__create_sharing_group()
+        self.addCleanup(self.admin_misp_connector.delete_sharing_group, sg)
+        check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, org.uuid, True))
+        self.assertErrorResponse(send(logged_in, "POST", f"/sharingGroups/edit/{sg.id}", {"name": "New name3"}, check_errors=False))
+        stored = send(self.admin_misp_connector, "GET", f"/sharingGroups/view/{sg.id}")["SharingGroup"]
+        self.assertEqual(sg.name, stored["name"], "sync renamed a local sharing group")
 
     def test_org_user_can_see(self):
         org = self.__create_org()
@@ -1767,6 +1782,64 @@ class TestSecurity(unittest.TestCase):
         }
 
 
+def ensure_default_galaxies(admin: PyMISP):
+    """MISP's default galaxies, which `cake Admin updateJSON` loads; loaded here when they are missing."""
+    found = send(admin, "POST", "galaxy_clusters/restSearch", {"returnFormat": "json", "limit": 1, "default": True})
+    if not (found.get("response") if isinstance(found, dict) else found):
+        check_response(admin.update_galaxies())
+
+
+def use_taxonomy(cls, admin: PyMISP, namespace: str):
+    """Enables a taxonomy and its tags for a test class; afterwards the taxonomy, which of its
+    tags are hidden and which tags exist are as they were."""
+    def find():
+        found = [t for t in admin.taxonomies(pythonify=True) if t.namespace == namespace]
+        return next((t for t in found if t.enabled), found[0] if found else None)
+    taxonomy = find()
+    if taxonomy is None:
+        check_response(admin.update_taxonomies())
+        taxonomy = find()
+    assert taxonomy is not None, f"no {namespace} taxonomy on this instance"
+    enabled = bool(taxonomy.enabled)
+    hidden = {tag.id: bool(tag.hide_tag) for tag in admin.search_tags(f"{namespace}:", pythonify=True)}
+
+    def restore():
+        if not enabled:
+            admin.disable_taxonomy(taxonomy)
+        for tag in admin.search_tags(f"{namespace}:", pythonify=True):
+            if tag.id not in hidden:
+                admin.delete_tag(tag)
+            elif bool(tag.hide_tag) != hidden[tag.id]:
+                tag.hide_tag = hidden[tag.id]
+                admin.update_tag(tag)
+    cls.addClassCleanup(restore)
+    if not enabled:
+        check_response(admin.enable_taxonomy(taxonomy))
+    check_response(admin.enable_taxonomy_tags(taxonomy))
+
+
+def check_offset(test: unittest.TestCase, token: str, path: str, body: dict, row_ids) -> list:
+    """restSearch's `offset` on one endpoint: body selects at least two rows the token can see,
+    row_ids turns a reply into its row ids in order. Returns every row, as the reference."""
+    def ask(extra, status=200):
+        response = requests.post(f"{url}/{path}", json={**body, **extra}, verify=False,
+                                 headers={"Authorization": token, "Accept": "application/json"})
+        test.assertEqual(response.status_code, status, f"{path} {extra}: {response.text[:300]}")
+        return (row_ids(response.json()) if status == 200 else None), response.headers
+
+    rows, _ = ask({"limit": 1000})
+    test.assertGreaterEqual(len(rows), 2, f"{path}: the fixture needs two rows")
+    page, headers = ask({"limit": 1, "offset": 1})
+    test.assertEqual((page, headers.get("X-Result-Offset")), (rows[1:2], "1"), path)
+    page, headers = ask({"limit": 2, "offset": len(rows) - 1})
+    test.assertEqual((page, headers.get("X-Result-Offset")), (rows[-1:], str(len(rows) - 1)), path)
+    page, headers = ask({"limit": 1, "page": 1, "offset": 1})
+    test.assertEqual((page, headers.get("X-Result-Offset")), (rows[0:1], None), f"{path}: page wins")
+    ask({"limit": 1, "offset": "x"}, 400)
+    ask({"offset": 1}, 400)
+    return rows
+
+
 class TestComplexQueryAcl(unittest.TestCase):
     """The `query` tree of /attributes/restSearch must never widen what the user's ACL allows."""
 
@@ -1808,7 +1881,7 @@ class TestComplexQueryAcl(unittest.TestCase):
         role_flagged = cls.admin_api("POST", "admin/roles/add", {"Role": {
             "name": "MQA flagged " + random(), "permission": "0", "perm_auth": 1, "perm_sighting": 1, "perm_complex_query": 1}})["Role"]
         role_plain = cls.admin_api("POST", "admin/roles/add", {"Role": {
-            "name": "MQA plain " + random(), "permission": "0", "perm_auth": 1, "perm_sighting": 1}})["Role"]
+            "name": "MQA plain " + random(), "permission": "0", "perm_auth": 1, "perm_sighting": 1, "perm_complex_query": 0}})["Role"]
         cls.created["roles"] = [role_flagged["id"], role_plain["id"]]
         cls.user_key = cls.__make_user(role_flagged["id"])
         cls.plain_user_key = cls.__make_user(role_plain["id"])
@@ -1885,6 +1958,64 @@ class TestComplexQueryAcl(unittest.TestCase):
         status, data = self.api(key, "POST", "attributes/restSearch", {"returnFormat": "json", "limit": 1000, "eventid": self.all_events})
         self.assertEqual(status, 200)
         self.assertEqual({a["value"] for a in data["response"]["Attribute"]}, self.visible | self.hidden)
+
+    def test_paging_reports_a_role_cap_and_complex_count_is_uncapped(self):
+        role = self.admin_api("POST", "admin/roles/add", {"Role": {
+            "name": "MQA capped " + random(), "permission": "0", "perm_auth": 1,
+            "perm_complex_query": 1, "restsearch_limit_result": 1,
+        }})["Role"]
+        self.created["roles"].append(role["id"])
+        headers = {"Authorization": self.__make_user(role["id"]), "Accept": "application/json"}
+        body = {"query": {"event_id": {"IN": self.all_events}}, "limit": 3, "page": 2, "order": "id asc"}
+        response = requests.post(f"{url}/attributes/restSearch", json=body, headers=headers, verify=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-Result-Page-Limit"), "1")
+        self.assertEqual(len(response.json()["response"]["Attribute"]), 1)
+
+        # No limit: the role's size is imposed and reported; an uncapped role gets no header
+        unpaged = {"query": body["query"]}
+        response = requests.post(f"{url}/attributes/restSearch", json=unpaged, headers=headers, verify=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-Result-Page-Limit"), "1")
+        self.assertEqual(len(response.json()["response"]["Attribute"]), 1)
+        response = requests.post(f"{url}/attributes/restSearch", json=unpaged, verify=False,
+                                 headers={"Authorization": self.user_key, "Accept": "application/json"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.headers.get("X-Result-Page-Limit"))
+        self.assertEqual({a["value"] for a in response.json()["response"]["Attribute"]}, self.visible)
+
+        response = requests.post(f"{url}/attributes/restSearch",
+                                 json={**body, "returnFormat": "cache", "limit": 10**9, "page": 1},
+                                 headers=headers, verify=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("X-Result-Page-Limit"), "1")
+        self.assertRegex(response.text.strip(), r"^[0-9a-f]{32}$")
+
+        response = requests.post(f"{url}/attributes/restSearch",
+                                 json={**body, "returnFormat": "count"}, headers=headers, verify=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(int(response.text), len(self.visible))
+
+    def test_offset_starts_a_page_and_a_role_cap_only_shortens_it(self):
+        def ids(data):
+            return [int(a["id"]) for a in data["response"]["Attribute"]]
+        body = {"query": {"event_id": {"IN": self.all_events}}, "order": "id asc"}
+        rows = check_offset(self, self.user_key, "attributes/restSearch", body, ids)
+        self.assertEqual(len(rows), len(self.visible))
+
+        # a cap of 1 shortens a page of 3 at offset 2 to its first row, and stands in for a missing limit
+        role = self.admin_api("POST", "admin/roles/add", {"Role": {
+            "name": "MQA capped " + random(), "permission": "0", "perm_auth": 1,
+            "perm_complex_query": 1, "restsearch_limit_result": 1,
+        }})["Role"]
+        self.created["roles"].append(role["id"])
+        headers = {"Authorization": self.__make_user(role["id"]), "Accept": "application/json"}
+        for extra in ({"limit": 3, "offset": 2}, {"offset": 2}):
+            with self.subTest(extra):
+                response = requests.post(f"{url}/attributes/restSearch", json={**body, **extra}, headers=headers, verify=False)
+                self.assertEqual(response.status_code, 200, response.text[:300])
+                self.assertEqual(ids(response.json()), rows[2:3])
+                self.assertEqual((response.headers.get("X-Result-Page-Limit"), response.headers.get("X-Result-Offset")), ("1", "2"))
 
     def test_baseline_returns_exactly_the_visible_attributes(self):
         status, values, _ = self.__search({"event_id": self.e1})
@@ -2045,7 +2176,7 @@ class TestComplexEventQueryAcl(unittest.TestCase):
         cls.admin_org_id, admin_org_uuid = int(me["id"]), me["uuid"]
         roles = {
             "flagged": {"permission": "1", "perm_auth": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -2139,6 +2270,11 @@ class TestComplexEventQueryAcl(unittest.TestCase):
 
     def __anchored(self, tree):
         return {"AND": [{"id": {"IN": self.all_events}}, tree]}
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "events/restSearch",
+                     {"query": {"id": {"IN": self.all_events}}, "order": "id asc", "metadata": 1},
+                     lambda data: [int(e["Event"]["id"]) for e in data["response"]])
 
     def assertNoHiddenData(self, events, msg=None):
         self.assertNotIn(self.e3, events, msg)
@@ -2327,7 +2463,7 @@ class TestComplexObjectQueryAcl(unittest.TestCase):
         cls.admin_org_id, admin_org_uuid = int(me["id"]), me["uuid"]
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -2437,6 +2573,11 @@ class TestComplexObjectQueryAcl(unittest.TestCase):
 
     def __values(self, objects):
         return {i: set(v) for i, v in objects.items()}
+
+    def test_offset_starts_a_page(self):
+        # objects cannot be ordered: the reference is the same query
+        check_offset(self, self.user_key, "objects/restSearch", {"query": {"event_id": {"IN": self.all_events}}},
+                     lambda data: [int(o["Object"]["id"]) for o in data["response"]])
 
     def assertNoHiddenData(self, objects, msg=None):
         self.assertNotIn(self.o2b, objects, msg)
@@ -2756,6 +2897,7 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        ensure_default_galaxies(admin)
         cls.marker = "mqg" + random()
         cls.meta_key = f"{cls.marker} note.x"
         cls.created = {"clusters": [], "galaxies": [], "keys": [], "users": [], "sgs": [], "roles": []}
@@ -2773,7 +2915,7 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
         cls.admin_org_id, cls.admin_org_uuid, cls.admin_org_name = int(me["id"]), me["uuid"], me["name"]
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_galaxy_editor": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -2884,6 +3026,11 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
         status, clusters, data = self.__search(self.__anchored(tree), token, **kwargs)
         self.assertEqual(status, 200, data)
         return set(clusters)
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "galaxy_clusters/restSearch",
+                     {"query": {"value": {"LIKE": self.marker + "%"}}, "order": "id asc"},
+                     lambda data: [int(c["GalaxyCluster"]["id"]) for c in data["response"]])
 
     def test_fixture_is_discriminating(self):
         status, clusters, _ = self.__search({"value": {"LIKE": self.marker + "%"}}, token=key)
@@ -3155,7 +3302,7 @@ class TestComplexEventReportQueryAcl(unittest.TestCase):
         cls.admin_org_id, cls.admin_sync = int(me["Organisation"]["id"]), bool(int(me["Role"]["perm_sync"]))
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -3272,6 +3419,10 @@ class TestComplexEventReportQueryAcl(unittest.TestCase):
         status, reports, data = self.__search(tree, token, **kwargs)
         self.assertEqual(status, 200, data)
         return {int(r["id"]) for r in reports}
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "event_reports/restSearch", {"query": self.__anchored()},
+                     lambda data: [int(r["EventReport"]["id"]) for r in data["response"]])
 
     def __index(self, deleted: bool):
         status, data = self.api(self.user_key, "GET", "event_reports/index" + ("/context:all" if deleted else ""))
@@ -3425,7 +3576,7 @@ class TestComplexAnalystDataQueryAcl(unittest.TestCase):
         cls.admin_org_name = me["Organisation"]["name"]
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1, "perm_analyst_data": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -3536,6 +3687,12 @@ class TestComplexAnalystDataQueryAcl(unittest.TestCase):
         status, rows, data = self.__search(ty, tree, token, **kwargs)
         self.assertEqual(status, 200, data)
         return {int(r["id"]) for r in rows}
+
+    def test_offset_starts_a_page(self):
+        for ty in ("Note", "Opinion", "Relationship"):
+            with self.subTest(ty):
+                check_offset(self, self.user_key, f"analyst_data/restSearch/{ty}", {"query": self.__anchored()},
+                             lambda data: [int(r[ty]["id"]) for r in data["response"]])
 
     def __index(self, ty, token):
         status, data = self.api(token, "GET", f"analyst_data/index/{ty}/limit:1000")
@@ -3698,6 +3855,7 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        ensure_default_galaxies(admin)
         cls.marker = "mqc" + random()
         cls.created = {"collections": [], "notes": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -3715,7 +3873,7 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
         cls.admin_org_name = me["Organisation"]["name"]
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -3841,6 +3999,10 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
         status, rows, data = self.__search(tree, token, **kwargs)
         self.assertEqual(status, 200, data)
         return {int(r["Collection"]["id"]) for r in rows}
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "collections/restSearch", {"query": self.__anchored()},
+                     lambda data: [int(r["Collection"]["id"]) for r in data["response"]])
 
     def __index(self, token):
         status, data = self.api(token, "GET", "collections/index/limit:5000")
@@ -4026,6 +4188,7 @@ class TestComplexTagQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        use_taxonomy(cls, admin, "tlp")
         cls.marker = "mqt" + random()
         cls.created = {"tags": [], "events": [], "users": [], "roles": [], "keys": [], "settings": []}
         cls.org = None
@@ -4042,7 +4205,7 @@ class TestComplexTagQueryAcl(unittest.TestCase):
         cls.admin_org_id, cls.admin_user_id = int(me["Organisation"]["id"]), int(me["User"]["id"])
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -4172,6 +4335,10 @@ class TestComplexTagQueryAcl(unittest.TestCase):
         status, rows, data = self.__search(tree, token, **kwargs)
         self.assertEqual(status, 200, data)
         return [int(r["Tag"]["id"]) for r in rows]
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "tags/restSearch", {"query": self.__anchored()},
+                     lambda data: [int(r["Tag"]["id"]) for r in data["response"]])
 
     def __index(self, token, search=None):
         status, data = self.api(token, "GET", f"tags/index/searchall:{search or self.marker}")
@@ -4436,7 +4603,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
         roles = {
             "flagged": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1, "perm_sharing_group": 0},
             "flagged_sg": {"permission": "1", "perm_add": 1, "perm_auth": 1, "perm_complex_query": 1, "perm_sharing_group": 1},
-            "plain": {"permission": "0", "perm_auth": 1},
+            "plain": {"permission": "0", "perm_auth": 1, "perm_complex_query": 0},
             "site_admin": {"permission": "3", "perm_auth": 1, "perm_site_admin": 1, "perm_complex_query": 0},
         }
         keys = {}
@@ -4496,6 +4663,10 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
         status, rows, data = self.__search(tree, token, **kwargs)
         self.assertEqual(status, 200, data)
         return [int(r["Organisation"]["id"]) for r in rows]
+
+    def test_offset_starts_a_page(self):
+        check_offset(self, self.user_key, "organisations/restSearch", {"query": self.__anchored()},
+                     lambda data: [int(r["Organisation"]["id"]) for r in data["response"]])
 
     def __index(self, token):
         status, data = self.api(token, "GET", f"organisations/index/scope:all/searchall:{self.marker}")

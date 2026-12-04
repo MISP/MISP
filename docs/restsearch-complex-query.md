@@ -17,6 +17,9 @@ What differs is the list of fields and what the tree selects: see
 [Analyst data](#analyst-data), [Collections](#collections), [Tags](#tags)
 and [Organisations](#organisations).
 
+[MispQL](mispql.md), an SQL-like language, compiles its `WHERE` into this tree
+and runs it through these endpoints.
+
 ## Availability
 
 - Only on the restSearch endpoints above, and only as a JSON object in
@@ -25,8 +28,9 @@ and [Organisations](#organisations).
   rejected with HTTP 400. Other endpoints that take restSearch filters, such
   as the `filters` of `/sightings/add`, reject a `query` with HTTP 400 as well.
 - The user's role needs the **Complex query** permission
-  (`perm_complex_query`, off for every role by default), unless the user is
-  a site admin. Without it the request is answered with HTTP 403. On
+  (`perm_complex_query`), unless the user is a site admin. It is on for every
+  role; untick it for accounts, such as a misbehaving integration, that should
+  not send complex queries. Without it the request is answered with HTTP 403. On
   `/event_reports/restSearch`, `/analyst_data/restSearch/<Type>`,
   `/collections/restSearch`, `/tags/restSearch` and
   `/organisations/restSearch` this holds for every request, with or without
@@ -37,6 +41,27 @@ and [Organisations](#organisations).
 - `returnFormat` and the other output parameters work as usual. `query` only
   selects which attributes, events or objects are returned; on events and
   objects, a negated `tags` also strips the attributes carrying the tag.
+- When a role reduces or imposes the page size (a `limit` above the role's,
+  or no `limit`), the search response includes `X-Result-Page-Limit` with the
+  applied size; a `count` never does. Page numbers are interpreted using that
+  size. This header lets clients detect when a requested page would start at
+  a different offset, or that a search without `limit` was cut at that size.
+- `offset` skips that many rows before the page starts, as in SQL:
+  `"limit": 3, "offset": 4` returns the 5th to the 7th row, and the offset
+  need not be a multiple of the limit. It is a non-negative integer or a
+  string of digits, and it needs a limit: a `limit` above 0, or the role's
+  page size in its place. Any other value, or an `offset` without a limit,
+  is answered with HTTP 400 naming `offset`, also where `offset` would then
+  be ignored. `page` wins: with a `page` key in the request, whatever its
+  value, `offset` is ignored and the request pages as before. Every endpoint
+  above applies it; `/sightings/restSearch` and `"returnFormat": "count"`
+  ignore it.
+- A response whose page started at `offset` carries `X-Result-Offset` with
+  that number; without it, the server ignored the filter (an older MISP drops
+  it and serves the first page). Rows are counted as read: attributes left
+  out after reading them (warninglists, decaying models, proposal blocking,
+  counted in `X-Skipped-Elements-Count`) make the page shorter and never move
+  it, and a role's page size shortens the page without moving its start.
 
 ## Grammar
 
@@ -142,6 +167,13 @@ under the same names.
 
 `POST /attributes/restSearch`. The tree selects attributes.
 
+With a `query` tree, `"returnFormat": "count"` returns the number of matching
+attributes as the body and in `X-Result-Count`, counted in the database,
+without applying `limit`, `page`, or the role's page size. With
+`enforceWarninglist` or `excludeDecayed`, the matching attributes are read and
+the body counts those the filter keeps; `X-Result-Count` is then the number
+read.
+
 | Field | Type | Operators | Notes |
 |---|---|---|---|
 | `id`, `event_id`, `object_id`, `distribution` | integer | `= != > < >= <= IN NOT IN` | |
@@ -164,7 +196,12 @@ sortable fields are the attribute fields `id`, `event_id`, `object_id`,
 `type`, `category`, `value`, `distribution`, `timestamp`, `object_relation`
 and `Event.publish_timestamp`. When `query` is present, an unknown or
 malformed `order` is rejected with an error at path `order[i]`; without
-`query` it is silently dropped, as it always was.
+`query` it is silently dropped, as it always was. Unless it already sorts by
+`id`, an `order` is completed with `id` in the direction of its last field, so
+pages of it never overlap or skip rows. Without `order`, rows come in the
+database's order, which is not guaranteed to be the same from one page to the
+next: page with an `order` when that matters (sorting has a cost on large
+searches).
 
 ## Events
 
@@ -230,7 +267,9 @@ attributes:
 `order` works as before, with the legacy names: `id`, `info`, `analysis`,
 `threat_level_id`, `distribution`, `timestamp` and `publish_timestamp`. When
 `query` is present, an unknown or malformed `order` is rejected as on
-attributes.
+attributes. As there, an `order` that does not sort by `id` is completed with
+`id` in the direction of its last field, so pages never overlap or skip
+events, and without `order` events come in the database's order.
 
 ## Objects
 

@@ -2,42 +2,43 @@
 $collection = $data['Collection'] ?? $data;
 $description = trim((string)($collection['description'] ?? ''));
 $canEdit = !empty($isSiteAdmin) || !empty($mayModify);
-$editUrl = $baseurl . '/collections/edit/' . $collection['id'];
+
+$labelClass = 'text-body-secondary text-uppercase fw-bold';
+$labelStyle = 'font-size:.7rem;';
+
+// As the event view draws its own analysis level; set from the edit modal
+$analysisStops = [
+    ['value' => 0, 'title' => __('Initial'), 'tone' => 'var(--misp-tone-blue-solid, #0d6efd)', 'sub' => __('Raw intelligence')],
+    ['value' => 1, 'title' => __('Ongoing'), 'tone' => 'var(--misp-tone-orange-solid, #fd7e14)', 'sub' => __('Under investigation')],
+    ['value' => 2, 'title' => __('Completed'), 'tone' => 'var(--misp-tone-green-solid, #198754)', 'sub' => __('Verified & closed')],
+];
 ?>
+<div class="card mb-3 shadow-sm" data-tour="collection-general">
+    <div class="card-body py-2 d-flex flex-column gap-3">
 
-<div class="card mb-3 border-0 shadow-sm overflow-hidden">
-    <div style="height:3px;background:linear-gradient(90deg, var(--bs-primary), rgba(var(--bs-primary-rgb), 0));"></div>
-
-    <?php if ($description !== ''): ?>
-        <div class="card-body px-4 py-3">
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0"
-                      style="width:1.75rem;height:1.75rem;">
-                    <i class="fas fa-align-left fa-xs"></i>
-                </span>
-                <span class="text-body-secondary small text-uppercase fw-bold"><?= __('Description') ?></span>
-            </div>
-            <p class="mb-0 fs-6 lh-lg text-body text-break">
-                <?= nl2br(h($description)) ?>
-            </p>
+        <div>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $description,
+                'label' => __('Collection'),
+                'icon' => 'fas fa-folder-open text-primary',
+                'editUrl' => $canEdit ? $baseurl . '/collections/edit/' . (int)($collection['id'] ?? 0) : null,
+            ]) ?>
         </div>
-    <?php else: ?>
-        <div class="card-body d-flex flex-column align-items-center text-center gap-2 py-4">
-            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-body-tertiary text-body-secondary"
-                  style="width:2.5rem;height:2.5rem;">
-                <i class="fas fa-align-left"></i>
-            </span>
-            <div class="fw-semibold"><?= __('No description yet') ?></div>
-            <div class="text-body-secondary small">
-                <?= __('A short summary helps others understand what this collection gathers and why.') ?>
-            </div>
-            <?php if ($canEdit): ?>
-                <a href="<?= h($editUrl) ?>"
-                   class="btn btn-sm btn-outline-primary rounded-pill px-3 mt-1"
-                   onclick="event.preventDefault(); openModal(this.href);">
-                    <i class="fas fa-plus me-1"></i><?= __('Add a description') ?>
-                </a>
+
+        <div>
+            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Analysis') ?></div>
+            <?= $this->element('genericElementsBS5/Forms/choice_slider', [
+                'field' => 'analysis',
+                'value' => (int)($collection['analysis'] ?? 0),
+                'options' => $analysisStops,
+                'readonly' => true,
+            ]) ?>
+            <?php if ($canEdit && (int)($collection['distribution'] ?? 0) !== 0): ?>
+                <?= $this->element('genericElementsBS5/Forms/field_hint', [
+                    'text' => __('Partners see the change once the collection is published.'),
+                ]) ?>
             <?php endif; ?>
         </div>
-    <?php endif; ?>
+
+    </div>
 </div>

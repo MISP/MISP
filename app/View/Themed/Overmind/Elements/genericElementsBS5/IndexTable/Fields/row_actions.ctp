@@ -80,6 +80,9 @@ if ($field['data_path'] === 'Event.id') {
                 }
 
                 $url = $action['url'] ?? '';
+                if ($url instanceof Closure) {
+                    $url = (string)$url($row);
+                }
                 $url = str_replace('%id%', $id, $url);
                 if (!empty($action['url_params_data_paths'])) {
                     foreach ($action['url_params_data_paths'] as $placeholder => $path) {
@@ -192,12 +195,12 @@ if ($field['data_path'] === 'Event.id') {
                         ) ?>
 
                     <?php elseif ($action['type'] === 'intelGraph'): ?>
-                        <?php // Sent by intel-graph-actions.js: the records items($row) names ?>
-                        <a class="<?= trim('dropdown-item ' . ($action['class'] ?? '')) ?>" href="#"
-                           data-intel-graph-add="<?= h(json_encode($action['items']($row))) ?>">
-                            <?= $renderIcon($action['icon']) ?>
-                            <?= h($action['label']) ?>
-                        </a>
+                        <?php // Run by intel-graph-actions.js on the records items($row) names ?>
+                        <?= $this->element('intel_graph_entries', [
+                            'items' => $action['items']($row),
+                            'itemClass' => trim('dropdown-item ' . ($action['class'] ?? '')),
+                            'iconClass' => 'me-2',
+                        ]) ?>
 
                     <?php elseif ($action['type'] === 'divider'): ?>
                         <hr class="dropdown-divider">

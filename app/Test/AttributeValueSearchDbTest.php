@@ -38,6 +38,12 @@ class AttributeValueSearchDbTest extends TestCase
     /** @var array */
     private $user;
 
+    /** @var DbFixture */
+    private $fixtureRows;
+
+    /** @var string an address no stored value holds */
+    private $ip;
+
     /** @var string */
     private $t;
 
@@ -76,6 +82,7 @@ class AttributeValueSearchDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('CakeText', 'Utility');
@@ -94,20 +101,21 @@ class AttributeValueSearchDbTest extends TestCase
         }
         $this->cachedMethods = $this->db->cacheMethods;
         $this->fullDebug = $this->db->fullDebug;
-        $this->user = ClassRegistry::init('User')->getAuthUser(1);
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', $this->user['id']);
         $this->t = 'vs' . bin2hex(random_bytes(5));
         $this->short = implode('.', str_split(bin2hex(random_bytes(4)), 2));
         $this->md5 = bin2hex(random_bytes(16));
-        $this->events = array_map('intval', $this->event->find('column', [
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-            'limit' => 3,
-        ]));
+        $this->ip = vsprintf('10.%d.%d.%d', [random_int(1, 254), random_int(1, 254), random_int(1, 254)]);
         $fixture = $this->fixture();
         $this->intern($fixture);
         $this->db->begin();
+        $this->fixtureRows = new DbFixture();
+        $this->user = $this->fixtureRows->admin();
+        Configure::write('CurrentUserId', $this->user['id']);
+        $this->events = [];
+        for ($i = 0; $i < 3; $i++) {
+            $this->events[] = $this->fixtureRows->event($this->user)['id'];
+        }
         $this->add($fixture);
         $this->db->fullDebug = true;
     }
@@ -155,7 +163,7 @@ class AttributeValueSearchDbTest extends TestCase
             'a_dom' => [0, 'text', "mail.$t.example"],
             'a_url' => [0, 'text', "https://www.$t.com/wp-admin/x.php"],
             'a_mid' => [0, 'text', "x$t.example"],
-            'a_comp' => [0, 'domain|ip', "$t.example|192.0.2.77"],
+            'a_comp' => [0, 'domain|ip', "$t.example|{$this->ip}"],
             'a_hash' => [0, 'filename|md5', "$t.exe|{$this->md5}"],
             'b_upper' => [1, 'text', strtoupper("mail.$t.example")],
             'b_accent' => [1, 'text', "$t café"],
@@ -173,7 +181,8 @@ class AttributeValueSearchDbTest extends TestCase
      */
     private function intern(array $fixture)
     {
-        $parts = [];
+        // Held by no attribute: gives the index's stopword probe a word to find
+        $parts = ['the with from this ' . bin2hex(random_bytes(6))];
         foreach ($fixture as $spec) {
             foreach (explode('|', $spec[2]) as $part) {
                 $parts[] = $part;
@@ -244,6 +253,23 @@ class AttributeValueSearchDbTest extends TestCase
             $property->setValue($model, $schema);
         }
         $this->db->cacheMethods = false;
+    }
+
+    /**
+     * A fresh install builds the index without InnoDB's stopword list; a table
+     * rebuilt in a session with the list on has none of those words.
+     */
+    private function requireAnIndexWithStopwords()
+    {
+        $held = $this->exec(sprintf(
+            "SELECT 1 FROM attribute_values WHERE id IN (%s) AND MATCH(value) AGAINST('+the +with' IN BOOLEAN MODE)",
+            implode(', ', $this->interned)
+        ));
+        if (empty($held)) {
+            $message = 'The FULLTEXT index of attribute_values was built with the stopword list. Rebuild it: '
+                . 'SET SESSION innodb_ft_enable_stopword = 0; ALTER TABLE attribute_values FORCE;';
+            getenv('CI') ? $this->fail($message) : $this->markTestSkipped($message);
+        }
     }
 
     private function resetStopwordCheck()
@@ -377,7 +403,7 @@ class AttributeValueSearchDbTest extends TestCase
             [substr($this->md5, 0, 12), ['a_hash']],
             [substr($this->md5, 4, 12), []],
             // Each part on its own
-            ["$t.example|192.0.2.77", []],
+            ["$t.example|{$this->ip}", []],
         ];
         foreach ($cases as $case) {
             list($text, $expected) = $case;
@@ -462,6 +488,7 @@ class AttributeValueSearchDbTest extends TestCase
         $t = $this->t;
         $redis = RedisTool::init();
         $this->resetStopwordCheck();
+        $this->requireAnIndexWithStopwords();
 
         $this->clearLog();
         $this->assertSame($this->ids('a_url'), $this->select($this->values->searchCondition(["www.$t.com"], 'Attribute')));
@@ -580,7 +607,10 @@ class AttributeValueSearchDbTest extends TestCase
 
         // A negation keeps an event without attributes
         $this->exec(sprintf(
-            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, sharing_group_id, threat_level_id, distribution) VALUES (1, 1, 1, CURDATE(), 'value-search', '%s', 0, 0, 4, 0)",
+            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, sharing_group_id, threat_level_id, distribution) VALUES (%d, %d, %d, CURDATE(), 'value-search', '%s', 0, 0, 4, 0)",
+            $this->user['org_id'],
+            $this->user['org_id'],
+            $this->user['id'],
             CakeText::uuid()
         ));
         $empty = (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];

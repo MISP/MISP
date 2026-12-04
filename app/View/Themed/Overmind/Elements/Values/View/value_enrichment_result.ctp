@@ -160,6 +160,8 @@ $prose = array(
 );
 
 $canPick = $this->Acl->canAccess('values', 'newEvent');
+$canCollect = $canPick && $this->Acl->canAccess('collectionElements', 'addItems');
+$ranAt = empty($run['from_store']) ? time() : time() - (int)$run['age'];
 
 /**
  * What a finding offers the new event dialog: its fingerprint, or nothing
@@ -169,21 +171,26 @@ $canPick = $this->Acl->canAccess('values', 'newEvent');
  * @param string $kind attribute|object|element
  * @return array|null
  */
-$pickFor = function (array $item, $kind) use ($canPick, $run, $valueIntelligence) {
+$pickFor = function (array $item, $kind) use ($canPick, $canCollect, $run, $valueIntelligence, $ranAt) {
     if (!$canPick) {
         return null;
     }
     if (ValueNewEventTool::isValueItself($item, $kind, $valueIntelligence['value'])) {
         return array('self' => true);
     }
-    return array('fp' => ValueNewEventTool::fingerprint($item, $kind, $run['module']));
+    $pick = array('fp' => ValueNewEventTool::fingerprint($item, $kind, $run['module']));
+    if ($canCollect) {
+        $pick['item'] = ValueNewEventTool::memberItem($item, $kind, $run['module'], $run['type'], $valueIntelligence['value'], $ranAt);
+    }
+    return $pick;
 };
 
 // On the row itself, so the copies the All results pane makes still say where they came from.
 $pickAttr = function ($pick) use ($run) {
     return empty($pick['fp']) ? '' : ' data-vp-ne-fp="' . h($pick['fp']) . '"'
         . ' data-vp-ne-module="' . h($run['module']) . '"'
-        . ' data-vp-ne-type="' . h($run['type']) . '"';
+        . ' data-vp-ne-type="' . h($run['type']) . '"'
+        . (isset($pick['item']) ? ' data-vp-ne-item="' . h(json_encode($pick['item'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '"' : '');
 };
 
 $pickControl = function ($pick) {
@@ -344,6 +351,9 @@ $manyObjects = count($run['objects']) > 1;
         </span>
         <?php if ($answered): ?>
             <span class="vp-e-res-acts">
+                <?php if ($canPick && $state === 'ok'): ?>
+                    <?= $this->element('Values/View/value_new_event_pick_all') ?>
+                <?php endif; ?>
                 <?= $this->element('Values/View/value_enrichment_button', array(
                     'module' => array('name' => $run['module'], 'type' => $run['type']),
                     'canRun' => true,

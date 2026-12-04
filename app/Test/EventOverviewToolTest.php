@@ -364,4 +364,16 @@ class EventOverviewToolTest extends TestCase
         $this->assertArrayNotHasKey(0, $scale);
         $this->assertSame(['Oct'], array_values(array_filter($scale)));
     }
+
+    public function testShortMonthlyAxisNamesQuartersAndTheYear(): void
+    {
+        $histogram = ValueStatsTool::timeHistogram(
+            ['from' => '2025-05-26', 'to' => '2026-11-17'],
+            ['2025-12-01' => 66]
+        );
+        $this->assertSame('month', $histogram['unit']);
+        $this->assertCount(19, $histogram['bars']);
+        $scale = ValueStatsTool::timeScale($histogram);
+        $this->assertSame(['Jul', 'Oct', 'Jan 2026', 'Apr', 'Jul'], array_values(array_filter($scale)));
+    }
 }

@@ -38,6 +38,9 @@ class AttributeValueWidgetDbTest extends TestCase
     /** @var array */
     private $lesser;
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var string Keeps the test values apart from real ones. */
     private $token;
 
@@ -67,6 +70,7 @@ class AttributeValueWidgetDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -83,21 +87,7 @@ class AttributeValueWidgetDbTest extends TestCase
             $this->db = null;
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
-        $User = ClassRegistry::init('User');
-        $this->admin = $User->getAuthUser(1);
-        $lesser = $User->find('first', [
-            'recursive' => -1,
-            'fields' => ['User.id'],
-            'joins' => [['table' => 'roles', 'alias' => 'Role', 'conditions' => ['Role.id = User.role_id', 'Role.perm_site_admin' => 0]]],
-            'conditions' => ['User.disabled' => 0],
-            'order' => ['User.id' => 'ASC'],
-        ]);
-        if (empty($lesser)) {
-            $this->markTestSkipped('Needs a user who is not a site admin.');
-        }
-        $this->lesser = $User->getAuthUser($lesser['User']['id']);
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', $this->admin['id']);
         $this->cachedMethods = $this->db->cacheMethods;
         $this->fullDebug = $this->db->fullDebug;
         $logMax = new ReflectionProperty('DboSource', '_queriesLogMax');
@@ -105,6 +95,10 @@ class AttributeValueWidgetDbTest extends TestCase
         $logMax->setValue($this->db, 100000);
         $this->token = 'avwid' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        $this->lesser = $this->fixture->user($this->fixture->org());
+        Configure::write('CurrentUserId', $this->admin['id']);
         $this->createFixture();
         $this->hideTextColumns();
         $this->db->fullDebug = true;
@@ -135,17 +129,12 @@ class AttributeValueWidgetDbTest extends TestCase
         return $rows;
     }
 
-    private function createEvent($orgId)
+    private function createEvent()
     {
-        $this->exec(sprintf(
-            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, disable_correlation)"
-            . " VALUES (%d, %d, 1, CURDATE(), 'widgets %s', '%s', 0, 0, 0, 4, 1)",
-            $orgId,
-            $orgId,
-            $this->token,
-            CakeText::uuid()
-        ));
-        return (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];
+        return $this->fixture->event($this->lesser, [
+            'info' => "widgets {$this->token}",
+            'disable_correlation' => 1,
+        ])['id'];
     }
 
     private function create($eventId, $type, $value, $objectId = 0, $relation = null)
@@ -169,9 +158,8 @@ class AttributeValueWidgetDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
-        $orgId = (int)$this->lesser['org_id'];
-        $first = $this->createEvent($orgId);
-        $second = $this->createEvent($orgId);
+        $first = $this->createEvent();
+        $second = $this->createEvent();
         $this->ip = '198.51.100.' . random_int(1, 254);
         $this->cve = 'CVE-2099-' . random_int(1000000, 9999999);
         $ids = [];

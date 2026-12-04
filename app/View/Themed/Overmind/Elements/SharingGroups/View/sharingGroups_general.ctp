@@ -52,16 +52,12 @@ $orgRow = function (array $organisation, $role) use ($baseurl, $tileStyle) {
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>">
-                <i class="misp-icon misp-icon-sharing-group misp-simple text-accent me-1"></i><?= __('Sharing group') ?>
-            </div>
-            <?php if (trim($sharingGroup['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 border-primary bg-primary-subtle bg-opacity-25 rounded-end px-3 py-2 text-break">
-                    <?= nl2br(h($sharingGroup['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $sharingGroup['description'] ?? '',
+                'label' => __('Sharing group'),
+                'icon' => 'misp-icon misp-icon-sharing-group misp-simple text-accent',
+                'editUrl' => !empty($editable) ? $baseurl . '/SharingGroups/edit/' . (int)($sharingGroup['id'] ?? 0) : null,
+            ]) ?>
             <?php if (trim($sharingGroup['releasability'] ?? '') !== ''): ?>
                 <div class="d-flex gap-2 small mt-2">
                     <span class="text-body-secondary flex-shrink-0"><i class="fas fa-scale-balanced me-1 opacity-50"></i><?= __('Releasability') ?></span>

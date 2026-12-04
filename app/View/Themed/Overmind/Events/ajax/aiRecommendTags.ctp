@@ -186,6 +186,7 @@ $canSubmit = $error === null && $selectable > 0;
     refreshCount();
 
     function reloadCards() {
+        document.dispatchEvent(new CustomEvent('misp:tags-saved', { detail: { uid: 'evt-tags-' + EVENT_ID } }));
         ['reloadTagsCard_evt-tags-', 'reloadGalaxiesCard_evt-galaxies-'].forEach(function (hook) {
             var fn = window[hook + EVENT_ID];
             if (typeof fn === 'function') { fn(); }

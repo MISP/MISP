@@ -17,10 +17,18 @@
  *   enrichmentEnabled  bool   Plugin.Enrichment_services_enable
  *   cortexEnabled      bool   Plugin.Cortex_services_enable
  *
- * Read from the view: $baseurl, $me.
+ * Read from the view: $baseurl, $me, $extensionEvents.
  */
+App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
+
 $attrId = (int)$attr['id'];
 $attrDeleted = !empty($attr['deleted']);
+$attrValue = (string)($attr['value'] ?? '');
+// An event the user may not modify is enriched into their organisation's
+// extension of it, so adding is enough; Extended view names its events.
+$mayEnrich = !empty($canEdit) || !empty($me['Role']['perm_add']);
+$merged = array_keys($extensionEvents ?? []);
+$enrichSuffix = count($merged) > 1 ? '/extendedIds:' . implode(',', array_map('intval', $merged)) : '';
 ?>
 <div class="dropdown">
     <button
@@ -32,6 +40,15 @@ $attrDeleted = !empty($attr['deleted']);
         <i class="fa-solid fa-ellipsis-vertical fs-5"></i>
     </button>
     <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+        <?php if ($attrValue !== ''): ?>
+        <li>
+            <a class="dropdown-item justify-content-start"
+               href="<?= h($baseurl . '/values/view/' . ValueUrlTool::address($attrValue)) ?>">
+                <i class="misp-icon misp-icon-value-intelligence misp-simple me-2"></i>
+                <?= __('Open value intelligence') ?>
+            </a>
+        </li>
+        <?php endif; ?>
         <li>
             <a class="dropdown-item justify-content-start"
                href="#"
@@ -40,31 +57,14 @@ $attrDeleted = !empty($attr['deleted']);
                 <?= __('Copy UUID') ?>
             </a>
         </li>
-        <?php
-            $mayGraph = !$attrDeleted && $this->Acl->canAccess('workspaces', 'addNodes');
-            $mayCollect = !$attrDeleted && $this->Acl->canAccess('collectionElements', 'addElementToCollection');
-        ?>
-        <?php if ($mayGraph || $mayCollect): ?>
+        <?php if (!$attrDeleted && $this->Acl->canAccess('collectionElements', 'addItems')): ?>
         <li><hr class="dropdown-divider"></li>
-        <?php endif; ?>
-        <?php if ($mayGraph): ?>
-        <li>
-            <a class="dropdown-item justify-content-start" href="#"
-               data-intel-graph-add="<?= h(json_encode([['type' => 'Attribute', 'uuid' => $attr['uuid'] ?? '', 'label' => $attr['value'] ?? '']])) ?>">
-                <i class="text-analystGraph misp-icon misp-icon-analyst-graph misp-simple me-2"></i>
-                <?= __('Add to workspace') ?>
-            </a>
-        </li>
-        <?php endif; ?>
-        <?php if ($mayCollect): ?>
-        <?php $collectUrl = $baseurl . '/collectionElements/addElementToCollection/Attribute/' . h($attr['uuid'] ?? ''); ?>
-        <li>
-            <a class="dropdown-item justify-content-start" href="<?= $collectUrl ?>"
-               onclick="event.preventDefault(); openModal('<?= $collectUrl ?>', 'xl');">
-                <i class="fas fa-folder-plus me-2"></i>
-                <?= __('Add to collection') ?>
-            </a>
-        </li>
+        <?= $this->element('intel_graph_entries', [
+            'items' => [['type' => 'Attribute', 'uuid' => $attr['uuid'] ?? '', 'label' => $attr['value'] ?? '']],
+            'itemClass' => 'dropdown-item justify-content-start',
+            'iconClass' => 'me-2',
+            'wrap' => true,
+        ]) ?>
         <?php endif; ?>
         <?php if ($canEdit): ?>
         <li><hr class="dropdown-divider"></li>
@@ -100,12 +100,12 @@ $attrDeleted = !empty($attr['deleted']);
             </a>
         </li>
         <?php endif; ?>
-        <?php if ($canEdit && !empty($enrichmentEnabled) && !$attrDeleted): ?>
+        <?php if ($mayEnrich && !empty($enrichmentEnabled) && !$attrDeleted): ?>
         <li><hr class="dropdown-divider"></li>
         <li>
             <a class="dropdown-item justify-content-start"
                href="#"
-               onclick="event.preventDefault(); openModal('<?= $baseurl ?>/events/queryEnrichment/<?= $attrId ?>/0/Enrichment/Attribute');">
+               onclick="event.preventDefault(); openModal('<?= $baseurl ?>/events/queryEnrichment/<?= $attrId ?>/0/Enrichment/Attribute<?= h($enrichSuffix) ?>');">
                 <i class="fas fa-wand-magic-sparkles text-enrichment me-2"></i>
                 <?= __('Enrich') ?>
             </a>

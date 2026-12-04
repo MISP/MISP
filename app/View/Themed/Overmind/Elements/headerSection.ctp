@@ -161,6 +161,7 @@ $headerDescriptionTabbed = count(array_diff_key($headerDescriptions, ['' => true
  * Each entry of `$headerActions`:
  *   'type'       navigate (plain link) | action (POST, optional confirm)
  *                | modal (openModal) | dropdown (explicitly grouped)
+ *                | html (a control of its own, 'html' printed as given)
  *   'label'      button text
  *   'icon'       Font Awesome name, without the `fa-` prefix
  *   'url'        link target / POST target / modal source
@@ -384,6 +385,13 @@ if (!empty($headerActions)) {
     foreach ($slots as $slot) {
         if ($slot['kind'] === 'single') {
             $action = $slot['action'];
+            if (($action['type'] ?? '') === 'html') {
+                $headerActionStrip[] = [
+                    'kind' => 'html',
+                    'html' => $action['html'] ?? '',
+                ];
+                continue;
+            }
             if (($action['type'] ?? '') !== 'dropdown') {
                 $headerActionStrip[] = [
                     'kind' => 'button',
@@ -507,7 +515,7 @@ if (!empty($headerActions)) {
 
         <?php if (!empty($headerActionStrip)): ?>
             <?php // A long description wraps beside the actions, not the actions under each other. ?>
-            <div class="d-flex gap-2 align-items-center flex-wrap flex-lg-shrink-0"
+            <div class="ov-page-actions d-flex gap-2 align-items-center flex-wrap flex-lg-shrink-0"
                  data-tour="page-actions">
                 <?php foreach ($headerActionStrip as $slot): ?>
                     <?php
@@ -519,6 +527,9 @@ if (!empty($headerActions)) {
 
                     <?php if ($slot['kind'] === 'button'): ?>
                         <?= $renderHeaderAction($slot['action']) ?>
+
+                    <?php elseif ($slot['kind'] === 'html'): ?>
+                        <?= $slot['html'] ?>
 
                     <?php elseif ($slot['kind'] === 'split'): ?>
 

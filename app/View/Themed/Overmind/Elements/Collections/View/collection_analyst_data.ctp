@@ -1,10 +1,7 @@
 <?php
-$collectionUuid = $data['Collection']['uuid'] ?? '';
-if ($collectionUuid === '') {
-    return;
-}
-
-echo $this->element('AnalystData/rail_card', [
+echo $this->element('AnalystData/assessment_card', [
     'objectType' => 'Collection',
-    'objectUuid' => $collectionUuid,
+    'objectUuid' => $data['Collection']['uuid'] ?? '',
+    'prompt' => __('Notes, opinions and relationships record what analysts make of this collection: how far to trust it and how it ties to other intelligence.'),
+    'class' => 'mb-3',
 ]);

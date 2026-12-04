@@ -32,6 +32,9 @@ class ProposalValueValidationDbTest extends TestCase
     /** @var array */
     private $event;
 
+    /** @var DbFixture */
+    private $fixture;
+
     protected function setUp(): void
     {
         if (!getenv('ATTRIBUTE_VALUE_DB_TESTS')) {
@@ -42,6 +45,7 @@ class ProposalValueValidationDbTest extends TestCase
                 $this->markTestSkipped('Needs its own process: run this file alone.');
             }
             require_once __DIR__ . '/OracleBootstrap.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             AttributeValue::$strictConditions = true;
@@ -56,11 +60,8 @@ class ProposalValueValidationDbTest extends TestCase
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
         $this->db->begin();
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $this->fixture = new DbFixture();
+        $this->event = $this->fixture->event($this->fixture->admin());
     }
 
     protected function tearDown(): void

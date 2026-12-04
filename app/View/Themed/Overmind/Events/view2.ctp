@@ -103,7 +103,10 @@
             'distribution' => $event['Event']['distribution'] ?? null,
             'sharingGroup' => ($event['SharingGroup'] ?? [])
                 + (isset($sharingGroupOrgCount) ? ['org_count' => $sharingGroupOrgCount] : []),
-            'markings' => ($overviewMarkings ?? []) + ($this->Acl->canModifyTag($event)
+            'markings' => ($overviewMarkings ?? []) + [
+                'refreshUrl' => $baseurl . '/events/viewEventMarkings/' . $event['Event']['id'],
+                'tagsUid' => 'evt-tags-' . $event['Event']['id'],
+            ] + ($this->Acl->canModifyTag($event)
                 ? ['editUrl' => $baseurl . '/events/editEventTags/' . $event['Event']['id']]
                 : []),
             'outliers' => $outliers,
@@ -130,8 +133,7 @@
                     'Events/View/event_warninglists',
                     'Events/View/event_sightings',
                     'Events/View/event_related',
-                    'Events/View/event_collections',
-                    'Events/View/event_graphs',
+                    'Events/View/event_investigations',
                 ]
             ],
             [

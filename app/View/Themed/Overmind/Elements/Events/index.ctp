@@ -125,7 +125,7 @@ $count = function ($key, $count, $setting, $iconHtml, $title) use ($col, $icon, 
     ], 'te-num');
 };
 
-$canGraph = $this->Acl->canAccess('workspaces', 'addNodes');
+$canGraph = $this->Acl->canAccess('collectionElements', 'addItems');
 
 $fields = [
     [
@@ -191,7 +191,7 @@ $fields = [
     $col('extras', [
         'element' => 'event_extras',
         'header_html' => '<span class="te-hicon te-hx"><i class="misp-icon misp-icon-analyst-graph misp-simple text-analystGraph"></i><i class="misp-icon misp-icon-report misp-simple text-report"></i><i class="misp-icon misp-icon-sighting misp-simple text-sighting"></i><i class="fas fa-comments"></i></span>',
-        'header_title' => __('Workspaces, reports, sightings, proposals and discussions, when there are any'),
+        'header_title' => __('Saved graphs, reports, sightings, proposals and discussions, when there are any'),
     ]),
     $col('ext', [
         'name' => __('Extension'),
@@ -277,8 +277,6 @@ $fields = [
             ],
             [
                 'type' => 'intelGraph',
-                'label' => __('Add to workspace'),
-                'icon' => 'text-analystGraph misp-icon misp-icon-analyst-graph misp-simple',
                 'items' => function ($row) {
                     return [['type' => 'Event', 'uuid' => $row['Event']['uuid'], 'label' => $row['Event']['info']]];
                 },
@@ -423,7 +421,7 @@ $timePresets = [
     ['value' => '90d', 'label' => __('90d'), 'title' => __('last 90 days')],
     ['value' => '365d', 'label' => __('1y'), 'title' => __('last year')],
 ];
-$children[] = [
+$timeChild = [
     'type' => 'time',
     'name' => 'time',
     'label' => __('Time'),
@@ -434,6 +432,16 @@ $children[] = [
     ],
     'presets' => $timePresets,
 ];
+// The Event date strip, when the controller drew one (?strip=date).
+$dateStrip = $indexDateStrip ?? null;
+if ($dateStrip !== null) {
+    array_unshift($timeChild['fields'], ['name' => 'date', 'label' => __('Event date')]);
+    $timeChild['histograms'] = ['date' => ['histogram' => $dateStrip['histogram'], 'unset' => 0]];
+    $timeChild['strip_label'] = __('Event date');
+    $timeChild['strip_icon'] = 'far fa-calendar';
+    $timeChild['strip_units'] = [__('1 event'), __('%s events')];
+}
+$children[] = $timeChild;
 
 if (!empty($show_user_button)) {
     $mine = strtolower((string)$filterState->get('email')) === strtolower($me['email']);
@@ -488,6 +496,20 @@ $timeLabel = function ($value) use ($timeTitles, $timeDay) {
     }
     return $value;
 };
+// A period of whole months, as the strip keeps it, reads as its months.
+$dateLabel = function ($value) use ($timeLabel) {
+    $range = explode('|', $value, 2);
+    if (count($range) === 2
+        && preg_match('/^\d{4}-\d{2}-01$/', $range[0])
+        && preg_match('/^\d{4}-\d{2}-\d{2}$/', $range[1])
+        && $range[1] === date('Y-m-t', strtotime($range[1]))
+    ) {
+        $from = date('M Y', strtotime($range[0]));
+        $to = date('M Y', strtotime($range[1]));
+        return $from === $to ? $from : $from . ' – ' . $to;
+    }
+    return $timeLabel($value);
+};
 $threatLevels = null;
 // My events and Org events sit in the Filters panel, so their filters get a chip too.
 $chips = [
@@ -499,6 +521,7 @@ $chips = [
         'value' => __('Attribute value'),
         'datefrom' => __('Date from'),
         'dateuntil' => __('Date until'),
+        'date' => __('Event date'),
         'tags' => __('Tags'),
         'sharinggroup' => __('Sharing group'),
         'analysis' => __('Analysis'),
@@ -541,6 +564,7 @@ $chips = [
         'publishtimestamp' => $timeLabel,
         'publish_timestamp' => $timeLabel,
         'firstpublished' => $timeLabel,
+        'date' => $dateLabel,
     ],
 ];
 $statsHtml = isset($indexStats) ? $this->element('Events/index_stats', [
@@ -548,6 +572,29 @@ $statsHtml = isset($indexStats) ? $this->element('Events/index_stats', [
     'state' => $filterState,
     'canPickOrgs' => $canPickOrgs,
 ]) : '';
+
+// With the strip, the count line carries the figures of the events kept.
+$countHtml = null;
+if ($dateStrip !== null) {
+    $bold = function ($number) {
+        return '<b>' . h(number_format($number)) . '</b>';
+    };
+    $kept = $dateStrip['count'];
+    $parts = [
+        $dateStrip['period'] && $kept !== $dateStrip['total']
+            ? sprintf(__('%s of %s events'), $bold($kept), h(number_format($dateStrip['total'])))
+            : __n('%s event', '%s events', $kept, $bold($kept)),
+    ];
+    if ($kept) {
+        $parts[] = __n('%s attribute', '%s attributes', $dateStrip['attributes'], $bold($dateStrip['attributes']));
+        $parts[] = sprintf(
+            __('latest %s (%s)'),
+            '<b>' . h(date('j M Y', strtotime($dateStrip['latest']))) . '</b>',
+            h($dateStrip['latest_ago'])
+        );
+    }
+    $countHtml = implode(' · ', $parts);
+}
 
 /**
  * ==============================================================
@@ -592,6 +639,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'export' => 1,
                 'delete' => '/delete',
                 'mass_graph' => $canGraph,
+                'count_html' => $countHtml,
             ],
             'fields' => $fields,
             'primary_id_path' => 'Event.id',

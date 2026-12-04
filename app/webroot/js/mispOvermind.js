@@ -68,6 +68,27 @@ function showToast(message, variant = 'success', delay = null) {
     capToasts(stack);
 }
 
+/*
+ * A toast for the next page: a modal flow that ends by reloading or navigating
+ * would otherwise lose it along with the page.
+ */
+function showToastAfterReload(message, variant = 'success') {
+    try {
+        sessionStorage.setItem('ovPendingToast', JSON.stringify({ message: message, variant: variant }));
+    } catch (e) { /* storage off: the toast is lost, not the save */ }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    let pending = null;
+    try {
+        pending = JSON.parse(sessionStorage.getItem('ovPendingToast') || 'null');
+        sessionStorage.removeItem('ovPendingToast');
+    } catch (e) { /* nothing to show */ }
+    if (pending && pending.message) {
+        showToast(pending.message, pending.variant || 'success');
+    }
+});
+
 function armToast(el) {
     const ttl = parseInt(el.dataset.ovToastTtl, 10) || 0;
     const timer = el.querySelector('.ov-toast-timer');
@@ -280,11 +301,14 @@ function keepTabOnFormReturn(container) {
  *
  * @param {HTMLFormElement} form
  * @param {Object} [options]
- * @param {string|function(Object): string} [options.success] the toast, or how
- *        to word it from the answer; the answer's own message by default
+ * @param {string|function(Object): string|false} [options.success] the toast, or
+ *        how to word it from the answer; the answer's own message by default,
+ *        none when false
  * @param {string} [options.failure] the toast when the answer gives no reason
  * @param {string} [options.renewFrom] the URL the form was loaded from
  * @param {function(Object)} [options.done] runs after a success
+ * @param {function(string)} [options.error] shows the reason itself, in place
+ *        of the toast
  * @returns {Promise<Object|null>} the answer, or null when it was refused
  */
 function submitFormInPlace(form, options) {
@@ -304,9 +328,9 @@ function submitFormInPlace(form, options) {
     }).then(function (data) {
         const modal = bootstrap.Modal.getInstance(document.getElementById('mainModal'));
         if (modal) { modal.hide(); }
-        const message = typeof options.success === 'function'
+        const message = options.success === false ? '' : (typeof options.success === 'function'
             ? options.success(data)
-            : (options.success || data.message);
+            : (options.success || data.message));
         if (message) { showToast(message, 'success'); }
         if (options.done) { options.done(data); }
         return data;
@@ -318,7 +342,12 @@ function submitFormInPlace(form, options) {
             else if (v && typeof v === 'object') { Object.keys(v).forEach(function (k) { walk(v[k]); }); }
             else if (v) { reasons.push(String(v)); }
         })(data && data.errors);
-        showToast(reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.'), 'danger');
+        const reason = reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.');
+        if (options.error) {
+            options.error(reason);
+        } else {
+            showToast(reason, 'danger');
+        }
         if (options.renewFrom) {
             fetch(options.renewFrom, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.text(); })
@@ -899,11 +928,13 @@ function selectedGraphItems() {
     return items;
 }
 
-function addSelectedToGraph(button) {
-    const items = selectedGraphItems();
-    if (items.length && window.IntelGraphActions) {
-        window.IntelGraphActions.add(items, button);
-    }
+// A bulk bar's add control (Elements/intel_graph_add): shown while the
+// selection holds records it can take, and acting on them.
+function syncGraphButton(group, items) {
+    if (!group) return;
+    group.classList.toggle('d-none', !window.IntelGraphActions || items.length === 0);
+    const main = group.querySelector('[data-intel-graph-add]');
+    if (main) main.setAttribute('data-intel-graph-add', JSON.stringify(items));
 }
 
 function redirectToExportResult() {
@@ -1047,6 +1078,8 @@ function updateMultiSelectToolbar() {
     const fetchButton    = scope.querySelector('#mass-fetch-button');
     const enableButton   = scope.querySelector('#mass-enable-button');
     const disableButton  = scope.querySelector('#mass-disable-button');
+    const cacheEnableButton  = scope.querySelector('#mass-cache-enable-button');
+    const cacheDisableButton = scope.querySelector('#mass-cache-disable-button');
     const requireButton   = scope.querySelector('#mass-require-button');
     const optionalButton  = scope.querySelector('#mass-optional-button');
     const highlightButton   = scope.querySelector('#mass-highlight-button');
@@ -1068,6 +1101,8 @@ function updateMultiSelectToolbar() {
     let canDeleteAll = true;
     let allEnabled = true;
     let allDisabled = true;
+    let anyCached = false;
+    let anyUncached = false;
     let allRequired = true;
     let allOptional = true;
     let allHighlighted = true;
@@ -1077,6 +1112,8 @@ function updateMultiSelectToolbar() {
         if (!item.canDelete) canDeleteAll = false;
         if (item.enable === '1') allDisabled = false;
         if (item.enable === '0') allEnabled = false;
+        if (item.cache === '1') anyCached = true;
+        if (item.cache === '0') anyUncached = true;
         if (item.require === '1') allOptional = false;
         if (item.require === '0') allRequired = false;
         if (item.highlight === '1') allRemovehighlighted = false;
@@ -1095,7 +1132,7 @@ function updateMultiSelectToolbar() {
     objectButton?.classList.toggle('d-none', isHidden);
     relationshipButton?.classList.toggle('d-none', isHidden);
     sightingButton?.classList.remove('d-none');
-    graphButton?.classList.toggle('d-none', !window.IntelGraphActions || selectedGraphItems().length === 0);
+    syncGraphButton(graphButton, selectedGraphItems());
 
     fetchButton?.classList.toggle('d-none', !allEnabled);
 
@@ -1111,6 +1148,9 @@ function updateMultiSelectToolbar() {
             disableButton.classList.remove('d-none');
         }
     }
+
+    cacheEnableButton?.classList.toggle('d-none', !anyUncached);
+    cacheDisableButton?.classList.toggle('d-none', !anyCached);
 
     if (requireButton && optionalButton) {
         if (allOptional) {
@@ -1235,12 +1275,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const canDelete = checkbox.dataset.canDelete == "1";
         const publish    = checkbox.dataset.publish;
         const enable    = checkbox.dataset.enable;
+        const cache     = checkbox.dataset.cache;
         const require    = checkbox.dataset.require;
         const highlight    = checkbox.dataset.highlight;
         const graphItem    = checkbox.dataset.graphItem;
 
         if (checkbox.checked) {
-            selectedItems.set(id, { id, canDelete, publish, enable, require, highlight, graphItem });
+            selectedItems.set(id, { id, canDelete, publish, enable, cache, require, highlight, graphItem });
         } else {
             selectedItems.delete(id);
         }

@@ -6,10 +6,13 @@
  * @var string $value
  * @var string $valueB64
  */
+App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
+
 $token = isset($this->request->params['_Token']['key'])
     ? $this->request->params['_Token']['key']
     : '';
 ?>
+<div class="vp-ne-bar-room" aria-hidden="true"></div>
 <div class="vp-ne-bar" data-vp-ne-bar role="region"
      aria-label="<?= h(__('Picked findings')) ?>"
      data-key="<?= h(hash('sha256', $value)) ?>"
@@ -17,6 +20,12 @@ $token = isset($this->request->params['_Token']['key'])
      data-token="<?= h($token) ?>"
      data-pick="<?= h(__('Pick')) ?>"
      data-picked="<?= h(__('Picked')) ?>"
+     data-pick-all="<?= h(__('Pick all')) ?>"
+     data-all-picked="<?= h(__('All picked')) ?>"
+     data-pick-all-title="<?= h(__('Pick the %s findings shown here')) ?>"
+     data-unpick-all-title="<?= h(__('Unpick the %s findings shown here')) ?>"
+     data-max="<?= h(ValueNewEventTool::MAX_PICKS) ?>"
+     data-limit="<?= h(__('%s is the most one event takes')) ?>"
      data-findings-one="<?= h(__('%s finding picked')) ?>"
      data-findings-many="<?= h(__('%s findings picked')) ?>"
      data-modules-one="<?= h(__('from %s module')) ?>"
@@ -38,6 +47,15 @@ $token = isset($this->request->params['_Token']['key'])
                 <i class="fas fa-xmark" aria-hidden="true"></i>
                 <?= h(__('Clear')) ?>
             </button>
+            <?php if ($this->Acl->canAccess('collectionElements', 'addItems')): ?>
+                <?= $this->element('intel_graph_add', array(
+                    'items' => array(),
+                    'class' => 'd-none',
+                    'title' => __('Add the picked findings to your workspace'),
+                    'stateless' => true,
+                    'id' => 'vp-ne-collect',
+                )) ?>
+            <?php endif; ?>
             <button type="button" class="btn btn-sm btn-primary fw-semibold" data-vp-ne-open>
                 <i class="fas fa-calendar-plus" aria-hidden="true"></i>
                 <?= h(__('New event…')) ?>

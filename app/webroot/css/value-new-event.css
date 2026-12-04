@@ -165,8 +165,23 @@
     gap: 6px;
 }
 
-body.vp-ne-bar-shown {
-    padding-bottom: 56px;
+/* Overmind's body is held to the viewport, so padding on it reserves nothing. */
+body.vp-ne-bar-shown .vp-ne-bar-room {
+    height: calc(var(--vp-ne-bar-h, 53px) + 16px);
+}
+
+/* ---------- Pick all ---------- */
+
+.vp-ne-pickall {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.vp-e-d-head > .vp-ne-pickall {
+    flex: 0 0 auto;
+    margin-left: auto;
 }
 
 /* ---------- Dialog ---------- */
@@ -542,7 +557,7 @@ body.vp-ne-bar-shown {
 }
 
 .vp-ne-bar.vp-ne-bar-on ~ .vp-ne-toasts {
-    bottom: 68px;
+    bottom: calc(var(--vp-ne-bar-h, 53px) + 16px);
 }
 
 .vp-ne-toast {
@@ -615,5 +630,16 @@ body.vp-ne-bar-shown {
 
     .vp-ne-bar-inner {
         padding: 8px 16px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .vp-ne-bar-inner {
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+
+    .vp-ne-bar-acts {
+        margin-left: auto;
     }
 }

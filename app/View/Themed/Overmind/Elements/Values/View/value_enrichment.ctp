@@ -437,6 +437,9 @@ $headerExtra .= $service['reachable']
                                     . 'Open a module for the attributes and objects it found.'
                                 )) ?></div>
                             </div>
+                            <?php if ($this->Acl->canAccess('values', 'newEvent')): ?>
+                                <?= $this->element('Values/View/value_new_event_pick_all') ?>
+                            <?php endif; ?>
                         </div>
                         <div data-vp-e-allbody></div>
                     </div>

@@ -34,22 +34,14 @@ $flags = [
     <div class="card-body py-2 d-flex flex-column gap-3">
 
         <div>
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-                <span class="<?= $labelClass ?>" style="<?= $labelStyle ?>">
-                    <i class="misp-icon misp-icon-object misp-simple me-1" style="color:rgb(var(--bs-object-rgb));"></i><?= __('Object template') ?>
-                </span>
-                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">
-                    v<?= h((int)($objectTemplate['version'] ?? 0)) ?>
-                </span>
-            </div>
-            <?php if (trim($objectTemplate['description'] ?? '') !== ''): ?>
-                <div class="border-start border-3 rounded-end px-3 py-2 text-break"
-                     style="border-color:rgb(var(--bs-object-rgb)) !important;background:rgba(var(--bs-object-rgb),.06);">
-                    <?= nl2br(h($objectTemplate['description'])) ?>
-                </div>
-            <?php else: ?>
-                <span class="text-body-secondary fst-italic small"><?= __('No description') ?></span>
-            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Cards/description', [
+                'text' => $objectTemplate['description'] ?? '',
+                'label' => __('Object template'),
+                'icon' => 'misp-icon misp-icon-object misp-simple',
+                'iconStyle' => 'color:rgb(var(--bs-object-rgb));',
+                'tint' => 'rgb(var(--bs-object-rgb))',
+                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($objectTemplate['version'] ?? 0)) . '</span>',
+            ]) ?>
         </div>
 
         <?php if (!empty(array_intersect_key($requirements, $requirementGroups))): ?>

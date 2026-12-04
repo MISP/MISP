@@ -27,6 +27,12 @@ class AttributeValuePayloadDbTest extends TestCase
     /** @var ShadowAttribute */
     private $shadow;
 
+    /** @var DbFixture */
+    private $fixture;
+
+    /** @var array */
+    private $admin;
+
     /** @var DboSource */
     private $db;
 
@@ -59,6 +65,7 @@ class AttributeValuePayloadDbTest extends TestCase
             }
             require_once __DIR__ . '/AttributePayloadOracleSupport.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('CakeText', 'Utility');
             App::uses('AttributeValue', 'Model');
@@ -75,11 +82,13 @@ class AttributeValuePayloadDbTest extends TestCase
             $this->markTestSkipped('MySQL/MariaDB only.');
         }
         $this->currentUserId = Configure::read('CurrentUserId');
-        Configure::write('CurrentUserId', 1);
         $this->cachedMethods = $this->db->cacheMethods;
         $this->columns = array_values(array_diff(array_keys($this->attribute->schema()), self::ID_KEYS));
         $this->token = 'avpay' . bin2hex(random_bytes(4));
         $this->db->begin();
+        $this->fixture = new DbFixture();
+        $this->admin = $this->fixture->admin();
+        Configure::write('CurrentUserId', $this->admin['id']);
         $this->createFixture();
         $this->hideTextColumns();
         PayloadRecorder::take();
@@ -112,13 +121,11 @@ class AttributeValuePayloadDbTest extends TestCase
     private function createFixture()
     {
         $t = $this->token;
-        $this->exec(sprintf(
-            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, distribution, sharing_group_id, threat_level_id, disable_correlation)"
-            . " VALUES (1, 1, 1, CURDATE(), 'payload %s', '%s', 0, 0, 0, 4, 1)",
-            $t,
-            CakeText::uuid()
-        ));
-        $eventId = (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];
+        $event = $this->fixture->event($this->admin, [
+            'info' => "payload $t",
+            'disable_correlation' => 1,
+        ]);
+        $eventId = $event['id'];
         $ip = '192.0.2.' . random_int(1, 254);
         foreach ([
             'domain' => ['domain', "$t.example.org", ["$t.example.org", '', "$t.example.org"]],
@@ -139,13 +146,12 @@ class AttributeValuePayloadDbTest extends TestCase
             $this->ids[$name] = (int)$this->attribute->id;
             $this->expected[$name] = $expected;
         }
-        $event = $this->exec("SELECT uuid FROM events WHERE id = $eventId")[0];
         $this->shadow->create();
         $saved = $this->shadow->save(['ShadowAttribute' => [
             'event_id' => $eventId,
             'event_uuid' => $event['uuid'],
-            'event_org_id' => 1,
-            'org_id' => 1,
+            'event_org_id' => $event['org_id'],
+            'org_id' => $event['org_id'],
             'old_id' => $this->ids['domain'],
             'type' => 'ip-dst|port',
             'category' => 'Network activity',

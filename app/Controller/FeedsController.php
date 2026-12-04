@@ -78,8 +78,7 @@ class FeedsController extends AppController
                 );
             }
         }
-        $host_org_id = (int)Configure::read('MISP.host_org_id');
-        if (!$this->_isSiteAdmin() && $this->Auth->user('org_id') !== $host_org_id) {
+        if ($this->__limitedToLookupVisibleFeeds()) {
             $conditions[] =  ['Feed.lookup_visible' => 1];
         }
         $loggedUser = $this->Auth->user();
@@ -288,36 +287,80 @@ class FeedsController extends AppController
 
     public function importFeeds()
     {
-        if ($this->request->is('post')) {
-            if (isset($this->request->data['Feed']['json'])) {
-                $this->request->data = $this->request->data['Feed']['json'];
-            }
-            $results = $this->Feed->importFeeds($this->request->data, $this->Auth->user());
+        $isPost = $this->request->is('post');
+        $isRest = $this->_isRest();
+        $isOvermind = $this->theme === 'Overmind';
+        $data = $this->request->data['Feed']['json'] ?? $this->request->data;
+        $importError = $isPost && $isOvermind && !$isRest
+            ? $this->__feedImportError($data)
+            : null;
+        if ($isPost && $importError === null) {
+            $results = $this->Feed->importFeeds($data, $this->Auth->user());
             if ($results['successes'] > 0) {
                 $flashType = 'success';
-                $message = $results['successes'] . ' new feeds added.';
+                $message = __n('%s new feed added.', '%s new feeds added.',
+                    $results['successes'], $results['successes']);
             } else {
                 $flashType = 'info';
-                $message = 'No new feeds to add.';
+                $message = __('No new feeds to add.');
             }
             if ($results['fails']) {
-                $message .= ' ' . $results['fails'] . ' feeds could not be added (possibly because they already exist)';
+                $message .= ' ' . __n('%s feed could not be added.', '%s feeds could not be added.',
+                    $results['fails'], $results['fails']);
+                $flashType = $results['successes'] > 0 ? 'warning' : 'error';
             }
-            if ($this->_isRest()) {
+            if ($isRest) {
                 return $this->RestResponse->saveSuccessResponse('Feed', 'importFeeds', false, $this->response->type(), $message);
-            } else {
-                $this->Flash->{$flashType}($message);
-                $this->redirect(array('controller' => 'Feeds', 'action' => 'index', 'all'));
+            }
+            $this->Flash->{$flashType}($message);
+            return $this->redirect(['controller' => 'feeds', 'action' => 'index', 'all']);
+        }
+
+        if ($isOvermind) {
+            $isModal = !$isPost && $this->request->is('ajax');
+            if ($isModal) {
+                $this->layout = false;
+            }
+            if ($importError !== null) {
+                $this->response->statusCode(400);
+            }
+            $this->set([
+                'isModal' => $isModal,
+                'importError' => $importError,
+                'existingFeedUrls' => $this->Feed->find('column', [
+                    'fields' => ['Feed.url'],
+                    'recursive' => -1,
+                ]),
+            ]);
+        }
+    }
+
+    private function __feedImportError($json): ?string
+    {
+        if (!is_string($json)) {
+            return __('Paste feed metadata in JSON format.');
+        }
+        try {
+            $entries = JsonTool::decodeArray($json);
+        } catch (JsonException | UnexpectedValueException $e) {
+            return __('Paste a valid JSON feed object or a list of feed objects.');
+        }
+        if (!$entries) {
+            return __('Add at least one feed to import.');
+        }
+        if (!array_is_list($entries)) {
+            $entries = [$entries];
+        }
+        foreach ($entries as $index => $entry) {
+            if (!is_array($entry['Feed'] ?? null)) {
+                return __('Entry %s must include a Feed object.', $index + 1);
+            }
+            $url = $entry['Feed']['url'] ?? null;
+            if (!is_string($url) || trim($url) === '') {
+                return __('Entry %s must include a feed URL.', $index + 1);
             }
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            // Feed::importFeeds() skips an entry whose url is already known, so the
-            // form can tell beforehand which of the pasted feeds are actually new.
-            $this->set('existingFeedUrls', $this->Feed->find('column', [
-                'fields' => ['Feed.url']
-            ]));
-        }
+        return null;
     }
 
     public function add()
@@ -1737,13 +1780,17 @@ class FeedsController extends AppController
 
     public function compareFeeds($id = false)
     {
-        $limited = !$this->_isSiteAdmin() && $this->Auth->user('org_id') !== (int)Configure::read('MISP.host_org_id');
-        $feeds = $this->Feed->compareFeeds($limited);
-        if ($this->_isRest()) {
-            return $this->RestResponse->viewData($feeds, $this->response->type());
-        } else {
-            $this->set('feeds', $feeds);
+        $isRest = $this->_isRest();
+        $limited = $this->__limitedToLookupVisibleFeeds();
+        if (!$isRest && $this->theme === 'Overmind') {
+            $this->set('comparison', $this->Feed->feedOverlapSummary($limited));
+            return;
         }
+        $feeds = $this->Feed->compareFeeds($limited, !$isRest);
+        if ($isRest) {
+            return $this->RestResponse->viewData($feeds, $this->response->type());
+        }
+        $this->set('feeds', $feeds);
     }
 
     public function toggleSelected($enable = false, $cache = false, $feedList = false)
@@ -1773,13 +1820,23 @@ class FeedsController extends AppController
                     $count++;
                 }
             }
-            if ($count > 0) {
-                $this->Flash->success($count . ' feeds ' . array('disabled', 'enabled')[$enable] . '.');
-                $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+            if ($cache) {
+                $done = $enable
+                    ? __('Caching enabled for %s feed(s).', $count)
+                    : __('Caching disabled for %s feed(s).', $count);
+                $noop = $enable
+                    ? __('All selected feeds already have caching enabled, nothing to update.')
+                    : __('All selected feeds already have caching disabled, nothing to update.');
             } else {
-                $this->Flash->info('All selected feeds are already ' . array('disabled', 'enabled')[$enable] . ', nothing to update.');
-                $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
+                $done = $count . ' feeds ' . array('disabled', 'enabled')[$enable] . '.';
+                $noop = 'All selected feeds are already ' . array('disabled', 'enabled')[$enable] . ', nothing to update.';
             }
+            if ($count > 0) {
+                $this->Flash->success($done);
+            } else {
+                $this->Flash->info($noop);
+            }
+            $this->redirect(array('controller' => 'feeds', 'action' => 'index'));
         } else {
             $this->set('feedList', $feedList);
             $this->set('enable', $enable);
@@ -1815,10 +1872,15 @@ class FeedsController extends AppController
         if (!empty($this->params['named']['value'])) {
             $value = $this->params['named']['value'];
         }
-        $host_org_id = (int)Configure::read('MISP.host_org_id');
-        $limited = !$this->_isSiteAdmin() && $this->Auth->user('org_id') !== $host_org_id;
+        $isRest = $this->_isRest();
+        $limited = $this->__limitedToLookupVisibleFeeds();
+        if (!$isRest && $this->theme === 'Overmind') {
+            $query = $this->request->query('value') ?? $this->params['named']['value'] ?? $value;
+            $this->__renderCacheSearch($customPagination, $query, $limited);
+            return;
+        }
         $hits = $this->Feed->searchCaches($value, $limited);
-        if ($this->_isRest()) {
+        if ($isRest) {
             return $this->RestResponse->viewData($hits, $this->response->type());
         } else {
             $this->set('hits', $hits);
@@ -1832,5 +1894,49 @@ class FeedsController extends AppController
         $this->set('urlparams', $urlparams);
         $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
+    }
+
+    private function __renderCacheSearch(CustomPaginationTool $pagination, $query, bool $limited): void
+    {
+        $value = is_string($query) ? trim($query) : '';
+        $cacheAvailable = $this->Feed->setupRedis() !== false;
+        $hits = $cacheAvailable
+            ? array_column($this->Feed->searchCaches($value, $limited), 'Feed')
+            : [];
+        $requested = $this->request->query + $this->passedArgs;
+        $sort = $requested['sort'] ?? 'id';
+        $direction = $requested['direction'] ?? 'asc';
+        $limit = 60;
+        $lastPage = max(1, (int)ceil(count($hits) / $limit));
+        $requestedPage = filter_var($requested['page'] ?? 1, FILTER_VALIDATE_INT);
+        $params = $pagination->createPaginationRules($hits, [
+            'sort' => in_array($sort, ['id', 'type', 'name', 'url'], true) ? $sort : 'id',
+            'direction' => $direction === 'desc' ? 'desc' : 'asc',
+            'page' => min($lastPage, max(1, $requestedPage)),
+            'limit' => $limit,
+        ], $this->alias);
+        $hits = $pagination->sortArray($hits, $params);
+        $pagination->truncateByPagination($hits, $params);
+        $params['current'] = count($hits);
+        $params['paramType'] = 'querystring';
+        unset($params['options']['page']);
+        $this->request->params['paging'] = [$this->alias => $params];
+        $this->set([
+            'hits' => $hits,
+            'cacheValue' => $value,
+            'cacheAvailable' => $cacheAvailable,
+        ]);
+    }
+
+    /**
+     * Users outside the host organisation, site admins aside, only see lookup-visible feeds.
+     * Both sides are cast: org ids arrive as strings with PDO::ATTR_STRINGIFY_FETCHES.
+     *
+     * @return bool
+     */
+    private function __limitedToLookupVisibleFeeds()
+    {
+        return !$this->_isSiteAdmin() &&
+            (int)$this->Auth->user('org_id') !== (int)Configure::read('MISP.host_org_id');
     }
 }
