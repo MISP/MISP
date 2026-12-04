@@ -1104,7 +1104,8 @@ class NavbarHelper extends AppHelper {
                 'url' => $baseurl . '/users/logout',
                 'controller' => 'users',
                 'action' => 'logout',
-                'icon' => 'fas fa-right-from-bracket'
+                'icon' => 'fas fa-right-from-bracket',
+                'requirement' => empty(Configure::read('Plugin.CustomAuth_disable_logout')),
             ]
         ]);
 
