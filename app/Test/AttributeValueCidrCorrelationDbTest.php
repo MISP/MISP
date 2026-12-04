@@ -12,7 +12,8 @@
  * type, so what only legacy rows hold is made by pointing an attribute at an
  * interned value.
  *
- * Every test runs in a transaction that is rolled back. Skipped unless
+ * Every test runs in a transaction that is rolled back, the fixture events
+ * included. Skipped unless
  * ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real application, so it
  * must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValueCidrCorrelationDbTest.php
@@ -57,6 +58,9 @@ class AttributeValueCidrCorrelationDbTest extends TestCase
     /** @var array */
     private $settings = [];
 
+    /** @var DbFixture */
+    private $fixture;
+
     /** @var bool */
     private $cachedMethods;
 
@@ -74,6 +78,7 @@ class AttributeValueCidrCorrelationDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('Correlation', 'Model');
@@ -102,13 +107,12 @@ class AttributeValueCidrCorrelationDbTest extends TestCase
         $this->p = substr($this->freeBlock(function () {
             return vsprintf('2001:db8:%x:%x::/64', [random_int(4096, 65535), random_int(4096, 65535)]);
         }), 0, -5);
-        $this->events = array_map('intval', $this->attribute->Event->find('column', [
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-            'limit' => 3,
-        ]));
-        $this->exec(sprintf('UPDATE events SET disable_correlation = 0 WHERE id IN (%d, %d)', $this->events[0], $this->events[1]));
-        $this->exec(sprintf('UPDATE events SET disable_correlation = 1 WHERE id = %d', $this->events[2]));
+        $this->fixture = new DbFixture();
+        $admin = $this->fixture->admin();
+        $this->events = [];
+        foreach ([0, 0, 1] as $disabled) {
+            $this->events[] = $this->fixture->event($admin, ['disable_correlation' => $disabled])['id'];
+        }
         $this->createFixture();
         $this->db->fullDebug = true;
     }

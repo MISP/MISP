@@ -75,7 +75,8 @@ class ValueFactsTool
                 ? self::dateFact(
                     __('First seen'),
                     $summary['oldest'],
-                    $summary['dated_from'],
+                    $summary['dated_from'] > 0
+                        || !empty($summary['oldest_from_object']),
                     $now
                 )
                 : self::proposedFact(__('First proposed'), $proposed['oldest']),
@@ -83,7 +84,8 @@ class ValueFactsTool
                 ? self::dateFact(
                     __('Last seen'),
                     $summary['newest'],
-                    $summary['dated_at'],
+                    $summary['dated_at'] > 0
+                        || !empty($summary['newest_from_object']),
                     $now
                 )
                 : self::proposedFact(__('Last proposed'), $proposed['newest']),
@@ -160,7 +162,7 @@ class ValueFactsTool
      *
      * @param string $label
      * @param int|null $stamp
-     * @param int $declared Occurrences declaring the leading column
+     * @param bool $declared An occurrence or its object declares it
      * @param int $now
      * @return array
      */
@@ -187,7 +189,7 @@ class ValueFactsTool
         return array(
             'label' => $label,
             'value' => date('Y-m-d', $stamp),
-            'sub' => $declared > 0
+            'sub' => $declared
                 ? self::agePhrase($stamp, $now)
                 : __('record date, not observed'),
             'tab' => self::TAB_TIMELINE,

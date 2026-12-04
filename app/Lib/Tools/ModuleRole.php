@@ -16,8 +16,7 @@
  *
  * Offered beside passive DNS on the Value Intelligence or the graph, they
  * would read as lookups. So they are left out of every enrichment
- * surface, and — as with `ModuleLocality` — the profile's
- * `enrichment.roles` map may say otherwise, per module, in either
+ * surface, and the profile's `enrichment.roles` map may say otherwise, per module, in either
  * direction: an operator who wants `html_to_markdown` offered says
  * `enrichment`, one who wants a shipped lookup kept off says `other`.
  */

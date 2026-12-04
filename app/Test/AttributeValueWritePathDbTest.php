@@ -30,6 +30,9 @@ class AttributeValueWritePathDbTest extends TestCase
     /** @var array */
     private $event;
 
+    /** @var array */
+    private $admin;
+
     protected function setUp(): void
     {
         if (!getenv('ATTRIBUTE_VALUE_DB_TESTS')) {
@@ -41,6 +44,7 @@ class AttributeValueWritePathDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             AttributeValue::$strictConditions = true;
@@ -55,11 +59,9 @@ class AttributeValueWritePathDbTest extends TestCase
         }
         $this->db->begin();
         $this->token = 'avwrite' . bin2hex(random_bytes(4));
-        $this->event = $this->attribute->Event->find('first', [
-            'recursive' => -1,
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id', 'Event.uuid', 'Event.orgc_id'],
-        ])['Event'];
+        $fixture = new DbFixture();
+        $this->admin = $fixture->admin();
+        $this->event = $fixture->event($this->admin);
     }
 
     protected function tearDown(): void
@@ -127,7 +129,7 @@ class AttributeValueWritePathDbTest extends TestCase
 
     private function user()
     {
-        return ClassRegistry::init('User')->getAuthUser(1);
+        return $this->admin;
     }
 
     private function dictionaryHas($value)

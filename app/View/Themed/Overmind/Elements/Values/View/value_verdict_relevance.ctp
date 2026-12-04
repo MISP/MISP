@@ -23,6 +23,13 @@ $ttl = $relevance['ttl'] ?? array();
 $ttlDays = (int)($ttl['days'] ?? 0);
 $days = $relevance['runway_days'] ?? null;
 $assumed = (int)($relevance['assumed_days'] ?? 0);
+$objectFirst = $relevance['precision']['object_first_seen'] ?? null;
+$noFirstSeen = $objectFirst === null
+    ? __('No occurrence says when this value was first seen, only when it was recorded')
+    : sprintf(
+        __('Only an object field says when this value was first seen (%s), and shelf life counts from the record'),
+        date('Y-m-d', (int)$objectFirst)
+    );
 
 $figure = null;
 if ($state !== null && $days !== null) {
@@ -128,9 +135,10 @@ $shown = array_slice($events, 0, $cap);
                     <?php if ($assumed > 0): ?>
                         <strong><?= h(sprintf(__n('%s day assumed.', '%s days assumed.', $assumed), $assumed)) ?></strong>
                         <?= h(sprintf(
-                            __n('No occurrence says when this value was first seen, only when it was recorded, so it is counted as %s day older than its record.',
-                                'No occurrence says when this value was first seen, only when it was recorded, so it is counted as %s days older than its record.',
+                            __n('%1$s, so it is counted as %2$s day older than its record.',
+                                '%1$s, so it is counted as %2$s days older than its record.',
                                 $assumed),
+                            $noFirstSeen,
                             $assumed
                         )) ?>
                         <?= h(__('It ages the value sooner; it never moves the expiry.')) ?>
@@ -140,7 +148,7 @@ $shown = array_slice($events, 0, $cap);
                         <?php endif; ?>
                     <?php else: ?>
                         <strong><?= h(__('Timeline uncertain.')) ?></strong>
-                        <?= h(__('No occurrence says when this value was first seen, only when it was recorded: it may be older than shown.')) ?>
+                        <?= h(sprintf(__('%s: it may be older than shown.'), $noFirstSeen)) ?>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>

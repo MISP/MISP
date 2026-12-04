@@ -273,9 +273,6 @@ class SysLogLogableBehavior extends LogableBehavior
 					$title = 'Event ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['info'];
 					$logData['Log']['title'] = $title;
 					break;
-				case "Post":
-					$title = 'Post (' . $Model->data[$Model->alias]['id'] . ')';
-					break;
 				case "Regexp":
 					$title = 'Regexp ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['regexp'];
 					$logData['Log']['title'] = $title;
@@ -302,18 +299,11 @@ class SysLogLogableBehavior extends LogableBehavior
 				case "Tag":
 					$title = 'Tag ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['name'];
 					break;
-				case "Thread":
-					$title = 'Thread ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['title'];
-					break;
 				case "User":		// TODO Audit, not used here but done in UsersController
 					if (($logData['Log']['action'] == 'edit') || ($logData['Log']['action'] == 'delete')) {
 						return; // handle in model itself
 					}
 					$title = 'User ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['email'];
-					break;
-				case "Whitelist":
-					$title = 'Whitelist ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['name'];
-					$logData['Log']['title'] = $title;
 					break;
 				default:
 					if (isset($Model->combinedKeys)) {

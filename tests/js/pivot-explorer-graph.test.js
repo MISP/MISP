@@ -3766,8 +3766,32 @@ test('enrich: applies to attributes and values whose type a module accepts', asy
         enrNode('event:e', { type: 'event' }),
         enrNode('value:v', { type: 'value', value: 'a.example', types: ['domain', 'text'] }),
         enrNode('enr:ip-src:1.1.1.1', { type: 'attribute', value: '1.1.1.1', 'attr-type': 'ip-dst', scope: 'module' }),
+        enrNode('enr:text:x', { type: 'attribute', value: 'x', 'attr-type': 'text', scope: 'module' }),
     ]).map(n => n.id);
-    eq('the ip-dst attribute and the domain value', kept, ['attr:8.8.8.8', 'value:v']);
+    eq('the ip-dst attribute, the domain value and the result MISP does not hold', kept,
+       ['attr:8.8.8.8', 'value:v', 'enr:ip-src:1.1.1.1']);
+});
+
+test('enrich: a value no occurrence types goes by what it reads as', async () => {
+    const p = pivot(await enrichGraph(), 'enrich');
+    const read = enrNode('value:r', { type: 'value', value: 'b.example', read_types: ['domain'] });
+    const held = enrNode('value:h', { type: 'value', value: '8.8.8.8', types: ['ip-dst'], read_types: ['domain'] });
+    eq('read types stand in for none', p.appliesTo([read, enrNode('value:n', { type: 'value', value: 'n' })]).map(n => n.id),
+       ['value:r']);
+    const s = await p.summarize([held], {}, {});
+    eq('held types win over read ones', s.facets.find(f => f.key === 'module').options.map(o => o.value).sort(),
+       ['ipasn', 'mmdb_lookup', 'whois']);
+});
+
+test('enrich: a module answer object is enriched through its attributes', async () => {
+    const p = pivot(await enrichGraph(), 'enrich');
+    const obj = Object.assign(enrNode('enr-obj:ipasn:1', { type: 'object', name: 'asn', scope: 'module', module: 'ipasn' }), {
+        children: [
+            enrNode('c1', { type: 'attribute', value: '15169', 'attr-type': 'AS', scope: 'module' }),
+            enrNode('c2', { type: 'attribute', value: '8.8.8.0', 'attr-type': 'ip-dst', scope: 'module' }),
+        ],
+    });
+    eq('offered by the attribute a module takes', p.appliesTo([obj]).map(n => n.id), ['enr-obj:ipasn:1']);
 });
 
 test('enrich: the Module facet carries stored state, pre-ticks, and hides `never`', async () => {

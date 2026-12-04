@@ -68,6 +68,27 @@ function showToast(message, variant = 'success', delay = null) {
     capToasts(stack);
 }
 
+/*
+ * A toast for the next page: a modal flow that ends by reloading or navigating
+ * would otherwise lose it along with the page.
+ */
+function showToastAfterReload(message, variant = 'success') {
+    try {
+        sessionStorage.setItem('ovPendingToast', JSON.stringify({ message: message, variant: variant }));
+    } catch (e) { /* storage off: the toast is lost, not the save */ }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    let pending = null;
+    try {
+        pending = JSON.parse(sessionStorage.getItem('ovPendingToast') || 'null');
+        sessionStorage.removeItem('ovPendingToast');
+    } catch (e) { /* nothing to show */ }
+    if (pending && pending.message) {
+        showToast(pending.message, pending.variant || 'success');
+    }
+});
+
 function armToast(el) {
     const ttl = parseInt(el.dataset.ovToastTtl, 10) || 0;
     const timer = el.querySelector('.ov-toast-timer');
@@ -129,6 +150,32 @@ function setModalSize(size, dialog) {
     if (size && size !== 'md') {
         dialog.classList.add('modal-' + size);
     }
+}
+
+/*
+ * Bootstrap ignores show() while a modal fades out, and a show() during the
+ * backdrop's fade-out loses the backdrop both share; wait for `hidden` instead.
+ */
+function isModalClosing(modal) {
+    return !!modal && !modal._isShown
+        && (!!modal._isTransitioning || !!(modal._backdrop && modal._backdrop._isAppended));
+}
+
+function afterModalClosed(el, fn) {
+    const modal = el && window.bootstrap ? bootstrap.Modal.getInstance(el) : null;
+    if (isModalClosing(modal)) {
+        el.addEventListener('hidden.bs.modal', function () { fn(); }, { once: true });
+    } else {
+        fn();
+    }
+}
+
+if (window.bootstrap && !bootstrap.Modal.prototype._showAfterClose) {
+    const bootstrapShow = bootstrap.Modal.prototype.show;
+    bootstrap.Modal.prototype.show = function (relatedTarget) {
+        afterModalClosed(this._element, () => bootstrapShow.call(this, relatedTarget));
+    };
+    bootstrap.Modal.prototype._showAfterClose = true;
 }
 
 /*******************************
@@ -205,28 +252,32 @@ document.addEventListener('mouseover', function (event) {
  * Index Filtering Bar
  *******************************/
 function openModal(url, size = 'xl') {
-    setModalSize(size);
-
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(response => response.text())
         .then(html => {
             if (showToastsOnly(html)) {
                 return;
             }
-            const container = document.getElementById('mainModalBody');
-            container.innerHTML = html;
-            container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
-                const newScript = document.createElement('script');
-                if (oldScript.src) {
-                    newScript.src = oldScript.src;
-                } else {
-                    // Wrap in IIFE so const/let declarations don't leak into the
-                    // global scope and cause redeclaration errors on repeated opens.
-                    newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
-                }
-                document.body.appendChild(newScript);
-                document.body.removeChild(newScript);
-            });
+            afterModalClosed(document.getElementById('mainModal'), () => renderModal(html, size));
+        });
+}
+
+function renderModal(html, size) {
+    setModalSize(size);
+    const container = document.getElementById('mainModalBody');
+    container.innerHTML = html;
+    container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
+        const newScript = document.createElement('script');
+        if (oldScript.src) {
+            newScript.src = oldScript.src;
+        } else {
+            // Wrap in IIFE so const/let declarations don't leak into the
+            // global scope and cause redeclaration errors on repeated opens.
+            newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
+        }
+        document.body.appendChild(newScript);
+        document.body.removeChild(newScript);
+    });
 
             initTomSelect(container);
             initChoiceFields(container);
@@ -241,11 +292,10 @@ function openModal(url, size = 'xl') {
             initObjectForm(container);
             initDeleteConfirmations(container);
 
-            // Reuse the single instance for #mainModal — calling openModal again
-            // while a modal is already open must not spawn a second Bootstrap.Modal instance
-            let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
-            modal.show();
-        });
+    // Reuse the single instance for #mainModal — calling openModal again
+    // while a modal is already open must not spawn a second Bootstrap.Modal instance
+    let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
+    modal.show();
 }
 
 /**
@@ -281,11 +331,14 @@ function keepTabOnFormReturn(container) {
  *
  * @param {HTMLFormElement} form
  * @param {Object} [options]
- * @param {string|function(Object): string} [options.success] the toast, or how
- *        to word it from the answer; the answer's own message by default
+ * @param {string|function(Object): string|false} [options.success] the toast, or
+ *        how to word it from the answer; the answer's own message by default,
+ *        none when false
  * @param {string} [options.failure] the toast when the answer gives no reason
  * @param {string} [options.renewFrom] the URL the form was loaded from
  * @param {function(Object)} [options.done] runs after a success
+ * @param {function(string)} [options.error] shows the reason itself, in place
+ *        of the toast
  * @returns {Promise<Object|null>} the answer, or null when it was refused
  */
 function submitFormInPlace(form, options) {
@@ -305,9 +358,9 @@ function submitFormInPlace(form, options) {
     }).then(function (data) {
         const modal = bootstrap.Modal.getInstance(document.getElementById('mainModal'));
         if (modal) { modal.hide(); }
-        const message = typeof options.success === 'function'
+        const message = options.success === false ? '' : (typeof options.success === 'function'
             ? options.success(data)
-            : (options.success || data.message);
+            : (options.success || data.message));
         if (message) { showToast(message, 'success'); }
         if (options.done) { options.done(data); }
         return data;
@@ -319,7 +372,12 @@ function submitFormInPlace(form, options) {
             else if (v && typeof v === 'object') { Object.keys(v).forEach(function (k) { walk(v[k]); }); }
             else if (v) { reasons.push(String(v)); }
         })(data && data.errors);
-        showToast(reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.'), 'danger');
+        const reason = reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.');
+        if (options.error) {
+            options.error(reason);
+        } else {
+            showToast(reason, 'danger');
+        }
         if (options.renewFrom) {
             fetch(options.renewFrom, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.text(); })
@@ -632,7 +690,9 @@ window.notifyAttributesChanged = notifyAttributesChanged;
     modalEl._backdropReaperBound = true;
     modalEl.addEventListener('hidden.bs.modal', function () {
         window.setTimeout(function () {
-            if (document.querySelector('.modal.show')) {
+            // A modal reopened since is still fading its backdrop in, without .show yet.
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (document.querySelector('.modal.show') || (modal && modal._isShown)) {
                 return;
             }
             document.querySelectorAll('.modal-backdrop').forEach(function (b) { b.remove(); });

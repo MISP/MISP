@@ -22,6 +22,8 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
 
     <div class="d-flex flex-column gap-4 px-2">
 
+        <div id="EventReportSaveError" class="alert alert-danger d-none mb-0" role="alert"></div>
+
         <!-- ── REPORT NAME ─────────────────────────────────────── -->
         <div class="w-100">
             <div class="d-flex align-items-center gap-2 text-report fw-bold
@@ -40,6 +42,9 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
                     . ' outline:none;',
                 'placeholder' => __('Enter a descriptive name for this report…'),
             ]) ?>
+            <div class="invalid-feedback">
+                <?= __('A report name is required.') ?>
+            </div>
         </div>
 
         <!-- ── DISTRIBUTION / SHARING GROUP ───────────────────── -->
@@ -101,5 +106,128 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     }
 
     initDistributionSelect('EventReportDistribution', toggleSharingGroup);
+
+    var name = document.getElementById('EventReportName');
+    var saveError = document.getElementById('EventReportSaveError');
+    var modalEl = name.closest('.modal');
+    var snapshot = function () {
+        var fields = [];
+        new FormData(name.form).forEach(function (value, key) {
+            if (key.indexOf('data[_Token]') !== 0) {
+                fields.push(key + '=' + value);
+            }
+        });
+        return fields.join('&');
+    };
+    var pristine = snapshot();
+    var saving = false;
+    if (modalEl) {
+        var guardClose = function (e) {
+            if (!name.isConnected) {
+                modalEl.removeEventListener('hide.bs.modal', guardClose);
+                return;
+            }
+            if (saving || snapshot() === pristine) {
+                return;
+            }
+            if (!window.confirm(<?= json_encode(__('Discard the unsaved changes to this report?')) ?>)) {
+                e.preventDefault();
+            }
+        };
+        modalEl.addEventListener('hide.bs.modal', guardClose);
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            modalEl.removeEventListener('hide.bs.modal', guardClose);
+        }, { once: true });
+        // Bootstrap moves focus to the modal itself once it is shown.
+        modalEl.addEventListener('shown.bs.modal', function () {
+            if (name.isConnected) {
+                name.focus();
+            }
+        }, { once: true });
+    }
+    var flag = function (invalid) {
+        name.classList.toggle('is-invalid', invalid);
+        name.style.setProperty('border-bottom-color', invalid
+            ? 'var(--bs-form-invalid-border-color)'
+            : 'var(--misp-field-line, #d8dde3)', 'important');
+    };
+    name.addEventListener('input', function () {
+        if (name.value.trim()) {
+            flag(false);
+        }
+    });
+
+    var dist = document.getElementById('EventReportDistribution');
+    var sg = document.getElementById('EventReportSharingGroupId');
+    var sgFeedback = document.createElement('div');
+    sgFeedback.className = 'invalid-feedback';
+    sgFeedback.textContent = <?= json_encode(__('Select a sharing group, or pick another distribution.')) ?>;
+    var sgMissing = function () {
+        return sg && dist && parseInt(dist.value, 10) === 4 && !sg.value;
+    };
+    var flagSg = function (invalid) {
+        if (!sg) {
+            return;
+        }
+        // TomSelect wraps the select after this script runs, so look it up late.
+        var target = sg.tomselect ? sg.tomselect.wrapper : sg;
+        if (target.nextElementSibling !== sgFeedback) {
+            target.after(sgFeedback);
+        }
+        target.classList.toggle('is-invalid', invalid);
+    };
+    if (sg) {
+        sg.addEventListener('change', function () {
+            if (!sgMissing()) {
+                flagSg(false);
+            }
+        });
+    }
+    if (dist) {
+        dist.addEventListener('change', function () {
+            if (!sgMissing()) {
+                flagSg(false);
+            }
+        });
+    }
+
+    name.form.addEventListener('submit', function (e) {
+        var firstInvalid = null;
+        if (!name.value.trim()) {
+            flag(true);
+            firstInvalid = name;
+        }
+        if (sgMissing()) {
+            flagSg(true);
+            firstInvalid = firstInvalid || (sg.tomselect || sg);
+        }
+        e.preventDefault();
+        if (firstInvalid) {
+            e.stopPropagation();
+            firstInvalid.focus();
+            return;
+        }
+        saveError.classList.add('d-none');
+        saving = true;
+        submitFormInPlace(name.form, {
+            renewFrom: name.form.action,
+            success: false,
+            failure: <?= json_encode(__('The report could not be saved.')) ?>,
+            error: function (reason) {
+                saving = false;
+                saveError.textContent = reason;
+                saveError.classList.remove('d-none');
+                saveError.scrollIntoView({ block: 'nearest' });
+            },
+            done: function (data) {
+                showToastAfterReload((data && data.message) || <?= json_encode(__('Report saved.')) ?>);
+<?php if ($isEdit): ?>
+                window.location.href = baseurl + '/event_reports/view/' + <?= json_encode((string)$id) ?>;
+<?php else: ?>
+                returnToEventView(<?= json_encode((string)$event_id) ?>);
+<?php endif; ?>
+            },
+        });
+    });
 })();
 </script>

@@ -99,8 +99,7 @@ $popClass = 'dropdown-menu vp-et-pop'
      <?= $inline ? 'data-vp-et-inline' : 'role="dialog" aria-label="'
         . h(__('Types to match modules on')) . '"' ?>
      data-vp-et-peek-idle="<?= h(__('Picking a type only changes which'
-        . ' modules are listed below. Nothing is sent until you press'
-        . ' Run.')) ?>"
+        . ' modules are listed below.')) ?>"
      data-vp-et-peek-type="<?= h(__('%s taken by')) ?>"
      data-vp-et-peek-back="<?= h(__('Back to %s, taken by')) ?>"
      data-vp-et-peek-fold="<?= h(__('Types this value fails validation'
@@ -210,8 +209,7 @@ $popClass = 'dropdown-menu vp-et-pop'
     <div class="dropdown-divider vp-et-divider" aria-hidden="true"></div>
     <div class="vp-et-foot">
         <div class="vp-et-peek" data-vp-et-peek><?= h(__('Picking a type only'
-            . ' changes which modules are listed below. Nothing is sent'
-            . ' until you press Run.')) ?></div>
+            . ' changes which modules are listed below.')) ?></div>
         <?php if ($typeView['workflow']): ?>
             <div class="vp-et-foot-note vp-et-foot-wf">
                 <i class="fas fa-ban" aria-hidden="true"></i>

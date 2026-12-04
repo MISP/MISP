@@ -1,0 +1,90 @@
+.feed-overlap-scroll {
+    --feed-overlap-row-width: clamp(7.5rem, 27vw, 13rem);
+    max-height: 65vh;
+    max-height: 65dvh;
+    overflow: auto;
+}
+
+.feed-overlap-scroll .table {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.feed-overlap-scroll thead th,
+.feed-overlap-scroll tbody th {
+    position: sticky;
+    background-color: var(--bs-body-bg);
+}
+
+.feed-overlap-scroll thead th {
+    top: 0;
+    z-index: 2;
+}
+
+.feed-overlap-scroll th:first-child {
+    inset-inline-start: 0;
+    width: var(--feed-overlap-row-width);
+    min-width: var(--feed-overlap-row-width);
+    max-width: var(--feed-overlap-row-width);
+    overflow-wrap: anywhere;
+}
+
+.feed-overlap-scroll thead th:first-child {
+    z-index: 3;
+}
+
+.feed-overlap-scroll tbody th {
+    z-index: 1;
+}
+
+.feed-overlap-column-name {
+    min-width: 5rem;
+    max-width: 8rem;
+    margin-inline: auto;
+}
+
+.feed-overlap-column-name,
+.feed-overlap-row-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.feed-overlap-row-name:focus-within {
+    overflow: visible;
+    -webkit-line-clamp: unset;
+}
+
+.feed-overlap-cell {
+    position: relative;
+    isolation: isolate;
+    min-width: 4.25rem;
+    padding: .25rem;
+}
+
+.feed-overlap-cell svg {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--bs-primary-text-emphasis);
+}
+
+.feed-overlap-bar-cell {
+    min-width: 9rem;
+}
+
+.feed-overlap-bar {
+    display: block;
+    width: 100%;
+    max-width: 24rem;
+    height: .45rem;
+    margin-top: .25rem;
+    border-radius: .25rem;
+    color: var(--bs-primary-text-emphasis);
+}

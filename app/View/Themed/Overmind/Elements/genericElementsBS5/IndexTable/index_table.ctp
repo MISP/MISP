@@ -117,8 +117,10 @@ foreach ($data['data'] as $k => $data_row) {
 
 <?php else: ?>
 
-<div class="table-responsive table-scroll">
-    <table id="<?= h($tableId) ?>" class="table table-hover align-middle mb-0 ix-table<?= empty($data['table_class']) ? '' : ' ' . h($data['table_class']) ?>">
+<div class="table-responsive table-scroll" <?php if (!empty($data['scroll_region_label'])): ?>
+     role="region" tabindex="0" aria-label="<?= h($data['scroll_region_label']) ?>"<?php endif; ?>>
+    <table id="<?= h($tableId) ?>" class="table table-hover align-middle mb-0 ix-table<?= empty($data['table_class']) ? '' : ' ' . h($data['table_class']) ?>"
+        <?= $dblclickUrl !== null ? 'data-dblclick-url="' . h($dblclickUrl) . '"' : '' ?>>
 
         <?= $this->element(
             'genericElementsBS5/IndexTable/headers',

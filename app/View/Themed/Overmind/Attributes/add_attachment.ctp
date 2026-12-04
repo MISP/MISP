@@ -165,6 +165,11 @@ echo $this->Form->create('Attribute', [
                                   h-100 w-100 user-select-none mb-0"
                            style="cursor:pointer; border:1px solid var(--misp-check-off-line, #dee2e6);
                                   transition:border-color .15s;">
+                        <?php
+                        // Rendered disabled and enabled by JS, so FormHelper
+                        // leaves it out of the secured field list.
+                        $this->Form->unlockField('Attribute.advanced');
+                        ?>
                         <?= $this->Form->checkbox('advanced', [
                             'id'                   => 'AttributeAdvanced',
                             'checked'              => false,

@@ -9,10 +9,12 @@
  *
  * @var array $data
  */
+$hijacks = array_slice($data['hijacks'], 0, ValueRendererBase::LIST_CAP);
+$ranks = array_slice($data['ranks'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-prefix">
     <?php if (!empty($data['hijacks'])): ?>
-        <?php foreach ($data['hijacks'] as $hijack): ?>
+        <?php foreach ($hijacks as $hijack): ?>
             <div class="vp-rf-block">
                 <div class="vp-rf-head">
                     <span class="vp-rw-verdict vp-rw-v-mal"><?=
@@ -53,6 +55,10 @@
                 <?php endif; ?>
             </div>
         <?php endforeach; ?>
+        <?= $this->element('Values/Renderers/list_cut', array(
+            'listed' => count($hijacks),
+            'total' => count($data['hijacks']),
+        )) ?>
     <?php endif; ?>
 
     <?php if (!empty($data['ranks'])): ?>
@@ -69,7 +75,7 @@
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($data['ranks'] as $rank): ?>
+                <?php foreach ($ranks as $rank): ?>
                     <tr>
                         <td><?= h($rank['at'] === null
                             ? '—' : date('Y-m-d', $rank['at'])) ?></td>
@@ -89,5 +95,9 @@
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <?= $this->element('Values/Renderers/list_cut', array(
+            'listed' => count($ranks),
+            'total' => count($data['ranks']),
+        )) ?>
     <?php endif; ?>
 </div>

@@ -313,9 +313,6 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
     .eo-assessment .eo-card-head { flex-wrap: wrap; row-gap: .5rem; }
     .eo-assessment .eo-btn-label { display: none; }
 }
-.eo-assessment-chips { display: flex; flex-wrap: wrap; gap: .3rem; padding: .65rem 1rem; }
-.eo-assessment-chips + .eo-assessment-thread { border-top: 1px solid var(--bs-border-color); }
-.eo-assessment-chips:not(:has(> :not(.d-none))) { display: none; }
 .eo-assessment .btn-outline-analystData {
     --bs-btn-color: color-mix(in srgb, var(--bs-analystData) 65%, var(--bs-body-color));
     --bs-btn-border-color: color-mix(in srgb, var(--bs-analystData) 65%, var(--bs-body-color));
@@ -401,6 +398,13 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 }
 [data-misp-mode="dark"] .etl { --etl-tile-fg: var(--misp-tone-cyan-fg, #6edff6); }
 .etl-busy .etl-ledger, .etl-busy .etl-window { opacity: .55; transition: opacity .15s ease .15s; }
+/* The ledger fills the screen under the bars pinned on scroll (--etl-pinned,
+   measured by the script); at either end, scrolling carries on to the page. */
+.etl-ledger .tl-ledger {
+    max-height: max(24rem, calc(100vh - var(--etl-pinned, 6.5rem) - 1rem));
+    max-height: max(24rem, calc(100dvh - var(--etl-pinned, 6.5rem) - 1rem));
+    overscroll-behavior-y: auto;
+}
 .etl-notice-error { --etl-notice: var(--bs-danger); }
 .etl-notice .btn-link { font-size: inherit; padding: 0; vertical-align: baseline; }
 @media (max-width: 1440px) {
@@ -419,6 +423,8 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 }
 .etl-basis .ifp-segv-btn > i { font-size: .75rem; }
 .etl-kind .ifp-segv-btn:disabled { opacity: .45; pointer-events: none; }
+.etl-kind .ifp-segv-btn.etl-kind-locked { cursor: default; }
+.etl-kind .ifp-segv-btn > i { font-size: .8rem; }
 .etl-kind .etl-kind-n {
     font-variant-numeric: tabular-nums; opacity: .7; margin-left: .1rem;
 }
@@ -459,6 +465,16 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 .etl-chip-attr {
     color: color-mix(in srgb, var(--misp-timeline-attribute) 42%, var(--bs-body-color));
     background: color-mix(in srgb, var(--misp-timeline-attribute) 15%, transparent);
+}
+.etl-chip-analyst {
+    display: inline-flex; align-items: center; gap: .25rem;
+    color: color-mix(in srgb, var(--misp-timeline-analyst) 72%, var(--bs-body-color));
+    background: color-mix(in srgb, var(--misp-timeline-analyst) 13%, transparent);
+}
+.etl-chip-analyst > i { font-size: .7rem; }
+.etl-ov-key {
+    display: inline-block; width: .6rem; height: .6rem; margin-right: .3rem;
+    border-radius: 1px; background: var(--misp-timeline-analyst); vertical-align: -.05rem;
 }
 .etl-chip-obj {
     color: color-mix(in srgb, var(--misp-timeline-object) 80%, var(--bs-body-color));

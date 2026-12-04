@@ -48,10 +48,8 @@ App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
  * ## What is stored, and what is not
  *
  * The shaped run, post-cap and pre-chips. Post-cap because
- * `ValueIntelligence::ENRICHMENT_ELEMENT_CAP` already bounds a result at
- * 200 elements while preserving `total`, and that cap is the
- * difference between a bounded row and the 1,374 objects
- * `circl_passivedns` returns for `8.8.8.8`. Pre-chips because
+ * `ValueIntelligence::ENRICHMENT_KEEP_CAP` bounds a result at 2,000
+ * elements while preserving `total`. Pre-chips because
  * `enrichmentKnown()` answers *"already in MISP **and** you can see
  * it"* about the database as it is right now, and a frozen answer
  * becomes an answer about the database an hour ago.

@@ -8,6 +8,7 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ViewTemplateHarness.php';
+require_once __DIR__ . '/../Model/ValueRenderers/ValueRendererBase.php';
 
 class ValueRendererLinkTest extends TestCase
 {

@@ -13,7 +13,8 @@
  * stores /32 as the address and compresses IPv6, so those spellings are made
  * by pointing an attribute at an interned value.
  *
- * Every test runs in a transaction that is rolled back. Skipped unless
+ * Every test runs in a transaction that is rolled back, the fixture events
+ * and the acting admin included. Skipped unless
  * ATTRIBUTE_VALUE_DB_TESTS is set, and it boots the real application, so it
  * must run on its own:
  *     ATTRIBUTE_VALUE_DB_TESTS=1 ./app/Vendor/bin/phpunit app/Test/AttributeValueCidrSearchDbTest.php
@@ -44,6 +45,9 @@ class AttributeValueCidrSearchDbTest extends TestCase
 
     /** @var array */
     private $user;
+
+    /** @var DbFixture */
+    private $fixture;
 
     /** @var string the first three octets of the IPv4 block */
     private $b;
@@ -77,6 +81,7 @@ class AttributeValueCidrSearchDbTest extends TestCase
             }
             require_once __DIR__ . '/OracleBootstrap.php';
             require_once __DIR__ . '/AttributeValueTextSupport.php';
+            require_once __DIR__ . '/DbFixtureSupport.php';
             App::uses('ClassRegistry', 'Utility');
             App::uses('AttributeValue', 'Model');
             App::uses('CakeText', 'Utility');
@@ -95,7 +100,8 @@ class AttributeValueCidrSearchDbTest extends TestCase
         $this->cachedMethods = $this->db->cacheMethods;
         $this->fullDebug = $this->db->fullDebug;
         $this->db->begin();
-        $this->user = ClassRegistry::init('User')->getAuthUser(1);
+        $this->fixture = new DbFixture();
+        $this->user = $this->fixture->admin();
         // The analyst data behaviour reads the request's user from here
         $this->currentUserId = Configure::read('CurrentUserId');
         Configure::write('CurrentUserId', $this->user['id']);
@@ -105,11 +111,10 @@ class AttributeValueCidrSearchDbTest extends TestCase
         $this->p = substr($this->freeBlock(function () {
             return vsprintf('2001:db8:%x:%x::/64', [random_int(4096, 65535), random_int(4096, 65535)]);
         }), 0, -5);
-        $this->events = array_map('intval', $this->event->find('column', [
-            'order' => ['Event.id' => 'ASC'],
-            'fields' => ['Event.id'],
-            'limit' => 3,
-        ]));
+        $this->events = [];
+        for ($i = 0; $i < 3; $i++) {
+            $this->events[] = $this->fixture->event($this->user)['id'];
+        }
         $this->createFixture();
         $this->db->fullDebug = true;
     }
@@ -550,11 +555,7 @@ class AttributeValueCidrSearchDbTest extends TestCase
         $this->assertSame([$second, $third], $this->eventIds(['value_cidr' => "$b.128/25"]));
 
         // A negation keeps an event without attributes
-        $this->exec(sprintf(
-            "INSERT INTO events (org_id, orgc_id, user_id, date, info, uuid, analysis, sharing_group_id, threat_level_id, distribution) VALUES (1, 1, 1, CURDATE(), 'cidr-search', '%s', 0, 0, 4, 0)",
-            CakeText::uuid()
-        ));
-        $empty = (int)$this->exec('SELECT LAST_INSERT_ID() AS id')[0]['id'];
+        $empty = $this->fixture->event($this->user)['id'];
         $this->assertSame([$first, $empty], $this->eventIds(['eventid' => array_merge($this->events, [$empty]), 'value_cidr' => "!$b.128/25"]));
         $this->assertSame([$second], $this->eventIds(['eventid' => array_merge($this->events, [$empty]), 'value_cidr' => ['OR' => ["$b.200"], 'NOT' => ["$p::/64"]]]));
     }

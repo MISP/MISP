@@ -54,8 +54,8 @@ $hiddenColumns = array_values(array_diff($possible, $columns ?? []));
 
 /*
  * The chooser, in the order it lists them: column key => setting name in
- * `event_index_hide_columns`, label, icon. Reports, sightings, proposals
- * and discussions are parts of the extras column.
+ * `event_index_hide_columns`, label, icon. Reports, sightings and proposals
+ * are parts of the extras column.
  */
 $chooser = [
     'owner' => ['owner_org', __('Owner org'), ''],
@@ -67,7 +67,6 @@ $chooser = [
     'reps' => ['report_count', __('Reports'), '<i class="misp-icon misp-icon-report misp-simple text-report"></i>'],
     'sight' => ['sightings', __('Sightings'), '<i class="misp-icon misp-icon-sighting misp-simple text-sighting"></i>'],
     'prop' => ['proposals', __('Proposals'), '<i class="fas fa-comment-medical"></i>'],
-    'disc' => ['discussion', __('Discussions'), '<i class="fas fa-comments"></i>'],
     'changed' => ['timestamp', __('Last change'), '<i class="fas fa-pen"></i>'],
     'pub' => ['publish_timestamp', __('Published at'), '<i class="fas fa-upload"></i>'],
 ];
@@ -196,8 +195,8 @@ $fields = [
     $count('corr', 'correlations', 'correlations', '<i class="fas fa-link text-correlation"></i>', __('Correlations')),
     $col('extras', [
         'element' => 'event_extras',
-        'header_html' => '<span class="te-hicon te-hx"><i class="misp-icon misp-icon-analyst-graph misp-simple text-analystGraph"></i><i class="misp-icon misp-icon-report misp-simple text-report"></i><i class="misp-icon misp-icon-sighting misp-simple text-sighting"></i><i class="fas fa-comments"></i></span>',
-        'header_title' => __('Saved graphs, reports, sightings, proposals and discussions, when there are any'),
+        'header_html' => '<span class="te-hicon te-hx"><i class="misp-icon misp-icon-analyst-graph misp-simple text-analystGraph"></i><i class="misp-icon misp-icon-report misp-simple text-report"></i><i class="misp-icon misp-icon-sighting misp-simple text-sighting"></i><i class="fas fa-comment-medical"></i></span>',
+        'header_title' => __('Saved graphs, reports, sightings and proposals, when there are any'),
     ]),
     $col('ext', [
         'name' => __('Extension'),

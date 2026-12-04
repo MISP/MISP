@@ -217,16 +217,6 @@
             });
     }
 
-    // The same, as plain text: for a label another script writes
-    function plain(template, args) {
-        var next = 0;
-        return String(template).replace(/%(?:(\d+)\$)?d/g,
-            function (whole, position) {
-                var index = position ? parseInt(position, 10) - 1 : next++;
-                return String(args[index]);
-            });
-    }
-
     function rank(lean) {
         return ORDER[lean] === undefined ? ORDER.none : ORDER[lean];
     }
@@ -263,12 +253,9 @@
         this.note = root.querySelector('[data-vi-sortnote]');
         this.blank = root.querySelector('[data-vi-empty]');
         this.done = root.querySelector('[data-vi-done]');
-        this.handover = root.querySelector('[data-vi-handover]');
-        this.handoff = this.done
-            ? this.done.querySelector('[data-vi-handoff]') : null;
-        this.handed = this.done
-            ? this.done.querySelector('[data-vi-handed]') : null;
-        this.carry = 'opened';
+        this.bar = root.querySelector('[data-vi-batchbar]');
+        // The reader's pick of values to take; null follows the work.
+        this.carry = null;
         this.token = tokenFor();
         this.rows = [];
         Array.prototype.forEach.call(
@@ -383,21 +370,17 @@
     };
 
     /*
-     * The hand-over: the values opened, or the whole batch, into a
-     * workspace. The adding is the add control's (IntelGraphActions);
-     * this page only says which values.
+     * The hand-over: the whole batch, what is left once the dismissed are
+     * out, or the values opened, into a workspace or a collection, at any
+     * point of the review. The adding is the add control's
+     * (IntelGraphActions); this page only says which values.
      */
     Work.prototype.bindHandOver = function () {
         var self = this;
-        if (this.handover || this.handoff) {
-            document.addEventListener('intel-graph:active', function () {
-                self.paint();
-            });
-        }
-        if (!this.handoff) {
+        if (!this.bar) {
             return;
         }
-        this.handoff.querySelectorAll('[data-vi-carry]').forEach(
+        this.bar.querySelectorAll('[data-vi-carry]').forEach(
             function (button) {
                 button.addEventListener('click', function () {
                     self.carry = button.getAttribute('data-vi-carry');
@@ -405,120 +388,85 @@
                 });
             }
         );
-        var start = this.handoff.querySelector('[data-vi-start]');
-        start.addEventListener('click', function () {
-            if (window.IntelGraphActions) {
-                window.IntelGraphActions.newWith(self.carried(), start);
-            }
-        });
-        var add = this.handoff.querySelector('[data-vi-add-ws]');
-        add.addEventListener('click', function () {
-            if (!window.IntelGraphActions) {
-                return;
-            }
-            add.disabled = true;
-            window.IntelGraphActions.add(self.carried(), add).then(
-                function (out) {
-                    add.disabled = false;
-                    self.sayHanded(out && out.report);
-                }
-            );
+        window.addEventListener('resize', function () {
+            self.roomForBar();
         });
     };
 
-    // What the hand-over takes: nothing opened leaves the whole batch.
-    Work.prototype.carrying = function () {
-        var opened = this.rows.some(function (row) {
+    function carries(which, row) {
+        if (which === 'opened') {
             return row.state === 'opened';
-        });
-        return opened ? this.carry : 'all';
+        }
+        if (which === 'kept') {
+            return row.state !== 'cleared';
+        }
+        return true;
+    }
+
+    /*
+     * What the hand-over takes: the reader's pick while it holds anything,
+     * otherwise all of it, less the dismissed once there are some.
+     */
+    Work.prototype.carrying = function (opened, cleared) {
+        if (this.carry === 'opened' && opened > 0) {
+            return 'opened';
+        }
+        if (this.carry === 'kept' && cleared > 0) {
+            return 'kept';
+        }
+        if (this.carry === 'all') {
+            return 'all';
+        }
+        return cleared > 0 ? 'kept' : 'all';
     };
 
     // The values a hand-over takes, as the add control takes them.
     Work.prototype.carried = function (which) {
-        var all = (which || this.carrying()) === 'all';
         return this.rows.filter(function (row) {
-            return all || row.state === 'opened';
+            return carries(which, row);
         }).map(function (row) {
             return { type: 'Value', value: row.value, label: row.value };
         });
     };
 
-    Work.prototype.handOver = function (opened) {
-        var actions = window.IntelGraphActions;
-        var workspace = window.IntelGraph && window.IntelGraph.active();
-        if (this.handover) {
-            var h = this.handover;
-            var count = this.rows.length;
-            var some = opened > 0;
-            h.hidden = !actions || count === 0;
-            var main = h.querySelector('[data-intel-graph-add]');
-            var label = h.querySelector('.ig-add-lbl');
-            if (main) {
-                main.setAttribute('data-intel-graph-add', JSON.stringify(
-                    this.carried(some ? 'opened' : 'all')));
-                main.setAttribute('data-intel-graph-set', plain(
-                    h.getAttribute(some ? 'data-vi-set' : 'data-vi-set-all'),
-                    [some ? opened : count]));
-                if (some) {
-                    main.setAttribute('data-intel-graph-alt', JSON.stringify([{
-                        label: plain(h.getAttribute('data-vi-set-all'), [count]),
-                        items: this.carried('all')
-                    }]));
-                } else {
-                    main.removeAttribute('data-intel-graph-alt');
-                }
-            }
-            if (label) {
-                label.innerHTML = fill(
-                    h.getAttribute(some ? 'data-vi-tpl' : 'data-vi-tpl-all'),
-                    [some ? opened : count]);
-            }
-        }
-        if (!this.handoff) {
+    Work.prototype.handOver = function (opened, cleared) {
+        if (!this.bar) {
             return;
         }
-        this.handoff.hidden = !actions;
-        var carry = this.carrying();
         var total = this.rows.length;
-        var n = carry === 'all' ? total : opened;
-        this.handoff.querySelectorAll('[data-vi-carry]').forEach(
-            function (b) {
-                var which = b.getAttribute('data-vi-carry');
-                b.setAttribute('aria-pressed', String(which === carry));
-                b.disabled = which === 'opened' && opened === 0;
-                b.innerHTML = fill(b.getAttribute('data-vi-tpl'),
-                    [which === 'all' ? total : opened]);
-            }
-        );
-        var tpl = carry === 'all' ? 'data-vi-tpl-all' : 'data-vi-tpl';
-        var start = this.handoff.querySelector('[data-vi-start]');
-        start.innerHTML = fill(start.getAttribute(tpl), [n]);
-        var add = this.handoff.querySelector('[data-vi-add-ws]');
-        add.hidden = !workspace;
-        if (workspace) {
-            add.innerHTML = fill(add.getAttribute(tpl), [n])
-                + ' <span class="vi-ws-name">'
-                + esc(workspace.Collection.name) + '</span>';
+        var shown = !!window.IntelGraphActions && total > 0;
+        var wasShown = !this.bar.hidden;
+        this.bar.hidden = !shown;
+        if (!shown) {
+            return;
+        }
+        var carry = this.carrying(opened, cleared);
+        var sizes = { all: total, kept: total - cleared, opened: opened };
+        this.bar.querySelectorAll('[data-vi-carry]').forEach(function (b) {
+            var which = b.getAttribute('data-vi-carry');
+            b.setAttribute('aria-pressed', String(which === carry));
+            b.disabled = which === 'opened' ? opened === 0
+                : which === 'kept' && cleared === 0;
+            b.innerHTML = fill(b.getAttribute('data-vi-tpl'), [sizes[which]]);
+        });
+        var main = this.bar.querySelector('[data-intel-graph-add]');
+        if (main) {
+            main.setAttribute('data-intel-graph-add',
+                JSON.stringify(this.carried(carry)));
+        }
+        if (!wasShown) {
+            this.roomForBar();
         }
     };
 
-    // What an add to the workspace did, said under the offer.
-    Work.prototype.sayHanded = function (report) {
-        if (!this.handed || !report) {
+    // The bar's height, for the room the page keeps clear under it.
+    Work.prototype.roomForBar = function () {
+        if (!this.bar || this.bar.hidden || !this.root.isConnected) {
             return;
         }
-        var added = (report.added || []).length;
-        var present = (report.present || []).length;
-        var refused = (report.refused || []).length;
-        var text = fill(this.handed.getAttribute('data-vi-tpl'),
-            [added, present]);
-        if (refused) {
-            text += ' ' + fill(
-                this.handed.getAttribute('data-vi-refused'), [refused]);
-        }
-        this.handed.innerHTML = text;
-        this.handed.hidden = false;
+        var page = this.root.closest('.vi-page') || this.root;
+        page.style.setProperty('--vi-batchbar-h',
+            this.bar.offsetHeight + 'px');
     };
 
     Work.prototype.rowOf = function (node) {
@@ -721,7 +669,7 @@
         this.counts(opened, cleared);
         this.sortNote(here, waiting);
         this.band(opened, cleared);
-        this.handOver(opened);
+        this.handOver(opened, cleared);
     };
 
     Work.prototype.reorder = function (order) {

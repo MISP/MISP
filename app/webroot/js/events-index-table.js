@@ -42,7 +42,7 @@
         { k: 'changed', w: 92, narrow: 84, opt: 'timestamp' },
         { k: 'act', w: 40, narrow: 36 }
     ];
-    var SUBS = ['report_count', 'sightings', 'proposals', 'discussion'];
+    var SUBS = ['report_count', 'sightings', 'proposals'];
     var COL = {};
     COLS.forEach(function (c) { COL[c.k] = c; });
     var LANES = ['attrib', 'behav', 'classif'];

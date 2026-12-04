@@ -15,6 +15,7 @@
         var d = bar.dataset;
         var storeKey = 'vp-ne-picks:' + d.key;
         var toasts = document.querySelector('.vp-ne-toasts');
+        var max = parseInt(d.max, 10) || Infinity;
         var picks = load();
 
         function load() {
@@ -37,6 +38,7 @@
                 }
             } catch (e) { /* storage unavailable: picks last as long as the page */ }
             paint();
+            document.dispatchEvent(new CustomEvent('vp-ne-change'));
         }
 
         function indexOf(fp) {
@@ -53,8 +55,37 @@
             return String(str).replace(/%s/g, function () { return args.length ? String(args.shift()) : ''; });
         }
 
-        function paintRow(row) {
-            var on = indexOf(row.getAttribute('data-vp-ne-fp')) !== -1;
+        function pickedSet() {
+            var set = Object.create(null);
+            picks.forEach(function (p) { set[p.fp] = true; });
+            return set;
+        }
+
+        // What a collection takes for the row, as IntelGraph.add() takes it.
+        function itemOf(row) {
+            try {
+                var item = JSON.parse(row.getAttribute('data-vp-ne-item') || 'null');
+                return item && typeof item === 'object' ? item : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function entry(row) {
+            var pick = {
+                fp: row.getAttribute('data-vp-ne-fp'),
+                module: row.getAttribute('data-vp-ne-module'),
+                type: row.getAttribute('data-vp-ne-type')
+            };
+            var item = itemOf(row);
+            if (item) {
+                pick.item = item;
+            }
+            return pick;
+        }
+
+        function paintRow(row, set) {
+            var on = set[row.getAttribute('data-vp-ne-fp')] === true;
             row.classList.toggle('vp-ne-is-picked', on);
             var btn = row.querySelector('[data-vp-ne-pick]');
             if (!btn) {
@@ -78,28 +109,137 @@
             return !!(pane && pane.classList.contains('active'));
         }
 
+        /*
+         * Findings picked from the list arrive without the item a collection
+         * takes, since the list ships rows rather than objects: read those
+         * from the stored answers, a hundred fingerprints a request.
+         */
+        var asked = Object.create(null);
+        // What the store answered, kept: a row unpicked and picked again reuses it.
+        var resolved = Object.create(null);
+        var resolving = null;
+        function fromResolved() {
+            var changed = false;
+            picks.forEach(function (p) {
+                if (!p.item && resolved[p.fp]) {
+                    p.item = resolved[p.fp];
+                    changed = true;
+                }
+            });
+            return changed;
+        }
+
+        function resolveItems() {
+            var host = document.querySelector('[data-vp-ef-items]');
+            if (resolving !== null || !host || !bar.querySelector('[data-intel-graph-split]')) {
+                return;
+            }
+            var missing = picks.filter(function (p) { return !p.item && !asked[p.fp]; })
+                .map(function (p) { return p.fp; });
+            if (!missing.length) {
+                return;
+            }
+            resolving = window.setTimeout(function () {
+                var url = host.getAttribute('data-vp-ef-items');
+                var chunks = [];
+                for (var i = 0; i < missing.length; i += 100) {
+                    chunks.push(missing.slice(i, i + 100));
+                }
+                missing.forEach(function (fp) { asked[fp] = true; });
+                Promise.all(chunks.map(function (chunk) {
+                    var query = chunk.map(function (fp) { return 'fp[]=' + encodeURIComponent(fp); }).join('&');
+                    return fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + query, {
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                    }).then(function (response) {
+                        return response.ok ? response.json() : {};
+                    }).catch(function () { return {}; });
+                })).then(function (answers) {
+                    resolving = null;
+                    answers.forEach(function (answer) {
+                        var items = answer && answer.items ? answer.items : {};
+                        Object.keys(items).forEach(function (fp) { resolved[fp] = items[fp]; });
+                    });
+                    if (fromResolved()) {
+                        save();
+                    } else {
+                        // Anything picked while the answer was out is asked now.
+                        resolveItems();
+                    }
+                });
+            }, 250);
+        }
+
+        // As an index's bulk bar does: the add control carries the picks, hidden while none can go.
+        function paintCollect() {
+            var group = bar.querySelector('[data-intel-graph-split]');
+            if (!group) {
+                return;
+            }
+            var items = picks.map(function (p) { return p.item; }).filter(Boolean);
+            group.classList.toggle('d-none', !window.IntelGraphActions || items.length === 0);
+            var main = group.querySelector('[data-intel-graph-add]');
+            if (main) {
+                main.setAttribute('data-intel-graph-add', JSON.stringify(items));
+            }
+        }
+
         function paint() {
-            document.querySelectorAll('[data-vp-ne-fp]').forEach(paintRow);
+            var set = pickedSet();
+            var bare = Object.create(null);
+            picks.forEach(function (p) {
+                if (!p.item) {
+                    bare[p.fp] = p;
+                }
+            });
+            document.querySelectorAll('[data-vp-ne-fp]').forEach(function (row) {
+                var pick = bare[row.getAttribute('data-vp-ne-fp')];
+                if (pick && !pick.item) {
+                    pick.item = itemOf(row) || undefined;
+                }
+                paintRow(row, set);
+            });
+            fromResolved();
+            paintCollect();
+            resolveItems();
             var modules = {};
             picks.forEach(function (p) { modules[p.module] = true; });
             var nModules = Object.keys(modules).length;
             bar.querySelector('[data-vp-ne-count]').textContent =
                 fmt(picks.length === 1 ? d.findingsOne : d.findingsMany, picks.length) + ' '
-                + fmt(nModules === 1 ? d.modulesOne : d.modulesMany, nModules);
+                + fmt(nModules === 1 ? d.modulesOne : d.modulesMany, nModules)
+                + (picks.length >= max ? ' · ' + fmt(d.limit, max) : '');
             var on = picks.length > 0 && enrichmentShown();
             bar.classList.toggle('vp-ne-bar-on', on);
             document.body.classList.toggle('vp-ne-bar-shown', on);
         }
 
+        // The page keeps room under its content for the bar, as tall as the bar is.
+        function reserve() {
+            document.body.style.setProperty('--vp-ne-bar-h', bar.offsetHeight + 'px');
+        }
+        if (window.ResizeObserver) {
+            new ResizeObserver(reserve).observe(bar);
+        }
+        reserve();
+
         var pending = null;
-        new MutationObserver(function () {
+        function schedule() {
             if (pending === null) {
                 pending = window.requestAnimationFrame(function () {
                     pending = null;
                     paint();
                 });
             }
-        }).observe(document.body, { childList: true, subtree: true });
+        }
+        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('load', schedule);
+        // A result's filter hides rows by class, which the observer above does not see.
+        document.addEventListener('input', function (e) {
+            if (e.target.matches('[data-vp-e-filter]')) {
+                schedule();
+            }
+        });
         document.addEventListener('shown.bs.tab', paint);
         var pane = document.getElementById('tab-enrichment');
         if (pane) {
@@ -109,7 +249,9 @@
         function openDialog() {
             var body = new FormData();
             body.append('data[_Token][key]', d.token);
-            body.append('data[picks]', JSON.stringify(picks));
+            body.append('data[picks]', JSON.stringify(picks.map(function (p) {
+                return { fp: p.fp, module: p.module, type: p.type };
+            })));
             openModalPostChained(d.url, body, 'xl');
         }
 
@@ -122,12 +264,11 @@
                 if (!row) {
                     return;
                 }
-                var fp = row.getAttribute('data-vp-ne-fp');
-                var at = indexOf(fp);
-                if (at === -1) {
-                    picks.push({ fp: fp, module: row.getAttribute('data-vp-ne-module'), type: row.getAttribute('data-vp-ne-type') });
-                } else {
+                var at = indexOf(row.getAttribute('data-vp-ne-fp'));
+                if (at !== -1) {
                     picks.splice(at, 1);
+                } else if (picks.length < max) {
+                    picks.push(entry(row));
                 }
                 save();
                 return;
@@ -283,6 +424,30 @@
             toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
             bootstrap.Toast.getOrCreateInstance(toast, { delay: 9000 }).show();
         }
+
+        window.VP = window.VP || {};
+        window.VP.newEvent = {
+            max: max,
+            count: function () { return picks.length; },
+            picked: pickedSet,
+            // [{fp, module, type}], kept up to what one event takes.
+            add: function (list) {
+                var set = pickedSet();
+                list.forEach(function (p) {
+                    if (p && p.fp && !set[p.fp] && picks.length < max) {
+                        picks.push({ fp: p.fp, module: p.module, type: p.type });
+                        set[p.fp] = true;
+                    }
+                });
+                save();
+            },
+            remove: function (fps) {
+                var drop = Object.create(null);
+                fps.forEach(function (fp) { drop[fp] = true; });
+                picks = picks.filter(function (p) { return !drop[p.fp]; });
+                save();
+            }
+        };
 
         paint();
     }

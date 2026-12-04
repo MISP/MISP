@@ -15,9 +15,10 @@
  *
  * @var array $data
  */
+$captures = array_slice($data['captures'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-cap">
-    <?php foreach ($data['captures'] as $capture): ?>
+    <?php foreach ($captures as $capture): ?>
         <div class="vp-rf-block">
             <div class="vp-rf-head">
                 <?php if ($capture['url'] !== null
@@ -57,4 +58,8 @@
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($captures),
+        'total' => count($data['captures']),
+    )) ?>
 </div>

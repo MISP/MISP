@@ -42,7 +42,8 @@
     // The record types the collection modal takes, and what it calls them.
     var MODAL_TYPES = { Event: 'Event', Attribute: 'Attribute', Object: 'Object', GalaxyCluster: 'GalaxyCluster', Value: 'AttributeValue' };
     var NOUNS = { Event: ['event', 'events'], Attribute: ['attribute', 'attributes'], Object: ['object', 'objects'],
-                  GalaxyCluster: ['galaxy cluster', 'galaxy clusters'], Value: ['value', 'values'] };
+                  GalaxyCluster: ['galaxy cluster', 'galaxy clusters'], Value: ['value', 'values'],
+                  StandaloneObject: ['object', 'objects'] };
 
     function IG() { return window.IntelGraph; }
     function lower(s) { return String(s || '').toLowerCase(); }

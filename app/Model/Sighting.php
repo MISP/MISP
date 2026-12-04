@@ -413,6 +413,9 @@ class Sighting extends AppModel
             ],
             'order' => 'Sighting.id'
         ]);
+        if ($user['Role']['perm_site_admin']) {
+            return $sightings;
+        }
         foreach ($sightings as $k => $sighting) {
             $attribute = $attributesKeyed[$sighting['Sighting']['attribute_id']];
             $ownEvent = $attribute['Event']['org_id'] == $userOrgId;
@@ -1197,12 +1200,13 @@ class Sighting extends AppModel
             if (!is_array($filters['org_id'])) {
                 $filters['org_id'] = array($filters['org_id']);
             }
-            foreach ($filters['org_id'] as $k => $org_id) {
+            foreach ($filters['org_id'] as $org_id) {
                 $negation = false;
                 if (is_string($org_id) && $org_id[0] === '!') {
                     $negation = true;
                     $org_id = substr($org_id, 1);
                 }
+                $temp = -1;
                 if (Validation::uuid($org_id)) {
                     $org = $this->Organisation->find('first', array(
                         'conditions' => array('Organisation.uuid' => $org_id),
@@ -1212,8 +1216,10 @@ class Sighting extends AppModel
                     if (!empty($org)) {
                         $temp = $org['Organisation']['id'];
                     }
+                } elseif (is_numeric($org_id)) {
+                    $temp = (int)$org_id;
                 }
-                if (!$this->orgFilterAllowed($user, $temp ?? null)) {
+                if (!$this->orgFilterAllowed($user, $temp)) {
                     if ($negation) {
                         continue;
                     }

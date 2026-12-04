@@ -17,13 +17,18 @@
  *   enrichmentEnabled  bool   Plugin.Enrichment_services_enable
  *   cortexEnabled      bool   Plugin.Cortex_services_enable
  *
- * Read from the view: $baseurl, $me.
+ * Read from the view: $baseurl, $me, $extensionEvents.
  */
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 
 $attrId = (int)$attr['id'];
 $attrDeleted = !empty($attr['deleted']);
 $attrValue = (string)($attr['value'] ?? '');
+// An event the user may not modify is enriched into their organisation's
+// extension of it, so adding is enough; Extended view names its events.
+$mayEnrich = !empty($canEdit) || !empty($me['Role']['perm_add']);
+$merged = array_keys($extensionEvents ?? []);
+$enrichSuffix = count($merged) > 1 ? '/extendedIds:' . implode(',', array_map('intval', $merged)) : '';
 ?>
 <div class="dropdown">
     <button
@@ -95,12 +100,12 @@ $attrValue = (string)($attr['value'] ?? '');
             </a>
         </li>
         <?php endif; ?>
-        <?php if ($canEdit && !empty($enrichmentEnabled) && !$attrDeleted): ?>
+        <?php if ($mayEnrich && !empty($enrichmentEnabled) && !$attrDeleted): ?>
         <li><hr class="dropdown-divider"></li>
         <li>
             <a class="dropdown-item justify-content-start"
                href="#"
-               onclick="event.preventDefault(); openModal('<?= $baseurl ?>/events/queryEnrichment/<?= $attrId ?>/0/Enrichment/Attribute');">
+               onclick="event.preventDefault(); openModal('<?= $baseurl ?>/events/queryEnrichment/<?= $attrId ?>/0/Enrichment/Attribute<?= h($enrichSuffix) ?>');">
                 <i class="fas fa-wand-magic-sparkles text-enrichment me-2"></i>
                 <?= __('Enrich') ?>
             </a>

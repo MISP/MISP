@@ -15,9 +15,10 @@ if ($this->Acl->canAccess('feeds', 'searchCaches')) {
 if ($this->Acl->canAccess('feeds', 'compareFeeds')) {
     $headerActions[] = [
         'type' => 'navigate',
-        'label' => __('Feed overlap analysis matrix'),
+        'label' => __('Feed overlap analysis'),
         'icon' => 'table-cells',
         'url' => $baseurl . '/feeds/compareFeeds',
+        'standalone' => true,
     ];
 }
 $headerActions[] = [
@@ -48,6 +49,13 @@ if ($isSiteAdmin) {
                 'confirm' => __('Add the feed definitions shipped with MISP? Existing feeds are left untouched.'),
             ],
             ['type' => 'divider'],
+            [
+                'type' => 'modal',
+                'label' => __('Enable caching for all feeds'),
+                'icon' => 'toggle-on',
+                'url' => $baseurl . '/feeds/toggleSelected/1/1/all',
+                'size' => 'md',
+            ],
             [
                 'type' => 'action',
                 'label' => __('Cache all feeds'),

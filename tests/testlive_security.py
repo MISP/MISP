@@ -1782,6 +1782,42 @@ class TestSecurity(unittest.TestCase):
         }
 
 
+def ensure_default_galaxies(admin: PyMISP):
+    """MISP's default galaxies, which `cake Admin updateJSON` loads; loaded here when they are missing."""
+    found = send(admin, "POST", "galaxy_clusters/restSearch", {"returnFormat": "json", "limit": 1, "default": True})
+    if not (found.get("response") if isinstance(found, dict) else found):
+        check_response(admin.update_galaxies())
+
+
+def use_taxonomy(cls, admin: PyMISP, namespace: str):
+    """Enables a taxonomy and its tags for a test class; afterwards the taxonomy, which of its
+    tags are hidden and which tags exist are as they were."""
+    def find():
+        found = [t for t in admin.taxonomies(pythonify=True) if t.namespace == namespace]
+        return next((t for t in found if t.enabled), found[0] if found else None)
+    taxonomy = find()
+    if taxonomy is None:
+        check_response(admin.update_taxonomies())
+        taxonomy = find()
+    assert taxonomy is not None, f"no {namespace} taxonomy on this instance"
+    enabled = bool(taxonomy.enabled)
+    hidden = {tag.id: bool(tag.hide_tag) for tag in admin.search_tags(f"{namespace}:", pythonify=True)}
+
+    def restore():
+        if not enabled:
+            admin.disable_taxonomy(taxonomy)
+        for tag in admin.search_tags(f"{namespace}:", pythonify=True):
+            if tag.id not in hidden:
+                admin.delete_tag(tag)
+            elif bool(tag.hide_tag) != hidden[tag.id]:
+                tag.hide_tag = hidden[tag.id]
+                admin.update_tag(tag)
+    cls.addClassCleanup(restore)
+    if not enabled:
+        check_response(admin.enable_taxonomy(taxonomy))
+    check_response(admin.enable_taxonomy_tags(taxonomy))
+
+
 def check_offset(test: unittest.TestCase, token: str, path: str, body: dict, row_ids) -> list:
     """restSearch's `offset` on one endpoint: body selects at least two rows the token can see,
     row_ids turns a reply into its row ids in order. Returns every row, as the reference."""
@@ -2861,6 +2897,7 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        ensure_default_galaxies(admin)
         cls.marker = "mqg" + random()
         cls.meta_key = f"{cls.marker} note.x"
         cls.created = {"clusters": [], "galaxies": [], "keys": [], "users": [], "sgs": [], "roles": []}
@@ -3818,6 +3855,7 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        ensure_default_galaxies(admin)
         cls.marker = "mqc" + random()
         cls.created = {"collections": [], "notes": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -4150,6 +4188,7 @@ class TestComplexTagQueryAcl(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
         check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
+        use_taxonomy(cls, admin, "tlp")
         cls.marker = "mqt" + random()
         cls.created = {"tags": [], "events": [], "users": [], "roles": [], "keys": [], "settings": []}
         cls.org = None

@@ -17,7 +17,7 @@
  * A soft-deleted object offers only Restore and Delete permanently, and no
  * menu at all to whoever may not modify its event.
  *
- * Read from the view: $baseurl, $me.
+ * Read from the view: $baseurl, $me, $extensionEvents.
  */
 $objId = (int)$object['id'];
 $uuid = (string)($object['uuid'] ?? '');
@@ -26,7 +26,12 @@ $canEdit = !empty($canEdit);
 $mayGraph = !empty($mayGraph);
 $editUrl = $baseurl . '/objects/edit/' . $objId;
 $deleteUrl = $baseurl . '/objects/delete/' . $objId . ($isDeleted ? '/true' : '');
-$enrichUrl = $baseurl . '/events/queryEnrichment/' . $objId . '/0/Enrichment/Object';
+// An event the user may not modify is enriched into their organisation's
+// extension of it, so adding is enough; Extended view names its events.
+$mayEnrich = $canEdit || !empty($me['Role']['perm_add']);
+$merged = array_keys($extensionEvents ?? []);
+$enrichUrl = $baseurl . '/events/queryEnrichment/' . $objId . '/0/Enrichment/Object'
+    . (count($merged) > 1 ? '/extendedIds:' . implode(',', array_map('intval', $merged)) : '');
 $restoreUrl = $baseurl . '/objects/restore/' . $objId;
 if ($isDeleted && !$canEdit) {
     return;
@@ -83,7 +88,7 @@ if ($isDeleted && !$canEdit) {
                 </a>
             </li>
             <?php endif; ?>
-            <?php if ($canEdit && !empty($enrichmentEnabled)): ?>
+            <?php if ($mayEnrich && !empty($enrichmentEnabled)): ?>
             <li><hr class="dropdown-divider"></li>
             <li>
                 <a class="dropdown-item justify-content-start" href="<?= $enrichUrl ?>"

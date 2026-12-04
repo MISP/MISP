@@ -158,7 +158,8 @@ class EnrichmentRegistrationAge extends ValueSignalBase
         if (empty($runs) || empty($firstReport) || $value === '') {
             return null;
         }
-        $drawn = ValueRendererTool::drawFor($runs);
+        $drawn = ValueRendererTool::drawFor($runs, array(),
+            array('registration'));
         if (empty($drawn['registration']['data']['records'])) {
             return null;
         }
