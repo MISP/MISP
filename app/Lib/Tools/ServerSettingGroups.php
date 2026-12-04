@@ -455,7 +455,6 @@ class ServerSettingGroups
                 'icon' => 'key',
                 'accent' => '#198754',
                 'settings' => array(
-                    'Security.advanced_authkeys',
                     'Security.advanced_authkeys_validity',
                     'Security.mandate_ip_allowlist_advanced_authkeys',
                     'Security.api_key_quick_lookup',
@@ -777,7 +776,6 @@ class ServerSettingGroups
             'MISP.background_jobs' => __('Background jobs'),
             'MISP.default_event_distribution' => __('Default event distribution'),
             'MISP.language' => __('Interface language'),
-            'Security.advanced_authkeys' => __('Advanced auth keys'),
             'Security.password_policy_length' => __('Minimum password length'),
             'GnuPG.email' => __('Signing key e-mail'),
             'Plugin.Enrichment_services_enable' => __('Enrichment services'),

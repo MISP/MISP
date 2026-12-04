@@ -1676,27 +1676,6 @@ class AdminShell extends AppShell
         $this->Server->updateDatabase($script);
     }
 
-    public function getAuthkey()
-    {
-        if (Configure::read("Security.advanced_authkeys")) {
-            $this->error('Advanced authkeys enabled, it is not possible to get user authkey.');
-        }
-        if (empty($this->args[0])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Get authkey']);
-        } else {
-            $user = $this->User->find('first', array(
-                'recursive' => -1,
-                'conditions' => array('User.email' => strtolower($this->args[0])),
-                'fields' => array('User.authkey')
-            ));
-            if (empty($user)) {
-                echo 'Invalid user.' . PHP_EOL;
-            } else {
-                echo $user['User']['authkey'] . PHP_EOL;
-            }
-        }
-    }
-
     public function redisReady()
     {
         try {
@@ -1793,41 +1772,6 @@ class AdminShell extends AppShell
     private function separator()
     {
         return PHP_EOL . '---------------------------------------------------------------' . PHP_EOL;
-    }
-
-    /**
-     * @deprecated Use UserShell instead
-     */
-    public function change_authkey()
-    {
-        $this->deprecated('cake user change_authkey [user_id]');
-
-        if (empty($this->args[0])) {
-            $this->error(
-                'MISP apikey command line tool',
-                'To assign a new random API key for a user: ' . APP . 'Console/cake Admin change_authkey [user_email]' . PHP_EOL . 'To assign a fixed API key: ' . APP . 'Console/cake Admin change_authkey [user_email] [authkey]'
-            );
-        }
-
-        if (!empty($this->args[1])) {
-            $authKey = $this->args[1];
-        } else {
-            $authKey = $this->User->generateAuthKey();
-        }
-        $user = $this->User->find('first', array(
-            'conditions' => array('email' => $this->args[0]),
-            'recursive' => -1,
-            'fields' => array('User.id', 'User.email', 'User.authkey')
-        ));
-        if (empty($user)) {
-            $this->error('Invalid e-mail, user not found.');
-        }
-        $user['User']['authkey'] = $authKey;
-        $fields = array('id', 'email', 'authkey');
-        if (!$this->User->save($user, true, $fields)) {
-            $this->error('Could not update authkey, reason:', json_encode($this->User->validationErrors));
-        }
-        echo 'Updated, new key:' . PHP_EOL . $authKey . PHP_EOL;
     }
 
     public function recoverSinceLastSuccessfulUpdate()
@@ -2325,14 +2269,6 @@ class AdminShell extends AppShell
         $this->loadModel('GalaxyCluster');
         $this->out('Dropping default galaxy clusters. This process might take some time...');
         $this->GalaxyCluster->wipe_default();
-    }
-
-    public function updateToAdvancedAuthKeys()
-    {
-        $this->loadModel('User');
-        $updated = $this->User->updateToAdvancedAuthKeys();
-        $message = __('The upgrade process is complete, %s authkey(s) generated.', $updated);
-        $this->out($message);
     }
 
     public function schemaDiagnostics()

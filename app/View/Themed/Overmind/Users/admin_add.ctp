@@ -16,7 +16,6 @@ if (empty($ajax)) {
 
 $u = $this->request->data['User'] ?? [];
 $validationErrors = $validationErrors ?? [];
-$advancedAuthkeys = !empty(Configure::read('Security.advanced_authkeys'));
 $customAuth = (bool)Configure::read('Plugin.CustomAuth_enable');
 $customAuthName = Configure::read('Plugin.CustomAuth_name') ?: __('External authentication');
 $syncRoleIds = array_values(array_map('strval', array_keys($syncRoles)));
@@ -220,32 +219,6 @@ echo $this->Form->create('User', [
                 </div>
             </div>
         </div>
-
-        <?php if (!$advancedAuthkeys): ?>
-            <!-- API ACCESS -->
-            <div class="w-100 px-2">
-                <?= $this->element('genericElementsBS5/Forms/section_label', [
-                    'label' => __('API access'),
-                ]) ?>
-                <?= $this->Form->label('authkey', __('Auth key'), ['class' => 'form-label fw-semibold']) ?>
-                <div class="input-group">
-                    <?= $this->Form->text('authkey', [
-                        'class' => 'form-control bg-light font-monospace',
-                        'id' => 'adminNewAuthkey',
-                        'value' => $authkey,
-                        'readonly' => 'readonly',
-                    ]) ?>
-                    <button type="button" class="btn btn-outline-secondary"
-                            onclick="copyValueToClipboard(document.getElementById('adminNewAuthkey').value, '<?= h(__('Auth key copied')) ?>');"
-                            title="<?= h(__('Copy the auth key')) ?>">
-                        <i class="fas fa-copy"></i>
-                    </button>
-                </div>
-                <?= $this->element('genericElementsBS5/Forms/field_hint', [
-                    'text' => __('Generated for this account — the only time it is shown in full.'),
-                ]) ?>
-            </div>
-        <?php endif; ?>
 
         <?php if ($customAuth): ?>
             <!-- EXTERNAL AUTH -->

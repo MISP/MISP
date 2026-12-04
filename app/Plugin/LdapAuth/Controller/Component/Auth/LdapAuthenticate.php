@@ -868,7 +868,6 @@ class LdapAuthenticate extends BaseAuthenticate
                 'org_id' => $orgId,
                 'password' => $randomPassword,
                 'confirm_password' => $randomPassword,
-                'authkey' => $userModel->generateAuthKey(),
                 'nids_sid' => 4000000,
                 'newsread' => 0,
                 'role_id' => $roleId,

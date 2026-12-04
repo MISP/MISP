@@ -12,7 +12,7 @@
     $this->set('headerDescription', $headerDescription);
     $this->set('headerActions', $headerActions);
 
-    $api_key = empty(Configure::read('Security.advanced_authkeys')) ? $authkey : 'YOUR_API_KEY';
+    $api_key = 'YOUR_API_KEY';
 ?>
 <div class="container-fluid">
     
@@ -39,26 +39,14 @@
             <div class="alert alert-info shadow-sm" role="alert">
                 <i class="fas fa-key"></i> 
                 <?php
-                    if (empty(Configure::read('Security.advanced_authkeys'))) {
-                        echo __(
-                            'Your current key is: <code class="fs-6 bg-light p-1 rounded text-dark border">%s</code>. You can %s this key.',
-                            $api_key,
-                            $this->Form->postLink(
-                                __('reset'),
-                                array('controller' => 'users', 'action' => 'resetauthkey', 'me'),
-                                array('class' => 'btn btn-sm btn-outline-danger ms-2', 'div' => false)
-                            )
-                        );
-                    } else {
-                        echo __(
-                            'You can view and manage your API keys under your profile, found %s',
-                            sprintf(
-                                '<a href="%s/users/view/me" class="alert-link">%s</a>',
-                                $baseurl,
-                                __('here')
-                            )
-                        );
-                    }
+                    echo __(
+                        'You can view and manage your API keys under your profile, found %s',
+                        sprintf(
+                            '<a href="%s/users/view/me" class="alert-link">%s</a>',
+                            $baseurl,
+                            __('here')
+                        )
+                    );
                 ?>
             </div>
         </div>

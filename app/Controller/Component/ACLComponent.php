@@ -1082,7 +1082,6 @@ class ACLComponent extends Component
             'statistics' => array('*'),
             'tagStatisticsGraph' => array('*'),
             'terms' => array('*'),
-            'updateToAdvancedAuthKeys' => array(),
             'userIp' => [],
             'verifyCertificate' => array(),
             'verifyGPG' => array(),

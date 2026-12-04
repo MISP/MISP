@@ -85,22 +85,6 @@ if (!$admin_view && !$user['Role']['perm_auth']) {
     );
 }
 
-if (empty(Configure::read('Security.advanced_authkeys')) && $user['Role']['perm_auth']) {
-    $authkey_data = sprintf(
-        '<span class="privacy-value quickSelect authkey" data-hidden-value="%s">****************************************</span>&nbsp;<i class="privacy-toggle fas fa-eye useCursorPointer" title="%s"></i>%s',
-        h($user['User']['authkey']),
-        __('Reveal hidden value'),
-        sprintf(
-            ' (%s)',
-            $this->Form->postLink(__('reset'), array('action' => 'resetauthkey', $user['User']['id']))
-        )
-    );
-    $tableData[] = array(
-        'key' => __('Auth key'),
-        'html' => $authkey_data
-    );
-}
-
 if (Configure::read('Plugin.CustomAuth_enable') && !empty($user['User']['external_auth_key'])) {
     $header = Configure::read('Plugin.CustomAuth_header') ?: 'AUTHORIZATION';
     $tableData[] = array(

@@ -11,8 +11,6 @@ class UsersController extends AppController
      */
     const REQUEST_API_COOLDOWN = 900;
 
-    public $newkey;
-
     public $components = array(
         'RequestHandler'
     );
@@ -92,9 +90,6 @@ class UsersController extends AppController
         if (empty($user)) {
             throw new NotFoundException(__('Invalid user'));
         }
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         if (!empty($user['User']['gpgkey'])) {
             $pgpDetails = $this->User->verifySingleGPG($user);
             $user['User']['pgp_status'] = isset($pgpDetails[2]) ? $pgpDetails[2] : 'OK';
@@ -119,9 +114,6 @@ class UsersController extends AppController
         // OIDC stores the user's access/refresh tokens in this setting - never expose it via the API
         unset($user['UserSetting']['oidc']);
         unset($user['User']['server_id']);
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         $user['User']['password'] = '*****';
         $user['User']['totp'] = '*****';
         $temp = [];
@@ -444,7 +436,7 @@ class UsersController extends AppController
         $urlParams = "";
         $passedArgsArray = array();
         $booleanFields = array('autoalert', 'contactalert', 'termsaccepted', 'disabled');
-        $textFields = array('role', 'email', 'all', 'authkey');
+        $textFields = array('role', 'email', 'all');
         // org admins can't see users of other orgs
         if ($this->_isSiteAdmin()) {
             $textFields[] = 'org';
@@ -546,7 +538,6 @@ class UsersController extends AppController
                     'server_id',
                     'email',
                     'autoalert',
-                    'authkey',
                     'invited_by',
                     'gpgkey',
                     'certif_public',
@@ -573,20 +564,8 @@ class UsersController extends AppController
                     'Server' => ['id', 'name'],
                 )
             ));
-            if (!$this->_isSiteAdmin()) {
-                foreach ($users as $key => $value) {
-                    if ($value['Role']['perm_site_admin']) {
-                        $users[$key]['User']['authkey'] = __('Redacted');
-                    }
-                }
-            }
             foreach ($users as $key => $user) {
                 unset($users[$key]['User']['totp']);
-                if (!empty(Configure::read('Security.advanced_authkeys'))) { // There is no point to show that authkey since it doesn't work when this setting is active
-                    unset($users[$key]['User']['authkey']);
-                } else if (!$this->_isSiteAdmin() && !empty($user['Role']['perm_admin']) && $user['User']['id'] != $this->Auth->user('id')) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                }
             }
             $users = $this->User->attachIsUserMonitored($users);
             return $this->RestResponse->viewData($users, $this->response->type());
@@ -621,13 +600,6 @@ class UsersController extends AppController
         } else {
             $this->paginate['conditions']['AND'][] = ['User.org_id' => $this->Auth->user('org_id')];
             $users = $this->paginate();
-            foreach ($users as $key => $value) {
-                if ($value['Role']['perm_site_admin']) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                } else if (!empty($value['Role']['perm_admin']) && $value['User']['id'] != $this->Auth->user('id')) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                }
-            }
         }
         $this->set('users', $users);
     }
@@ -637,9 +609,6 @@ class UsersController extends AppController
         $passedArgsArray = array();
         $booleanFields = array('autoalert', 'contactalert', 'termsaccepted', 'disabled', 'inactive');
         $textFields = array('role', 'email');
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $textFields[] = 'authkey';
-        }
         $showOrg = 0;
         // org admins can't see users of other orgs
         if ($this->_isSiteAdmin()) {
@@ -724,12 +693,6 @@ class UsersController extends AppController
             $user['User']['fingerprint'] = !empty($pgpDetails[4]) ? $pgpDetails[4] : 'N/A';
         }
         $user['User']['orgAdmins'] = $this->User->getOrgAdminsForOrg($user['User']['org_id'], $user['User']['id']);
-        if (empty($this->Auth->user('Role')['perm_site_admin']) && !(empty($user['Role']['perm_site_admin']))) {
-            $user['User']['authkey'] = __('Redacted');
-        }
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         }
@@ -883,12 +846,10 @@ class UsersController extends AppController
                     if ($this->_isRest()) {
                         return $this->RestResponse->saveFailResponse('Users', 'admin_add', false, array('Invalid organisation'), $this->response->type());
                     } else {
-                        // reset auth key for a new user
-                        $this->set('authkey', $this->newkey);
                         $this->Flash->error(__('The user could not be saved. Invalid organisation.'));
                     }
                 } else {
-                    $fieldList = array('password', 'email', 'external_auth_required', 'external_auth_key', 'enable_password', 'confirm_password', 'org_id', 'role_id', 'authkey', 'nids_sid', 'server_id', 'gpgkey', 'certif_public', 'autoalert', 'contactalert', 'disabled', 'invited_by', 'change_pw', 'termsaccepted', 'newsread', 'date_created', 'date_modified', 'last_pw_change');
+                    $fieldList = array('password', 'email', 'external_auth_required', 'external_auth_key', 'enable_password', 'confirm_password', 'org_id', 'role_id', 'nids_sid', 'server_id', 'gpgkey', 'certif_public', 'autoalert', 'contactalert', 'disabled', 'invited_by', 'change_pw', 'termsaccepted', 'newsread', 'date_created', 'date_modified', 'last_pw_change');
                     if ($this->User->save($this->request->data, true, $fieldList)) {
                         $notification_message = '';
                         if (!empty($this->request->data['User']['notify'])) {
@@ -901,7 +862,7 @@ class UsersController extends AppController
                                 $notification_message .= ' ' . __('User notification of new credentials could not be sent.');
                             }
                         }
-                        if (!empty(Configure::read('Security.advanced_authkeys')) && $this->_isRest()) {
+                        if ($this->_isRest()) {
                             $this->loadModel('AuthKey');
                             $newKey = $this->AuthKey->createnewkey($this->User->id);
                         }
@@ -911,9 +872,7 @@ class UsersController extends AppController
                                     'recursive' => -1
                             ));
                             $user['User']['password'] = '******';
-                            if (!empty(Configure::read('Security.advanced_authkeys'))) {
-                                $user['User']['authkey'] = $newKey;
-                            }
+                            $user['User']['authkey'] = $newKey;
                             return $this->RestResponse->viewData($user, $this->response->type());
                         } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
                             // Overmind add modal: signal success so the JS closes the
@@ -933,17 +892,11 @@ class UsersController extends AppController
                         if ($this->_isRest()) {
                             return $this->RestResponse->saveFailResponse('Users', 'admin_add', false, $this->User->validationErrors, $this->response->type());
                         } else {
-                            // reset auth key for a new user
-                            $this->set('authkey', $this->newkey);
                             $this->Flash->error(__('The user could not be saved. Please, try again.'));
                         }
                     }
                 }
             }
-        }
-        if (!$this->_isRest()) {
-            $this->newkey = $this->User->generateAuthKey();
-            $this->set('authkey', $this->newkey);
         }
         if ($this->_isRest()) {
             return $this->RestResponse->describe('Users', 'admin_add', false, $this->response->type());
@@ -1211,9 +1164,6 @@ class UsersController extends AppController
                         $user['User']['password'] = '******';
                         if (!empty($user['User']['totp'])) {
                             $user['User']['totp'] = '******';
-                        }
-                        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-                            unset($user['User']['authkey']);
                         }
                         return $this->RestResponse->viewData($user, $this->response->type());
                     } elseif ($isOvermindAjax) {
@@ -3508,21 +3458,6 @@ class UsersController extends AppController
                     return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => $message)), 'status'=>200, 'type' => 'json'));
                 }
             }
-        }
-    }
-
-    public function updateToAdvancedAuthKeys()
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__('This endpoint can only be triggered via POST requests.'));
-        }
-        $updated = $this->User->updateToAdvancedAuthKeys();
-        $message = __('The upgrade process is complete, %s authkey(s) generated.', $updated);
-        if ($this->_isRest()) {
-            return $this->RestResponse->saveSuccessResponse('User', 'acceptRegistrations', false, $this->response->type(), $message);
-        } else {
-            $this->Flash->success($message);
-            $this->redirect($this->referer());
         }
     }
 

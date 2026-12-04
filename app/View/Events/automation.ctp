@@ -1,5 +1,5 @@
 <?php
-    $api_key = empty(Configure::read('Security.advanced_authkeys')) ? $authkey : 'YOUR_API_KEY';
+    $api_key = 'YOUR_API_KEY';
 ?>
 <div class="event index">
     <h2><?php echo __('Automation');?></h2>
@@ -12,26 +12,14 @@
     </p>
     <span>
         <?php
-            if (empty(Configure::read('Security.advanced_authkeys'))) {
-                echo __(
-                    'Your current key is: <code>%s</code>. You can %s this key.',
-                    h($api_key),
-                    $this->Form->postLink(
-                        __('reset'),
-                        array('controller' => 'users', 'action' => 'resetauthkey', 'me'),
-                        array('div' => false)
-                    )
-                );
-            } else {
-                echo __(
-                    'You can view and manage your API keys under your profile, found %s',
-                    sprintf(
-                        '<a href="%s/users/view/me">%s</a>',
-                        $baseurl,
-                        __('here')
-                    )
-                );
-            }
+            echo __(
+                'You can view and manage your API keys under your profile, found %s',
+                sprintf(
+                    '<a href="%s/users/view/me">%s</a>',
+                    $baseurl,
+                    __('here')
+                )
+            );
         ?>
     </span>
     <?php

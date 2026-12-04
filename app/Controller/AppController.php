@@ -1677,11 +1677,7 @@ class AppController extends Controller
                 file_put_contents(APP . 'Config/hmac_key.php', sprintf('<?php%s$hmac_key = \'%s\';', PHP_EOL, $hmac_key));
             }
         }
-        if (Configure::read('Security.advanced_authkeys')) {
-            $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
-        } else {
-            $user = $this->User->getAuthUserByAuthKey($authkey);
-        }
+        $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
 
         if (empty($user)) {
             return false;

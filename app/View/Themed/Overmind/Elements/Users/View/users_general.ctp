@@ -210,8 +210,6 @@ if (!empty($server['id'])) {
  */
 $isTotp         = isset($u['totp']);
 $otpOn          = empty(Configure::read('Security.otp_disabled'));
-$advancedKeys   = !empty(Configure::read('Security.advanced_authkeys'));
-$showInlineKey  = !$advancedKeys && !empty($role['perm_auth']) && isset($u['authkey']);
 $canRequestApi  = !$adminView && empty($role['perm_auth']);
 $customAuthOn   = (bool)Configure::read('Plugin.CustomAuth_enable');
 $customAuthName = Configure::read('Plugin.CustomAuth_name') ?: __('External authentication');
@@ -323,32 +321,7 @@ $keyBlock = function ($key, $copyMessage) {
         <!-- API ACCESS -->
         <div>
             <?= $section(__('API access')) ?>
-            <?php if ($showInlineKey): ?>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="d-flex align-items-stretch border rounded-pill bg-body-tertiary font-monospace overflow-hidden lh-base mw-100">
-                        <span class="d-inline-flex align-items-center px-2 small text-truncate"
-                              data-authkey-value data-mask="<?= h(str_repeat('•', 24)) ?>" data-secret="<?= h($u['authkey']) ?>"><?= h(str_repeat('•', 24)) ?></span>
-                        <span class="vr my-1"></span>
-                        <button type="button" class="btn btn-sm btn-link text-body-secondary px-2 py-0"
-                                title="<?= h(__('Reveal hidden value')) ?>" aria-label="<?= h(__('Reveal hidden value')) ?>"
-                                onclick="var v=this.parentNode.querySelector('[data-authkey-value]');v.textContent=(v.textContent===v.dataset.secret)?v.dataset.mask:v.dataset.secret;">
-                            <i class="fas fa-eye"></i>
-                        </button>
-                        <button type="button" class="btn btn-sm btn-link text-body-secondary px-2 py-0"
-                                title="<?= h(__('Copy to clipboard')) ?>" aria-label="<?= h(__('Copy to clipboard')) ?>"
-                                data-copy-msg="<?= h(__('Auth key copied to clipboard')) ?>"
-                                onclick="copyValueToClipboard(this.parentNode.querySelector('[data-authkey-value]').dataset.secret, this.dataset.copyMsg)">
-                            <i class="fas fa-copy"></i>
-                        </button>
-                    </div>
-                    <?= $this->Form->postLink(
-                        '<i class="fas fa-rotate me-1"></i>' . __('Reset'),
-                        ['action' => 'resetauthkey', $u['id']],
-                        ['class' => 'btn btn-sm btn-outline-warning py-0 px-2', 'escape' => false, 'title' => __('Reset auth key')]
-                    ) ?>
-                </div>
-                <div class="small text-body-secondary mt-1"><?= __('A reset takes effect at once and invalidates the current key.') ?></div>
-            <?php elseif ($canRequestApi): ?>
+            <?php if ($canRequestApi): ?>
                 <div class="row row-cols-1 g-3">
                     <?= $tile('fas fa-key', null, h(__('No API access')),
                         h(__('This account has no API permission yet.')),
@@ -359,14 +332,14 @@ $keyBlock = function ($key, $copyMessage) {
                 <div class="row row-cols-1 g-3">
                     <?php
                     $apiAllowed = !empty($role['perm_auth']);
-                    $apiActions = ($apiAllowed && $advancedKeys)
+                    $apiActions = $apiAllowed
                         ? '<a href="#tab-authkeys" class="btn btn-sm btn-outline-primary py-0 px-2" data-user-tab="authkeys">'
                             . '<i class="fas fa-key me-1"></i>' . h(__('Manage auth keys')) . '</a>'
                         : '';
                     echo $tile('fas fa-key', $apiAllowed ? 'success' : null,
                         h($apiAllowed ? __('API access allowed') : __('No API access')),
                         h($apiAllowed
-                            ? ($advancedKeys ? __('Through the auth keys of this account') : __('This account holds no inline auth key'))
+                            ? __('Through the auth keys of this account')
                             : __('Its role does not grant auth keys')),
                         $apiActions);
                     ?>

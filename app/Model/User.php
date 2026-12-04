@@ -107,16 +107,6 @@ class User extends AppModel
                         //'on' => 'create', // Limit validation to 'create' or 'update' operations
                 ),
         ),
-        'authkey' => array(
-            'minlength' => array(
-                'rule' => array('minlength', 40),
-                'message' => 'A authkey of a minimum length of 40 is required.',
-                'required' => true,
-            ),
-            'valueNotEmpty' => array(
-                'rule' => array('valueNotEmpty'),
-            ),
-        ),
         'invited_by' => array(
             'numeric' => array(
                 'rule' => array('numeric'),
@@ -300,9 +290,6 @@ class User extends AppModel
         }
         if (empty($user['certif_public'])) {
             $user['certif_public'] = '';
-        }
-        if (empty($user['authkey'])) {
-            $user['authkey'] = $this->generateAuthKey();
         }
         if (empty($user['nids_sid'])) {
             $user['nids_sid'] = mt_rand(1000000, 9999999);
@@ -729,20 +716,6 @@ class User extends AppModel
     }
 
     /**
-     * Get the current user and rearrange it to be in the same format as in the auth component.
-     * @param string $authkey
-     * @return array|null
-     */
-    public function getAuthUserByAuthkey($authkey)
-    {
-        if (empty($authkey)) {
-            throw new InvalidArgumentException('Invalid user auth key.');
-        }
-        $conditions = array('User.authkey' => $authkey);
-        return $this->getAuthUserByConditions($conditions);
-    }
-
-    /**
      * @param string $auth_key
      * @return array|null
      */
@@ -989,8 +962,6 @@ class User extends AppModel
         unset($fields['certif_public']);
         // Do not fetch password from db, it is automatically fetched by BaseAuthenticate::_findUser
         unset($fields['password']);
-        // Do not fetch authkey from db, it is sensitive and not need
-        unset($fields['authkey']);
         $fields = array_keys($fields);
 
         foreach ($this->belongsTo as $relatedModel => $foo) {
@@ -1197,15 +1168,13 @@ class User extends AppModel
      */
     public function createInitialUser($orgId)
     {
-        $authKeyOld = $this->generateAuthKey();
-        $authKeyNew = $this->generateAuthKey();
+        $authKey = $this->generateAuthKey();
         $admin = array('User' => array(
             'id' => 1,
             'email' => 'admin@admin.test',
             'org_id' => $orgId,
             'password' => 'admin',
             'confirm_password' => 'admin',
-            'authkey' => $authKeyOld,
             'nids_sid' => 4000000,
             'newsread' => 0,
             'role_id' => 1,
@@ -1213,17 +1182,14 @@ class User extends AppModel
         ));
         $this->validator()->remove('password'); // password is too simple, remove validation
         $this->save($admin);
-        if (!empty(Configure::read("Security.advanced_authkeys"))) {
-            $newKey = [
-                'authkey' => $authKeyNew,
-                'user_id' => 1,
-                'comment' => 'Initial auto-generated key',
-                'allowed_ips' => null,
-            ];
-            $this->AuthKey->create();
-            $this->AuthKey->save($newKey);
-        }
-        return empty(Configure::read("Security.advanced_authkeys")) ? $authKeyOld : $authKeyNew;
+        $this->AuthKey->create();
+        $this->AuthKey->save([
+            'authkey' => $authKey,
+            'user_id' => 1,
+            'comment' => 'Initial auto-generated key',
+            'allowed_ips' => null,
+        ]);
+        return $authKey;
     }
 
     public function resetAllSyncAuthKeysRouter($user, $jobId = false)
@@ -1327,24 +1293,8 @@ class User extends AppModel
         if (empty($user['Role']['perm_site_admin']) && !($user['Role']['perm_admin'] && $user['org_id'] == $updatedUser['User']['org_id']) && ($user['id'] != $id)) {
             return false;
         }
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $oldKey = $updatedUser['User']['authkey'];
-            $newkey = $this->generateAuthKey();
-            $this->updateField($updatedUser['User'], 'authkey', $newkey);
-            $this->extralog(
-                    $user,
-                    'reset_auth_key',
-                    __('Authentication key for user %s (%s) updated.',
-                        $updatedUser['User']['id'],
-                        $updatedUser['User']['email']
-                    ),
-                    $fieldsResult = ['authkey' =>  [$oldKey, $newkey]],
-                    $updatedUser
-            );
-        } else {
-            $this->AuthKey = ClassRegistry::init('AuthKey');
-            $newkey = $this->AuthKey->resetAuthKey($id, $keyId);
-        }
+        $this->AuthKey = ClassRegistry::init('AuthKey');
+        $newkey = $this->AuthKey->resetAuthKey($id, $keyId);
         if ($alert) {
             $baseurl = Configure::read('MISP.external_baseurl');
             if (empty($baseurl)) {
@@ -1524,7 +1474,6 @@ class User extends AppModel
             'disabled' => 0,
             'newsread' => 0,
             'change_pw' => 1,
-            'authkey' => $this->generateAuthKey(),
             'termsaccepted' => 0,
             'org_id' => $org_id,
             'role_id' => $role_id,
@@ -1692,35 +1641,6 @@ class User extends AppModel
             $this->gpg = false;
             return null;
         }
-    }
-
-    public function updateToAdvancedAuthKeys()
-    {
-        $users = $this->find('all', [
-            'recursive' => -1,
-            'contain' => ['AuthKey'],
-            'fields' => ['id', 'authkey']
-        ]);
-        $updated = 0;
-        foreach ($users as $user) {
-            if (!empty($user['AuthKey'])) {
-                $currentKeyStart = substr($user['User']['authkey'], 0, 4);
-                $currentKeyEnd = substr($user['User']['authkey'], -4);
-                foreach ($user['AuthKey'] as $authkey) {
-                    if ($authkey['authkey_start'] === $currentKeyStart && $authkey['authkey_end'] === $currentKeyEnd) {
-                        continue 2;
-                    }
-                }
-            }
-            $this->AuthKey->create();
-            $this->AuthKey->save([
-                'authkey' => $user['User']['authkey'],
-                'expiration' => 0,
-                'user_id' => $user['User']['id']
-            ]);
-            $updated += 1;
-        }
-        return $updated;
     }
 
     public function checkNotificationBanStatus(array $user)
@@ -2148,14 +2068,6 @@ class User extends AppModel
         $template = new SendEmailTemplate("notification_$period");
         $template->subject($subject);
         return $template;
-    }
-
-    /**
-     * @return bool
-     */
-    public function advancedAuthkeysEnabled()
-    {
-        return !empty(Configure::read("Security.advanced_authkeys"));
     }
 
     /**

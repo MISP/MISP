@@ -8,7 +8,6 @@ $config = array(
         'require_password_confirmation'     => true,
         'auth_enforced'                     => false,
         'rest_client_baseurl'               => 'https://localhost',
-        'advanced_authkeys'                 => true,
         'password_policy_length'            => 12,
         'password_policy_complexity'        => '/^((?=.*\\d)|(?=.*\\W+))(?![\\n])(?=.*[A-Z])(?=.*[a-z]).*$|.{16,}/',
         'self_registration_message'         => 'If you would like to send us a registration request, please fill out the form below. Make sure you fill out as much information as possible in order to ease the task of the administrators.',

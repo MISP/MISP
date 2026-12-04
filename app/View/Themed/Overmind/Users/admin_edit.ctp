@@ -13,7 +13,6 @@ if (empty($ajax)) {
 
 $u = $this->request->data['User'] ?? [];
 $isTotp = isset($u['totp']);
-$advancedAuthkeys = !empty(Configure::read('Security.advanced_authkeys'));
 $customAuth = (bool)Configure::read('Plugin.CustomAuth_enable');
 $customAuthName = Configure::read('Plugin.CustomAuth_name') ?: __('External authentication');
 $syncRoleIds = array_values(array_map('strval', array_keys($syncRoles)));
@@ -177,30 +176,6 @@ echo $this->Form->create('User', [
                 </div>
             </div>
         </div>
-
-        <?php if (!$advancedAuthkeys && isset($u['authkey'])): ?>
-            <!-- API ACCESS -->
-            <div class="w-100 px-2">
-                <?= $this->element('genericElementsBS5/Forms/section_label', [
-                    'label' => __('API access'),
-                ]) ?>
-                <?= $this->Form->label('authkey', __('Auth key'), ['class' => 'form-label fw-semibold']) ?>
-                <div class="input-group">
-                    <?= $this->Form->text('authkey', [
-                        'class' => 'form-control bg-light font-monospace',
-                        'disabled' => true,
-                    ]) ?>
-                    <button type="button" class="btn btn-outline-warning"
-                            title="<?= h(__('Generate a new auth key for this account')) ?>"
-                            onclick="document.getElementById('resetAuthKeyForm').submit();">
-                        <i class="fas fa-rotate me-1"></i><?= __('Reset') ?>
-                    </button>
-                </div>
-                <?= $this->element('genericElementsBS5/Forms/field_hint', [
-                    'text' => __('A reset takes effect at once and discards any change left unsaved here.'),
-                ]) ?>
-            </div>
-        <?php endif; ?>
 
         <?php if ($customAuth): ?>
             <!-- EXTERNAL AUTH -->
@@ -424,18 +399,6 @@ echo $this->Form->create('User', [
 ]) ?>
 
 <?= $this->Form->end() ?>
-
-<?php
-// Legacy auth-key reset — separate sibling form (never nested in the main form),
-// submitted by the "Reset" button above.
-if (!$advancedAuthkeys && isset($u['authkey'])) {
-    echo $this->Form->create('User', [
-        'url' => '/users/resetauthkey/' . h($id),
-        'id' => 'resetAuthKeyForm',
-    ]);
-    echo $this->Form->end();
-}
-?>
 
 <script>
 (function () {
