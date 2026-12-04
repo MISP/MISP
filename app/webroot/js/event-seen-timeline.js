@@ -195,14 +195,15 @@
         return c && /^[\w#(),.%\s-]+$/.test(c) ? c : null;
     }
 
-    function attrShape(a, basis) {
+    function attrShape(a, basis, parent) {
         if (pointBasis(basis)) {
             return 'point';
         }
-        if (a.first_seen != null && a.last_seen != null) {
+        var seen = a.inherits_seen && parent ? parent : a;
+        if (seen.first_seen != null && seen.last_seen != null) {
             return 'range';
         }
-        return a.first_seen != null ? 'first' : 'last';
+        return seen.first_seen != null ? 'first' : 'last';
     }
 
     function objShape(o, children, basis) {
@@ -902,12 +903,12 @@
         return safeColour(this.events[item.event_id].color);
     };
 
-    Tab.prototype.attrRow = function (a) {
+    Tab.prototype.attrRow = function (a, parent) {
         return {
             key: 'a' + a.id,
             start: ms(a.start),
             end: ms(a.end),
-            shape: attrShape(a, this.state.basis),
+            shape: attrShape(a, this.state.basis, parent),
             data: a,
             cue: this.cue(a)
         };
@@ -924,7 +925,7 @@
             childCount: o.children_count || 0,
             cue: this.cue(o),
             children: o.children
-                ? o.children.map(function (c) { return self.attrRow(c); })
+                ? o.children.map(function (c) { return self.attrRow(c, o); })
                 : (o.children_count ? null : []),
             shape: objShape(o, o.children, this.state.basis)
         };
@@ -1560,7 +1561,7 @@
                 return '<span class="tl-d-at">' + at + '</span>';
             }
         }
-        if (r.envelope || pointBasis(this.state.basis)) {
+        if (r.envelope || it.inherits_seen || pointBasis(this.state.basis)) {
             a = r.shape === 'last' ? null : r.start;
             b = r.shape === 'first' ? null : r.end;
         } else {
@@ -1606,7 +1607,9 @@
             }
         }
         var seenRows = '<dt>First seen</dt><dd>' + seen(it.first_seen)
-            + '</dd><dt>Last seen</dt><dd>' + seen(it.last_seen) + '</dd>';
+            + '</dd><dt>Last seen</dt><dd>' + seen(it.last_seen) + '</dd>'
+            + (it.inherits_seen
+                ? '<dt>Placed by</dt><dd>its object\'s seen dates</dd>' : '');
         var modified = '<dt>Last modified</dt><dd>' + seen(it.timestamp)
             + '</dd>';
         var created = r.envelope ? ''
@@ -1652,7 +1655,7 @@
             + (basis === 'seen' ? '' : '&basis=' + basis);
         return this.fetch(suffix).then(function (res) {
             r.shape = objShape(r.data, res.children, basis);
-            return res.children.map(function (c) { return self.attrRow(c); });
+            return res.children.map(function (c) { return self.attrRow(c, r.data); });
         });
     };
 

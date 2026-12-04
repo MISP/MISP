@@ -8,7 +8,8 @@ App::uses('ValueIntelligenceBuckets', 'Tools/ValueIntelligence');
  * the attribute was created, an object spanning its own dates and its
  * attributes'.
  *
- * Under the seen basis a row is dated when it has either end; under the
+ * Under the seen basis a row is dated when it has either end, and an
+ * object's attribute with neither takes its object's; under the
  * timestamp and created bases it is a single instant. Objects carry no
  * creation time, so under the created basis an object spans its attributes'
  * alone, and attributes from before MISP 3.0 (created 0) are undated. An
@@ -567,21 +568,35 @@ class EventSeenTimelineTool
             . " $a.object_relation, $a.type, $a.category, $a.to_ids,"
             . " $a.value1_id, $a.value2_id,"
             . " $a.first_seen, $a.last_seen, $a.timestamp, $a.created,"
-            . ' ' . self::dateSql($basis, $a, 's') . ' AS s, ' . self::dateSql($basis, $a, 'e') . ' AS e'
+            . ' ' . self::childDateSql($basis, $a, $o, 's') . ' AS s, '
+            . self::childDateSql($basis, $a, $o, 'e') . ' AS e'
             . " FROM attributes $a JOIN events $e ON $e.id = $a.event_id"
             . " JOIN objects $o ON $o.id = $a.object_id"
             . " WHERE $a.object_id IN (" . self::placeholders($objectIds) . ')'
             . " AND $a.event_id IN (" . $acl['events'] . ") AND $a.deleted = FALSE"
-            . " AND $o.deleted = FALSE AND " . self::datedSql($basis, $a)
+            . " AND $o.deleted = FALSE AND " . self::childDatedSql($basis, $a, $o)
             . ' AND ' . $acl['attribute'] . ' AND ' . $acl['object']
             . " ORDER BY $a.object_id, s, $a.id LIMIT " . (int)$limit,
             array_map('intval', $objectIds)
         ));
         $children = [];
         foreach ($rows as $row) {
-            $children[(int)$row['object_id']][] = self::attributeItem($row);
+            $children[(int)$row['object_id']][] = self::childItem($row, $basis);
         }
         return $children;
+    }
+
+    /**
+     * An object's attribute; under the seen basis one placed by its object's
+     * dates says so.
+     */
+    public static function childItem(array $row, $basis)
+    {
+        $item = self::attributeItem($row);
+        if ($basis === self::BASIS_SEEN && $item['first_seen'] === null && $item['last_seen'] === null) {
+            $item['inherits_seen'] = true;
+        }
+        return $item;
     }
 
     public static function attributeItem(array $row)
@@ -672,7 +687,7 @@ class EventSeenTimelineTool
             . " FROM objects $o" . ($index === null ? '' : ' FORCE INDEX (' . $index . ')')
             . " JOIN events $e ON $e.id = $o.event_id"
             . " LEFT JOIN attributes $a ON $a.object_id = $o.id AND $a.deleted = FALSE"
-            . ' AND ' . self::datedSql($basis, $a) . ' AND ' . $acl['attribute']
+            . ' AND ' . self::childDatedSql($basis, $a, $o) . ' AND ' . $acl['attribute']
             . " WHERE $o.event_id IN (" . $acl['events'] . ") AND $o.deleted = FALSE AND " . $acl['object']
             . " GROUP BY $o.id, $o.uuid, $o.event_id, $o.name, $o.$category,"
             . " $o.first_seen, $o.last_seen, $o.timestamp";
@@ -734,6 +749,30 @@ class EventSeenTimelineTool
             return self::isAttribute($alias) ? "$alias.created > 0" : '1 = 0';
         }
         return "($alias.first_seen IS NOT NULL OR $alias.last_seen IS NOT NULL)";
+    }
+
+    /**
+     * dateSql() for an object's attribute ($a) inside its object ($o).
+     */
+    public static function childDateSql($basis, $a, $o, $end)
+    {
+        $own = self::dateSql($basis, $a, $end);
+        if ($basis !== self::BASIS_SEEN) {
+            return $own;
+        }
+        return "COALESCE($own, " . self::dateSql($basis, $o, $end) . ')';
+    }
+
+    /**
+     * datedSql() for an object's attribute ($a) inside its object ($o).
+     */
+    public static function childDatedSql($basis, $a, $o)
+    {
+        $own = self::datedSql($basis, $a);
+        if ($basis !== self::BASIS_SEEN) {
+            return $own;
+        }
+        return "($own OR " . self::datedSql($basis, $o) . ')';
     }
 
     /**

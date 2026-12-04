@@ -269,6 +269,28 @@ class EventSeenTimelineToolTest extends TestCase
         $this->assertStringContainsString('first_seen', EventSeenTimelineTool::dateSql('seen', 'Object', 's'));
     }
 
+    public function testAnObjectAttributeWithoutSeenDatesTakesItsObjects()
+    {
+        $start = EventSeenTimelineTool::childDateSql('seen', 'Attribute', 'Object', 's');
+        $this->assertSame('COALESCE(' . EventSeenTimelineTool::dateSql('seen', 'Attribute', 's') . ', '
+            . EventSeenTimelineTool::dateSql('seen', 'Object', 's') . ')', $start);
+        $this->assertSame('(' . EventSeenTimelineTool::datedSql('seen', 'Attribute') . ' OR '
+            . EventSeenTimelineTool::datedSql('seen', 'Object') . ')',
+            EventSeenTimelineTool::childDatedSql('seen', 'Attribute', 'Object'));
+        $this->assertSame(EventSeenTimelineTool::dateSql('timestamp', 'Attribute', 'e'),
+            EventSeenTimelineTool::childDateSql('timestamp', 'Attribute', 'Object', 'e'));
+        $this->assertSame('Attribute.created > 0', EventSeenTimelineTool::childDatedSql('created', 'Attribute', 'Object'));
+
+        $row = [
+            'id' => '6', 'uuid' => 'v', 'event_id' => '7', 'object_relation' => 'md5', 'type' => 'md5',
+            'category' => 'Payload delivery', 'to_ids' => '0', 'value1' => 'abc', 'value2' => '',
+            'first_seen' => null, 'last_seen' => null, 'timestamp' => '1700000000', 's' => '1000', 'e' => '2000',
+        ];
+        $this->assertTrue(EventSeenTimelineTool::childItem($row, 'seen')['inherits_seen']);
+        $this->assertArrayNotHasKey('inherits_seen', EventSeenTimelineTool::childItem($row, 'timestamp'));
+        $this->assertArrayNotHasKey('inherits_seen', EventSeenTimelineTool::childItem(['last_seen' => '2000'] + $row, 'seen'));
+    }
+
     public function testItemsCarryTheirTimestampInMicroseconds()
     {
         $attribute = EventSeenTimelineTool::attributeItem([
