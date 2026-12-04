@@ -844,6 +844,11 @@ class MispAttribute extends AppModel
             return false;
         }
 
+        if (!empty($attribute['_encryptionFailed'])) {
+            $this->validationErrors['data'] = ['Could not create the encrypted malware sample.'];
+            return false;
+        }
+
         $attribute = $this->beforeValidateMassage($attribute);
         // return true, otherwise the object cannot be saved
         return true;
@@ -2938,8 +2943,12 @@ class MispAttribute extends AppModel
         }
 
         $result = $this->handleMaliciousRaw($attribute['value'], $content, array('md5'));
-        $attribute['data_raw'] = $result['data_raw'];
         unset($attribute['data']);
+        if (!$result['success']) {
+            $attribute['_encryptionFailed'] = true;
+            return $attribute;
+        }
+        $attribute['data_raw'] = $result['data_raw'];
         $attribute['value'] = $attribute['value'] . '|' . $result['md5'];
         return $attribute;
     }
@@ -3080,6 +3089,9 @@ class MispAttribute extends AppModel
             'comment' => !empty($attribute_settings['comment']) ? $attribute_settings['comment'] : ''
         );
         $result = $this->handleMaliciousRaw($filename, $tmpfile->read(), $hashes);
+        if (!$result['success']) {
+            return false;
+        }
         foreach ($attributes as $k => $v) {
             $attribute = array(
                 'distribution' => 5,

@@ -733,6 +733,9 @@ class AttributesController extends AppController
                     // Invalid or not-yet-implemented template — the same choice applies to every
                     // file in the batch, so fail the whole request with a 400 rather than looping.
                     throw new BadRequestException($e->getMessage());
+                } catch (RuntimeException $e) {
+                    $fails[] = $filename;
+                    continue;
                 }
 
                 $fileSucceeded = false;
