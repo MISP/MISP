@@ -463,9 +463,13 @@ class CryptographicKey extends AppModel
             ]
         ]);
         foreach ($cryptographicKeys as $k => $cryptographicKey) {
-            // Without this, an entry built by hand would not match its stored key, which then gets removed
-            if (empty($cryptographicKey['fingerprint']) && isset($cryptographicKey['type'], $cryptographicKey['key_data'])) {
-                $cryptographicKeys[$k]['fingerprint'] = $this->extractKeyData($cryptographicKey['type'], $cryptographicKey['key_data']);
+            // Match on the key sent, not on the fingerprint claimed next to it: a revoked key re-sent under another
+            // fingerprint string would otherwise be removed and stored again as a new, unrevoked key
+            if (isset($cryptographicKey['type'], $cryptographicKey['key_data'])) {
+                $fingerprint = $this->extractKeyData($cryptographicKey['type'], $cryptographicKey['key_data']);
+                if (!empty($fingerprint)) {
+                    $cryptographicKeys[$k]['fingerprint'] = $fingerprint;
+                }
             }
         }
         $toRemove = [];
@@ -473,7 +477,7 @@ class CryptographicKey extends AppModel
         foreach ($existingKeys as $existingKey) {
             $existingKey = $existingKey['CryptographicKey'];
             foreach ($cryptographicKeys as $k2 => $cryptographicKey) {
-                if (isset($cryptographicKey['fingerprint']) && $existingKey['fingerprint'] === $cryptographicKey['fingerprint']) {
+                if (!empty($cryptographicKey['fingerprint']) && $existingKey['fingerprint'] === $cryptographicKey['fingerprint']) {
                     // A revocation is never lifted by the pushed data
                     if (!empty($cryptographicKey['revoked']) && empty($existingKey['revoked'])) {
                         $this->save(['id' => $existingKey['id'], 'revoked' => 1]);

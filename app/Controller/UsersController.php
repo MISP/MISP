@@ -249,20 +249,32 @@ class UsersController extends AppController
                     }
                 }
             }
-            if (!$abortPost && (!$this->_isRest() || empty($this->request->header('Authorization')))) {
+            if (!$abortPost && !$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     if (!empty($this->request->data['User']['current_password'])) {
                         $hashed = $this->User->verifyPassword($this->Auth->user('id'), $this->request->data['User']['current_password']);
                         if (!$hashed) {
                             $abortPost = true;
-                            $this->Flash->error('Invalid password. Please enter your current password to continue.');
+                            $message = __('Invalid password. Please enter your current password to continue.');
+                            $this->Flash->error($message);
                         }
                         unset($this->request->data['User']['current_password']);
                     } else {
                         $abortPost = true;
-                        $this->Flash->info('Please enter your current password to continue.');
+                        $message = __('Please enter your current password to continue.');
+                        $this->Flash->info($message);
                     }
                 }
+            }
+            if (
+                !$abortPost &&
+                $this->__readOnlyKeyChangesRecovery(
+                    $currentUser['User'],
+                    (array)$this->request->data['User']
+                )
+            ) {
+                $abortPost = true;
+                $message = __('A read-only API key cannot change the e-mail address or the encryption keys of its user.');
             }
             if (!$abortPost) {
                 // What fields should be saved (allowed to be saved)
@@ -354,7 +366,7 @@ class UsersController extends AppController
                     $this->Flash->error($message);
                 }
                 unset($this->request->data['User']['current_password']);
-            } else if (!$this->_isRest()) {
+            } else if (!$this->_authenticatedByKey()) {
                 $message = __('Please enter your current password to continue.');
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Users', $source, false, $message, $this->response->type());
@@ -1038,7 +1050,7 @@ class UsersController extends AppController
                     'type' => 'json',
                 ));
             };
-            if (!$this->_isRest() || empty($this->request->header('Authorization'))) {
+            if (!$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     $currentPasswordError = false;
                     if (!empty($this->request->data['User']['current_password'])) {
@@ -1592,6 +1604,9 @@ class UsersController extends AppController
         $user['User']['action'] = 'logout';
         $this->User->save($user['User'], true, array('id'));
         $this->Session->write('otp_secret', null);
+        if ($this->Auth->user('id')) {
+            $this->User->revokeSession($this->Session->id());
+        }
         $this->redirect($this->Auth->logout());
     }
 
@@ -3577,6 +3592,30 @@ class UsersController extends AppController
         $this->set('title_for_layout', __('Periodic summary'));
     }
 
+    /**
+     * Read-only keys keep self-management; only the fields that steer a
+     * password reset (the address and the keys it is encrypted with) are refused.
+     */
+    private function __readOnlyKeyChangesRecovery(array $stored, array $requested)
+    {
+        if (empty($this->Auth->user('authkey_read_only'))) {
+            return false;
+        }
+        foreach (['email', 'gpgkey', 'certif_public'] as $field) {
+            if (!array_key_exists($field, $requested)) {
+                continue;
+            }
+            $value = $requested[$field];
+            if (!is_scalar($value) && $value !== null) {
+                return true;
+            }
+            if ((string)$value !== (string)($stored[$field] ?? '')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function __canChangePassword()
     {
         return $this->_isSiteAdmin() || $this->ACL->canUserAccess($this->Auth->user(), 'users', 'change_pw');
@@ -3663,10 +3702,9 @@ class UsersController extends AppController
             $userIds = [__('Every user') => 'all'];
         }
         if ($this->request->is('post')) {
-            $redis = RedisTool::init();
             $killBefore = time();
             foreach ($userIds as $userId) {
-                $redis->set('misp:session_destroy:' . $userId, $killBefore);
+                $this->User->setSessionDestroyCutoff($userId, $killBefore);
             }
             $message = __(
                 'Session destruction cutoff set to the current timestamp for the given selection (%s). Session(s) will be destroyed on the next user interaction.',

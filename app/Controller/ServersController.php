@@ -36,11 +36,20 @@ class ServersController extends AppController
 
     public $uses = array('Server', 'Event');
 
+    private const CSP_REPORT_MAX_SIZE = 65536;
+
     public function beforeFilter()
     {
         $this->Auth->allow(['cspReport']); // cspReport must work without authentication
 
         parent::beforeFilter();
+        // Before RequestHandler decodes a JSON body. Auth matches action
+        // names case-insensitively, so this has to as well.
+        if (strtolower($this->request->params['action']) === 'cspreport' &&
+            strlen($this->request->input()) > self::CSP_REPORT_MAX_SIZE
+        ) {
+            throw new HttpException('CSP report is larger than the allowed maximum.', 413);
+        }
         $this->Security->unlockedActions[] = 'cspReport';
         // Only reached by hand-built AJAX, which has no rendered form behind it
         // to produce the field hash _validatePost() compares against. They send
@@ -3047,7 +3056,8 @@ public function updateJSON()
         if ($remoteIp) {
             $message .= ' from IP ' . $remoteIp;
         }
-        $report = JsonTool::encode($report['csp-report'], true);
+        // Not pretty-printed: indentation multiplies nested input before the cut
+        $report = JsonTool::encode($report['csp-report']);
         if (strlen($report) > 1024) { // limit report to 1 kB
             $report = substr($report, 0, 1024) . '...';
         }

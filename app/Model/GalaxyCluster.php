@@ -229,7 +229,7 @@ class GalaxyCluster extends AppModel
             $cluster = $this->data[$this->alias];
             $cluster = $this->fetchAndSetUUID($cluster);
             $this->GalaxyClusterRelation->updateAll(
-                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => $cluster['id']),
+                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => (int)$cluster['id']),
                 array('GalaxyClusterRelation.referenced_galaxy_cluster_uuid' => $cluster['uuid'])
             );
         }
@@ -639,11 +639,13 @@ class GalaxyCluster extends AppModel
 
     public function unpublish($cluster)
     {
-        if (is_numeric($cluster)) {
-            $this->id = $cluster;
-        } elseif (isset($cluster['GalaxyCluster'])) {
-            $this->id = $cluster['GalaxyCluster']['id'];
+        if (isset($cluster['GalaxyCluster'])) {
+            $cluster = $cluster['GalaxyCluster']['id'];
         }
+        if (!is_numeric($cluster)) {
+            return false;
+        }
+        $this->id = (int)$cluster;
         return $this->saveField('published', False);
     }
 
@@ -698,7 +700,7 @@ class GalaxyCluster extends AppModel
     {
         $version = (new DateTime())->getTimestamp();
         return $this->save(array(
-            'id' => $id,
+            'id' => (int)$id,
             'version' => $version,
         ), array('fieldList' => array('version')));
     }
@@ -1725,20 +1727,20 @@ class GalaxyCluster extends AppModel
         if (!empty(array_diff($authorizations, $possibleAuthorizations))) {
             throw new NotFoundException(__('Invalid authorization requested'));
         }
-        if (isset($cluster['uuid'])) {
-            $cluster[$this->alias] = $cluster;
+        if (is_array($cluster)) {
+            // A record passed in only names the cluster: authorise the stored row, not the caller's copy.
+            $record = isset($cluster[$this->alias]) ? $cluster[$this->alias] : $cluster;
+            $cluster = $record['uuid'] ?? $record['id'] ?? null;
         }
-        if (!isset($cluster[$this->alias]['uuid'])) {
-            $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
-            if (empty($cluster)) {
-                $message = __('Invalid galaxy cluster');
-                if ($throwErrors) {
-                    throw new NotFoundException($message);
-                }
-                return array('authorized' => false, 'error' => $message);
+        $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
+        if (empty($cluster)) {
+            $message = __('Invalid galaxy cluster');
+            if ($throwErrors) {
+                throw new NotFoundException($message);
             }
-            $cluster = $cluster[0];
+            return array('authorized' => false, 'error' => $message);
         }
+        $cluster = $cluster[0];
         $tag_id = $this->Tag->find(
             'first',
             array(

@@ -6962,8 +6962,13 @@ class EventsController extends AppController
                 $this->request->data = array('Event' => $this->request->data);
             }
             $message = $this->request->data['Event']['message'];
+            $error = null;
             if (empty($message)) {
                 $error = __('You must specify a message.');
+            } elseif (!is_string($message) || !mb_check_encoding($message, 'UTF-8')) {
+                $error = __('The message must be valid UTF-8 text.');
+            }
+            if ($error !== null) {
                 if ($this->_isRest()) {
                     throw new MethodNotAllowedException($error);
                 } else {
@@ -7349,10 +7354,13 @@ class EventsController extends AppController
                         $tag_id_list[] = $tagCollectionTag['tag_id'];
                     }
                 } else {
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = array();
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');

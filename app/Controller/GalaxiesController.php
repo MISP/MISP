@@ -915,7 +915,7 @@ class GalaxiesController extends AppController
                     }
                     $result = $this->Galaxy->attachCluster($user, $target_type, $target, $cluster_id, $local);
                     if ($mirrorOnEventRequested) {
-                        $result = $result && $this->Galaxy->attachCluster($user, 'event', $event_id, $cluster_id, $local);
+                        $result = $result && $this->Galaxy->attachCluster($user, 'event', ['Event' => ['id' => $event_id]], $cluster_id, $local);
                     }
                 }
             }

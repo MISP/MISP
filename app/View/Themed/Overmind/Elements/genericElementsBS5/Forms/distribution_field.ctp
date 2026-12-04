@@ -109,7 +109,9 @@ foreach ($levels as $level => $levelLabel) {
 $sharingGroups = $sharingGroups
     ?? ($distributionData['sgs'] ?? null)
     ?? [];
-$showSg = $showSg ?? (isset($levels[4]) && !empty($sharingGroups));
+// Never render an empty select: Cake leaves it out of the form hash, but Tom
+// Select still posts it, so the submit is blackholed.
+$showSg = !empty($sharingGroups) && ($showSg ?? isset($levels[4]));
 
 
 if (!isset($sgField)) {

@@ -2186,7 +2186,7 @@ class User extends AppModel
      * @return bool
      * @throws RedisException
      */
-    public function checkForSessionDestruction($id, $sessionCreationTimestamp)
+    public function checkForSessionDestruction($id, $sessionCreationTimestamp, $sessionId = null)
     {
         try {
             $redis = RedisTool::init();
@@ -2194,7 +2194,14 @@ class User extends AppModel
             return false;
         }
 
-        list($cutoff, $allcutoff) = $redis->mGet(['misp:session_destroy:' . $id, 'misp:session_destroy:all']);
+        list($cutoff, $allcutoff, $revoked) = $redis->mGet([
+            'misp:session_destroy:' . $id,
+            'misp:session_destroy:all',
+            'misp:session_revoked:' . $sessionId,
+        ]);
+        if (!empty($sessionId) && !empty($revoked)) {
+            return true;
+        }
         if (empty($cutoff) || (!empty($allcutoff) && $allcutoff > $cutoff)) {
             $cutoff = $allcutoff;
         }
@@ -2203,6 +2210,37 @@ class User extends AppModel
         }
 
         return false;
+    }
+
+    /**
+     * Web sessions of $userId ('all': every user) created before $timestamp
+     * end at their next request.
+     *
+     * @param int|string $userId
+     * @param int $timestamp
+     * @throws Exception when Redis is unavailable
+     */
+    public function setSessionDestroyCutoff($userId, $timestamp)
+    {
+        RedisTool::init()->set('misp:session_destroy:' . $userId, $timestamp);
+    }
+
+    /**
+     * Without session locking, a request still running at logout writes the
+     * old session back; the marker ends it at its next request.
+     */
+    public function revokeSession($sessionId)
+    {
+        if (empty($sessionId)) {
+            return;
+        }
+        try {
+            $redis = RedisTool::init();
+        } catch (Exception $e) {
+            return;
+        }
+        $ttl = (int)ini_get('session.gc_maxlifetime') + 3600;
+        $redis->set('misp:session_revoked:' . $sessionId, 1, ['ex' => $ttl]);
     }
 
     public function forgotRouter($email, $ip)
