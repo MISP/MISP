@@ -2203,6 +2203,18 @@ class Server extends AppModel
         return true;
     }
 
+    public function testClientIpHeader($value)
+    {
+        $result = $this->testForEmpty($value);
+        if ($result !== true || trim($value) === 'REMOTE_ADDR') {
+            return $result;
+        }
+        if (empty(ClientIpTool::parseList(Configure::read('MISP.trusted_proxies')))) {
+            return __('MISP.trusted_proxies is empty, so a client that reaches MISP without passing through a proxy that appends to this header chooses the address used for API key IP restrictions, brute-force protection and logs. List your reverse proxies in MISP.trusted_proxies.');
+        }
+        return true;
+    }
+
     public function testForPath($value)
     {
         if ($value === '') {
@@ -6741,7 +6753,7 @@ class Server extends AppModel
                     'level' => 1,
                     'description' => __('Customize which header field contains the client\'s IP address. This is generally used when you have a reverse proxy in front of your MISP instance, and applies to every use of the client IP: auth key IP restrictions, brute-force protection and logs. Prepend the variable with "HTTP_", for example "HTTP_X_FORWARDED_FOR". MISP uses the right-most address that does not belong to a trusted proxy, so set MISP.trusted_proxies as well.'),
                     'value' => 'REMOTE_ADDR',
-                    'test' => 'testForEmpty',
+                    'test' => 'testClientIpHeader',
                     'type' => 'string',
                     'null' => true,
                 ),
