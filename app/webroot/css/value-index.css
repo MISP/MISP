@@ -1392,14 +1392,17 @@
  * batch, so they stay borderless beside Open and Dismiss.
  */
 .vi-acts .vi-btn--icon {
-    width: 22px;
-    padding-left: 0;
-    padding-right: 0;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    padding: 0;
 }
 
-.vi-btn--icon .misp-icon {
-    vertical-align: -0.15em;
+.vi-acts .vi-add .ig-add-main .misp-icon {
+    width: 14px;
+    height: 14px;
 }
 
 /* The add control: the workspace glyph and its caret, side by side. */
@@ -1407,33 +1410,29 @@
     flex-wrap: nowrap;
 }
 
-/* The bar's hand-over, at the size of the strip's buttons (.ifp-fbtn). */
-.vi-handover .ig-add .btn {
-    --bs-btn-padding-y: 0;
-    --bs-btn-padding-x: 14px;
-    --bs-btn-font-size: .9rem;
-    --bs-btn-font-weight: 600;
-    --bs-btn-border-radius: .6rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 40px;
+/* In the workspace: a tinted square, its tick clear of the glyph. */
+.vi-row .vi-acts .vi-add .ig-add-main[data-intel-graph-in="true"] {
+    border-color: rgba(var(--bs-analystGraph-rgb), .55);
+    background: rgba(var(--bs-analystGraph-rgb), .14);
+    color: var(--ig-add-in-fg);
 }
 
-.vi-handover .ig-add .ig-add-more {
-    padding-inline: 10px;
+.vi-row .vi-acts .vi-add .ig-add-main[data-intel-graph-in="true"]:hover {
+    border-color: rgba(var(--bs-analystGraph-rgb), .75);
+    background: rgba(var(--bs-analystGraph-rgb), .24);
+    color: var(--ig-add-in-fg);
 }
 
 .vi-acts .vi-btn--caret {
-    width: 14px;
+    width: 18px;
 }
 
 .vi-acts .vi-btn--caret::after {
     margin-left: 0;
-    vertical-align: .15em;
-    border-top-width: .28em;
-    border-right-width: .24em;
-    border-left-width: .24em;
+    vertical-align: 2px;
+    border-top-width: 5px;
+    border-right-width: 4px;
+    border-left-width: 4px;
 }
 
 .vi-row:hover .vi-acts .vi-btn--icon,
@@ -1732,7 +1731,7 @@
     align-items: center;
 }
 
-.vi-listwrap.is-table .vi-acts .vi-btn {
+.vi-listwrap.is-table .vi-acts .vi-btn:not(.vi-btn--icon) {
     padding: 2px 5px;
     font-size: 0.66rem;
 }
@@ -1985,33 +1984,50 @@
     color: var(--bs-secondary-color);
 }
 
-/* The hand-over: which values, then where they go. */
-.vi-done__handoff {
-    display: flex;
-    flex-wrap: wrap;
+/* The batch's hand-over, floating as the index bulk bars do (.ms-float). */
+.vi-batchbar__lead {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    margin-top: 12px;
-}
-
-.vi-done__handoff .btn {
     font-weight: 600;
+    color: var(--bs-emphasis-color);
 }
 
-.vi-seg:disabled,
-.vi-done__handoff .ifp-segv-btn:disabled {
+.vi-batchbar__lead .misp-icon {
+    width: 1.1em;
+    height: 1.1em;
+    color: var(--bs-analystGraph);
+}
+
+.vi-batchbar .ifp-segv {
+    height: 32px;
+    padding: 2px;
+}
+
+.vi-batchbar .ifp-segv-btn:disabled {
     cursor: default;
     opacity: .5;
 }
 
-.vi-ws-name {
+.vi-batchbar .ig-add .btn {
+    height: 32px;
     font-weight: 600;
 }
 
-.vi-done__handed {
-    margin: 8px 0 0;
-    font-size: .8125rem;
-    color: var(--bs-body-color);
+/* Overmind's body is held to the viewport, so the page keeps the room itself. */
+.vi-page:has(.vi-batchbar:not([hidden])) {
+    padding-bottom: calc(var(--vi-batchbar-h, 50px) + 32px);
+}
+
+.vi-work:has(.vi-batchbar:not([hidden])) .vi-row {
+    scroll-margin-bottom: calc(var(--vi-batchbar-h, 50px) + 24px);
+}
+
+@media (max-width: 575.98px) {
+    .vi-batchbar__lead,
+    .vi-batchbar .ms-sep {
+        display: none;
+    }
 }
 
 .vi-shortlist {
