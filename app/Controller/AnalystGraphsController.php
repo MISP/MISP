@@ -155,7 +155,8 @@ class AnalystGraphsController extends AppController
         $graph['Graph']['node_count'] = $payload['meta']['nodes'];
         unset($graph['Graph']['content_size']);
         $payload['editable_events'] = $this->__editableEvents(array_keys((array)$payload['events']));
-        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes']);
+        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes'], $payload['StandaloneObject']);
+        $payload['Value'] = $this->AnalystGraphData->withReadTypes($payload['Value']);
         if ($graph['Graph']['object_type'] === 'Collection') {
             $payload['meta']['joined_since'] = $this->__joinedSince($user, $graph['Graph'], $document['nodes'] ?? []);
         }
@@ -246,7 +247,8 @@ class AnalystGraphsController extends AppController
         $payload['meta']['members'] = (int)$collection['element_count'];
         $payload['meta']['members_left_out'] = max(0, (int)$collection['element_count'] - $drawn['in_graph'] - $drawn['room']);
         $payload['editable_events'] = $this->__editableEvents(array_keys((array)$payload['events']));
-        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes']);
+        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes'], $payload['StandaloneObject']);
+        $payload['Value'] = $this->AnalystGraphData->withReadTypes($payload['Value']);
         $payload['working'] = $this->__workingMarks($user, $collection, $payload['document']['nodes'], $drawn['elements'], $drawn['nodes']);
         return $this->RestResponse->viewData(['Graph' => $summary, 'Collection' => $collection] + $payload, 'json');
     }

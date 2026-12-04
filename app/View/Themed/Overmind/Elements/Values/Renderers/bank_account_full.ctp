@@ -4,9 +4,10 @@
  *
  * @var array $data
  */
+$accounts = array_slice($data['accounts'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-bank">
-    <?php foreach ($data['accounts'] as $account): ?>
+    <?php foreach ($accounts as $account): ?>
         <div class="vp-rf-block">
             <div class="vp-rf-head">
                 <?php if ($account['iban'] !== null): ?>
@@ -46,4 +47,8 @@
             </dl>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($accounts),
+        'total' => count($data['accounts']),
+    )) ?>
 </div>

@@ -163,12 +163,18 @@ class ValueRendererTool
      *     every `prepare()`: `value`, `first_report`, `now` and
      *     `thresholds` (renderer id => that renderer's). Empty where the
      *     caller has none, and a renderer must draw without it.
+     * @param array|null $only Shape ids to draw, for a caller reading a
+     *     few of them; null draws every shape
      * @return array shape id => the drawing
      */
-    public static function drawFor(array $runs, array $facts = array())
-    {
+    public static function drawFor(array $runs, array $facts = array(),
+        $only = null
+    ) {
         $renderers = self::renderers();
         $byTemplate = self::byTemplate();
+        if ($only !== null) {
+            $byTemplate = array_intersect($byTemplate, $only);
+        }
         $grouped = array();
         $loose = array();
         $cuts = array();
@@ -229,6 +235,30 @@ class ValueRendererTool
             );
         }
         return $drawn;
+    }
+
+    /**
+     * Whether the sources agree on each drawn shape's headline fact.
+     *
+     * @param array $drawn From `drawFor`, or a list of its entries
+     * @return array shape id => the renderer's `agreement()`, for shapes
+     *     that name a fact
+     */
+    public static function agreementFor(array $drawn)
+    {
+        $renderers = self::renderers();
+        $out = array();
+        foreach ($drawn as $shape) {
+            $id = $shape['shape'] ?? null;
+            if (!isset($renderers[$id])) {
+                continue;
+            }
+            $one = $renderers[$id]->agreement((array)$shape['data']);
+            if ($one !== null) {
+                $out[$id] = $one;
+            }
+        }
+        return $out;
     }
 
     /**

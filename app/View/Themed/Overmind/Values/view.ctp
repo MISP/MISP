@@ -17,7 +17,10 @@ App::uses('ValueLean', 'Tools/ValueIntelligence');
 echo $this->element('genericElements/assetLoader', array(
     'css' => array(
         'value-palette', 'value-widgets', 'misp-brush', 'misp-matrix',
-        'tile-drawer', 'value-intelligence', 'value-new-event',
+        'tile-drawer', 'value-intelligence', 'value-findings', 'value-enrichment-timeline',
+        'value-new-event',
+        // An event's peek, on the events the Enrichment tab names.
+        'events-index-cards',
         // The Collaboration tab's reports are the reports index's card tiles.
         'event-reports-index',
         // Enrichment answers draw their objects as the objects index rows.
@@ -29,7 +32,8 @@ echo $this->element('genericElements/assetLoader', array(
     ),
     'js' => array(
         'Chart.min', 'misp-brush', 'misp-matrix', 'tile-drawer',
-        'value-intelligence', 'value-new-event',
+        'value-intelligence', 'value-findings', 'value-enrichment-timeline',
+        'value-new-event',
     ),
 ));
 
@@ -423,6 +427,13 @@ $panel = function ($action, $anchor = null) use ($baseurl, $valueB64,
     return $card;
 };
 
+// The type to enrich an unheld value as, as another value's findings name it.
+$enrichmentCard = $panel('viewEnrichment');
+$enrichAs = $this->request->query('as');
+if (is_string($enrichAs) && $enrichAs !== '') {
+    $enrichmentCard['ajax'] .= '?as=' . rawurlencode($enrichAs);
+}
+
 /*
  * The Assessment tab's state pill. A lean is a state, not a count, so
  * it gets a badge rather than the parenthesised number the other tabs
@@ -783,7 +794,7 @@ $tabRegistry = array(
          * as ordinary a number here as three.
          */
         'left' => array(
-            $panel('viewEnrichment'),
+            $enrichmentCard,
         ),
         'right' => null,
     ),

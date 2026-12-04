@@ -9,9 +9,10 @@
  *
  * @var array $data
  */
+$cards = array_slice($data['cards'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-card">
-    <?php foreach ($data['cards'] as $card): ?>
+    <?php foreach ($cards as $card): ?>
         <div class="vp-rf-block">
             <div class="vp-rf-head">
                 <?php if ($card['scheme'] !== null): ?>
@@ -48,4 +49,8 @@
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($cards),
+        'total' => count($data['cards']),
+    )) ?>
 </div>

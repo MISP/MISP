@@ -74,10 +74,9 @@ $close = __('Close (Esc)');
                                 <span class="vp-eb-src-cut"
                                       title="<?= h(sprintf(__(
                                         'The module returned %1$s results'
-                                        . ' and this draws the first %2$s.'
-                                        . ' Its pane on the Enrichment tab'
-                                        . ' can show %3$s of them.'
-                                      ), $total, $drawn, $kept)) ?>"><?=
+                                        . ' and MISP kept the first %2$s.'
+                                        . ' This draws every one it kept.'
+                                      ), $total, $kept)) ?>"><?=
                                     h(sprintf(
                                         __('%1$s of %2$s drawn'),
                                         $drawn,

@@ -10,6 +10,8 @@
  * @var array $data
  */
 $now = time();
+$certificates = array_slice($data['certificates'], 0,
+    ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-cert">
     <table class="table table-sm vp-rf-table">
@@ -24,7 +26,7 @@ $now = time();
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($data['certificates'] as $cert): ?>
+            <?php foreach ($certificates as $cert): ?>
                 <?php
                 $expired = $cert['not_after'] !== null
                     && $cert['not_after'] < $now;
@@ -58,4 +60,8 @@ $now = time();
             <?php endforeach; ?>
         </tbody>
     </table>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($certificates),
+        'total' => count($data['certificates']),
+    )) ?>
 </div>

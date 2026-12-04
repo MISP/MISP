@@ -16,12 +16,18 @@
  * Every column sorts from its heading: ascending, descending, then back
  * to the most recent first.
  *
+ * The note, the bars and the peak count every resolution; the table lists
+ * the most recently seen `ValueRendererBase::LIST_CAP`, so a brushed
+ * period filters those.
+ *
  * On the value page the list engine runs both; on the event page,
  * event-object-views.js, over the same markup.
  *
  * @var array $data
  */
 $periods = $data['periods'] ?? array();
+$rows = array_slice($data['resolutions'], 0, ValueRendererBase::LIST_CAP);
+$cut = $data['distinct'] > count($rows);
 $peak = empty($periods) ? 0 : max(array_column($periods, 'count'));
 $brushed = $data['dated'] && $peak > 0 && count($periods) > 1;
 $listed = empty($this->viewVars['vpEventScope']);
@@ -126,7 +132,11 @@ if ($brushed) {
             date('Y-m-d', $data['first']),
             $data['last'] === null
                 ? '?' : date('Y-m-d', $data['last'])
-        )) ?></p>
+        )) ?><?php if ($cut): ?> <?= h(sprintf(
+            __('The table lists the %s most recently seen; the bars count'
+                . ' every one.'),
+            number_format(count($rows))
+        )) ?><?php endif; ?></p>
     <?php endif; ?>
 
     <?php if ($brushed): ?>
@@ -171,10 +181,12 @@ if ($brushed) {
                       data-vp-caption-default="<?= h($span) ?>"><?=
                     h($span) ?></span>
                 <span class="vp-rf-res-shown"><?= sprintf(
-                    h(__('%1$s of %2$s shown')),
+                    h($cut
+                        ? __('%1$s of the %2$s listed')
+                        : __('%1$s of %2$s shown')),
                     '<span data-vp-list-shown>'
-                        . h(number_format($data['distinct'])) . '</span>',
-                    h(number_format($data['distinct']))
+                        . h(number_format(count($rows))) . '</span>',
+                    h(number_format(count($rows)))
                 ) ?></span>
                 <button type="button" class="btn btn-link vp-rf-link
                                vp-rf-res-all"
@@ -184,9 +196,10 @@ if ($brushed) {
             <input type="hidden" data-vp-range-from="seen" value="">
             <input type="hidden" data-vp-range-to="seen" value="">
         </div>
-        <p class="vp-rf-note d-none" data-vp-list-empty><?= h(__(
-            'No resolution was current in that period.'
-        )) ?></p>
+        <p class="vp-rf-note d-none" data-vp-list-empty><?= h($cut
+            ? __('None of the listed resolutions was current in that'
+                . ' period.')
+            : __('No resolution was current in that period.')) ?></p>
     <?php endif; ?>
 
     <table class="table table-sm vp-rf-table"<?= $listed
@@ -207,7 +220,7 @@ if ($brushed) {
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($data['resolutions'] as $index => $row): ?>
+            <?php foreach ($rows as $index => $row): ?>
                 <?php
                 $times = $brushed ? $stamp($row) : null;
                 $source = $this->element('Values/Renderers/source_cell',
@@ -234,4 +247,10 @@ if ($brushed) {
             <?php endforeach; ?>
         </tbody>
     </table>
+    <?php if (!$data['dated'] || $data['first'] === null): ?>
+        <?= $this->element('Values/Renderers/list_cut', array(
+            'listed' => count($rows),
+            'total' => $data['distinct'],
+        )) ?>
+    <?php endif; ?>
 </div>
