@@ -1,5 +1,6 @@
 <?php
 App::uses('EventOverviewTool', 'Tools/EventOverview');
+App::uses('EventTimelineAnalystTool', 'Tools/EventOverview');
 App::uses('ValueIntelligenceBuckets', 'Tools/ValueIntelligence');
 
 /**
@@ -15,6 +16,9 @@ App::uses('ValueIntelligenceBuckets', 'Tools/ValueIntelligence');
  * alone, and attributes from before MISP 3.0 (created 0) are undated. An
  * undated row is counted, never placed. Dates are microseconds; days are
  * UTC days since the epoch.
+ *
+ * Analyst data on the events is placed alongside
+ * (`EventTimelineAnalystTool`), one instant per entry.
  *
  * Every query is scoped to the events asked for. Visibility is MISP's own
  * read conditions (`EventOverviewTool::aclSql()`), part of the SQL because
@@ -56,9 +60,13 @@ class EventSeenTimelineTool
     /** @var Model */
     private $Object;
 
+    /** @var EventTimelineAnalystTool */
+    private $analyst;
+
     public function __construct(?EventOverviewTool $overview = null)
     {
         $this->overview = $overview ?? new EventOverviewTool();
+        $this->analyst = new EventTimelineAnalystTool($this->overview);
         $this->Attribute = ClassRegistry::init('MispAttribute');
         $this->Object = ClassRegistry::init('MispObject');
     }
@@ -66,8 +74,8 @@ class EventSeenTimelineTool
     /**
      * @param array $user
      * @param array $events Event rows (id, org_id, timestamp), the viewed one first
-     * @param array $options basis, from, to (`Y-m-d`, inclusive), q, kind,
-     *        types, objects, categories, events
+     * @param array $options basis, from, to (`Y-m-d`, inclusive), q, kind or
+     *        kinds, types, objects, categories, events
      * @param string $today `Y-m-d`
      * @return array basis, span, histogram, window, items, capped, in_window,
      *         counts, facets
@@ -79,8 +87,9 @@ class EventSeenTimelineTool
         foreach ($events as $event) {
             $tallies[(int)$event['id']] = $this->tally($user, $event, $basis);
         }
-        $merged = self::mergeTallies($tallies);
-        $histogram = self::histogram($merged['starts'], $merged['ends'], $today);
+        $analyst = $this->analyst->tally($user, array_map('intval', array_column($events, 'id')), self::analystColumn($basis));
+        $merged = self::mergeAnalyst(self::mergeTallies($tallies), $analyst);
+        $histogram = self::histogram($merged['starts'], $merged['ends'], $today, $analyst['days']);
 
         $window = self::window($options, $histogram);
         $items = [];
@@ -88,7 +97,7 @@ class EventSeenTimelineTool
         $inWindow = 0;
         if ($window !== null) {
             $acl = $this->acl($user, self::filterEvents(array_column($events, 'id'), $options['events'] ?? []));
-            list($items, $capped, $inWindow) = $this->items($acl, $window, $options);
+            list($items, $capped, $inWindow) = $this->items($user, $acl, $window, $options);
         }
 
         return [
@@ -109,6 +118,7 @@ class EventSeenTimelineTool
                 'attributes' => $merged['attributes'],
                 'objects' => $merged['objects'],
                 'dated' => $merged['attributes'] + $merged['objects'],
+                'analyst' => $merged['analyst'],
                 'undated' => $merged['undated'],
                 'undated_attributes' => $merged['undated_attributes'],
                 'undated_objects' => $merged['undated_objects'],
@@ -159,6 +169,7 @@ class EventSeenTimelineTool
     {
         $eventIds = array_map('intval', $eventIds);
         return [
+            'ids' => $eventIds,
             'events' => empty($eventIds) ? '0' : implode(', ', $eventIds),
             'attribute' => $this->overview->aclSql($user, 'Attribute'),
             'object' => $this->overview->aclSql($user, 'Object'),
@@ -264,6 +275,31 @@ class EventSeenTimelineTool
     }
 
     /**
+     * Merged tallies with the analyst entries counted, in all and per event.
+     *
+     * @param array $merged From mergeTallies()
+     * @param array $analyst From EventTimelineAnalystTool::tally()
+     * @return array
+     */
+    public static function mergeAnalyst(array $merged, array $analyst)
+    {
+        $merged['analyst'] = (int)($analyst['total'] ?? 0);
+        foreach ($analyst['events'] ?? [] as $eventId => $n) {
+            $merged['facets']['events'][$eventId] = ($merged['facets']['events'][$eventId] ?? 0) + $n;
+        }
+        return $merged;
+    }
+
+    /**
+     * When an analyst entry is placed: when it was last modified on the
+     * timestamp basis, when it was written otherwise.
+     */
+    public static function analystColumn($basis)
+    {
+        return $basis === self::BASIS_TIMESTAMP ? 'modified' : 'created';
+    }
+
+    /**
      * How many rows are seen in each bucket of the span: a row counts in every
      * bucket between its first and last day, a row with one end only in that
      * end's bucket.
@@ -275,11 +311,14 @@ class EventSeenTimelineTool
      * @param array $starts day => rows starting that day
      * @param array $ends day => rows ending that day
      * @param string $today `Y-m-d`
-     * @return array|null from, to, unit, max, bars (from, to, label, count), outside
+     * @param array $marks day => analyst entries placed that day, counted in
+     *        their bucket's `analyst` as well as its `count`
+     * @return array|null from, to, unit, max, bars (from, to, label, count,
+     *         analyst), outside
      */
-    public static function histogram(array $starts, array $ends, $today)
+    public static function histogram(array $starts, array $ends, $today, array $marks = [])
     {
-        $days = array_merge(array_keys($starts), array_keys($ends));
+        $days = array_merge(array_keys($starts), array_keys($ends), array_keys($marks));
         if (empty($days)) {
             return null;
         }
@@ -327,17 +366,29 @@ class EventSeenTimelineTool
             }
         }
 
+        $marked = array_fill(0, $count, 0);
+        foreach ($marks as $day => $n) {
+            $bucket = $bucketOf((int)$day);
+            if ($bucket < 0 || $bucket >= $count) {
+                $outside += $n;
+                continue;
+            }
+            $marked[$bucket] += $n;
+        }
+
         $bars = [];
         $running = 0;
         $max = 0;
         foreach ($series as $position => $bucket) {
             $running += $delta[$position];
-            $max = max($max, $running);
+            $total = $running + $marked[$position];
+            $max = max($max, $total);
             $bars[] = [
                 'from' => $bucket['from'],
                 'to' => $bucket['to'],
                 'label' => $bucket['title'],
-                'count' => $running,
+                'count' => $total,
+                'analyst' => $marked[$position],
             ];
         }
         return [
@@ -383,7 +434,7 @@ class EventSeenTimelineTool
      *
      * @return array [items, capped, rows in window]
      */
-    private function items(array $acl, array $window, array $options)
+    private function items(array $user, array $acl, array $window, array $options)
     {
         if ($acl['events'] === '0') {
             return [[], false, 0];
@@ -425,8 +476,17 @@ class EventSeenTimelineTool
             );
         }
 
-        $merged = self::mergeRows($attributes, $objects, self::ITEM_CAP);
-        $capped = count($attributes) + count($objects) > self::ITEM_CAP;
+        $analyst = [];
+        $column = self::analystColumn($basis);
+        $first = $window[0] * 86400;
+        $last = ($window[1] + 1) * 86400 - 1;
+        $q = $options['q'] ?? null;
+        if ($want['analyst']) {
+            $analyst = $this->analyst->rowsInWindow($user, $acl['ids'], $column, $first, $last, $q, self::ITEM_CAP);
+        }
+
+        $merged = self::mergeRows($attributes, $objects, self::ITEM_CAP, $analyst);
+        $capped = count($attributes) + count($objects) + count($analyst) > self::ITEM_CAP;
         $inWindow = count($merged);
         if ($capped) {
             $inWindow = 0;
@@ -434,7 +494,13 @@ class EventSeenTimelineTool
                 list($sql, $params) = $part;
                 $inWindow += (int)($this->rows('SELECT COUNT(*) AS n ' . $sql, $params)[0]['n'] ?? 0);
             }
+            if ($want['analyst']) {
+                $inWindow += $this->analyst->countInWindow($user, $acl['ids'], $column, $first, $last, $q);
+            }
         }
+        $analystItems = $this->analyst->items($user, array_values(array_filter($merged, function ($row) {
+            return $row['kind'] === 'analyst';
+        })), $column);
 
         $objectIds = [];
         $childTotal = 0;
@@ -452,6 +518,10 @@ class EventSeenTimelineTool
 
         $items = [];
         foreach ($merged as $row) {
+            if ($row['kind'] === 'analyst') {
+                $items[] = array_shift($analystItems);
+                continue;
+            }
             if ($row['kind'] === 'attribute') {
                 $items[] = self::attributeItem($row);
                 continue;
@@ -468,7 +538,7 @@ class EventSeenTimelineTool
      *
      * @return array rows, each tagged with its kind
      */
-    public static function mergeRows(array $attributes, array $objects, $cap)
+    public static function mergeRows(array $attributes, array $objects, $cap, array $analyst = [])
     {
         $rows = [];
         foreach ($attributes as $row) {
@@ -477,6 +547,9 @@ class EventSeenTimelineTool
         foreach ($objects as $row) {
             $rows[] = ['kind' => 'object'] + $row;
         }
+        foreach ($analyst as $row) {
+            $rows[] = ['kind' => 'analyst'] + $row;
+        }
         usort($rows, function ($a, $b) {
             return [(int)$a['s'], $a['kind'], (int)$a['id']] <=> [(int)$b['s'], $b['kind'], (int)$b['id']];
         });
@@ -484,17 +557,30 @@ class EventSeenTimelineTool
     }
 
     /**
-     * Which kinds of row the filter can match: a type picks attributes, an
-     * object name picks objects, both pick both.
+     * Which kinds of row the filter can match. `kinds` lists those shown;
+     * without it, `kind` picks attributes or objects alone. A type picks
+     * attributes, an object name objects, both pick both; analyst data has
+     * no type, name or category.
      */
     public static function wanted(array $options)
     {
-        $kind = $options['kind'] ?? null;
+        $kinds = $options['kinds'] ?? null;
+        if (is_array($kinds)) {
+            $on = array_fill_keys($kinds, true);
+        } else {
+            $kind = $options['kind'] ?? null;
+            $on = [
+                'attribute' => $kind !== 'object',
+                'object' => $kind !== 'attribute',
+                'analyst' => !in_array($kind, ['attribute', 'object'], true),
+            ];
+        }
         $types = !empty($options['types']);
         $objects = !empty($options['objects']);
         return [
-            'attributes' => $kind !== 'object' && ($types || !$objects),
-            'objects' => $kind !== 'attribute' && ($objects || !$types),
+            'attributes' => !empty($on['attribute']) && ($types || !$objects),
+            'objects' => !empty($on['object']) && ($objects || !$types),
+            'analyst' => !empty($on['analyst']) && !$types && !$objects && empty($options['categories']),
         ];
     }
 

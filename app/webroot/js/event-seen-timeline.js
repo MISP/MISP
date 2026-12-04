@@ -2,7 +2,8 @@
 // MispTimeline, built the first time the tab is shown. Filters and the
 // brushed window are asked of the server, which caps what it returns.
 // Rows are placed by their seen dates, their timestamp or when the attribute
-// was created, the basis.
+// was created, the basis; analyst data at one instant, when it was written
+// or last modified.
 //
 // The search, the Filters panel and the basis switch sit in the filter bar
 // over the card (Elements/Events/View/event_timeline): `scope` is the tab's
@@ -15,6 +16,20 @@
         'Sep', 'Oct', 'Nov', 'Dec'];
     var SEARCH_DELAY = 250;
     var BASIS_KEY = 'misp.eventTimeline.basis';
+    var ANALYST_KEY = 'misp.eventTimeline.analyst';
+
+    var KINDS = [
+        { key: 'attribute', label: 'Attributes', count: 'attributes' },
+        { key: 'object', label: 'Objects', count: 'objects' },
+        { key: 'analyst', label: 'Analyst data', count: 'analyst',
+            icon: 'misp-icon misp-icon-analyst-note misp-simple' }
+    ];
+
+    var ANALYST_TYPES = {
+        Note: { word: 'note', icon: 'misp-icon misp-icon-analyst-note misp-simple' },
+        Opinion: { word: 'opinion', icon: 'misp-icon misp-icon-analyst-opinion misp-simple' },
+        Relationship: { word: 'relationship', icon: 'fas fa-diagram-project' }
+    };
 
     var BASES = {
         seen: {
@@ -79,6 +94,26 @@
         } catch (e) {
             // Remembering the choice is a convenience only
         }
+    }
+
+    function storedAnalyst() {
+        try {
+            return window.localStorage.getItem(ANALYST_KEY) !== '0';
+        } catch (e) {
+            return true;
+        }
+    }
+
+    function storeAnalyst(on) {
+        try {
+            window.localStorage.setItem(ANALYST_KEY, on ? '1' : '0');
+        } catch (e) {
+            // As storeBasis
+        }
+    }
+
+    function allKinds() {
+        return { attribute: true, object: true, analyst: true };
     }
 
     function esc(s) {
@@ -263,9 +298,11 @@
         this.panel = this.scope.querySelector('[data-etl-panel]');
         this.url = root.getAttribute('data-url');
         this.state = {
-            basis: storedBasis(), q: '', kind: '', facet: '', category: '',
-            event: '', win: null
+            basis: storedBasis(), q: '', facet: '', category: '', event: '',
+            win: null
         };
+        this.state.kinds = allKinds();
+        this.state.kinds.analyst = storedAnalyst();
         this.request = null;
         this.reset();
         var group = this.scope.querySelector('[data-etl-basis-group]');
@@ -328,8 +365,12 @@
         if (s.q) {
             params.set('q', s.q);
         }
-        if (s.kind) {
-            params.set('kind', s.kind);
+        if (this.kindsFiltered()) {
+            KINDS.forEach(function (k) {
+                if (s.kinds[k.key]) {
+                    params.append('kinds[]', k.key);
+                }
+            });
         }
         if (s.facet) {
             var f = s.facet.split(/:(.*)/);
@@ -437,14 +478,14 @@
                 };
             });
 
-        var dated = this.counts.dated || 0;
+        var dated = (this.counts.dated || 0) + (this.counts.analyst || 0);
         var words = this.words();
         this.root.innerHTML = '<div class="p-3 border-bottom">'
             + '<div class="d-flex flex-wrap align-items-center gap-2">'
             + '<div class="etl-tile rounded-2 d-flex align-items-center'
             + ' justify-content-center"><i class="fas fa-clock"></i></div>'
             + '<div class="me-2"><div class="fw-bold lh-1">Timeline</div>'
-            + '<div class="small text-muted mt-1">' + this.subLine(dated)
+            + '<div class="small text-muted mt-1">' + this.subLine()
             + '</div></div>'
             + '</div></div><div class="etl-body"></div>';
         // Nothing dated, nothing to filter: the bar keeps the basis switch only.
@@ -549,10 +590,10 @@
         var root = this.scope;
         var dropped = false;
         root.querySelector('[data-timeline-search]').value = s.q;
-        var kind = root.querySelector('[data-etl-kind="' + s.kind + '"]');
-        if (!kind || kind.disabled) {
-            dropped = true;
-            s.kind = '';
+        var self = this;
+        if (!KINDS.some(function (k) { return s.kinds[k.key] && self.kindCount(k.key); })) {
+            dropped = this.kindsFiltered();
+            s.kinds = allKinds();
         }
         this.markKind();
         root.querySelectorAll('select[data-etl-filter]').forEach(function (el) {
@@ -580,15 +621,24 @@
         }).join('');
     };
 
-    Tab.prototype.subLine = function (dated) {
+    Tab.prototype.subLine = function () {
         var across = this.extended
             ? ', across ' + this.eventIds.length + ' events'
             : '';
-        if (!dated) {
+        var dated = this.counts.dated || 0;
+        var analyst = this.counts.analyst || 0;
+        if (!dated && !analyst) {
             return 'Nothing dated' + across;
         }
         var item = this.words().item;
-        return plural(dated, item[0], item[1]) + ', '
+        var parts = [];
+        if (dated) {
+            parts.push(plural(dated, item[0], item[1]));
+        }
+        if (analyst) {
+            parts.push(plural(analyst, 'analyst entry', 'analyst entries'));
+        }
+        return parts.join(' + ') + ', '
             + rangeText(this.span.from, this.span.to) + ' UTC'
             + '<span class="etl-sub-events">' + across + '</span>';
     };
@@ -618,10 +668,13 @@
                 + esc(events[id].info) + ' ('
                 + num((facets.events || {})[id]) + ')</option>';
         }).join('');
-        function kind(value, label, n) {
+        function kind(k) {
+            var n = counts[k.count] || 0;
             return '<button type="button" class="ifp-segv-btn"'
-                + ' data-etl-kind="' + value + '"' + (n ? '' : ' disabled')
-                + '>' + label + '<span class="etl-kind-n">' + num(n)
+                + ' data-etl-kind="' + k.key + '" aria-pressed="false"'
+                + (n ? '' : ' disabled') + '>'
+                + (k.icon ? '<i class="' + k.icon + '" aria-hidden="true"></i>' : '')
+                + k.label + '<span class="etl-kind-n">' + num(n)
                 + '</span></button>';
         }
         function field(label, select) {
@@ -630,11 +683,8 @@
         }
         return '<div class="ifp-panel-body">'
             + '<section class="ifp-sec"><div class="ifp-sec-label">Rows</div>'
-            + '<div class="ifp-segv etl-kind" role="group" aria-label="Kind">'
-            + '<button type="button" class="ifp-segv-btn active"'
-            + ' data-etl-kind="">All</button>'
-            + kind('attribute', 'Attributes', counts.attributes)
-            + kind('object', 'Objects', counts.objects)
+            + '<div class="ifp-segv etl-kind" role="group"'
+            + ' aria-label="Rows shown">' + KINDS.map(kind).join('')
             + '</div></section>'
             + '<section class="ifp-sec"><div class="ifp-sec-label">'
             + 'Attributes and objects</div><div class="ifp-grid etl-fields">'
@@ -712,10 +762,7 @@
             }
             var kind = t.closest('[data-etl-kind]');
             if (kind) {
-                self.state.kind = kind.getAttribute('data-etl-kind');
-                self.markKind();
-                self.syncFilterUi();
-                self.load(false);
+                self.toggleKind(kind.getAttribute('data-etl-kind'));
                 return;
             }
             var chip = t.closest('[data-etl-chip]');
@@ -782,8 +829,12 @@
         if (s.q) {
             chip('q', 'Search', s.q);
         }
-        if (s.kind) {
-            chip('kind', 'Rows', s.kind === 'object' ? 'Objects' : 'Attributes');
+        if (this.kindsFiltered()) {
+            chip('kinds', 'Rows', KINDS.filter(function (k) {
+                return s.kinds[k.key] && self.kindCount(k.key);
+            }).map(function (k) {
+                return k.label;
+            }).join(', '));
         }
         if (s.facet) {
             var f = s.facet.split(/:(.*)/);
@@ -796,7 +847,7 @@
             var ev = this.events && this.events[s.event];
             chip('event', 'Event', '#' + s.event + (ev ? ' ' + ev.info : ''));
         }
-        var panelCount = (s.kind ? 1 : 0) + (s.facet ? 1 : 0)
+        var panelCount = (this.kindsFiltered() ? 1 : 0) + (s.facet ? 1 : 0)
             + (s.category ? 1 : 0) + (s.event ? 1 : 0);
         var scope = this.scope;
         var box = scope.querySelector('[data-etl-chips]');
@@ -842,10 +893,14 @@
                 box.classList.remove('has-value');
             }
         }
-        if (!(key in s)) {
+        if (key === 'kinds') {
+            s.kinds = allKinds();
+            storeAnalyst(true);
+        } else if (!(key in s)) {
             return;
+        } else {
+            s[key] = '';
         }
-        s[key] = '';
         var select = this.scope.querySelector('select[data-etl-filter="' + key + '"]');
         if (select) {
             select.value = '';
@@ -855,12 +910,66 @@
         this.load(false);
     };
 
+    // The rows shown: each kind is on or off, and the last one on stays on.
     Tab.prototype.markKind = function () {
-        var kind = this.state.kind;
-        this.scope.querySelectorAll('[data-etl-kind]').forEach(function (b) {
-            b.classList.toggle('active',
-                b.getAttribute('data-etl-kind') === kind);
+        var kinds = this.state.kinds;
+        var self = this;
+        var on = KINDS.filter(function (k) {
+            return kinds[k.key] && self.kindCount(k.key);
         });
+        this.scope.querySelectorAll('[data-etl-kind]').forEach(function (b) {
+            var key = b.getAttribute('data-etl-kind');
+            var active = !!kinds[key] && !b.disabled;
+            var locked = active && on.length === 1;
+            b.classList.toggle('active', active);
+            b.classList.toggle('etl-kind-locked', locked);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            if (locked) {
+                b.setAttribute('aria-disabled', 'true');
+                b.title = 'At least one kind of row stays shown';
+            } else {
+                b.removeAttribute('aria-disabled');
+                b.removeAttribute('title');
+            }
+        });
+    };
+
+    // Rows of a kind in the event, or null before the first answer.
+    Tab.prototype.kindCount = function (key) {
+        if (!this.counts) {
+            return null;
+        }
+        var k = KINDS.filter(function (kind) {
+            return kind.key === key;
+        })[0];
+        return this.counts[k.count] || 0;
+    };
+
+    // Whether a kind the event has rows of is switched off.
+    Tab.prototype.kindsFiltered = function () {
+        var self = this;
+        var kinds = this.state.kinds;
+        return KINDS.some(function (k) {
+            return !kinds[k.key] && self.kindCount(k.key) !== 0;
+        });
+    };
+
+    Tab.prototype.toggleKind = function (key) {
+        var kinds = this.state.kinds;
+        var self = this;
+        var others = KINDS.some(function (k) {
+            return k.key !== key && kinds[k.key] && self.kindCount(k.key);
+        });
+        if (kinds[key] && !others) {
+            return;
+        }
+        kinds[key] = !kinds[key];
+        if (key === 'analyst') {
+            storeAnalyst(kinds[key]);
+        }
+        this.markKind();
+        this.syncFilterUi();
+        this.load(false);
     };
 
     Tab.prototype.undatedHtml = function () {
@@ -935,6 +1044,18 @@
         return row;
     };
 
+    Tab.prototype.analystRow = function (it) {
+        return {
+            key: 'n' + it.analyst_type.charAt(0) + it.id,
+            start: ms(it.start),
+            end: ms(it.end),
+            shape: 'point',
+            cls: 'tl-row-analyst',
+            data: it,
+            cue: this.cue(it)
+        };
+    };
+
     Tab.prototype.show = function (data) {
         if (!this.ledger) {
             return;
@@ -942,6 +1063,9 @@
         var self = this;
         this.response = data;
         var rows = (data.items || []).map(function (it) {
+            if (it.kind === 'analyst') {
+                return self.analystRow(it);
+            }
             return it.kind === 'object' ? self.objRow(it) : self.attrRow(it);
         });
         this.lastStart = rows.reduce(function (m, r) {
@@ -972,7 +1096,8 @@
 
     Tab.prototype.filtersOn = function () {
         var s = this.state;
-        return !!(s.q || s.kind || s.facet || s.category || s.event);
+        return !!(s.q || this.kindsFiltered() || s.facet || s.category
+            || s.event);
     };
 
     Tab.prototype.windowLine = function (win, live) {
@@ -1064,14 +1189,23 @@
     Tab.prototype.buildOverview = function () {
         var self = this;
         var h = this.histogram;
+        var analyst = h.bars.some(function (b) {
+            return b.analyst;
+        });
         this.overview = window.MispTimeline.overview({
-            bars: h.bars,
+            bars: h.bars.map(function (b) {
+                return { count: b.count, mark: b.analyst || 0 };
+            }),
             max: h.max,
             maxLabels: 12,
             tickLabel: this.barLabel.bind(this),
             selected: this.barsFor(this.state.win),
             head: '<strong>Activity across the event</strong><span>'
-                + this.words().perBar + esc(h.unit) + ', tallest ' + num(h.max)
+                + this.words().perBar + esc(h.unit)
+                + (analyst ? ' (<i class="etl-ov-key" aria-hidden="true"></i>'
+                    + 'analyst entries ' + (this.state.basis === 'timestamp'
+                        ? 'modified' : 'written') + ')' : '')
+                + ', tallest ' + num(h.max)
                 + ', square-root scale. Drag to set the window below; click'
                 + ' to reset it.</span>',
             onRange: function (a, b) {
@@ -1138,7 +1272,8 @@
     Tab.prototype.clearFilters = function () {
         var s = this.state;
         s.q = '';
-        s.kind = '';
+        s.kinds = allKinds();
+        storeAnalyst(true);
         s.facet = '';
         s.category = '';
         s.event = '';
@@ -1180,6 +1315,9 @@
 
     Tab.prototype.labelHtml = function (r, ctx) {
         var it = r.data;
+        if (it.kind === 'analyst') {
+            return this.analystLabelHtml(r);
+        }
         if (r.envelope) {
             var n = r.childCount;
             return '<span class="tl-val" title="' + esc(it.label) + '">'
@@ -1202,11 +1340,128 @@
             + '</span>' + this.seenButton(r);
     };
 
+    /* ── analyst data ──────────────────────────────────────────────── */
+
+    // What an entry says: a note's text, an opinion's comment or score, a
+    // relationship's type and, when the reader may see it, its other end.
+    function analystText(it) {
+        if (it.analyst_type === 'Opinion') {
+            return it.label || 'Opinion ' + it.opinion + '/100';
+        }
+        if (it.analyst_type === 'Relationship') {
+            return (it.label || 'relationship')
+                + (it.related ? ' → ' + it.related.label : '');
+        }
+        return it.label;
+    }
+
+    Tab.prototype.isViewed = function (eventId) {
+        var e = this.events[eventId];
+        return !!e && (e.role === 'self' || !this.extended);
+    };
+
+    // What the entry, or its thread, is on, in a few words.
+    Tab.prototype.targetText = function (t) {
+        if (t.type === 'Event') {
+            return this.isViewed(t.id) ? 'the event' : 'event #' + t.id;
+        }
+        if (t.type === 'Attribute') {
+            return t.label + ' (' + t.attribute_type + ')';
+        }
+        if (t.type === 'Object') {
+            return t.label + ' object';
+        }
+        return 'report ' + t.label;
+    };
+
+    Tab.prototype.analystLabelHtml = function (r) {
+        var it = r.data;
+        var kind = ANALYST_TYPES[it.analyst_type];
+        var text = analystText(it);
+        var on = it.parent
+            ? 'on ' + it.parent.type.toLowerCase()
+                + (it.parent.label ? ' "' + it.parent.label + '"' : '')
+            : 'on ' + this.targetText(it.target);
+        return '<span class="tl-val" title="' + esc(text) + '">' + esc(text)
+            + '</span><span class="etl-chip etl-chip-analyst"><i class="'
+            + kind.icon + '" aria-hidden="true"></i>' + kind.word
+            + (it.analyst_type === 'Opinion' ? ' ' + esc(it.opinion) : '')
+            + '</span>' + this.originBadge(it.event_id)
+            + '<span class="etl-cat" title="' + esc(on) + '">' + esc(on)
+            + '</span>';
+    };
+
+    Tab.prototype.analystTipHtml = function (r) {
+        var it = r.data;
+        var kind = ANALYST_TYPES[it.analyst_type];
+        var e = this.events[it.event_id];
+        var by = [it.authors, it.org].filter(function (x) {
+            return x;
+        }).join(' · ');
+        var sub = '<i class="' + kind.icon + '" aria-hidden="true"></i> '
+            + esc(it.analyst_type) + (by ? ' by ' + esc(by) : '');
+        var target = 'On ' + esc(this.targetText(it.target));
+        if (it.parent) {
+            target = 'Reply to ' + esc(it.parent.type.toLowerCase())
+                + (it.parent.label ? ' "' + esc(it.parent.label) + '"' : '')
+                + '<br>' + target;
+        }
+        var written = '<dt>Written</dt><dd>' + full(ms(it.created))
+            + ' UTC</dd>';
+        var modified = '<dt>Last modified</dt><dd>' + full(ms(it.modified))
+            + ' UTC</dd>';
+        var out = '<div class="tl-tip-title">' + esc(analystText(it))
+            + '</div><div class="tl-tip-sub">' + sub + '<br>' + target
+            + '</div><dl>'
+            + (this.state.basis === 'timestamp' ? modified + written
+                : written + modified);
+        if (it.analyst_type === 'Relationship' && it.related) {
+            out += '<dt>Points to</dt><dd>' + esc(it.related.label) + ' ('
+                + esc(it.related.detail) + ')</dd>';
+        }
+        if (this.state.basis === 'seen') {
+            out += '<dt>Placed</dt><dd>when it was written: analyst data'
+                + ' has no seen dates</dd>';
+        }
+        if (this.extended && e) {
+            out += '<dt>Event</dt><dd>#' + esc(e.id) + ' ' + esc(e.info)
+                + '</dd>';
+        }
+        return out + '</dl><div class="tl-tip-hint">Click to open '
+            + esc(this.targetText(it.target)) + '</div>';
+    };
+
+    // The record the entry, or its thread, is on: in its tab here, or the
+    // other event's page for an extension's event-level entry.
+    Tab.prototype.openTarget = function (t) {
+        if (t.type === 'Event') {
+            if (!this.isViewed(t.id)) {
+                window.location.href = this.url.replace(
+                    /\/events\/viewEventTimeline\/.*$/, '')
+                    + '/events/view/' + encodeURIComponent(t.id);
+                return;
+            }
+            openTab('general', {});
+            var card = document.getElementById('analyst-data-card');
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+        if (t.type === 'EventReport') {
+            openTab('reports', {});
+            return;
+        }
+        var tab = t.type === 'Object' || t.object_id ? 'objects' : 'attributes';
+        openTab(tab, { searchFor: t.uuid });
+    };
+
     /* ── setting seen dates, on the timestamp basis ────────────────── */
 
     Tab.prototype.canEditSeen = function (it) {
         var e = this.events[it.event_id];
-        return this.state.basis === 'timestamp' && !!(e && e.may_modify);
+        return it.kind !== 'analyst' && this.state.basis === 'timestamp'
+            && !!(e && e.may_modify);
     };
 
     Tab.prototype.seenButton = function (r) {
@@ -1549,6 +1804,13 @@
         var it = r.data;
         var a;
         var b;
+        if (it.kind === 'analyst') {
+            var when = this.shortWindow ? hms(r.start)
+                : isoDay(r.start) + ' ' + hm(r.start);
+            return '<span class="tl-d-at">' + (this.state.basis === 'seen'
+                ? '<span class="tl-d-none">written </span>' : '') + when
+                + '</span>';
+        }
         if (pointBasis(this.state.basis)) {
             var at;
             if (this.shortWindow) {
@@ -1587,6 +1849,9 @@
 
     Tab.prototype.tooltipHtml = function (r, ctx) {
         var it = r.data;
+        if (it.kind === 'analyst') {
+            return this.analystTipHtml(r);
+        }
         var e = this.events[it.event_id];
         function seen(v) {
             return v == null
@@ -1644,6 +1909,10 @@
     };
 
     Tab.prototype.open = function (r, ctx) {
+        if (r.data.kind === 'analyst') {
+            this.openTarget(r.data.target);
+            return;
+        }
         var tab = r.envelope || ctx.parent ? 'objects' : 'attributes';
         openTab(tab, { searchFor: r.data.uuid });
     };

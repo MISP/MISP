@@ -416,6 +416,8 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 }
 .etl-basis .ifp-segv-btn > i { font-size: .75rem; }
 .etl-kind .ifp-segv-btn:disabled { opacity: .45; pointer-events: none; }
+.etl-kind .ifp-segv-btn.etl-kind-locked { cursor: default; }
+.etl-kind .ifp-segv-btn > i { font-size: .8rem; }
 .etl-kind .etl-kind-n {
     font-variant-numeric: tabular-nums; opacity: .7; margin-left: .1rem;
 }
@@ -456,6 +458,16 @@ button.eo-on.is-only:hover, button.eo-on.is-only:focus-visible { background: col
 .etl-chip-attr {
     color: color-mix(in srgb, var(--misp-timeline-attribute) 42%, var(--bs-body-color));
     background: color-mix(in srgb, var(--misp-timeline-attribute) 15%, transparent);
+}
+.etl-chip-analyst {
+    display: inline-flex; align-items: center; gap: .25rem;
+    color: color-mix(in srgb, var(--misp-timeline-analyst) 72%, var(--bs-body-color));
+    background: color-mix(in srgb, var(--misp-timeline-analyst) 13%, transparent);
+}
+.etl-chip-analyst > i { font-size: .7rem; }
+.etl-ov-key {
+    display: inline-block; width: .6rem; height: .6rem; margin-right: .3rem;
+    border-radius: 1px; background: var(--misp-timeline-analyst); vertical-align: -.05rem;
 }
 .etl-chip-obj {
     color: color-mix(in srgb, var(--misp-timeline-object) 80%, var(--bs-body-color));

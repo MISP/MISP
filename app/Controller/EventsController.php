@@ -4850,9 +4850,10 @@ class EventsController extends AppController
      * The Timeline tab's data, as JSON: how many attributes and objects are
      * seen across the event's span, and those seen within a window of it.
      *
-     * Query: from, to (`Y-m-d`), q, kind (attribute|object), types[],
-     * objects[], categories[], events[]; or object (an object id) for that
-     * object's dated attributes alone. Honours extended:1 / extending:1.
+     * Query: from, to (`Y-m-d`), q, kind (attribute|object) or kinds[]
+     * (attribute, object, analyst: the rows shown), types[], objects[],
+     * categories[], events[]; or object (an object id) for that object's
+     * dated attributes alone. Honours extended:1 / extending:1.
      *
      * @param int|string $id Event ID or UUID
      */
@@ -4893,6 +4894,7 @@ class EventsController extends AppController
             'to' => $query['to'] ?? null,
             'q' => isset($query['q']) ? (string)$query['q'] : null,
             'kind' => $query['kind'] ?? null,
+            'kinds' => isset($query['kinds']) ? $list('kinds') : null,
             'types' => $list('types'),
             'objects' => $list('objects'),
             'categories' => $list('categories'),
