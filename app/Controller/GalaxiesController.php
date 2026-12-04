@@ -135,27 +135,10 @@ class GalaxiesController extends AppController
             if ($this->theme === 'Overmind') {
                 $railCards = new GalaxyRailCards();
                 $this->set('railCards', RailCard::byId([
-                    $railCards->composition($this->Auth->user(), $galaxy),
+                    $railCards->slot('galaxy-composition', $id),
                     $railCards->slot('galaxy-usage', $id),
                 ]));
                 $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
-                $this->set('clusterPreview', $this->Galaxy->GalaxyCluster->find('all', [
-                    'recursive' => -1,
-                    'fields' => [
-                        'GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.default',
-                        'GalaxyCluster.distribution',
-                        'LEFT(GalaxyCluster.description, 120) AS short_description',
-                    ],
-                    'conditions' => [
-                        'AND' => [
-                            $this->Galaxy->GalaxyCluster->buildConditions($this->Auth->user()),
-                            'GalaxyCluster.galaxy_id' => $id,
-                            'GalaxyCluster.deleted' => false,
-                        ],
-                    ],
-                    'order' => ['GalaxyCluster.value'],
-                    'callbacks' => false,
-                ]));
             }
         }
     }

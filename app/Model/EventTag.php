@@ -366,6 +366,51 @@ class EventTag extends AppModel
         return $counts;
     }
 
+    /**
+     * @param array $tagIds
+     * @param array $user
+     * @return int events the user can see carrying at least one of the tags
+     */
+    public function eventCountForTags(array $tagIds, array $user)
+    {
+        if (empty($tagIds)) {
+            return 0;
+        }
+        $conditions = $this->Event->createEventConditions($user);
+        $conditions['AND']['EventTag.tag_id'] = $tagIds;
+        return (int)$this->find('count', [
+            'recursive' => -1,
+            'contain' => ['Event'],
+            'fields' => 'DISTINCT EventTag.event_id',
+            'conditions' => $conditions,
+        ]);
+    }
+
+    /**
+     * @param array $tagIds
+     * @param array $user
+     * @return array tag id => date of the latest event the user can see
+     *     carrying it
+     */
+    public function lastEventDateForTags(array $tagIds, array $user)
+    {
+        if (empty($tagIds)) {
+            return [];
+        }
+        $conditions = $this->Event->createEventConditions($user);
+        $conditions['AND']['EventTag.tag_id'] = $tagIds;
+        $this->virtualFields['last_date'] = 'MAX(Event.date)';
+        $dates = $this->find('list', [
+            'recursive' => -1,
+            'contain' => ['Event'],
+            'fields' => ['EventTag.tag_id', 'last_date'],
+            'conditions' => $conditions,
+            'group' => ['EventTag.tag_id'],
+        ]);
+        unset($this->virtualFields['last_date']);
+        return $dates;
+    }
+
     public function getTagScores($eventId=0, $allowedTags=array(), $propagateToAttribute=false)
     {
         if ($propagateToAttribute) {

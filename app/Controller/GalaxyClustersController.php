@@ -146,6 +146,25 @@ class GalaxyClustersController extends AppController
             return $this->RestResponse->viewData($clusters, $this->response->type());
         }
 
+        // The Filters panel: each facet's values counted beside the other filters
+        $panelFilters = [];
+        if ($this->theme === 'Overmind') {
+            App::uses('GalaxyClusterIndexFilters', 'Tools');
+            $panelFilters = GalaxyClusterIndexFilters::fromParams($this->params['named']);
+            $facetRows = $this->GalaxyCluster->indexFilterRows($this->Auth->user(), $galaxyId, [
+                'AND' => [$contextConditions, $searchConditions, $aclConditions],
+            ]);
+            $panel = GalaxyClusterIndexFilters::apply($facetRows['rows'], $panelFilters);
+            if ($panel['ids'] !== null) {
+                $searchConditions['AND'][] = ['GalaxyCluster.id' => $panel['ids'] ?: [-1]];
+            }
+            $this->set('panelFacets', [
+                'counts' => $panel['counts'],
+                'labels' => $facetRows['labels'],
+            ]);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         // For the Deleted toggle: the whole galaxy, whatever the search says.
         $this->set('deletedCount', $this->GalaxyCluster->find('count', [
             'recursive' => -1,
@@ -215,6 +234,12 @@ class GalaxyClustersController extends AppController
         $this->loadModel('Event');
         $distributionLevels = $this->Event->shortDist;
         $this->set('distributionLevels', $distributionLevels);
+        if ($this->theme === 'Overmind') {
+            $this->set('clusterFacts', $this->GalaxyCluster->indexCardFacts(
+                $this->Auth->user(),
+                Hash::extract($clusters, '{n}.GalaxyCluster.id')
+            ));
+        }
         $this->set('list', $clusters);
         $this->set('galaxy_id', $galaxyId);
         $this->set('custom_cluster_count', $customClusterCount);

@@ -12,6 +12,8 @@
  * $field['hide_description'] => optional bool, hide the description line.
  * $field['chip']            => optional bool, the value as a cluster chip, for a
  *                              column referencing another cluster.
+ * $field['badges']          => optional bool (default true), the distribution and
+ *                              published badges before the value in a table.
  */
 $basePath = $field['data_path'];
 $cluster = Hash::extract($row, $basePath);
@@ -42,7 +44,7 @@ if (!empty($field['chip'])) {
 
 <div class="d-flex flex-column">
     <div class="d-flex align-items-center gap-2 flex-wrap mb-0">
-        <?php if (!$isCard):
+        <?php if (!$isCard && ($field['badges'] ?? true)):
             echo $this->element(
                 '/genericElementsBS5/IndexTable/Fields/distribution',
                 [
