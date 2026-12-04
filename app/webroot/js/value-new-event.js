@@ -115,7 +115,20 @@
          * from the stored answers, a hundred fingerprints a request.
          */
         var asked = Object.create(null);
+        // What the store answered, kept: a row unpicked and picked again reuses it.
+        var resolved = Object.create(null);
         var resolving = null;
+        function fromResolved() {
+            var changed = false;
+            picks.forEach(function (p) {
+                if (!p.item && resolved[p.fp]) {
+                    p.item = resolved[p.fp];
+                    changed = true;
+                }
+            });
+            return changed;
+        }
+
         function resolveItems() {
             var host = document.querySelector('[data-vp-ef-items]');
             if (resolving !== null || !host || !bar.querySelector('[data-intel-graph-split]')) {
@@ -143,20 +156,15 @@
                     }).catch(function () { return {}; });
                 })).then(function (answers) {
                     resolving = null;
-                    var found = Object.create(null);
                     answers.forEach(function (answer) {
                         var items = answer && answer.items ? answer.items : {};
-                        Object.keys(items).forEach(function (fp) { found[fp] = items[fp]; });
+                        Object.keys(items).forEach(function (fp) { resolved[fp] = items[fp]; });
                     });
-                    var changed = false;
-                    picks.forEach(function (p) {
-                        if (!p.item && found[p.fp]) {
-                            p.item = found[p.fp];
-                            changed = true;
-                        }
-                    });
-                    if (changed) {
+                    if (fromResolved()) {
                         save();
+                    } else {
+                        // Anything picked while the answer was out is asked now.
+                        resolveItems();
                     }
                 });
             }, 250);
@@ -191,6 +199,7 @@
                 }
                 paintRow(row, set);
             });
+            fromResolved();
             paintCollect();
             resolveItems();
             var modules = {};
