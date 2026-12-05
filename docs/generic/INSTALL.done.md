@@ -36,3 +36,15 @@
     # ${PATH_TO_MISP}/app/tmp/logs/resque-scheduler-error.log
     # ${PATH_TO_MISP}/app/tmp/logs/resque-2018-10-25.log //where the actual date is the current date
     ```
+
+!!! warning "Rotate MISP application logs"
+    On Linux systems using logrotate, the supplied `INSTALL/misp.logrotate` policy is not active until it is installed in `/etc/logrotate.d/`. If the installation guide you followed did not already install it, run:
+    ```bash
+    sudo cp ${PATH_TO_MISP}/INSTALL/misp.logrotate /etc/logrotate.d/misp
+    sudo chmod 0640 /etc/logrotate.d/misp
+    ```
+    Validate the policy without rotating the logs:
+    ```bash
+    sudo logrotate -d /etc/logrotate.d/misp
+    ```
+    Check that the output includes the `${PATH_TO_MISP}/app/tmp/logs/*.log` files. On RHEL-based systems, also apply any SELinux steps from your installation guide. Without an active policy covering this directory, MISP application logs can grow without bound.
