@@ -539,6 +539,13 @@ class Workflow extends AppModel
         return $lastResult;
     }
 
+    protected function isNonBlockingTrigger($triggerId): bool
+    {
+        $this->loadAllWorkflowModules();
+        $trigger = $this->loaded_modules['trigger'][$triggerId] ?? null;
+        return $trigger !== null && empty($trigger['blocking']);
+    }
+
     /**
      * executeWorkflowForTrigger
      *
