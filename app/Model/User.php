@@ -647,7 +647,7 @@ class User extends AppModel
         foreach ($users as $k => $user) {
             $result = $this->testSmimeCertificate($user['User']['certif_public']);
             if ($result !== true) {
-                $results[$user['User']['id']] = array(0 => true, 1 => $user['User']['email']);
+                $results[$user['User']['id']] = array(0 => true, 1 => $user['User']['email'], 2 => $result);
             }
         }
         return $results;

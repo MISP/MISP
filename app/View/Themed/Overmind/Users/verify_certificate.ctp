@@ -17,7 +17,7 @@ $this->set('headerActions', array(
     ),
 ));
 
-// User::verifyCertificate() only returns the users whose certificate failed, as id => [true, email].
+// User::verifyCertificate() only returns the users whose certificate failed, as id => [true, email, reason].
 $rows = array();
 $invalid = 0;
 foreach ($users as $id => $result) {
@@ -26,6 +26,7 @@ foreach ($users as $id => $result) {
     $rows[] = array(
         'User' => array('id' => $id, 'email' => $result[1]),
         'invalid' => $isInvalid,
+        'reason' => isset($result[2]) ? (string)$result[2] : '',
     );
 }
 
@@ -57,17 +58,23 @@ $fields = array(
             return '<span class="badge rounded-pill text-bg-success d-inline-flex align-items-center gap-1"><i class="fas fa-circle-check" aria-hidden="true"></i>' . h(__('Valid')) . '</span>';
         },
     ),
+    array(
+        'name' => __('Reason'),
+        'element' => 'custom',
+        'function' => function ($row) {
+            return $row['reason'] === '' ? '' : '<span class="small text-break">' . h($row['reason']) . '</span>';
+        },
+    ),
 );
 
 $summary = '';
 if ($invalid > 0) {
     $summary = sprintf(
-        '<div class="dg-finding dg-lvl-0 small align-items-start gap-2 mb-3"><i class="fas fa-circle-xmark mt-1" aria-hidden="true"></i><span>%s %s</span></div>',
+        '<div class="dg-finding dg-lvl-0 small align-items-start gap-2 mb-3"><i class="fas fa-circle-xmark mt-1" aria-hidden="true"></i><span>%s</span></div>',
         sprintf(
             h(__n('%s user has an S/MIME certificate that cannot be used to encrypt email to them.', '%s users have an S/MIME certificate that cannot be used to encrypt email to them.', $invalid)),
             '<b>' . h(number_format($invalid)) . '</b>'
-        ),
-        h(__('Possible causes: the certificate cannot be read, is not meant for email encryption, or has expired.'))
+        )
     );
 }
 ?>
