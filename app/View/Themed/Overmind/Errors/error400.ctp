@@ -15,7 +15,7 @@ if (in_array($message, ['csrf', 'The request has been black-holed'], true)) {
 
 $details = [
     404 => __d('cake', 'The requested address %s was not found on this server.', "<strong>'$url'</strong>"),
-    405 => __d('cake', 'You don\'t have permission to access %s.', "<strong>'$url'</strong>"),
+    405 => __('%s does not accept this request method.', "<strong>'$url'</strong>"),
 ];
 echo $this->element('errorPage', [
     'label' => __('Error %s', $code),
