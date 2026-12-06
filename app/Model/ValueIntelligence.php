@@ -6538,7 +6538,7 @@ class ValueIntelligence extends AppModel
             return array('total' => $fetched, 'templates' => array());
         }
         $attributes = $this->model('MispAttribute');
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->model('Value')->readConditions($user);
         $conditions['AND'][] = $this->model('Value')
             ->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);

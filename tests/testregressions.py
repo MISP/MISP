@@ -9781,5 +9781,83 @@ class LogIndexOrgAdminForeignTargets(unittest.TestCase):
             self.assertTrue(rows, 'site admin does not find the foreign value by %s' % column)
 
 
+class ValuePagesHideOthersDeletedOccurrences(unittest.TestCase):
+    """The value pages show a soft-deleted attribute only to the event's owning organisation (and
+    sync users and site admins), as the event view does. Another organisation's occurrence tables
+    and occurrence panel carry no row for it, whichever deleted filter is requested.
+    """
+
+    @classmethod
+    def _role(cls, name):
+        return AuditIndexOrgAdminForeignTargets._role.__func__(cls, name)
+
+    @staticmethod
+    def _b64(value):
+        return base64.urlsafe_b64encode(value.encode()).decode().rstrip('=')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            user_role = cls._role('User')
+            org_a = make_org(cls.admin, 'regression value deleted a')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression value deleted b')
+            cls.created_orgs.append(org_b)
+            user_a = make_user(cls.admin, org_a.id, user_role)
+            cls.created_users.append(user_a)
+            user_b = make_user(cls.admin, org_b.id, user_role)
+            cls.created_users.append(user_b)
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.b = PyMISP(url, user_b.authkey)
+            cls.live = 'regression-n79-live-%s' % random()
+            gone = 'regression-n79-gone-%s' % random()
+            event = {'info': 'regression value deleted %s' % random(), 'distribution': 3,
+                     'threat_level_id': 4, 'analysis': 0,
+                     'Attribute': [{'type': 'text', 'category': 'Other', 'value': value,
+                                    'distribution': 3} for value in (cls.live, gone)]}
+            created = send(cls.a, 'POST', 'events/add', {'Event': event})['Event']
+            cls.event_id = int(created['id'])
+            attribute = [x for x in created['Attribute'] if x['value'] == gone][0]
+            send(cls.a, 'POST', 'attributes/delete/%s' % attribute['id'])
+            view = send(cls.a, 'GET', 'events/view/%s/deleted:1' % cls.event_id)
+            row = [x for x in view['Event']['Attribute'] if x['id'] == attribute['id']][0]
+            assert int(row['deleted']) == 1, row
+            cls.deleted_value = row['value']
+            cls.marker = '/events/view/%s' % cls.event_id
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, 'created_orgs', None) or getattr(cls, 'created_users', None):
+            drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    def _pages(self, connector):
+        b64 = self._b64(self.deleted_value)
+        paths = ('viewOccurrenceTable/%s/deleted:1', 'viewOccurrenceTable/%s/deleted:2',
+                 'viewOccurrences/%s/deleted:1')
+        return {path: json.dumps(send(connector, 'GET', 'values/' + path % b64)) for path in paths}
+
+    def test_other_organisation_does_not_see_the_deleted_occurrence(self):
+        for name, body in self._pages(self.b).items():
+            with self.subTest(page=name):
+                self.assertFalse(self.marker in body, 'another organisation sees the deleted row')
+
+    def test_owner_sees_the_deleted_occurrence(self):
+        for name, body in self._pages(self.a).items():
+            with self.subTest(page=name):
+                self.assertTrue(self.marker in body, 'the owner does not see its deleted row')
+
+    def test_other_organisation_sees_the_live_occurrence(self):
+        body = json.dumps(send(self.b, 'GET', 'values/viewOccurrenceTable/%s' % self._b64(self.live)))
+        self.assertTrue(self.marker in body, 'another organisation does not see the live row')
+
+
 if __name__ == '__main__':
     unittest.main()
