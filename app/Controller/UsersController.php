@@ -1461,6 +1461,12 @@ class UsersController extends AppController
         $oldHash = false;
         if (!$this->request->is(['get'])) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
+            if (
+                isset($this->request->data['User']['email']) &&
+                !$this->Bruteforce->acceptsUsername($this->request->data['User']['email'])
+            ) {
+                throw new BadRequestException(__('Invalid username or password, try again'));
+            }
             if (!empty($this->request->data['User']['email'])) {
                 if ($this->Bruteforce->isBlocklisted($this->request->data['User']['email'])) {
                     $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
@@ -3147,10 +3153,16 @@ class UsersController extends AppController
                 'perm_publish',
                 'perm_admin'
             );
+            $fieldError = $this->__registrationFieldError($this->request->data);
+            if ($fieldError !== null) {
+                throw new BadRequestException($fieldError);
+            }
+            $flags = array('custom_perms', 'perm_sync', 'perm_publish', 'perm_admin');
             $requestObject = array();
             foreach ($validKeys as $key) {
                 if (isset($this->request->data[$key])) {
-                    $requestObject[$key] = trim($this->request->data[$key]);
+                    $value = is_string($this->request->data[$key]) ? trim($this->request->data[$key]) : $this->request->data[$key];
+                    $requestObject[$key] = in_array($key, $flags, true) ? !empty($value) : (string)$value;
                 }
             }
             if (!isset($requestObject['message'])) {
@@ -3200,6 +3212,39 @@ class UsersController extends AppController
                 }
             }
         }
+    }
+
+    /**
+     * Self-registration is anonymous: every field it stores is bounded first.
+     *
+     * @param mixed $data
+     * @return string|null Why the request is refused
+     */
+    private function __registrationFieldError($data)
+    {
+        if (!is_array($data)) {
+            return __('Invalid registration request.');
+        }
+        $limits = array('email' => 255, 'org_name' => 255, 'message' => 10000, 'pgp' => 65536);
+        foreach (array('email', 'org_name', 'org_uuid', 'message', 'pgp', 'custom_perms', 'perm_sync', 'perm_publish', 'perm_admin') as $key) {
+            if (isset($data[$key]) && !is_scalar($data[$key])) {
+                return __('Invalid value for %s.', $key);
+            }
+        }
+        foreach ($limits as $key => $limit) {
+            if (!isset($data[$key])) {
+                continue;
+            }
+            $value = trim((string)$data[$key]);
+            $length = $key === 'pgp' ? strlen($value) : mb_strlen($value, 'UTF-8');
+            if ($length > $limit) {
+                return __('The %s field is too long.', $key);
+            }
+        }
+        if (isset($data['org_uuid']) && trim((string)$data['org_uuid']) !== '' && !Validation::uuid(trim((string)$data['org_uuid']))) {
+            return __('Invalid organisation UUID.');
+        }
+        return null;
     }
 
     public function registrations()

@@ -1679,7 +1679,7 @@ class AppController extends Controller
                     // User not authenticated correctly
                     // reset the session information
                     $this->Log = ClassRegistry::init('Log');
-                    $change = $this->User->UserLoginProfile->_getUserProfile();
+                    $change = $this->User->UserLoginProfile->profileForLog();
                     $this->Log->createLogEntry(
                         'SYSTEM',
                         'auth_fail',

@@ -5664,6 +5664,114 @@ class LoginLockoutCanonicalAddress(unittest.TestCase):
         self.assertTrue(self._login(lower, other_password, other.email)[1], 'lower-case variant did not log in')
 
 
+class AnonymousWritesAreBounded(unittest.TestCase):
+    """The anonymous endpoints (failed login, self-registration) must refuse oversized or
+    non-scalar input before logging or storing it, and store permission flags as booleans."""
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = False
+        cls.marker = 'regrbound%s' % uuidlib.uuid4().hex[:12]
+        use_setting(cls, 'Security.allow_self_registration', True)
+        cls.addClassCleanup(cls._cleanup)
+
+    @classmethod
+    def _cleanup(cls):
+        for item in cls._registrations():
+            cls.admin._prepare_request(
+                'POST', 'users/discardRegistrations/%s' % item['Inbox']['id'])
+        subprocess.run(['/var/www/MISP5/app/Console/cake', 'Admin', 'clearBruteforce',
+                        cls.marker + '-ctl@example.org'], capture_output=True)
+
+    @classmethod
+    def _registrations(cls):
+        found = cls.admin._prepare_request('GET', 'users/registrations').json()
+        return [r for r in found if cls.marker in json.dumps(r)]
+
+    def _login(self, email, headers=None):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = []
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value and name.group(1) not in ('data[User][email]', 'data[User][password]'):
+                fields.append((name.group(1), html.unescape(value.group(1))))
+        if isinstance(email, list):
+            fields.extend((('data[User][email][]', e) for e in email))
+        else:
+            fields.append(('data[User][email]', email))
+        fields.append(('data[User][password]', 'wrong-%s' % self.marker))
+        return session.post(url + '/users/login', data=fields, headers=headers or {},
+                            allow_redirects=False)
+
+    def _register(self, **fields):
+        return requests.post(url + '/users/register', json=fields,
+                             headers={'Accept': 'application/json'}, allow_redirects=False)
+
+    def _valid(self, **override):
+        data = {'email': self.marker + '-reg@example.org', 'org_name': 'regression org',
+                'message': 'short'}
+        data.update(override)
+        return data
+
+    def test_login_overlong_name_refused(self):
+        self.assertEqual(400, self._login(self.marker + 'a' * 300 + '@example.org').status_code)
+
+    def test_login_whitespace_padded_name_refused(self):
+        response = self._login(self.marker + '@example.org' + ' ' * 60000)
+        self.assertEqual(400, response.status_code)
+
+    def test_login_array_name_refused(self):
+        self.assertEqual(400, self._login([self.marker + '@example.org']).status_code)
+
+    def test_login_control_and_log_sizes(self):
+        self._login(self.marker + 'a' * 300 + '@example.org')
+        self._login(self.marker + '@example.org' + ' ' * 60000)
+        control = self.marker + '-ctl@example.org'
+        response = self._login(control, {'User-Agent': 'é' * 8000,
+                                         'Accept-Language': 'é' * 8000})
+        self.assertNotEqual(400, response.status_code)
+        self.assertNotEqual(500, response.status_code)
+        rows = self.admin.search_logs(title='%' + self.marker + '%', action='login_fail')
+        rows = [r['Log'] if 'Log' in r else r for r in rows]
+        self.assertEqual(1, len(rows), [len(r['title']) for r in rows])
+        self.assertIn(control, rows[0]['title'])
+        self.assertLess(len(rows[0]['title']), 300)
+        self.assertLess(len(rows[0]['change'].encode('utf-8')), 4096)
+
+    def test_register_oversized_message_refused(self):
+        self.assertEqual(400, self._register(**self._valid(message='x' * 200000)).status_code)
+
+    def test_register_bad_org_uuid_refused(self):
+        self.assertEqual(400, self._register(**self._valid(org_uuid='not-a-uuid')).status_code)
+
+    def test_register_non_scalar_refused(self):
+        self.assertEqual(400, self._register(**self._valid(message=['x'])).status_code)
+
+    def test_register_control_stores_boolean_flags(self):
+        response = self._register(**self._valid(custom_perms='1', perm_admin='0'))
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = [r for r in self._registrations()
+                  if r['Inbox']['data'].get('email') == self.marker + '-reg@example.org']
+        self.assertEqual(1, len(stored))
+        data = stored[0]['Inbox']['data']
+        self.assertIs(data['custom_perms'], True)
+        self.assertIs(data['perm_admin'], False)
+
+    def test_register_refused_requests_store_nothing(self):
+        bad = self.marker + '-bad@example.org'
+        self._register(**self._valid(email=bad, message='x' * 200000))
+        self._register(**self._valid(email=bad, org_uuid='not-a-uuid'))
+        self._register(**self._valid(email=bad, message=['x']))
+        self.assertEqual([], [r for r in self._registrations()
+                              if r['Inbox']['data'].get('email') == bad])
+
+
 class LoginChangeExternalAuth(unittest.TestCase):
     """While external authentication is configured, only site admins may change a login e-mail.
 
