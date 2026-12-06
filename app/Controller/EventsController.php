@@ -95,9 +95,9 @@ class EventsController extends AppController
         parent::beforeFilter();
 
         $this->Security->unlockedActions[] = 'viewEventAttributes';
-        // Posted by hand-built AJAX (the UiBeta publish toggle, the collections
-        // panel, the Overmind tag/galaxy/relationship modals, the pivot
-        // explorer), which sends the CSRF token as a header. None of them
+        // Posted by hand-built AJAX (the collections panel, the Overmind
+        // tag/galaxy/relationship modals, the pivot explorer), which
+        // sends the CSRF token as a header. None of them
         // take body fields a form hash would protect - they post a JSON
         // document
         $this->_csrfTokenHeaderOnly([

@@ -4,9 +4,9 @@
  *
  * Inline + synchronous so it runs in <head> before first paint: it sets
  * data-theme on <html> before the body is rendered, so the dashboard
- * never flashes light before going dark (no FOUC). Included by all three
- * dashboard layouts (default + Themed/Overmind + Themed/UiBeta), which
- * each already load dashboard.midnight.css.
+ * never flashes light before going dark (no FOUC). Included by both
+ * dashboard layouts (default + Themed/Overmind), which each already
+ * load dashboard.midnight.css.
  *
  * Seeded with the per-user preference resolved server-side in
  * DashboardsController::index ($dashboardThemePref):

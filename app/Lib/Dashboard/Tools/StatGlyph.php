@@ -10,7 +10,7 @@
  * StatGrid.ctp calls StatGlyph::get($name) to emit the markup.
  *
  * Why inline SVG and not FontAwesome: the dashboard layouts load
- * DIFFERENT FA majors per theme — the base/UiBeta layouts pull
+ * DIFFERENT FA majors per theme — the base layout pulls
  * `font-awesome` (FA5/6) while Overmind pulls `fontawesome7.min` — so
  * FA class names are not stable across themes and would render the
  * wrong icon (or nothing) depending on the active theme. Inline SVG
