@@ -7642,5 +7642,125 @@ class GroupAttributesDroppedReferencesScope(unittest.TestCase):
         self.assertIn(self.rel_a, body)
 
 
+class EventViewFilterRulesScriptSafe(unittest.TestCase):
+    """The classic event view prints its filters as script-safe JSON built from scalars only.
+
+    Every query-string key was copied into the filter state, and the filter builder printed
+    array values with their request keys in a <script> block and in QueryBuilder options with
+    plain JSON encoding, so a key holding markup or </script ended up raw in the page.
+    """
+
+    MARKER = '<b data-n48-regression="1">k</b>'
+    KEY = '</script>' + MARKER
+    PARAMS = ('searchFor', 'correlationId', 'warninglistId', 'distribution',
+              'taggedAttributes', 'galaxyAttachedAttributes')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            org = make_org(cls.admin, 'regression filter rules org')
+            cls.created_orgs.append(org)
+            cls.user = make_user(cls.admin, org.id, cls._default_role())
+            cls.created_users.append(cls.user)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
+            owner = PyMISP(url, cls.user.authkey)
+            owner.global_pythonify = True
+            event = make_event(owner, 'regression filter rules')
+            cls.event = event
+            attribute = {'type': 'domain', 'category': 'Network activity',
+                         'value': 'filter-rules-%s.example.com' % random()}
+            check_response(owner.add_attribute(event.id, attribute))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _default_role(cls) -> int:
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role.get('name') == 'User':
+                return int(role['id'])
+        raise unittest.SkipTest('no User role on this instance')
+
+    @classmethod
+    def _login(cls):
+        """A web session for the user, in the Default theme the classic view needs."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.user.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.user.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.user.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.user.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _view(self, path='', params=None) -> str:
+        response = self.session.get('%s/events/view/%s%s' % (url, self.event.id, path),
+                                    params=params, allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         'events/view did not render: %s %s' % (
+                             response.status_code, response.headers.get('Location')))
+        self.assertIn(self.event.info, response.text)
+        return response.text
+
+    @staticmethod
+    def _rules_line(body: str) -> str:
+        found = re.findall(r'^\s*rules: (\[.*\]),\s*$', body, re.M)
+        assert len(found) == 1, 'expected one rules line, got %d' % len(found)
+        return found[0]
+
+    def test_request_keys_do_not_reach_the_page(self):
+        baseline = self._view().count('</script')
+        for param in self.PARAMS:
+            with self.subTest(param=param):
+                body = self._view(params={'%s[%s]' % (param, self.KEY): '1'})
+                self.assertNotIn('<b data-n48-regression', body)
+                self.assertEqual(baseline, body.count('</script'))
+                rules = self._rules_line(body)
+                for char in '<>\'':
+                    self.assertNotIn(char, rules)
+
+    def test_tag_option_values_are_a_list(self):
+        body = self._view(params={'taggedAttributes[%s]' % self.KEY: 'tlp:white'})
+        self.assertNotIn('<b data-n48-regression', body)
+        start = re.search(r'"label": "Tags",\s*"values": ', body)
+        self.assertIsNotNone(start, 'no Tags options in the filter builder')
+        values, _ = json.JSONDecoder().raw_decode(body[start.end():])
+        self.assertEqual(['tlp:white'], values)
+
+    def test_named_filters_still_apply(self):
+        body = self._view('/searchFor:foo/distribution:0||1')
+        rules = {rule['id']: rule['value'] for rule in json.loads(self._rules_line(body))}
+        self.assertEqual('foo', rules['searchFor'])
+        self.assertEqual([0, 1], rules['distribution'])
+
+
 if __name__ == '__main__':
     unittest.main()
