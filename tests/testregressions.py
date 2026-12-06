@@ -9660,5 +9660,94 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
         self.assertEqual([], about_attribute(PyMISP(url, self.user_b.authkey)))
 
 
+class LogIndexOrgAdminForeignTargets(unittest.TestCase):
+    """The legacy log index follows the same rule as the audit log: an org admin keeps the values
+    of a row (title, change, description) only where the record it is about belongs to their
+    organisation. Other rows keep who, when and what, with Model (id) as title; title and change
+    filters do not match them. Own rows are intact and site admins see everything.
+    """
+
+    _role = classmethod(AuditIndexOrgAdminForeignTargets._role.__func__)
+    _event = classmethod(AuditIndexOrgAdminForeignTargets._event.__func__)
+    _edit_attribute = classmethod(AuditIndexOrgAdminForeignTargets._edit_attribute.__func__)
+    tearDownClass = classmethod(AuditIndexOrgAdminForeignTargets.tearDownClass.__func__)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        try:
+            use_setting(cls, 'MISP.log_new_audit', False)
+            cls.host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            cls.org_b = make_org(cls.admin, 'regression log foreign org')
+            cls.created_orgs = [cls.org_b]
+            cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
+            cls.user_b = make_user(cls.admin, cls.org_b.id, cls._role('User'))
+            cls.created_users = [cls.org_admin, cls.user_b]
+            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.secret = 'regression-secret-%s' % random()
+            cls.own = 'regression-own-%s' % random()
+            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+                                                             cls.secret + '-a', 0)
+            cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
+            cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
+            cls._edit_attribute(cls.own_attr, cls.own + '-b')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    def _rows(self, api, **filters):
+        response = api._prepare_request('POST', 'admin/logs/index.json', data=filters)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.text, [row['Log'] for row in response.json()]
+
+    def test_foreign_rows_carry_no_values(self):
+        text, rows = self._rows(self.oa, model='Attribute', model_id=self.foreign_attr)
+        self.assertEqual({'edit'}, {r['action'] for r in rows})
+        self.assertNotIn(self.secret, text)
+        for row in rows:
+            self.assertEqual('Attribute (%s)' % self.foreign_attr, row['title'])
+            self.assertFalse(row['change'])
+            self.assertFalse(row['description'])
+            self.assertTrue(row['created'] and row['email'])
+
+    def test_foreign_user_row_carries_no_values(self):
+        text, rows = self._rows(self.oa, model='User', model_id=self.user_b.id)
+        self.assertTrue(rows, 'the creation of the foreign user is not listed')
+        self.assertNotIn(self.user_b.email, text)
+        for row in rows:
+            self.assertEqual('User (%s)' % self.user_b.id, row['title'])
+            self.assertFalse(row['change'])
+            self.assertFalse(row['description'])
+
+    def test_own_rows_keep_their_values(self):
+        text, rows = self._rows(self.oa, model='Attribute', model_id=self.own_attr)
+        self.assertEqual({'add', 'edit'}, {r['action'] for r in rows})
+        for row in rows:
+            self.assertIn(self.own, row['title'])
+            self.assertIn(self.own, row['change'])
+            self.assertTrue(row['description'])
+
+    def test_site_admin_sees_everything(self):
+        text, rows = self._rows(self.admin, model='Attribute', model_id=self.foreign_attr)
+        self.assertEqual({'add', 'edit'}, {r['action'] for r in rows})
+        for row in rows:
+            self.assertIn(self.secret, row['title'])
+            self.assertIn(self.secret, row['change'])
+
+    def test_value_filters_do_not_find_foreign_rows(self):
+        for column in ('title', 'change'):
+            text, rows = self._rows(self.oa, **{column: '%' + self.secret + '%'})
+            self.assertEqual([], rows, column)
+            text, rows = self._rows(self.oa, **{column: '%' + self.own + '%'})
+            self.assertTrue(rows, 'own value not found by %s' % column)
+            text, rows = self._rows(self.admin, **{column: '%' + self.secret + '%'})
+            self.assertTrue(rows, 'site admin does not find the foreign value by %s' % column)
+
+
 if __name__ == '__main__':
     unittest.main()

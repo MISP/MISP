@@ -170,6 +170,43 @@ class Log extends AppModel
      */
     private $syslog;
 
+    /** @var LogTargetAccess|null */
+    private $targetAccess = null;
+
+    /**
+     * Rows read from now on keep their title, change and description only
+     * where $access lets the reader see the record they are about.
+     *
+     * @param LogTargetAccess|null $access Null reads every row in full
+     * @return void
+     */
+    public function restrictValuesTo(?LogTargetAccess $access = null)
+    {
+        $this->targetAccess = $access;
+    }
+
+    public function afterFind($results, $primary = false)
+    {
+        if ($this->targetAccess === null) {
+            return $results;
+        }
+        $alias = $this->alias;
+        foreach ($this->targetAccess->hiddenRows($results, $alias) as $key) {
+            $row = $results[$key][$alias];
+            $title = (string)($row['model'] ?? '');
+            if (!empty($row['model_id'])) {
+                $title .= ' (' . $row['model_id'] . ')';
+            }
+            $results[$key][$alias] = array_merge($row, [
+                'title' => $title,
+                'change' => '',
+                'description' => '',
+                'redacted' => true,
+            ]);
+        }
+        return $results;
+    }
+
     public function beforeValidate($options = [])
     {
         if (!empty($this->data['Log']['change'])) {
