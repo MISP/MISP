@@ -17,6 +17,14 @@ class GalaxyElementsController extends AppController
             )
     );
 
+    public function beforeFilter()
+    {
+        parent::beforeFilter();
+        // The element editors post a body built in the browser, so there is no
+        // field hash to check; CSRF is still enforced through X-CSRF-Token.
+        $this->_csrfTokenHeaderOnly(['flattenJson']);
+    }
+
     public function index($clusterId)
     {
         $user = $this->_closeSession();

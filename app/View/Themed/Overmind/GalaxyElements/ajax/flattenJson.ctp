@@ -12,7 +12,7 @@
     <div class="alert alert-warning d-flex gap-2 py-2">
         <i class="fas fa-triangle-exclamation mt-1"></i>
         <div class="small">
-            <?= __('The provided JSON is flattened into key/value elements and <u>replaces</u> the current elements of this cluster.') ?>
+            <?= __('The provided JSON is flattened into key/value elements and <u>added</u> to the current elements of this cluster.') ?>
         </div>
     </div>
 
