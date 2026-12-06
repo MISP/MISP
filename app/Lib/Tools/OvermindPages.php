@@ -116,7 +116,8 @@ class OvermindPages
         'servers' => array(
             'index', 'add', 'edit', 'delete', 'previewIndex',
             'previewEvent', 'pullSelectedEvents', 'idTranslator',
-            'serverSettings', 'eventBlockRule', 'ondemandAction'
+            'serverSettings', 'eventBlockRule', 'ondemandAction',
+            'updateProgress'
         ),
         'feeds' => array(
             'index', 'add', 'edit', 'view', 'importFeeds', 'searchCaches',
