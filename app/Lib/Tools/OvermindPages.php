@@ -37,7 +37,9 @@ class OvermindPages
 
         // Taxonomy, galaxies and templates
         'tags' => array('index', 'add', 'edit', 'viewGraph'),
-        'tagCollections' => array('index', 'addWithTags', 'editWithTags'),
+        'tagCollections' => array(
+            'index', 'addWithTags', 'editWithTags', 'import'
+        ),
         'taxonomies' => array(
             'index', 'delete', 'view', 'addTag', 'disableTag'
         ),
