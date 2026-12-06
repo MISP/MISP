@@ -1113,8 +1113,7 @@ class ACLComponent extends Component
         ),
         // Value Intelligence. Read-only and aggregate-only, so any role may
         // look; per-row ACL is enforced by the model calls behind each
-        // panel. Gated on theming so a themes-disabled instance answers
-        // 403 rather than 500 on a missing themed view.
+        // panel.
         'values' => array(
             // The page in front of the profile, and the box on it. Same
             // reasoning as the rest of this block: read-only, and every

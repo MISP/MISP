@@ -545,9 +545,6 @@ class AppController extends Controller
      */
     private function __showsAnalystGraphSlot(array $user)
     {
-        if (($this->theme ?? null) !== 'Overmind') {
-            return false;
-        }
         App::uses('OvermindPages', 'Tools');
         $controller = $this->request->params['controller'];
         $action = $this->request->params['action'];
@@ -599,9 +596,6 @@ class AppController extends Controller
      */
     private function __showsSidePanels()
     {
-        if (($this->theme ?? null) !== 'Overmind') {
-            return false;
-        }
         App::uses('OvermindPages', 'Tools');
         $controller = $this->request->params['controller'];
         $action = $this->request->params['action'];
@@ -983,11 +977,8 @@ class AppController extends Controller
         }
 
         // Check if user must read news; a page with the news panel shows them there instead
-        $newsExempt = ['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp']];
-        if (($this->theme ?? null) === 'Overmind') {
-            // On its way to the homepage, which has the panel
-            $newsExempt['users'][] = 'routeafterlogin';
-        }
+        // routeafterlogin is on its way to the homepage, which has the panel
+        $newsExempt = ['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp', 'routeafterlogin']];
         if (!$this->_isControllerAction($newsExempt) && !$this->__showsSidePanels()) {
             $this->loadModel('News');
             $latestNewsCreated = $this->News->latestNewsTimestamp();
@@ -2614,7 +2605,7 @@ class AppController extends Controller
      */
     protected function _renderRailCard(array $card)
     {
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             throw new NotFoundException(__('Rail cards are only drawn by the Overmind theme.'));
         }
         $this->layout = false;
