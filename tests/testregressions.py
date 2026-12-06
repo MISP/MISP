@@ -7762,5 +7762,112 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
         self.assertEqual([0, 1], rules['distribution'])
 
 
+class OvermindHeaderDescriptionIsText(unittest.TestCase):
+    """The Overmind page header prints a view's headerDescription as text.
+
+    The header element printed the description raw, and the decaying model view passes the stored
+    model description there, so a model written by one organisation ran its markup in the page of
+    every user who opened it. Views that build their own header markup supply headerDescriptionHtml.
+    """
+
+    MARKER = '<b data-n39-regression="1">k</b> & co'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_models = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            org_a = make_org(cls.admin, 'regression header author org')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression header viewer org')
+            cls.created_orgs.append(org_b)
+            author = make_user(cls.admin, org_a.id, least_privileged_role(cls.admin, 'perm_decaying'))
+            cls.created_users.append(author)
+            cls.viewer = make_user(cls.admin, org_b.id, cls._default_role())
+            cls.created_users.append(cls.viewer)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            made = send(PyMISP(url, author.authkey), 'POST', 'decayingModel/add', data={
+                'name': 'regression header model %s' % random(), 'formula': 'polynomial',
+                'version': '1', 'description': cls.MARKER, 'all_orgs': True,
+                'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5,
+                               'default_base_score': 0}})
+            model = made['data']['DecayingModel'] if 'data' in made else made['DecayingModel']
+            cls.model_id = str(model['id'])
+            cls.created_models.append(cls.model_id)
+            viewer_api = PyMISP(url, cls.viewer.authkey)
+            viewer_api.global_pythonify = True
+            cls.event = make_event(viewer_api, 'regression header event')
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for model_id in getattr(cls, 'created_models', []):
+            send(cls.admin, 'POST', 'decayingModel/delete/%s' % model_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _default_role(cls) -> int:
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role.get('name') == 'User':
+                return int(role['id'])
+        raise unittest.SkipTest('no User role on this instance')
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the Overmind theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Overmind'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _page(self, path: str) -> str:
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s did not render: %s %s' % (
+                             path, response.status_code, response.headers.get('Location')))
+        return response.text
+
+    def test_decaying_model_description_is_escaped(self):
+        body = self._page('decayingModel/view/%s' % self.model_id)
+        self.assertNotIn('<b data-n39-regression', body)
+        self.assertIn('&lt;b data-n39-regression=&quot;1&quot;&gt;k&lt;/b&gt; &amp; co', body)
+
+    def test_event_header_markup_still_renders(self):
+        body = self._page('events/view2/%s' % self.event.id)
+        self.assertIn(self.event.info, body)
+        self.assertIn('<i class="fas fa-calendar', body)
+        self.assertNotIn('&lt;span class=&quot;d-inline-flex', body)
+
+
 if __name__ == '__main__':
     unittest.main()
