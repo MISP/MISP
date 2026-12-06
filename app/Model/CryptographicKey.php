@@ -24,8 +24,17 @@ class CryptographicKey extends AppModel
 
     const ERROR_MALFORMED_SIGNATURE = 'Malformed signature',
         ERROR_INVALID_SIGNATURE = 'Invalid signature',
+        ERROR_EXPIRED_SIGNATURE = 'Expired signature',
+        ERROR_EXPIRED_KEY = 'Expired key',
+        ERROR_REVOKED_KEY = 'Revoked key',
         ERROR_WRONG_KEY = 'Wrong key',
         ERROR_INVALID_KEY = 'Invalid key';
+
+    const SIGNATURE_STATUS_ERRORS = [
+        'EXPSIG' => self::ERROR_EXPIRED_SIGNATURE,
+        'EXPKEYSIG' => self::ERROR_EXPIRED_KEY,
+        'REVKEYSIG' => self::ERROR_REVOKED_KEY,
+    ];
 
     const VALID_TYPES = [
         'pgp'
@@ -191,7 +200,7 @@ class CryptographicKey extends AppModel
             return false;
         }
         if (!$verifiedSignature[0]->isValid()) {
-            $this->error = self::ERROR_INVALID_SIGNATURE;
+            $this->error = $this->__invalidSignatureError();
             return false;
         }
         return $verifiedSignature[0]->getKeyFingerprint();
@@ -223,7 +232,7 @@ class CryptographicKey extends AppModel
             return false;
         }
         if (!$verifiedSignature[0]->isValid()) {
-            $this->error = self::ERROR_INVALID_SIGNATURE;
+            $this->error = $this->__invalidSignatureError();
             return false;
         }
         if ($verifiedSignature[0]->getKeyFingerprint() === $fingerprint) {
@@ -232,6 +241,20 @@ class CryptographicKey extends AppModel
             $this->error = self::ERROR_WRONG_KEY;
             return false;
         }
+    }
+
+    /**
+     * @return string Why GnuPG did not report the first signature of the last
+     *                verification as good
+     */
+    private function __invalidSignatureError()
+    {
+        $statuses = $this->getGpg()->getLastSignatureStatuses();
+        $status = isset($statuses[0]) ? $statuses[0] : '';
+        if (isset(self::SIGNATURE_STATUS_ERRORS[$status])) {
+            return self::SIGNATURE_STATUS_ERRORS[$status];
+        }
+        return self::ERROR_INVALID_SIGNATURE;
     }
 
     public function extractKeyData($type, $data)
@@ -246,9 +269,11 @@ class CryptographicKey extends AppModel
 
     /**
      * @param string $data
+     * @param bool $usableOnly Refuse a revoked or expired key
      * @return string|false Primary key fingerprint or false of key is invalid
+     * @throws GpgKeyUnusableException
      */
-    private function __extractPGPKeyData($data)
+    private function __extractPGPKeyData($data, $usableOnly = false)
     {
         try {
             $gpgTool = new GpgTool($this->getGpg());
@@ -257,7 +282,9 @@ class CryptographicKey extends AppModel
             return false;
         }
         try {
-            return $gpgTool->validateGpgKey($data);
+            return $gpgTool->validateGpgKey($data, $usableOnly);
+        } catch (GpgKeyUnusableException $e) {
+            throw $e;
         } catch (Exception $e) {
             return false;
         }
@@ -271,9 +298,25 @@ class CryptographicKey extends AppModel
         return true;
     }
 
+    /**
+     * A key stored as revoked is never trusted, so its GnuPG state does not
+     * matter; refusing it would lose the revocation a push carries.
+     *
+     * @param array $data
+     * @return bool|string
+     */
     public function validateGpgKey($data)
     {
-        return !empty($this->__extractPGPKeyData($data['key_data']));
+        $usableOnly = empty($this->data['CryptographicKey']['revoked']);
+        try {
+            $fingerprint = $this->__extractPGPKeyData(
+                $data['key_data'],
+                $usableOnly
+            );
+        } catch (GpgKeyUnusableException $e) {
+            return $e->getMessage();
+        }
+        return !empty($fingerprint);
     }
 
     public function uniqueKeyForElement($data)
@@ -293,7 +336,7 @@ class CryptographicKey extends AppModel
         if ($fingerprint) {
             return $fingerprint;
         }
-        $message = __('Could not validate the signature.');
+        $message = $this->__signatureFailureMessage($this->error);
         $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
         return false;
     }
@@ -335,6 +378,7 @@ class CryptographicKey extends AppModel
             return false;
         }
         $pgp_signature = base64_decode($pgp_signature);
+        $reason = false;
         foreach ($eventCryptoGraphicKey as $supplied_key) {
             if (!empty($supplied_key['revoked'])) {
                 continue;
@@ -353,10 +397,25 @@ class CryptographicKey extends AppModel
                 }
                 return $fingerprint;
             }
+            if (!in_array($reason, self::SIGNATURE_STATUS_ERRORS, true)) {
+                $reason = $this->error;
+            }
         }
-        $message = __('Could not validate the signature.');
+        $message = $this->__signatureFailureMessage($reason);
         $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
         return false;
+    }
+
+    /**
+     * @param string|false $reason
+     * @return string
+     */
+    private function __signatureFailureMessage($reason)
+    {
+        if (empty($reason)) {
+            return __('Could not validate the signature.');
+        }
+        return __('Could not validate the signature: %s.', $reason);
     }
 
     /**
@@ -455,6 +514,20 @@ class CryptographicKey extends AppModel
             );
             if ($saved) {
                 $results['add'][$this->id] = $saved['CryptographicKey']['fingerprint'];
+            } else {
+                $this->loadLog()->createLogEntry(
+                    $user,
+                    'updateCryptoKeys',
+                    $type,
+                    $parent_id,
+                    __(
+                        'Skipped key %s for %s #%s.',
+                        $cryptographicKey['fingerprint'] ?? '',
+                        $type,
+                        $parent_id
+                    ),
+                    json_encode($this->validationErrors)
+                );
             }
         }
         $message = __(

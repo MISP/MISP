@@ -3841,6 +3841,227 @@ class ProtectedEventKeyRevocation(unittest.TestCase):
         self.assertIsNone(stored, 'the refused event was stored')
 
 
+class ProtectedEventKeyLifecycle(unittest.TestCase):
+    """GnuPG reports a signature made by an expired key (EXPKEYSIG), by a key revoked in OpenPGP
+    (REVKEYSIG) or one that has itself expired (EXPSIG) with a VALIDSIG line, which Crypt_GPG
+    counted as valid. Such signatures are refused for a protected event, a good one is accepted,
+    and a revoked or expired key cannot be added to an event.
+    """
+    DAY = 86400
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        cls.now = int(time.time())
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            cls.org = make_org(cls.admin, 'regression key lifecycle org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.created_users = [cls.ext_user]
+            cls.good = cls._key(10 * cls.DAY, '100d')
+            cls.revoked = cls._key(10 * cls.DAY, '100d')
+            cls.expired = cls._key(10 * cls.DAY, '100d')
+            cls.expired_at_birth = cls._key(10 * cls.DAY, '1d')
+            cls._revoke(cls.revoked)
+            cls._expire(cls.expired)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _gpg(cls, env, *args, stdin=None):
+        return subprocess.run(['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', ''] +
+                              list(args), env=env, input=stdin, check=True, capture_output=True,
+                              timeout=120).stdout
+
+    @classmethod
+    def _key(cls, age, expiry):
+        """A key created `age` seconds ago; `signer` is a copy of it that stays as it was."""
+        base = os.environ.get('REGRESSION_TMP') or tempfile.gettempdir()
+        homes = []
+        for _ in range(2):
+            home = tempfile.mkdtemp(prefix='regression-gnupg-', dir=base)
+            os.chmod(home, 0o700)
+            cls.gnupg_homes.append(home)
+            homes.append(dict(os.environ, GNUPGHOME=home))
+        env, signer = homes
+        cls._gpg(env, '--faked-system-time', '%d!' % (cls.now - age), '--quick-generate-key',
+                 'regression-%s@test.local' % random(), 'rsa2048', 'sign', expiry)
+        colons = cls._gpg(env, '--with-colons', '--fingerprint').decode().splitlines()
+        fingerprint = [line.split(':')[9] for line in colons if line.startswith('fpr:')][0].upper()
+        cls._gpg(signer, '--import', stdin=cls._gpg(env, '--export-secret-keys'))
+        pub = cls._gpg(env, '--armor', '--export').decode()
+        return {'env': env, 'signer': signer, 'fingerprint': fingerprint, 'pub': pub,
+                'original': pub}
+
+    @classmethod
+    def _revoke(cls, pgp):
+        home = pgp['env']['GNUPGHOME']
+        path = '%s/openpgp-revocs.d/%s.rev' % (home, pgp['fingerprint'])
+        with open(path) as handle:
+            certificate = handle.read().replace(':-----BEGIN', '-----BEGIN', 1)
+        cls._gpg(pgp['env'], '--import', stdin=certificate.encode())
+        pgp['pub'] = cls._gpg(pgp['env'], '--armor', '--export').decode()
+
+    @classmethod
+    def _expire(cls, pgp):
+        cls._gpg(pgp['env'], '--faked-system-time', '%d!' % (cls.now - 5 * cls.DAY),
+                 '--quick-set-expire', pgp['fingerprint'], '1d')
+        pgp['pub'] = cls._gpg(pgp['env'], '--armor', '--export').decode()
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+        for home in getattr(cls, 'gnupg_homes', []):
+            subprocess.run(['gpgconf', '--homedir', home, '--kill', 'all'], capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _post(self, path, event, pgp, when=0, expire=None, user_key=None):
+        raw = json.dumps({'Event': event}).encode()
+        args = []
+        if when:
+            args += ['--faked-system-time', '%d!' % (self.now - when)]
+        if expire:
+            args += ['--default-sig-expire', expire]
+        signature = self._gpg(pgp['signer'], *args, '--detach-sign',
+                              stdin=re.sub(rb'\s+', b'', raw))
+        headers = {'Authorization': user_key or self.ext_user.authkey,
+                   'Content-Type': 'application/json', 'Accept': 'application/json',
+                   'x-pgp-signature': base64.b64encode(signature).decode()}
+        return requests.post('%s/%s' % (url, path), data=raw, headers=headers, timeout=120,
+                             verify=False)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    @staticmethod
+    def _entry(pgp, revoked=False, current=False):
+        return {'type': 'pgp', 'key_data': pgp['pub' if current else 'original'],
+                'fingerprint': pgp['fingerprint'], 'revoked': revoked}
+
+    def _api(self, path, data):
+        return self.admin._prepare_request('POST', path, data=data)
+
+    def _event(self, keys, label):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        return {'uuid': uuid, 'info': 'regression key lifecycle %s %s' % (label, random()),
+                'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                'date': time.strftime('%Y-%m-%d'), 'protected': True,
+                'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}],
+                'CryptographicKey': keys}
+
+    def _fixture(self, listed):
+        """A protected event listing `listed` as it was when the owner pushed it, and the good
+        key."""
+        event = self._event([self._entry(listed), self._entry(self.good)], 'fixture')
+        response = self._post('events/add', event, self.good)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(event['uuid'])
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _publish_state(self, pgp):
+        """Hand the instance's keyring the revoked / expired state of a key by listing it as a
+        revoked key on an unrelated event."""
+        event = self._event([self._entry(pgp, True, True)], 'keyring')
+        response = self._api('events/add', {'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertIsNotNone(self._lookup(event['uuid']))
+
+    def _edit(self, stored, pgp, **kwargs):
+        event = dict(stored)
+        event['info'] = stored['info'] + ' edited'
+        event['timestamp'] = str(int(time.time()) + 5)
+        response = self._post('events/edit/%s' % stored['uuid'], event, pgp, **kwargs)
+        return response, self._lookup(stored['uuid'])
+
+    def _refused(self, stored, response, after):
+        self.assertEqual(405, response.status_code, response.text[:300])
+        self.assertIn('signature validation', response.text)
+        self.assertEqual(stored['info'], after['info'])
+
+    def test_edit_signed_by_revoked_listed_key_is_refused(self):
+        stored = self._fixture(self.revoked)
+        self._publish_state(self.revoked)
+        self._refused(stored, *self._edit(stored, self.revoked))
+
+    def test_edit_signed_by_expired_listed_key_is_refused(self):
+        stored = self._fixture(self.expired)
+        self._publish_state(self.expired)
+        self._refused(stored, *self._edit(stored, self.expired, when=int(4.5 * self.DAY)))
+
+    def test_edit_with_expired_signature_is_refused(self):
+        stored = self._fixture(self.good)
+        self._refused(stored, *self._edit(stored, self.good, when=5 * self.DAY, expire='1d'))
+
+    def test_edit_with_good_signature_is_accepted(self):
+        stored = self._fixture(self.good)
+        response, after = self._edit(stored, self.good)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(stored['info'] + ' edited', after['info'])
+
+    def _admin_event(self):
+        event = self._event([self._entry(self.good)], 'admin')
+        response = self._api('events/add', {'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(event['uuid'])
+        self.assertIsNotNone(stored)
+        return stored
+
+    def _add_key(self, stored, pgp):
+        return self._api('cryptographicKeys/add/Event/%s' % stored['id'],
+                        {'CryptographicKey': {'type': 'pgp', 'key_data': pgp['original']}})
+
+    def _key_fingerprints(self, stored):
+        return [k['fingerprint'].upper() for k in self._lookup(stored['uuid'])
+                .get('CryptographicKey', [])]
+
+    def test_adding_an_expired_key_is_refused(self):
+        stored = self._admin_event()
+        response = self._add_key(stored, self.expired_at_birth)
+        self.assertNotEqual(200, response.status_code, response.text[:300])
+        self.assertIn('expired', response.text)
+        self.assertEqual([self.good['fingerprint']], self._key_fingerprints(stored))
+
+    def test_adding_a_good_key_is_accepted(self):
+        stored = self._admin_event()
+        other = self._key(0, '1d')
+        response = self._add_key(stored, other)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertIn(other['fingerprint'], self._key_fingerprints(stored))
+
+
 class GalaxyClusterDetachScope(unittest.TestCase):
     """Detaching a galaxy cluster from an event or an attribute needs the tagger permission and
     an organisation that owns or created the event. A role with the sync permission gets no
