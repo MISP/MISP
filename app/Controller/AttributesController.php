@@ -4263,12 +4263,14 @@ class AttributesController extends AppController
                 $tag_id = $this->request->data['tag'];
             }
             $attribute = $this->MispAttribute->fetchAttributeSimple($this->Auth->user(), [
-                'conditions' => ['Attribute.id' => $id],
+                'conditions' => $this->__idToConditions($id),
                 'fields' => ['Attribute.deleted', 'Attribute.event_id', 'Attribute.id', 'Attribute.object_id', 'Attribute.type', 'Attribute.disable_correlation', 'Attribute.value', 'Event.orgc_id', 'Event.user_id'],
             ]);
             if (empty($attribute) || $attribute['Attribute']['deleted']) {
                 throw new NotFoundException(__('Invalid attribute'));
             }
+            // Every later step acts on the authorised attribute, never on a value from the request.
+            $id = (int)$attribute['Attribute']['id'];
             if (empty($tag_id)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
             }
@@ -4278,9 +4280,6 @@ class AttributesController extends AppController
                     return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
                 }
                 $tag_id = $tag['Tag']['id'];
-            }
-            if (!is_numeric($id)) {
-                $id = $this->request->data['Attribute']['id'];
             }
             if (!$this->_isRest()) {
                 $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);

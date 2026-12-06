@@ -8203,5 +8203,134 @@ class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
         self.assertVictimUnchanged()
 
 
+class AttributeRemoveTagTouchesOnlyTheAuthorisedAttribute(unittest.TestCase):
+    """attributes/removeTag acts on the attribute it authorised, never on one named in the body.
+
+    A route id such as 5x passed the authorisation as attribute 5 and the body's
+    Attribute.Attribute.id was then used for the lookup, the delete and the log, so a tagger could
+    strip tags from any attribute of any organisation.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.tag_ids = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            org_a = make_org(cls.admin, 'regression removetag caller org')
+            org_b = make_org(cls.admin, 'regression removetag victim org')
+            cls.created_orgs = [org_a, org_b]
+            user_a = make_user(cls.admin, org_a.id, role)
+            user_b = make_user(cls.admin, org_b.id, role)
+            cls.created_users = [user_a, user_b]
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.a.global_pythonify = False
+            b = PyMISP(url, user_b.authkey)
+            b.global_pythonify = False
+            token = random()
+            cls.tags = {}
+            for i in (1, 2):
+                made = send(cls.admin, 'POST', 'tags/add', data={'name': 'regression-rmtag-%s-t%d' % (token, i)})
+                cls.tags[i] = int(made['Tag']['id'])
+                cls.tag_ids.append(cls.tags[i])
+            made = send(cls.a, 'POST', 'events/add', data={
+                'info': 'regression removetag caller %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': 'caller-%s.example.com' % token, 'distribution': 5}]})['Event']
+            cls.a_event = int(made['id'])
+            cls.a_attr = int(made['Attribute'][0]['id'])
+            cls.a_attr_uuid = made['Attribute'][0]['uuid']
+            cls.event_ids.append(cls.a_event)
+            cls.event_uuids.append(made['uuid'])
+            made = send(b, 'POST', 'events/add', data={
+                'info': 'regression removetag victim %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': 'victim-%s.example.com' % token, 'distribution': 5}]})['Event']
+            cls.b_event = int(made['id'])
+            cls.b_attr = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.b_event)
+            cls.event_uuids.append(made['uuid'])
+            cls._tag_b()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _tag_b(cls):
+        send(cls.admin, 'POST', 'attributes/addTag/%d/%d' % (cls.b_attr, cls.tags[1]))
+        send(cls.admin, 'POST', 'attributes/addTag/%d/%d/local:1' % (cls.b_attr, cls.tags[2]))
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        for tag_id in getattr(cls, 'tag_ids', []):
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _post(self, path, data=None):
+        response = self.a._prepare_request('POST', path, data=data if data is not None else {})
+        try:
+            body = response.json()
+        except ValueError:
+            body = response.text[:200]
+        if isinstance(body, dict):
+            body = {k: body.get(k) for k in ('saved', 'success', 'errors', 'message', 'name')}
+        return response.status_code, body
+
+    def _attribute_tags(self, attribute_id):
+        attribute = send(self.admin, 'GET', 'attributes/view/%d' % attribute_id)['Attribute']
+        return {int(t['id']) for t in attribute.get('Tag', [])}
+
+    def _b_event_state(self):
+        event = send(self.admin, 'GET', 'events/view/%d' % self.b_event)['Event']
+        return event['timestamp'], event['published']
+
+    def setUp(self):
+        have = self._attribute_tags(self.b_attr)
+        if have != {self.tags[1], self.tags[2]}:
+            for tag_id in have:
+                send(self.admin, 'POST', 'attributes/removeTag/%d/%d' % (self.b_attr, tag_id), check_errors=False)
+            self._tag_b()
+        self._tag_a()
+        self.before = self._b_event_state()
+
+    def _tag_a(self):
+        if self.tags[1] not in self._attribute_tags(self.a_attr):
+            send(self.admin, 'POST', 'attributes/addTag/%d/%d' % (self.a_attr, self.tags[1]))
+
+    def test_route_id_with_a_suffix_cannot_redirect_to_the_body_id(self):
+        body = {'Attribute': {'Attribute': {'id': self.b_attr}}}
+        swapped = self._post('attributes/removeTag/%dx/%d' % (self.a_attr, self.tags[1]), body)
+        missing = self._post('attributes/removeTag/2147483646/%d' % self.tags[1], body)
+        self.assertEqual({self.tags[1], self.tags[2]}, self._attribute_tags(self.b_attr))
+        self.assertTrue(swapped == missing or swapped[0] == 404, 'unexpected reply: %s' % (swapped,))
+
+    def test_body_only_request_cannot_redirect_to_the_body_id(self):
+        self._post('attributes/removeTag', {'Attribute': {
+            'attribute': [self.a_attr], 'tag': self.tags[1], 'Attribute': {'id': self.b_attr}}})
+        self.assertEqual({self.tags[1], self.tags[2]}, self._attribute_tags(self.b_attr))
+        self.assertEqual(self.before, self._b_event_state())
+
+    def test_control_removal_by_route_id_body_and_uuid(self):
+        self._post('attributes/removeTag/%d/%d' % (self.a_attr, self.tags[1]))
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by route id failed')
+        self._tag_a()
+        self._post('attributes/removeTag', {'attribute': self.a_attr, 'tag': self.tags[1]})
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by body failed')
+        self._tag_a()
+        self._post('attributes/removeTag/%s/%d' % (self.a_attr_uuid, self.tags[1]))
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by uuid failed')
+
+
 if __name__ == '__main__':
     unittest.main()
