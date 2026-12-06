@@ -1649,17 +1649,22 @@ class AppController extends Controller
                 }
                 $user = $this->_checkExternalAuthUser($server[$headerNamespace . $header]);
                 if ($user) {
-                    $this->User->updateLoginTimes($user);
                     // Rotate the session id, but only when this request is a genuinely
                     // new authentication - this helper runs from beforeFilter() on every
                     // request, and renewing unconditionally destroys the old session on
                     // each one, which is what 26ad0ef60 disabled it for in 2023. Compare
-                    // the id alone: updateLoginTimes() above mutates the user array, so a
-                    // whole-array comparison would differ every time and reinstate that.
+                    // the id alone: updateLoginTimes() below mutates the user array.
                     $sessionUser = $this->Session->read(AuthComponent::$sessionKey);
                     if (empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id']) {
+                        // A browser session passes MISP's OTP when one is due; API callers rely on the front end
+                        if (!$this->_isRest() && !$this->_isAutomation() && $this->__otpActionFor($user) !== null) {
+                            $this->Session->delete(AuthComponent::$sessionKey);
+                            $this->_pluginLoginRequiresOtp($user);
+                            return false;
+                        }
                         $this->Session->renew();
                     }
+                    $this->User->updateLoginTimes($user);
                     $this->Session->write(AuthComponent::$sessionKey, $user);
                     if (Configure::read('MISP.log_auth')) {
                         $this->Log = ClassRegistry::init('Log');
@@ -1749,7 +1754,7 @@ class AppController extends Controller
                 // this point too, otherwise the OTP step shown at /users/otp could be
                 // bypassed by simply browsing to another URL with the already
                 // authenticated session.
-                if ($this->__pluginLoginRequiresOtp($user)) {
+                if ($this->_pluginLoginRequiresOtp($user)) {
                     return;
                 }
                 $this->User->updateLoginTimes($user);
@@ -1761,37 +1766,38 @@ class AppController extends Controller
     }
 
     /**
-     * Enforce the OTP challenge for a user that was authenticated by an
-     * authentication plugin (e.g. LDAP) during beforeFilter.
+     * @param array $user
+     * @return string|null The OTP action the user must pass before a session is opened for them
+     */
+    private function __otpActionFor(array $user)
+    {
+        if (!empty($user['disabled'])) {
+            return null;
+        }
+        if (!Configure::read('Security.otp_disabled') && !empty($user['totp']) && class_exists('\OTPHP\TOTP')) {
+            return 'otp';
+        }
+        if (Configure::read('Security.email_otp_enabled')) {
+            return 'email_otp';
+        }
+        return null;
+    }
+
+    /**
+     * Enforce the OTP challenge for a user identified by an authentication
+     * plugin (e.g. LDAP), the CustomAuth header or the Apache login.
      *
-     * @param array $user The user record returned by the authentication plugin
+     * @param array $user The user record that was identified
      * @return bool True if the user still needs to pass an OTP challenge (the
      *     caller must not establish the session); false otherwise.
      */
-    private function __pluginLoginRequiresOtp(array $user)
+    protected function _pluginLoginRequiresOtp(array $user)
     {
-        if (!empty($user['disabled'])) {
-            return false;
-        }
-
-        $otpAction = null;
-        // TOTP / HOTP
-        if (
-            !Configure::read('Security.otp_disabled') &&
-            !empty($user['totp']) &&
-            class_exists('\OTPHP\TOTP')
-        ) {
-            $this->Session->write('otp_user', $user);
-            $otpAction = 'otp';
-        // E-mail OTP
-        } elseif (Configure::read('Security.email_otp_enabled')) {
-            $this->Session->write('email_otp_user', $user);
-            $otpAction = 'email_otp';
-        }
-
+        $otpAction = $this->__otpActionFor($user);
         if ($otpAction === null) {
             return false;
         }
+        $this->Session->write($otpAction . '_user', $user);
 
         // Avoid a redirect loop for session/header based auth plugins that
         // re-authenticate on every request: when we are already on an OTP

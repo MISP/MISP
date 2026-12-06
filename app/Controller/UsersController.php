@@ -1525,7 +1525,15 @@ class UsersController extends AppController
         $formLoginEnabled = isset($this->Auth->authenticate['Form']);
         $this->set('formLoginEnabled', $formLoginEnabled);
 
-        if ($this->Auth->login()) {
+        // The Apache login identifies the user from the environment on any request, GET included
+        $identified = null;
+        if (isset($this->Auth->authenticate['Apache'])) {
+            $identified = $this->Auth->identify($this->request, $this->response);
+            if ($identified && $this->_pluginLoginRequiresOtp($identified)) {
+                return;
+            }
+        }
+        if ($this->Auth->login($identified ?: null)) {
             if ($oldHash) {
                 // Convert old style password hash to blowfish
                 $passwordToSave = $this->request->data['User']['password'];

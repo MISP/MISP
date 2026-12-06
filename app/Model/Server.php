@@ -7765,7 +7765,7 @@ class Server extends AppModel
                 ),
                 'email_otp_enabled' => array(
                     'level' => 2,
-                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. Warning: You cannot use it in combination with external authentication plugins.'),
+                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. It also applies to logins through authentication plugins and to browser sessions opened by CustomAuth or the Apache login; API requests are not affected.'),
                     'value' => false,
                     'test' => 'testBool',
                     'beforeHook' => 'email_otpBeforeHook',

@@ -11,6 +11,7 @@ Each class covers one fixed finding and states what the defect was, so a failure
 which protection regressed rather than only which assertion broke.
 """
 import base64
+import hmac
 import os
 import sys
 import html
@@ -5879,6 +5880,132 @@ class LoginChangeExternalAuth(unittest.TestCase):
     def test_site_admin_login_change_allowed_with_external_auth(self):
         target, stored = self._run('site_admin', True)
         self.assertEqual(target, stored)
+
+
+class CustomAuthBrowserSessionOtp(unittest.TestCase):
+    """A CustomAuth header that opens a browser session still owes MISP's own OTP.
+
+    Browser requests for a user with TOTP enrolled are held at users/otp until it is passed;
+    API requests carrying only the header are served as before. Users without OTP are unaffected.
+    """
+    HEADER_SETTING = 'Plugin.CustomAuth_header'
+    HEADER = 'X-MISP-REGRESSION-EXT'
+    BROWSER = {'Accept': 'text/html'}
+    API = {'Accept': 'application/json'}
+
+    @staticmethod
+    def _totp(secret):
+        raw = base64.b32decode(secret)
+        counter = int(time.time()) // 30
+        digest = hmac.new(raw, counter.to_bytes(8, 'big'), 'sha1').digest()
+        offset = digest[-1] & 0x0f
+        number = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff
+        return '%06d' % (number % 1000000)
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def _add_user(cls, role, marker, totp=None):
+        data = {'email': 'regression-%s@test.local' % random(), 'org_id': int(cls.org.id),
+                'role_id': role, 'external_auth_required': 1, 'external_auth_key': marker,
+                'change_pw': 0}
+        created = send(cls.admin, 'POST', 'admin/users/add', data=data)
+        user_id = int(created['User']['id'])
+        cls.user_ids.append(user_id)
+        if totp:
+            send(cls.admin, 'POST', 'admin/users/edit/%s' % user_id, data={'totp': totp})
+        return user_id
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user_ids = []
+        try:
+            cls.org = make_org(cls.admin, 'regression custom auth otp org')
+            role = cls._role('User')
+            cls.secret = base64.b32encode(os.urandom(20)).decode()
+            cls.key_a = 'regr-ext-a-%s' % random()
+            cls.key_b = 'regr-ext-b-%s' % random()
+            cls._add_user(role, cls.key_a, cls.secret)
+            cls._add_user(role, cls.key_b)
+            use_setting(cls, cls.HEADER_SETTING, 'X_MISP_REGRESSION_EXT')
+            use_setting(cls, 'Plugin.CustomAuth_enable', True)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for user_id in cls.user_ids:
+            cls.admin.delete_user(user_id)
+        if cls.org is not None:
+            cls.admin.delete_organisation(cls.org.id)
+
+    def _get(self, session, path, marker=None, headers=None):
+        sent = dict(headers or self.BROWSER)
+        if marker:
+            sent[self.HEADER] = marker
+        return session.get(url + '/' + path, headers=sent, allow_redirects=False)
+
+    def _held(self, response):
+        return response.status_code == 302 and response.headers.get('Location', '').endswith('users/otp')
+
+    def _otp_login(self, session):
+        page = self._get(session, 'users/otp', self.key_a)
+        self.assertEqual(200, page.status_code, page.text[:200])
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', page.text):
+            name = re.search(r'name="([^"]*)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and 'type="hidden"' in tag:
+                fields[html.unescape(name.group(1))] = html.unescape(value.group(1)) if value else ''
+        fields['data[User][otp]'] = self._totp(self.secret)
+        return session.post(url + '/users/otp', data=fields, allow_redirects=False,
+                            headers=dict(self.BROWSER, **{self.HEADER: self.key_a}))
+
+    def test_totp_user_held_at_otp_page(self):
+        session = requests.Session()
+        for _ in range(2):
+            response = self._get(session, 'events/index', self.key_a)
+            self.assertTrue(self._held(response), '%s %s' % (response.status_code,
+                                                           response.headers.get('Location')))
+
+    def test_session_open_after_otp_passed(self):
+        session = requests.Session()
+        self.assertTrue(self._held(self._get(session, 'events/index', self.key_a)), 'not held first')
+        posted = self._otp_login(session)
+        self.assertEqual(302, posted.status_code, posted.text[:200])
+        for _ in range(2):
+            response = self._get(session, 'events/index', self.key_a)
+            self.assertEqual(200, response.status_code, response.headers.get('Location'))
+
+    def test_user_without_totp_unaffected(self):
+        response = self._get(requests.Session(), 'events/index', self.key_b)
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+
+    def test_api_request_served_without_otp(self):
+        response = self._get(requests.Session(), 'events/index', self.key_a, self.API)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        response.json()
+
+    def test_header_switch_does_not_keep_previous_session(self):
+        session = requests.Session()
+        self.assertEqual(200, self._get(session, 'events/index', self.key_b).status_code)
+        response = self._get(session, 'events/index', self.key_a)
+        self.assertTrue(self._held(response), '%s %s' % (response.status_code,
+                                                       response.headers.get('Location')))
+        after = self._get(session, 'events/index')
+        self.assertEqual(302, after.status_code, 'session still logged in without the header')
+        self.assertFalse(after.headers.get('Location', '').endswith('events/index'))
 
 
 class FeedHeadersRedacted(unittest.TestCase):
