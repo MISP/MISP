@@ -7107,5 +7107,134 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
         self.assertLess(r.status_code, 300, r.text[:200])
 
 
+class FeedUpdateOfProtectedEvent(unittest.TestCase):
+    """A feed copy of an event never updates a local protected event without a valid signature
+    from the local event's own keys, whatever the copy itself claims; an ordinary local event is
+    still updated from a newer feed copy.
+
+    The signature was only demanded when the feed copy declared itself protected, so a copy
+    saying "protected": false rewrote a protected event unsigned.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.event_ids = []
+        cls.feed_ids = []
+        cls.dirs = []
+        try:
+            if cls.admin.get_server_setting('Security.disable_local_feed_access')['value']:
+                raise unittest.SkipTest('Security.disable_local_feed_access is on')
+            cls.key = ProtectedEventAdd._make_pgp_key.__func__(type('K', (), {'gnupg_homes': []}))
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for feed_id in getattr(cls, 'feed_ids', []):
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % feed_id)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        for path in getattr(cls, 'dirs', []):
+            shutil.rmtree(path, ignore_errors=True)
+        home = getattr(cls, 'key', {}).get('env', {}).get('GNUPGHOME')
+        if home:
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _local_event(self, protected):
+        uuid = str(uuidlib.uuid4())
+        event = {'uuid': uuid, 'info': 'regression feed update %s' % random(),
+                 'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                 'date': time.strftime('%Y-%m-%d'), 'published': False,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}]}
+        if protected:
+            event['protected'] = True
+            event['CryptographicKey'] = [{'type': 'pgp', 'key_data': self.key['pub'],
+                                          'fingerprint': self.key['fingerprint']}]
+        response = self.admin._prepare_request('POST', 'events/add', data={'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the local event was not stored')
+        self.assertEqual(bool(protected), bool(int(stored.get('protected') or 0)))
+        return stored
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _feed_with_copy(self, local, signature=None):
+        """Serves a newer, unprotected copy of the local event with another info."""
+        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'app', 'tmp')
+        directory = tempfile.mkdtemp(prefix='regression-feed-', dir=base)
+        type(self).dirs.append(directory)
+        os.chmod(directory, 0o755)
+        copy = {'uuid': local['uuid'], 'info': 'feed rewrite %s' % random(),
+                'timestamp': str(int(local['timestamp']) + 100), 'published': False,
+                'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                'date': local['date'], 'protected': False,
+                'Orgc': {'uuid': local['Orgc']['uuid'], 'name': local['Orgc']['name']},
+                'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random(),
+                               'uuid': str(uuidlib.uuid4()), 'timestamp': str(int(time.time()))}]}
+        files = {'%s.json' % local['uuid']: json.dumps({'Event': copy}),
+                 'manifest.json': json.dumps({local['uuid']: {
+                     'info': copy['info'], 'timestamp': copy['timestamp'],
+                     'date': copy['date'], 'analysis': 0, 'threat_level_id': 4,
+                     'Orgc': copy['Orgc']}})}
+        if signature is not None:
+            files['%s.asc' % local['uuid']] = signature
+        for name, content in files.items():
+            path = os.path.join(directory, name)
+            with open(path, 'w') as handle:
+                handle.write(content)
+            os.chmod(path, 0o644)
+        response = self.admin._prepare_request('POST', 'feeds/add', data={'Feed': {
+            'name': 'regression feed %s' % random(), 'provider': 'regression',
+            'url': directory, 'source_format': 'misp', 'input_source': 'local',
+            'distribution': 0, 'enabled': False, 'caching_enabled': False}})
+        created = response.json() if response.status_code == 200 else {}
+        created = created.get('Feed', created)
+        self.assertTrue(created.get('id'), response.text[:300])
+        type(self).feed_ids.append(int(created['id']))
+        return int(created['id']), copy
+
+    def _fetch(self, feed_id, uuid):
+        response = requests.get('%s/feeds/getEvent/%s/%s' % (url, feed_id, uuid),
+                                headers={'Authorization': key, 'Accept': 'application/json'},
+                                allow_redirects=False, timeout=120, verify=False)
+        self.assertIn(response.status_code, (200, 302), response.text[:300])
+
+    def _assert_untouched(self, local):
+        stored = self._lookup(local['uuid'])
+        self.assertEqual(local['info'], stored['info'])
+        self.assertTrue(int(stored.get('protected') or 0))
+
+    def test_unsigned_copy_cannot_update_protected_event(self):
+        local = self._local_event(True)
+        feed_id, _ = self._feed_with_copy(local)
+        self._fetch(feed_id, local['uuid'])
+        self._assert_untouched(local)
+
+    def test_garbage_signature_cannot_update_protected_event(self):
+        local = self._local_event(True)
+        feed_id, _ = self._feed_with_copy(local, 'not a signature\n')
+        self._fetch(feed_id, local['uuid'])
+        self._assert_untouched(local)
+
+    def test_unprotected_event_is_still_updated(self):
+        local = self._local_event(False)
+        feed_id, copy = self._feed_with_copy(local)
+        self._fetch(feed_id, local['uuid'])
+        stored = self._lookup(local['uuid'])
+        self.assertEqual(copy['info'], stored['info'])
+
+
 if __name__ == '__main__':
     unittest.main()

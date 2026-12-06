@@ -2270,7 +2270,14 @@ class Feed extends AppModel
         try {
             $error_message = "Could not parse event JSON with UUID '$eventUuid' from feed";
             $data = JsonTool::decodeArray($raw_data);
-            if (!empty($data['Event']['protected'])) {
+            $copy = $data['response'] ?? $data;
+            $copy = $copy[0] ?? $copy;
+            if (!is_string($copy['Event']['uuid'] ?? null) || !Validation::uuid($copy['Event']['uuid'])) {
+                $error_message = __('Event %s from the feed has no valid UUID.', $eventUuid);
+                throw new InvalidArgumentException($error_message);
+            }
+            // A local protected event needs a signature even if the feed copy claims it is not protected.
+            if (!empty($copy['Event']['protected']) || $this->isLocalEventProtected($copy['Event']['uuid'])) {
                 $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
                 $sig = $this->feedGetUri($feed, $path, $HttpSocket);
                 if (empty($sig)) {
@@ -2280,7 +2287,7 @@ class Feed extends AppModel
                     }
                 }
                 $this->Event = ClassRegistry::init('Event');
-                $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $data);
+                $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $copy);
                 if (!$fingerprint) {
                     $error_message = __('Protected event %s signature validation failed.', $eventUuid);
                     if (!$permissive) {
@@ -2292,6 +2299,16 @@ class Feed extends AppModel
         } catch (Exception $e) {
             throw new Exception($error_message, 0, $e);
         }
+    }
+
+    /**
+     * @param string $uuid
+     * @return bool
+     */
+    private function isLocalEventProtected($uuid)
+    {
+        $this->Event = ClassRegistry::init('Event');
+        return $this->Event->hasAny(['Event.uuid' => $uuid, 'Event.protected' => 1]);
     }
 
     /**

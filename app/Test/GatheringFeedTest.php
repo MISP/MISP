@@ -87,6 +87,7 @@ class GatheringTestEvents
     {
         return $this->rows[$options['conditions']['Event.uuid']] ?? [];
     }
+    public function hasAny($conditions = null) { return false; }
     private function remember($event)
     {
         $this->rows[$event['Event']['uuid']] = ['Event' => array_intersect_key($event['Event'], array_flip(['uuid', 'timestamp']))];
