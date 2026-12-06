@@ -43,7 +43,10 @@ $legacy = !empty($legacy);
     <div id="ajax_fail" class="ajax_result ajax_fail"></div>
 </div>
 <?php else: ?>
-<div class="modal fade" id="mainModal" tabindex="-1">
+<div class="modal fade" id="mainModal" tabindex="-1"
+     data-post-network-error="<?= h(__('Could not complete the request. Check your connection and try again.')) ?>"
+     data-post-http-error="<?= h(__('The request failed (HTTP %s).')) ?>"
+     data-post-too-large="<?= h(__('The upload exceeds the server size limit (HTTP 413).')) ?>">
     <div class="modal-dialog modal-dialog-centered" id="dynamicModalDialog">
         <div class="modal-content border-0" style="margin: auto;">
             <div class="modal-body p-0 m-0" id="mainModalBody"></div>

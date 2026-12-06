@@ -890,14 +890,38 @@ function renderMainModalContent(html) {
 function openModalPostChained(url, body, size = 'xl') {
     const el = document.getElementById('mainModal');
     const inst = el ? bootstrap.Modal.getInstance(el) : null;
-    const run = () => {
-        setModalSize(size, el.querySelector('.modal-dialog'));
-        fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-            .then(response => response.text())
-            .then(html => {
-                renderMainModalContent(html);
-                bootstrap.Modal.getOrCreateInstance(el).show();
+    const run = async () => {
+        let response, html;
+        try {
+            response = await fetch(url, {
+                method: 'POST',
+                body: body,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
+            if (response.status === 413) {
+                showToast(el.dataset.postTooLarge, 'danger');
+                return;
+            }
+            html = await response.text();
+        } catch {
+            showToast(el.dataset.postNetworkError, 'danger');
+            return;
+        }
+        if (!response.ok) {
+            // MISP supplies an error fragment for AJAX requests. A proxy may
+            // return a full error page or an empty body.
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            const error = template.content.querySelector('.misp-error-container');
+            if (!error) {
+                showToast(el.dataset.postHttpError.replace('%s', response.status), 'danger');
+                return;
+            }
+            html = error.outerHTML;
+        }
+        setModalSize(size, el.querySelector('.modal-dialog'));
+        renderMainModalContent(html);
+        bootstrap.Modal.getOrCreateInstance(el).show();
     };
     if (inst && el.classList.contains('show')) {
         el.addEventListener('hidden.bs.modal', function handler() {
