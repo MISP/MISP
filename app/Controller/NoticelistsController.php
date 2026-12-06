@@ -195,12 +195,10 @@ class NoticelistsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $railCards = new NoticelistRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->fires($this->viewVars['data']),
-            ]));
-        }
+        $railCards = new NoticelistRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->fires($this->viewVars['data']),
+        ]));
         $this->set('id', $id);
         $this->set('menuData', array('menuList' => 'noticelist', 'menuItem' => 'view_noticelist'));
     }

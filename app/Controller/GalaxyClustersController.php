@@ -148,21 +148,19 @@ class GalaxyClustersController extends AppController
 
         // The Filters panel: each facet's values counted beside the other filters
         $panelFilters = [];
-        if ($this->theme === 'Overmind') {
-            App::uses('GalaxyClusterIndexFilters', 'Tools');
-            $panelFilters = GalaxyClusterIndexFilters::fromParams($this->params['named']);
-            $facetRows = $this->GalaxyCluster->indexFilterRows($this->Auth->user(), $galaxyId, [
-                'AND' => [$contextConditions, $searchConditions, $aclConditions],
-            ]);
-            $panel = GalaxyClusterIndexFilters::apply($facetRows['rows'], $panelFilters);
-            if ($panel['ids'] !== null) {
-                $searchConditions['AND'][] = ['GalaxyCluster.id' => $panel['ids'] ?: [-1]];
-            }
-            $this->set('panelFacets', [
-                'counts' => $panel['counts'],
-                'labels' => $facetRows['labels'],
-            ]);
+        App::uses('GalaxyClusterIndexFilters', 'Tools');
+        $panelFilters = GalaxyClusterIndexFilters::fromParams($this->params['named']);
+        $facetRows = $this->GalaxyCluster->indexFilterRows($this->Auth->user(), $galaxyId, [
+            'AND' => [$contextConditions, $searchConditions, $aclConditions],
+        ]);
+        $panel = GalaxyClusterIndexFilters::apply($facetRows['rows'], $panelFilters);
+        if ($panel['ids'] !== null) {
+            $searchConditions['AND'][] = ['GalaxyCluster.id' => $panel['ids'] ?: [-1]];
         }
+        $this->set('panelFacets', [
+            'counts' => $panel['counts'],
+            'labels' => $facetRows['labels'],
+        ]);
         $this->set('panelFilters', $panelFilters);
 
         // For the Deleted toggle: the whole galaxy, whatever the search says.
@@ -234,12 +232,10 @@ class GalaxyClustersController extends AppController
         $this->loadModel('Event');
         $distributionLevels = $this->Event->shortDist;
         $this->set('distributionLevels', $distributionLevels);
-        if ($this->theme === 'Overmind') {
-            $this->set('clusterFacts', $this->GalaxyCluster->indexCardFacts(
-                $this->Auth->user(),
-                Hash::extract($clusters, '{n}.GalaxyCluster.id')
-            ));
-        }
+        $this->set('clusterFacts', $this->GalaxyCluster->indexCardFacts(
+            $this->Auth->user(),
+            Hash::extract($clusters, '{n}.GalaxyCluster.id')
+        ));
         $this->set('list', $clusters);
         $this->set('galaxy_id', $galaxyId);
         $this->set('custom_cluster_count', $customClusterCount);
@@ -279,20 +275,18 @@ class GalaxyClustersController extends AppController
         $this->GalaxyCluster->attachExtendByInfo($this->Auth->user(), $clusters);
         $cluster = $clusters[0];
         $cluster = $this->GalaxyCluster->attachExtendFromInfo($this->Auth->user(), $cluster);
-        if ($this->theme === 'Overmind') {
-            $matrix = new ClusterMatrixTool($this->Auth->user(), $cluster['GalaxyCluster']);
-            $this->set('matrixReach', $matrix->reachOnLoad());
-            $railCards = new GalaxyClusterRailCards();
-            $clusterId = $cluster['GalaxyCluster']['id'];
-            $this->set('railCards', RailCard::byId([
-                $railCards->slot('cluster-activity', $clusterId),
-            ]));
-            $this->set('elementsJson', $this->GalaxyCluster->GalaxyElement->getExpandedJSONFromElements(
-                array_map(function ($element) {
-                    return ['GalaxyElement' => $element];
-                }, $cluster['GalaxyCluster']['GalaxyElement'] ?? [])
-            ));
-        }
+        $matrix = new ClusterMatrixTool($this->Auth->user(), $cluster['GalaxyCluster']);
+        $this->set('matrixReach', $matrix->reachOnLoad());
+        $railCards = new GalaxyClusterRailCards();
+        $clusterId = $cluster['GalaxyCluster']['id'];
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('cluster-activity', $clusterId),
+        ]));
+        $this->set('elementsJson', $this->GalaxyCluster->GalaxyElement->getExpandedJSONFromElements(
+            array_map(function ($element) {
+                return ['GalaxyElement' => $element];
+            }, $cluster['GalaxyCluster']['GalaxyElement'] ?? [])
+        ));
         $this->set('id', $cluster['GalaxyCluster']['id']);
         $this->set('galaxy', ['Galaxy' => $cluster['GalaxyCluster']['Galaxy']]);
         $this->set('galaxy_id', $cluster['GalaxyCluster']['galaxy_id']);
@@ -499,7 +493,7 @@ class GalaxyClustersController extends AppController
         $sgs = $this->SharingGroup->fetchAllAuthorised($this->Auth->user(), 'name', 1);
         $this->set('sharingGroups', $sgs);
         $this->set('action', 'add');
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -639,7 +633,7 @@ class GalaxyClustersController extends AppController
         $this->set('clusterId', $id);
         $this->set('defaultCluster', $cluster['GalaxyCluster']['default']);
         $this->set('action', 'edit');
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -687,7 +681,7 @@ class GalaxyClustersController extends AppController
         } else {
             $this->set('cluster', $cluster);
             $this->set('type', 'publish');
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('ajax/publishConfirmationForm');
@@ -828,7 +822,7 @@ class GalaxyClustersController extends AppController
             // offers soft or permanent.
             $this->set('hard', !empty($deletedFlags) && empty($liveIds));
             $this->set('countedIds', $liveIds);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
             }
             $this->render('ajax/galaxy_cluster_delete_confirmation');
@@ -886,7 +880,7 @@ class GalaxyClustersController extends AppController
                 // Opened from the cluster's own page, which a permanent
                 // deletion leaves with nothing to show.
                 $this->set('ownPage', ($this->request->params['named']['origin'] ?? '') === 'view');
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->layout = false;
                 }
                 $this->render('ajax/galaxy_cluster_delete_confirmation');
@@ -926,11 +920,11 @@ class GalaxyClustersController extends AppController
                 }
             }
         } else {
-            if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+            if ($this->request->is('ajax') || !$this->_isRest()) {
                 $this->set('id', $cluster['GalaxyCluster']['id']);
                 $this->set('cluster', $cluster['GalaxyCluster']);
                 $this->set('ownPage', ($this->request->params['named']['origin'] ?? '') === 'view');
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->layout = false;
                 }
                 $this->render('ajax/galaxy_cluster_restore_confirmation');
@@ -954,7 +948,7 @@ class GalaxyClustersController extends AppController
             $this->set('galaxy', $galaxy);
             $this->set('galaxy_id', $galaxy['Galaxy']['id']);
             $this->set('convertedCluster', $convertedCluster);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if ($this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('cluster_export_misp_galaxy');
@@ -1192,7 +1186,7 @@ class GalaxyClustersController extends AppController
         if (!$this->request->is('ajax')) {
             throw new MethodNotAllowedException('This function can only be reached via AJAX.');
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $cluster = $this->GalaxyCluster->fetchIfAuthorized($this->Auth->user(), $id, 'view', true, true);

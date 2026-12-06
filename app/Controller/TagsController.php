@@ -269,7 +269,7 @@ class TagsController extends AppController
             $this->set('users', $users);
         }
 
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
 
@@ -312,7 +312,7 @@ class TagsController extends AppController
             'fields' => ['id', 'email'],
             'order' => 'email',
         ]);
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
         $users = [0 => 'Unrestricted'] + $users;

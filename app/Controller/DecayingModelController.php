@@ -87,7 +87,7 @@ class DecayingModelController extends AppController
             }
             $this->redirect(array('action' => 'index'));
         } else {
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }
@@ -276,7 +276,7 @@ class DecayingModelController extends AppController
                 $formulas[$formulaName] = $formulaName;
             }
             $this->set('available_formulas', $formulas);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }
@@ -348,7 +348,7 @@ class DecayingModelController extends AppController
                 $formulas[$formulaName] = $formulaName;
             }
             $this->set('available_formulas', $formulas);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('add');
@@ -478,7 +478,7 @@ class DecayingModelController extends AppController
             $this->redirect(array('action' => 'index'));
         } else {
             $this->set('model', $decaying_model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('ajax/enable_form');
@@ -526,7 +526,7 @@ class DecayingModelController extends AppController
             $this->redirect(array('action' => 'index'));
         } else {
             $this->set('model', $decaying_model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
             $this->render('ajax/disable_form');
