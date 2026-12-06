@@ -931,6 +931,9 @@ class EventReportsController extends AppController
     public function purgeUnusedPictures()
     {
         $this->request->allowMethod(['post']);
+        if (!$this->_isRest() && !$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only available through AJAX or the API.'));
+        }
         $this->EventReport->purgeUnusedPictures();
         $message = __('Purged all unused pictures');
         return $this->__getSuccessResponseBasedOnContext($message, null, 'purgeUnusedPictures');
