@@ -675,13 +675,22 @@ class ObjectsController extends AppController
 
     public function get_row($template_id, $object_relation, $k)
     {
+        if (!ctype_digit((string)$template_id)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
+        if (!ctype_digit((string)$k)) {
+            throw new BadRequestException(__('Invalid row index.'));
+        }
         $template = $this->MispObject->ObjectTemplate->find('first', array(
-            'conditions' => array('ObjectTemplate.id' => $template_id),
+            'conditions' => array('ObjectTemplate.id' => (int)$template_id),
             'recursive' => -1,
             'contain' => array(
                 'ObjectTemplateElement'
             )
         ));
+        if (empty($template)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
         $template = $this->MispObject->prepareTemplate($template);
         $element = array();
         foreach ($template['ObjectTemplateElement'] as $templateElement) {
@@ -698,7 +707,7 @@ class ObjectsController extends AppController
         $distributionData = $this->MispObject->Event->Attribute->fetchDistributionData($this->Auth->user());
         $this->layout = false;
         $this->set('distributionData', $distributionData);
-        $this->set('k', $k);
+        $this->set('k', (int)$k);
         $this->set('element', $element);
     }
 

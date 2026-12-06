@@ -7937,6 +7937,99 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
         self.assertEqual([0, 1], rules['distribution'])
 
 
+class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
+    """objects/get_row takes a digit-only index and an existing template id.
+
+    The index was printed with h() inside a <script> block, so a crafted link put script
+    into the page; an unknown template id answered 500.
+    """
+
+    PAYLOAD = '1]);function enableDisableObjectRows(){window.__regr=1}([1'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            org = make_org(cls.admin, 'regression get_row org')
+            cls.created_orgs.append(org)
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                row = entry['Role'] if 'Role' in entry else entry
+                if row.get('name') == 'User':
+                    role = int(row['id'])
+            if role is None:
+                raise unittest.SkipTest('no User role on this instance')
+            cls.user = make_user(cls.admin, org.id, role)
+            cls.created_users.append(cls.user)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
+            cls._find_template()
+            cls.session = EventViewFilterRulesScriptSafe._login.__func__(cls)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _find_template(cls):
+        listed = send(cls.admin, 'GET', 'objectTemplates/index')
+        candidates = [e['ObjectTemplate'] for e in listed if 'ObjectTemplate' in e]
+        candidates.sort(key=lambda t: t.get('name') != 'domain-ip')
+        for template in candidates:
+            detail = send(cls.admin, 'GET', 'objectTemplates/view/%s' % template['id'])
+            elements = detail.get('ObjectTemplateElement', [])
+            if elements:
+                cls.template_id = int(template['id'])
+                cls.relation = elements[0]['object_relation']
+                return
+        raise unittest.SkipTest('no object template with elements on this instance')
+
+    def _get(self, template, k, ajax=True):
+        headers = {'X-Requested-With': 'XMLHttpRequest'} if ajax else {}
+        return self.session.get(
+            '%s/objects/get_row/%s/%s/%s' % (
+                url, template, quote(self.relation, safe=''), quote(str(k), safe='')),
+            headers=headers, allow_redirects=False)
+
+    def test_numeric_index_renders(self):
+        response = self._get(self.template_id, 3)
+        self.assertEqual(200, response.status_code)
+        self.assertIn('enableDisableObjectRows([3]);', response.text)
+
+    def test_script_in_index_is_refused(self):
+        response = self._get(self.template_id, self.PAYLOAD)
+        self.assertEqual(400, response.status_code)
+        self.assertNotIn('function enableDisableObjectRows', response.text)
+        self.assertNotIn('window.__regr', response.text)
+
+    def test_non_digit_indexes_are_refused(self):
+        for k in ('-1', '1.5'):
+            with self.subTest(k=k):
+                self.assertEqual(400, self._get(self.template_id, k).status_code)
+
+    def test_bad_template_ids_are_not_found(self):
+        for template in ('1abc', '999999'):
+            with self.subTest(template=template):
+                self.assertEqual(404, self._get(template, 3).status_code)
+
+    def test_script_in_index_is_refused_for_plain_navigation(self):
+        response = self._get(self.template_id, self.PAYLOAD, ajax=False)
+        self.assertEqual(400, response.status_code)
+        # the full error page echoes the URL percent-encoded in bookmark attributes
+        self.assertNotIn('function enableDisableObjectRows', response.text)
+        self.assertNotIn('window.__regr=1', response.text)
+
+
 class OvermindHeaderDescriptionIsText(unittest.TestCase):
     """The Overmind page header prints a view's headerDescription as text.
 
