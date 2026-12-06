@@ -5,7 +5,7 @@ $description = __('Paste MISP feed metadata from an export. Each new URL is impo
 
 if (!$isModal) {
     $this->set('headerTitle', $title);
-    $this->set('headerDescription', h($description));
+    $this->set('headerDescription', $description);
     $this->set('headerBreadcrumb', [
         ['label' => __('Feeds'), 'url' => $indexUrl],
         $title,

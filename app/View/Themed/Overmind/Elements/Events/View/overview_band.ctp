@@ -135,4 +135,4 @@ if (!empty($event['Extends']) && is_array($event['Extends'])) {
         . $extMenuRow($parent, $isExtending, $modeUrl($mergedChildIds, !$isExtending))
         . '</span></span>';
 }
-$this->set('headerDescription', '<span class="eo-meta">' . implode('', $meta) . '</span>');
+$this->set('headerDescriptionHtml', '<span class="eo-meta">' . implode('', $meta) . '</span>');

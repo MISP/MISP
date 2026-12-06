@@ -2331,7 +2331,8 @@ class EventsController extends AppController
         $event = $this->__fetchViewEvent($user, $conditions);
         if ($event['Event']['protected']) {
             $this->RestResponse->signContents = true;
-            // Signed along: a 3.0 receiver then refuses this body without its exact-byte signature
+            // Signed along: a receiver that knows it then refuses this body
+            // without its exact-byte signature
             $event['Event']['signature_version'] = 2;
         }
         return $this->__restResponse($event);
@@ -5897,7 +5898,12 @@ class EventsController extends AppController
                     if (!empty($this->request->data['Event']['signature'])) {
                         $signature = $this->request->data['Event']['signature'];
                         $this->loadModel('CryptographicKey');
-                        $fingerprint = $this->CryptographicKey->validateString($data, $signature, $this->Auth->user());
+                        $fingerprint = $this->CryptographicKey->validateString(
+                            $data,
+                            $signature,
+                            $this->Auth->user(),
+                            $isXml
+                        );
                         if (empty($fingerprint)) {
                             $this->Flash->error(__('The signature could not be validated.'));
                             $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
@@ -6469,6 +6475,9 @@ class EventsController extends AppController
                 if (!isset($this->request->data['Event'])) {
                     $this->request->data = array('Event' => $this->request->data);
                 }
+                if ($this->__bodyNamesAnotherEvent($this->request->data, $event)) {
+                    throw new BadRequestException(__('The event UUID in the request does not match the event being edited.'));
+                }
                 $fast_update = $this->request->param('named.fast_update');
                 if (!empty($this->request->data['Event']['fast_update'])) {
                     $fast_update = (bool)$this->request->data['Event']['fast_update'];
@@ -6591,6 +6600,21 @@ class EventsController extends AppController
             $this->layout = false;
         }
         $this->render('add');
+    }
+
+    /**
+     * Event::_edit() saves the row named by the body's uuid whenever one is set, not the id it is given.
+     * @param array $data Request data as ['Event' => [...]]
+     * @param array $event The event the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherEvent(array $data, array $event)
+    {
+        if (!isset($data['Event']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Event']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($event['Event']['uuid']);
     }
 
     private function __saveFailMessage($validationErrors)
@@ -7651,6 +7675,8 @@ class EventsController extends AppController
             if (empty($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid event.')), 'status'=>200, 'type' => 'json'));
             }
+            // A uuid was authorised: MySQL would cast a digit-led one to another event's id.
+            $id = (int)$event['Event']['id'];
             $eventTag = $this->Event->EventTag->find('first', array(
                 'conditions' => array(
                     'event_id' => $id,
@@ -7834,6 +7860,7 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        $id = (int)$event['Event']['id'];
         if (isset($this->request->data['Attribute']['extension'])) {
             $fields = $this->request->data['Attribute'];
             $items = $this->__jsonField($fields['JsonObject'] ?? null);

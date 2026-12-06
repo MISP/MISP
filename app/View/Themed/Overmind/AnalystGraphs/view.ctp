@@ -73,7 +73,7 @@ if ($canFork) {
     ];
 }
 $this->set('headerTitle', $graph['name']);
-$this->set('headerDescription', implode('', $description));
+$this->set('headerDescriptionHtml', implode('', $description));
 $this->set('headerCount', $graph['node_count']);
 $this->set('headerBreadcrumb', [
     ['label' => __('Analyst data'), 'url' => '/analystData/index'],

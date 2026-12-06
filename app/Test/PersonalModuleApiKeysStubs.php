@@ -48,6 +48,7 @@ if (!class_exists('LogableBehavior', false)) {
 if (!class_exists('AttributeValue', false)) {
     require_once __DIR__ . '/../Model/AttributeValue.php';
 }
+require_once __DIR__ . '/../Lib/Tools/LogRedactionTool.php';
 require_once __DIR__ . '/../Model/Behavior/AuditLogBehavior.php';
 require_once __DIR__ . '/../Plugin/SysLogLogable/Model/Behavior/SysLogLogableBehavior.php';
 

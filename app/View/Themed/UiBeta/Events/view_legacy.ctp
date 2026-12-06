@@ -3858,7 +3858,8 @@
         }
         var iconHtml = '<i class="fa fa-comment"></i>';
         var safeComment = escapeHtml(comment);
-        var safeCommentAttr = safeComment.replace(/"/g, '&quot;');
+        // The popover renders data-content as HTML: escape for both layers.
+        var safeCommentAttr = escapeHtml(safeComment).replace(/"/g, '&quot;');
         if (comment.length > 50) {
             return '<span class="beta-correlation-comment-inline">'
                 + iconHtml

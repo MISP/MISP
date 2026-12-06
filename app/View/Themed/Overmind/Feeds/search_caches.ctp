@@ -3,7 +3,7 @@ $title = __('Feed Cache Search');
 $searchUrl = $this->Html->url(['action' => 'searchCaches']);
 $description = __('Search for an exact value in cached feeds and MISP servers.');
 $this->set('headerTitle', $title);
-$this->set('headerDescription', h($description));
+$this->set('headerDescription', $description);
 $this->set('headerBreadcrumb', [
     ['label' => __('Feeds'), 'url' => ['action' => 'index']],
     $title,

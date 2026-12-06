@@ -8873,6 +8873,19 @@ class Event extends AppModel
         return true;
     }
 
+    /**
+     * @param array $event Stored event row, without the model alias
+     * @param int|string $id The event id or uuid a caller asked _edit() to change
+     * @return bool
+     */
+    private function __isSameEvent(array $event, $id)
+    {
+        if (is_string($id) && Validation::uuid($id)) {
+            return strtolower($id) === strtolower($event['uuid']);
+        }
+        return (is_int($id) || (is_string($id) && ctype_digit($id))) && (int)$id === (int)$event['id'];
+    }
+
     public function _edit(array &$data, array $user, $id = null, $jobId = null, $passAlong = null, $force = false, $fast_update = false)
     {
         $data = $this->cleanupEventArrayFromXML($data);
@@ -8880,6 +8893,9 @@ class Event extends AppModel
         unset($this->Attribute->validate['value']['unique']); // otherwise gives bugs because event_id is not set
         // reposition to get the event.id with given uuid
         if (isset($data['Event']['uuid'])) {
+            if (!is_string($data['Event']['uuid'])) {
+                return array('error' => 'Event could not be saved: The event UUID must be a string.');
+            }
             $conditions = ['Event.uuid' => $data['Event']['uuid']];
         } elseif ($id) {
             $conditions = ['Event.id' => $id];
@@ -8921,6 +8937,10 @@ class Event extends AppModel
         $existingEvent = $this->find('first', $existingEventFindOptions);
         // If the event exists...
         if (!empty($existingEvent)) {
+            // The data's uuid picks the row; a caller that also names the event must name the same one.
+            if ($id && isset($data['Event']['uuid']) && !$this->__isSameEvent($existingEvent['Event'], $id)) {
+                return array('error' => 'Event could not be saved: The UUID in the data belongs to another event than the one being edited.');
+            }
             $data['Event']['id'] = $existingEvent['Event']['id'];
             $id = $existingEvent['Event']['id'];
             // Conditions affecting all:
@@ -11455,6 +11475,10 @@ class Event extends AppModel
      */
     public function processFreeTextData(array $user, $attributes, $id, $default_comment = '', $proposals = false, $adhereToWarninglists = false, $jobId = false, $returnRawResults = false)
     {
+        // Callers authorise the event first and pass its id; a uuid here would be cast by MySQL.
+        if (!is_int($id) && !ctype_digit((string)$id)) {
+            throw new InvalidArgumentException('Invalid event id.');
+        }
         $event = $this->find('first', array(
             'conditions' => array('id' => $id),
             'recursive' => -1,
@@ -14376,6 +14400,14 @@ class Event extends AppModel
                 if ($jobId && $i % 10 == 0) {
                     $this->Job->saveField('progress', intval((100 * $i) / $eventCount));
                     $this->Job->saveField('message', 'Converting Event ' . $i . '/' . $eventCount . '.');
+                }
+                if (
+                    !empty($filters['sign']) &&
+                    !empty($event['Event']['protected'])
+                ) {
+                    // Signed along: a receiver that knows it then refuses
+                    // this event without the exact-byte signature
+                    $event['Event']['signature_version'] = 2;
                 }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {

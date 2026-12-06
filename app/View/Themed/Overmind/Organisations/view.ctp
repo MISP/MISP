@@ -13,7 +13,7 @@ $this->set('headerTitle', $orgData['name'] ?? '');
 if (!empty($isSiteAdmin) || !empty($fullAccess)) {
     $this->set('headerTimestamps', $orgData);
     if (!empty($orgData['created_by_email'])) {
-        $this->set('headerDescription', '<span title="' . h(__('Created by')) . '"><i class="fas fa-user-plus me-1 opacity-50"></i>'
+        $this->set('headerDescriptionHtml', '<span title="' . h(__('Created by')) . '"><i class="fas fa-user-plus me-1 opacity-50"></i>'
             . h($orgData['created_by_email']) . '</span>');
     }
 }

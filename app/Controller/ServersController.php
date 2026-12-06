@@ -2714,6 +2714,8 @@ class ServersController extends AppController
             'analyst_graph' => true, // analyst data sync carries the Graph type
             'analyst_data_batch_push' => true, // analyst_data/pushAnalystDataBatch takes a list of records
             'standalone_objects' => true, // collections carry objects MISP does not hold, with their records
+            // protected events verified over their exact bytes
+            'signature_v2' => true,
         ];
         return $this->RestResponse->viewData($response, 'json');
     }

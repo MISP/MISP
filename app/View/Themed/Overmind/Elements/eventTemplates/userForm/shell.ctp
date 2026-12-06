@@ -47,7 +47,7 @@
     if (!$isModal) {
         $this->set('headerTitle', $templateName !== '' ? $templateName : $pageTitle);
         $this->set('headerDescription', $templateDescription !== ''
-            ? trim(preg_replace('/\s+/', ' ', strip_tags($aboutHtml)))
+            ? trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($aboutHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
             : $fallbackAbout);
         $this->set('headerCountText', '');
     }

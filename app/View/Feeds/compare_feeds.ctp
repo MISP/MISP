@@ -22,7 +22,7 @@
                             endforeach;
                   ?>
                     <th>
-                            <div data-toggle="popover" data-content="<?php echo $popover; ?>" data-trigger="hover">
+                            <div data-toggle="popover" data-content="<?= h($popover) ?>" data-trigger="hover">
                             <?php echo (empty($item['Feed']['is_misp_server']) ? 'F' : 'S') . h($item['Feed']['id']); ?>
                             </div>
                     </th>
@@ -39,7 +39,7 @@
               ?>
                 <tr>
                     <td class="short">
-                            <div data-toggle="popover" data-content="<?php echo $popover;?>" data-trigger="hover">
+                            <div data-toggle="popover" data-content="<?= h($popover) ?>" data-trigger="hover">
                                 <?php
                                     echo sprintf(
                                         '%s%s %s%s',
@@ -72,8 +72,8 @@
                                             break;
                                         endif;
                                     endforeach;
-                                    if ($percentage == 0) $popover = __('None or less than 1%% of the data of %s is contained in %s (%s matching values)', $item['Feed']['name'], $item2['Feed']['name'], $v['overlap_count']);
-                                    else if ($percentage > 0) $popover = __('%s%% of the data of %s is contained in %s (%s matching values)',$percentage, $item['Feed']['name'], $item2['Feed']['name'], $v['overlap_count'])
+                                    if ($percentage == 0) $popover = __('None or less than 1%% of the data of %s is contained in %s (%s matching values)', h($item['Feed']['name']), h($item2['Feed']['name']), $v['overlap_count']);
+                                    else if ($percentage > 0) $popover = __('%s%% of the data of %s is contained in %s (%s matching values)',$percentage, h($item['Feed']['name']), h($item2['Feed']['name']), $v['overlap_count'])
                             ?>
                                 <td class="<?php echo h($class); ?>">
                                     <div data-toggle="popover" data-content="<?php echo h($popover);?>" data-trigger="hover">

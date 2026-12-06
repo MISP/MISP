@@ -2,7 +2,7 @@
 $clusterUrl = $baseurl . '/galaxy_clusters/view/' . $id;
 $updateUrl = $baseurl . '/galaxy_clusters/updateCluster/' . $id;
 $this->set('headerTitle', __('Merge updates from parent cluster'));
-$this->set('headerDescription', h($cluster['GalaxyCluster']['value']));
+$this->set('headerDescription', $cluster['GalaxyCluster']['value']);
 $this->set('headerBreadcrumb', [
     ['label' => __('Galaxies'), 'url' => '/galaxies'],
     ['label' => __('Clusters'), 'url' => '/galaxies/view/' . (int)$galaxy_id . '#tab-clusters'],

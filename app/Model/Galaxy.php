@@ -865,9 +865,12 @@ class Galaxy extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($galaxy['Galaxy']['uuid'])) {
+        if (isset($galaxy['Galaxy']['uuid']) && is_string($galaxy['Galaxy']['uuid'])) {
             $existingGalaxy = $this->find('first', [
-                'conditions' => array('Galaxy.uuid' => $galaxy['Galaxy']['uuid'])
+                'conditions' => array_merge(
+                    array('Galaxy.uuid' => $galaxy['Galaxy']['uuid']),
+                    $this->buildConditions($user)
+                )
             ]);
         } else {
             $errors[] = __('UUID not provided');
@@ -1123,6 +1126,7 @@ class Galaxy extends AppModel
             if (empty($attribute)) {
                 throw new NotFoundException('Invalid Attribute.');
             }
+            $targetId = (int)$attribute['Attribute']['id'];
             $event_id = $attribute['Attribute']['event_id'];
         } elseif ($targetType === 'event') {
             $event_id = $targetId;
@@ -1144,6 +1148,7 @@ class Galaxy extends AppModel
                     throw new NotFoundException('Invalid Tag Collection');
                 }
             }
+            $targetId = (int)$tag_collection['TagCollection']['id'];
         } else {
             $event = $this->GalaxyCluster->Tag->EventTag->Event->fetchSimpleEvent($user, $event_id);
             if (empty($event)) {
@@ -1156,6 +1161,10 @@ class Galaxy extends AppModel
                 }
             }
             $this->GalaxyCluster->Tag->EventTag->Event->assertNotProtectedFromSyncUser($user, $event);
+            if ($targetType === 'event') {
+                // The event may have been named by a uuid: act on the authorised row's id only.
+                $targetId = (int)$event['Event']['id'];
+            }
         }
         $connectorModel = Inflector::camelize($targetType) . 'Tag';
         if ($targetType === 'attribute') {

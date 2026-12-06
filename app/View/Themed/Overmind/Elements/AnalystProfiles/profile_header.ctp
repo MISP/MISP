@@ -30,4 +30,4 @@ $this->set('headerBreadcrumb', array(
 $this->set('headerIdentity', $profile);
 $this->set('headerTimestamps', $profile);
 // `headerSection` prints the description raw.
-$this->set('headerDescription', h($line));
+$this->set('headerDescription', $line);

@@ -237,6 +237,7 @@ class ObjectsController extends AppController
         if (!$this->__canModifyEvent($event)) {
             throw new ForbiddenException(__('You do not have permission to do that.'));
         }
+        $event_id = $event['Event']['id'];
         $sharing_groups = array();
         if ($this->request->data['Object']['distribution'] == 4) {
             $sharing_groups[$this->request->data['Object']['sharing_group_id']] = false;
@@ -860,13 +861,22 @@ class ObjectsController extends AppController
 
     public function get_row($template_id, $object_relation, $k)
     {
+        if (!ctype_digit((string)$template_id)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
+        if (!ctype_digit((string)$k)) {
+            throw new BadRequestException(__('Invalid row index.'));
+        }
         $template = $this->MispObject->ObjectTemplate->find('first', array(
-            'conditions' => array('ObjectTemplate.id' => $template_id),
+            'conditions' => array('ObjectTemplate.id' => (int)$template_id),
             'recursive' => -1,
             'contain' => array(
                 'ObjectTemplateElement'
             )
         ));
+        if (empty($template)) {
+            throw new NotFoundException(__('Invalid object template.'));
+        }
         $template = $this->MispObject->prepareTemplate($template);
         $element = array();
         foreach ($template['ObjectTemplateElement'] as $templateElement) {
@@ -883,7 +893,7 @@ class ObjectsController extends AppController
         $distributionData = $this->MispObject->Event->Attribute->fetchDistributionData($this->Auth->user());
         $this->layout = false;
         $this->set('distributionData', $distributionData);
-        $this->set('k', $k);
+        $this->set('k', (int)$k);
         $this->set('element', $element);
     }
 
@@ -2149,33 +2159,7 @@ class ObjectsController extends AppController
                 $object_relations[$template_element['type']][] = $template_element;
             }
 
-            $object_references = $this->MispObject->ObjectReference->find('all', array(
-                'conditions' => array(
-                    'ObjectReference.referenced_id' => $selected_attribute_ids,
-                ),
-                'recursive' => -1
-            ));
-
-            foreach ($object_references as $i => $object_reference) {
-                $temp_object = $this->MispObject->find('first', [
-                    'conditions' => [
-                        'id' => $object_reference['ObjectReference']['object_id']
-                    ],
-                    'recursive' => -1
-                ]);
-                $temp_attribute = $this->MispObject->Attribute->find('first', [
-                    'conditions' => [
-                        'id' => $object_reference['ObjectReference']['referenced_id'],
-                    ],
-                    'recursive' => -1
-                ]);
-                if (!empty($temp_object) && !empty($temp_attribute)) {
-                    $temp_object = $temp_object['Object'];
-                    $temp_attribute = $temp_attribute['Attribute'];
-                    $object_references[$i]['ObjectReference']['object_name'] = $temp_object['name'];
-                    $object_references[$i]['ObjectReference']['attribute_name'] = sprintf('%s/%s: "%s"', $temp_attribute['category'], $temp_attribute['type'], $temp_attribute['value']);
-                }
-            }
+            $object_references = $this->__droppedReferences($this->Auth->user(), $selected_attributes);
 
             $distributionData = $this->MispObject->Event->Attribute->fetchDistributionData($this->Auth->user());
             $this->set('event_id', $event_id);
@@ -2190,6 +2174,48 @@ class ObjectsController extends AppController
             $this->set('skipped_attributes', $skipped_attributes);
             $this->set('object_references', $object_references);
         }
+    }
+
+    /**
+     * References that converting the selected attributes would drop: only the
+     * authorised selection is looked up, and only from objects the user can see.
+     */
+    private function __droppedReferences(array $user, array $selectedAttributes)
+    {
+        $selectedById = [];
+        foreach ($selectedAttributes as $attribute) {
+            $selectedById[(int)$attribute['Attribute']['id']] = $attribute['Attribute'];
+        }
+        if (empty($selectedById)) {
+            return [];
+        }
+        $references = $this->MispObject->ObjectReference->find('all', [
+            'conditions' => [
+                'ObjectReference.referenced_id' => array_keys($selectedById),
+                'ObjectReference.referenced_type' => 0,
+            ],
+            'recursive' => -1,
+        ]);
+        if (empty($references)) {
+            return [];
+        }
+        $sourceIds = array_unique(array_column(array_column($references, 'ObjectReference'), 'object_id'));
+        $sourceObjects = $this->MispObject->fetchObjectSimple($user, [
+            'conditions' => ['Object.id' => $sourceIds],
+        ]);
+        $sourceNames = array_column(array_column($sourceObjects, 'Object'), 'name', 'id');
+        $dropped = [];
+        foreach ($references as $reference) {
+            $objectId = $reference['ObjectReference']['object_id'];
+            $attribute = $selectedById[(int)$reference['ObjectReference']['referenced_id']] ?? null;
+            if (!isset($sourceNames[$objectId]) || $attribute === null) {
+                continue;
+            }
+            $reference['ObjectReference']['object_name'] = $sourceNames[$objectId];
+            $reference['ObjectReference']['attribute_name'] = sprintf('%s/%s: "%s"', $attribute['category'], $attribute['type'], $attribute['value']);
+            $dropped[] = $reference;
+        }
+        return $dropped;
     }
 
     public function createFromFreetext($eventId)

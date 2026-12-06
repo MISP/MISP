@@ -19,11 +19,11 @@ $this->set('headerBreadcrumb', array(
     __('Full comparison'),
 ));
 $this->set('headerIdentity', $base);
-$this->set('headerDescription', h($focus === null
+$this->set('headerDescription', $focus === null
     ? sprintf(__('%1$s against %2$s'), $base['name'],
         $in_force === null ? __('nothing') : $in_force['name'])
     : sprintf(__('%1$s against %2$s, on %3$s'), $base['name'],
-        $in_force === null ? __('nothing') : $in_force['name'], $focus)));
+        $in_force === null ? __('nothing') : $in_force['name'], $focus));
 $this->set('headerActions', array(
     array(
         'type' => 'navigate',

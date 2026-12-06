@@ -104,21 +104,24 @@ class ExtensionReferenceTestObjectReference extends ObjectReference
     }
 }
 
+class ExtensionReferenceTestSharingGroup
+{
+    public function restrictElementToUsableGroup(array $user, array $element)
+    {
+        return $element;
+    }
+}
+
 class ExtensionReferenceTestEvent extends Event
 {
     public $Object;
     public $Attribute;
-    public $row;
     public $SharingGroup;
+    public $row;
 
     public function __construct()
     {
-        $this->SharingGroup = new class {
-            public function restrictElementToUsableGroup($user, $element)
-            {
-                return $element;
-            }
-        };
+        $this->SharingGroup = new ExtensionReferenceTestSharingGroup();
     }
 
     public function find($type = 'first', $query = [])

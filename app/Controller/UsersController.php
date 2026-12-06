@@ -98,7 +98,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         } else {
-            $this->set('user', $user);
+            $this->set('user', $this->__maskExternalAuthKey($user));
             $this->set('admin_view', false);
             $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
         }
@@ -116,6 +116,7 @@ class UsersController extends AppController
         unset($user['User']['server_id']);
         $user['User']['password'] = '*****';
         $user['User']['totp'] = '*****';
+        $user = $this->__maskExternalAuthKey($user);
         $temp = [];
         $objectsToInclude = array('User', 'Role', 'UserSetting', 'Organisation', 'Server');
         foreach ($objectsToInclude as $objectToInclude) {
@@ -124,6 +125,51 @@ class UsersController extends AppController
             }
         }
         return $temp;
+    }
+
+    /**
+     * external_auth_key is usually an SSO name: shown to site admins and to its
+     * user in a session, masked for org admins and for the user's own API keys.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayReadExternalAuthKey(array $user)
+    {
+        if ($this->_isSiteAdmin()) {
+            return true;
+        }
+        return isset($user['User']['id']) &&
+            (int)$user['User']['id'] === (int)$this->Auth->user('id') &&
+            !$this->_authenticatedByKey();
+    }
+
+    /**
+     * @param array $user
+     * @return array
+     */
+    private function __maskExternalAuthKey(array $user)
+    {
+        if (!empty($user['User']['external_auth_key']) && !$this->__mayReadExternalAuthKey($user)) {
+            $user['User']['external_auth_key'] = '*****';
+        }
+        return $user;
+    }
+
+    /**
+     * A masked key posted back, or the form's empty field for a masked key, keeps the stored one.
+     *
+     * @param array $data
+     * @param bool $mayRead
+     * @return array
+     */
+    private function __keepUnchangedExternalAuthKey(array $data, $mayRead)
+    {
+        $key = $data['User']['external_auth_key'] ?? null;
+        if ($key === '*****' || ($key === '' && !$mayRead && !$this->_isRest())) {
+            unset($data['User']['external_auth_key']);
+        }
+        return $data;
     }
 
     public function request_API()
@@ -708,7 +754,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         }
-        $this->set('user', $user);
+        $this->set('user', $this->__maskExternalAuthKey($user));
 
         if (!empty($user['User']['invited_by'])) {
             $invitedBy = $this->User->find('first', [
@@ -885,6 +931,7 @@ class UsersController extends AppController
                             ));
                             $user['User']['password'] = '******';
                             $user['User']['authkey'] = $newKey;
+                            $user = $this->__maskExternalAuthKey($user);
                             return $this->RestResponse->viewData($user, $this->response->type());
                         } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
                             // Overmind add modal: signal success so the JS closes the
@@ -990,6 +1037,8 @@ class UsersController extends AppController
         $roles = $this->User->Role->find('list', $params);
         $syncRoles = $this->User->Role->find('list', array('conditions' => array('perm_sync' => 1), 'recursive' => -1));
         $this->set('currentId', $id);
+        $mayReadExternalAuthKey = $this->__mayReadExternalAuthKey($userToEdit);
+        $this->set('externalAuthKeyMasked', !$mayReadExternalAuthKey && !empty($userToEdit['User']['external_auth_key']));
         if ($this->request->is('post') || $this->request->is('put')) {
             if (!isset($this->request->data['User'])) {
                 $this->request->data = array('User' => $this->request->data);
@@ -1061,6 +1110,7 @@ class UsersController extends AppController
             }
             if (!$abortPost) {
                 $this->request->data['User']['id'] = $id;
+                $this->request->data = $this->__keepUnchangedExternalAuthKey($this->request->data, $mayReadExternalAuthKey);
                 if (!isset($this->request->data['User']['email'])) {
                     $this->request->data['User']['email'] = $userToEdit['User']['email'];
                 }
@@ -1177,6 +1227,7 @@ class UsersController extends AppController
                         if (!empty($user['User']['totp'])) {
                             $user['User']['totp'] = '******';
                         }
+                        $user = $this->__maskExternalAuthKey($user);
                         return $this->RestResponse->viewData($user, $this->response->type());
                     } elseif ($isOvermindAjax) {
                         $this->Flash->success(__('The user has been saved'));
@@ -1210,6 +1261,9 @@ class UsersController extends AppController
                 $this->redirect(array('controller' => 'users', 'action' => 'index', 'admin' => true));
             }
             $this->request->data = $userToEdit;
+            if (!$mayReadExternalAuthKey) {
+                $this->request->data['User']['external_auth_key'] = '';
+            }
             if ($this->request->is('ajax') && $this->theme === 'Overmind') {
                 // Body-only fragment for the Overmind "Edit user" modal.
                 $this->layout = false;
@@ -1347,6 +1401,12 @@ class UsersController extends AppController
         $oldHash = false;
         if (!$this->request->is(['get'])) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
+            if (
+                isset($this->request->data['User']['email']) &&
+                !$this->Bruteforce->acceptsUsername($this->request->data['User']['email'])
+            ) {
+                throw new BadRequestException(__('Invalid username or password, try again'));
+            }
             if (!empty($this->request->data['User']['email'])) {
                 if ($this->Bruteforce->isBlocklisted($this->request->data['User']['email'])) {
                     $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
@@ -1405,7 +1465,15 @@ class UsersController extends AppController
         $formLoginEnabled = isset($this->Auth->authenticate['Form']);
         $this->set('formLoginEnabled', $formLoginEnabled);
 
-        if ($this->Auth->login()) {
+        // The Apache login identifies the user from the environment on any request, GET included
+        $identified = null;
+        if (isset($this->Auth->authenticate['Apache'])) {
+            $identified = $this->Auth->identify($this->request, $this->response);
+            if ($identified && $this->_pluginLoginRequiresOtp($identified)) {
+                return;
+            }
+        }
+        if ($this->Auth->login($identified ?: null)) {
             if ($oldHash) {
                 // Convert old style password hash to blowfish
                 $passwordToSave = $this->request->data['User']['password'];
@@ -2090,6 +2158,9 @@ class UsersController extends AppController
 
     public function hotp()
     {
+        if ($this->_isRest()) {
+            throw new MethodNotAllowedException(__('Paper tokens are only shown in the web interface.'));
+        }
         if (!class_exists('\OTPHP\HOTP')) {
             $this->Flash->error(__("The required PHP libraries to support OTP are not installed. Please contact your administrator to address this."));
             $this->redirect($this->referer());
@@ -2102,7 +2173,18 @@ class UsersController extends AppController
                 'totp', 'email', 'id', 'hotp_counter'
             )
         ));
-        $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+        $hotp = null;
+        if (!empty($user['User']['totp'])) {
+            try {
+                $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+            } catch (Exception $e) {
+                $hotp = null;
+            }
+        }
+        if ($hotp === null) {
+            $this->Flash->error(__('Two-factor authentication is not set up for your account.'));
+            $this->redirect(['action' => 'view', 'me']);
+        }
         $hotp_codes = [];
         for ($i=$user['User']['hotp_counter']; $i < $user['User']['hotp_counter']+50 ; $i++) {
             $hotp_codes[$i] = $hotp->at($i);
@@ -3144,10 +3226,16 @@ class UsersController extends AppController
                 'perm_publish',
                 'perm_admin'
             );
+            $fieldError = $this->__registrationFieldError($this->request->data);
+            if ($fieldError !== null) {
+                throw new BadRequestException($fieldError);
+            }
+            $flags = array('custom_perms', 'perm_sync', 'perm_publish', 'perm_admin');
             $requestObject = array();
             foreach ($validKeys as $key) {
                 if (isset($this->request->data[$key])) {
-                    $requestObject[$key] = trim($this->request->data[$key]);
+                    $value = is_string($this->request->data[$key]) ? trim($this->request->data[$key]) : $this->request->data[$key];
+                    $requestObject[$key] = in_array($key, $flags, true) ? !empty($value) : (string)$value;
                 }
             }
             if (!isset($requestObject['message'])) {
@@ -3197,6 +3285,39 @@ class UsersController extends AppController
                 }
             }
         }
+    }
+
+    /**
+     * Self-registration is anonymous: every field it stores is bounded first.
+     *
+     * @param mixed $data
+     * @return string|null Why the request is refused
+     */
+    private function __registrationFieldError($data)
+    {
+        if (!is_array($data)) {
+            return __('Invalid registration request.');
+        }
+        $limits = array('email' => 255, 'org_name' => 255, 'message' => 10000, 'pgp' => 65536);
+        foreach (array('email', 'org_name', 'org_uuid', 'message', 'pgp', 'custom_perms', 'perm_sync', 'perm_publish', 'perm_admin') as $key) {
+            if (isset($data[$key]) && !is_scalar($data[$key])) {
+                return __('Invalid value for %s.', $key);
+            }
+        }
+        foreach ($limits as $key => $limit) {
+            if (!isset($data[$key])) {
+                continue;
+            }
+            $value = trim((string)$data[$key]);
+            $length = $key === 'pgp' ? strlen($value) : mb_strlen($value, 'UTF-8');
+            if ($length > $limit) {
+                return __('The %s field is too long.', $key);
+            }
+        }
+        if (isset($data['org_uuid']) && trim((string)$data['org_uuid']) !== '' && !Validation::uuid(trim((string)$data['org_uuid']))) {
+            return __('Invalid organisation UUID.');
+        }
+        return null;
     }
 
     public function registrations()

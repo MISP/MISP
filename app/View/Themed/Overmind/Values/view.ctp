@@ -86,7 +86,7 @@ foreach ($profile['warninglists'] as $warninglist) {
 
 $description = null;
 if (!empty($profile['value2_note'])) {
-    $description = h($profile['value2_note']);
+    $description = $profile['value2_note'];
 }
 
 /*

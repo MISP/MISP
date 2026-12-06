@@ -197,7 +197,10 @@ echo $this->Form->create('User', [
                 <?php endif; ?>
                 <div id="externalAuthKeyBlock"<?= $customAuthRequired ? '' : ' class="d-none mt-3"' ?>>
                     <?= $this->Form->label('external_auth_key', __('External auth key'), ['class' => 'form-label fw-semibold']) ?>
-                    <?= $this->Form->text('external_auth_key', ['class' => 'form-control font-monospace']) ?>
+                    <?= $this->Form->text('external_auth_key', [
+                        'class' => 'form-control font-monospace',
+                        'placeholder' => empty($externalAuthKeyMasked) ? '' : __('Set. Leave empty to keep it.'),
+                    ]) ?>
                     <?php if ($customAuthRequired): ?>
                         <?= $this->element('genericElementsBS5/Forms/field_hint', [
                             'text' => __('Every account on this instance signs in through %s.', $customAuthName),

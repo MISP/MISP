@@ -246,7 +246,16 @@ class GalaxiesController extends AppController
         $this->Galaxy->data['Galaxy']['kill_chain_order'] = JsonTool::encode($this->Galaxy->data['Galaxy']['kill_chain_order'], true);
 
         if ($this->request->is('post') || $this->request->is('put')) {
+            $authorised = $galaxy['Galaxy'];
             $galaxy = $this->request->data;
+            if (!isset($galaxy['Galaxy'])) {
+                $galaxy = ['Galaxy' => $galaxy];
+            }
+            if ($this->__bodyNamesAnotherGalaxy($galaxy, $authorised)) {
+                throw new BadRequestException(__('The galaxy UUID in the request does not match the galaxy being edited.'));
+            }
+            $galaxy['Galaxy']['uuid'] = $authorised['uuid'];
+            $galaxy['Galaxy']['id'] = $authorised['id'];
             $errors = $this->Galaxy->editGalaxy($this->Auth->user(), $galaxy);
             if (!empty($errors)) {
                 $message = implode(', ', $errors);
@@ -322,6 +331,21 @@ class GalaxiesController extends AppController
         $this->set('galaxyCategories', $categories);
         $this->set('galaxySubCategories', $subCategories);
         $this->set('galaxyCategoryDescriptions', $descriptions);
+    }
+
+    /**
+     * Galaxy::editGalaxy() saves the galaxy named by the body's uuid, not the one authorised.
+     * @param array $data Request data as ['Galaxy' => [...]]
+     * @param array $galaxy The galaxy the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherGalaxy(array $data, array $galaxy)
+    {
+        if (!isset($data['Galaxy']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Galaxy']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($galaxy['uuid']);
     }
 
     public function delete($id)

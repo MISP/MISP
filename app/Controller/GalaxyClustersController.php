@@ -546,12 +546,12 @@ class GalaxyClustersController extends AppController
                 $cluster = array('GalaxyCluster' => $cluster);
             }
             $errors = array();
-            if (!isset($cluster['GalaxyCluster']['uuid'])) {
-                $cluster['GalaxyCluster']['uuid'] = $this->GalaxyCluster->data['GalaxyCluster']['uuid']; // freeze the uuid
+            $authorised = $this->GalaxyCluster->data['GalaxyCluster'];
+            if ($this->__bodyNamesAnotherCluster($cluster, $authorised)) {
+                throw new BadRequestException(__('The galaxy cluster UUID in the request does not match the cluster being edited.'));
             }
-            if (!isset($cluster['GalaxyCluster']['id'])) {
-                $cluster['GalaxyCluster']['id'] = $id;
-            }
+            $cluster['GalaxyCluster']['uuid'] = $authorised['uuid'];
+            $cluster['GalaxyCluster']['id'] = $authorised['id'];
 
             if (
                 !empty($cluster['GalaxyCluster']['sharing_group_id']) ||
@@ -648,6 +648,21 @@ class GalaxyClustersController extends AppController
     /**
      * @param  mixed $id ID or UUID of the cluster
      */
+    /**
+     * GalaxyCluster::editCluster() saves the cluster named by the body's uuid, not the one authorised.
+     * @param array $data Request data as ['GalaxyCluster' => [...]]
+     * @param array $cluster The cluster the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherCluster(array $data, array $cluster)
+    {
+        if (!isset($data['GalaxyCluster']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['GalaxyCluster']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($cluster['uuid']);
+    }
+
     public function publish($id)
     {
         $cluster = $this->GalaxyCluster->fetchIfAuthorized($this->Auth->user(), $id, 'publish', $throwErrors=true, $full=false);

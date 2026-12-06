@@ -21,7 +21,8 @@ class ServerSyncTool
         FEATURE_ANALYST_GRAPH = 'analyst_graph',
         FEATURE_ANALYST_DATA_BATCH = 'analyst_data_batch_push',
         FEATURE_VALUE_TARGETS = 'value_targets',
-        FEATURE_STANDALONE_OBJECTS = 'standalone_objects';
+        FEATURE_STANDALONE_OBJECTS = 'standalone_objects',
+        FEATURE_SIGNATURE_V2 = 'signature_v2';
 
     /** @var array */
     private $server;
@@ -664,6 +665,8 @@ class ServerSyncTool
                 return version_compare($info['version'], '3.0.0', '>=');
             case self::FEATURE_STANDALONE_OBJECTS:
                 return isset($info['standalone_objects']) && $info['standalone_objects'];
+            case self::FEATURE_SIGNATURE_V2:
+                return !empty($info['signature_v2']);
             default:
                 throw new InvalidArgumentException("Invalid flag `$flag` provided");
         }
@@ -719,7 +722,8 @@ class ServerSyncTool
     {
         $protectedMode = !empty($data['Event']['protected']);
         if ($protectedMode) {
-            // Signed along: a 3.0 receiver then refuses this body without its exact-byte signature
+            // Signed along: a receiver that knows it then refuses this body
+            // without its exact-byte signature
             $data['Event']['signature_version'] = 2;
         }
         $data = JsonTool::encode($data);
@@ -778,7 +782,7 @@ class ServerSyncTool
 
     /**
      * @param string $data Data to sign
-     * @return array Signature headers for the remote's version, base64 encoded
+     * @return array Signature headers the remote verifies, base64 encoded
      * @throws Exception
      */
     private function signEvent($data)
@@ -790,7 +794,10 @@ class ServerSyncTool
         if (!$this->cryptographicKey) {
             $this->cryptographicKey = ClassRegistry::init('CryptographicKey');
         }
-        $headers = $this->cryptographicKey->signatureHeaders($data, $this->info()['version']);
+        $headers = $this->cryptographicKey->signatureHeaders(
+            $data,
+            $this->isSupported(self::FEATURE_SIGNATURE_V2)
+        );
         if (empty($headers)) {
             throw new Exception(__("Invalid signing key. This should never happen."));
         }

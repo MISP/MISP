@@ -11,6 +11,7 @@ Each class covers one fixed finding and states what the defect was, so a failure
 which protection regressed rather than only which assertion broke.
 """
 import base64
+import hmac
 import os
 import sys
 import html
@@ -2537,6 +2538,181 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
             self._restore_default()
 
 
+class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
+    """galaxy_clusters/edit/<id> and galaxies/edit/<id> save the record they authorised, whatever
+    uuid the body carries: a body naming another record is refused with a 400.
+
+    The cluster edit authorised the cluster in the URL but saved the one named by the body uuid,
+    which a sync user may edit when it is locked, whether or not it can see it.
+    """
+
+    FIELDS = ('value', 'description', 'authors', 'distribution', 'version', 'org_id', 'orgc_id')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_uuids = []
+        cls.galaxy_ids = []
+        try:
+            editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            sync_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if (int(role['perm_sync']) and int(role['perm_galaxy_editor'])
+                        and not int(role['perm_site_admin'])):
+                    sync_role = int(role['id'])
+                    break
+            if sync_role is None:
+                raise unittest.SkipTest('no non-admin role with perm_sync and perm_galaxy_editor')
+            cls.owner_org = make_org(cls.admin, 'regression cluster edit owner org')
+            cls.sync_org = make_org(cls.admin, 'regression cluster edit sync org')
+            cls.created_orgs = [cls.owner_org, cls.sync_org]
+            users = [make_user(cls.admin, cls.owner_org.id, editor_role),
+                     make_user(cls.admin, cls.sync_org.id, sync_role)]
+            cls.created_users = users
+            cls.owner, cls.syncer = [PyMISP(url, u.authkey) for u in users]
+            cls.victim_uuid, cls.victim_galaxy = cls._import(
+                cls.owner, 'victim', 0, True,
+                [{'key': 'refs', 'value': 'https://example.com/a'},
+                 {'key': 'country', 'value': 'LU'}])
+            cls.own_uuid, cls.own_galaxy = cls._import(cls.syncer, 'own', 3, False, [])
+            cls.victim = cls._stored(cls.victim_uuid)
+            cls.own = cls._stored(cls.own_uuid)
+            assert cls.victim and cls.own, 'seeding the clusters failed'
+            assert str(cls.victim['locked']) in ('1', 'True', 'true'), 'the victim is not locked'
+            assert cls.victim['element_count'] >= 2, 'the victim has no elements'
+            assert str(cls.victim['orgc_id']) == str(cls.owner_org.id), 'the victim is not owned by org A'
+            assert str(cls.own['orgc_id']) == str(cls.sync_org.id), 'the own cluster is not owned by org S'
+            hidden = cls.syncer._prepare_request('GET', 'galaxy_clusters/view/%s' % cls.victim['id'])
+            assert hidden.status_code != 200, 'the sync user can see the victim cluster'
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _import(cls, api, label, distribution, locked, elements):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        token = random()
+        galaxy = {'uuid': str(uuidlib.uuid4()), 'type': 'regression-edit-%s' % token,
+                  'name': 'regression edit %s %s' % (label, token), 'description': 'regression',
+                  'version': 1, 'namespace': 'regression', 'distribution': 0}
+        cluster = {'uuid': cluster_uuid, 'type': galaxy['type'], 'value': '%s %s' % (label, token),
+                   'description': 'description of %s' % label, 'authors': ['author %s' % label],
+                   'version': 1, 'distribution': distribution, 'locked': locked,
+                   'GalaxyElement': elements, 'Galaxy': galaxy}
+        response = api._prepare_request('POST', 'galaxies/import', data=[{'GalaxyCluster': cluster}])
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        assert stored, 'the seeded cluster was not stored'
+        cls.galaxy_ids.append(int(stored['galaxy_id']))
+        return cluster_uuid, galaxy['uuid']
+
+    @classmethod
+    def _stored(cls, ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % ref)
+        if response.status_code != 200:
+            return None
+        cluster = response.json()['GalaxyCluster']
+        cluster['element_count'] = len(cluster.get('GalaxyElement', []))
+        return cluster
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_uuid in cls.cluster_uuids:
+            found = cls._stored(cluster_uuid)
+            if found:
+                cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%s/1' % found['id'],
+                                           data={'hard': 1})
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        for galaxy_id in cls.galaxy_ids:
+            cls.admin._prepare_request('POST', 'galaxies/delete/%d' % galaxy_id)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    def _assert_victim_unchanged(self, what):
+        after = self._stored(self.victim_uuid)
+        self.assertTrue(after, 'the victim cluster is gone')
+        for field in self.FIELDS + ('element_count',):
+            self.assertEqual(self.victim[field], after[field],
+                             '%s changed %s of a cluster it may not edit' % (what, field))
+
+    def _edit_own(self, body):
+        return self.syncer._prepare_request(
+            'POST', 'galaxy_clusters/edit/%s' % self.own['id'], data=body)
+
+    def _victim_body(self, uuid_value, wrapped=True):
+        fields = {'uuid': uuid_value, 'value': 'x', 'distribution': 3, 'description': '',
+                  'authors': []}
+        return {'GalaxyCluster': fields} if wrapped else fields
+
+    def test_wrapped_body_naming_another_cluster_is_refused(self):
+        response = self._edit_own(self._victim_body(self.victim_uuid))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a body naming a locked cluster')
+
+    def test_bare_body_naming_another_cluster_is_refused(self):
+        response = self._edit_own(self._victim_body(self.victim_uuid, wrapped=False))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a bare body naming a locked cluster')
+
+    def test_list_uuid_is_refused(self):
+        response = self._edit_own(self._victim_body([self.victim_uuid]))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a body with a list uuid')
+
+    def _assert_own_edit(self, body, value, what):
+        response = self._edit_own(body)
+        self.assertEqual(200, response.status_code, '%s: %s' % (what, response.text[:300]))
+        self.assertEqual(value, self._stored(self.own_uuid)['value'],
+                         '%s: the edit was not applied to the own cluster' % what)
+        self._assert_victim_unchanged(what)
+
+    def test_own_uuid_is_accepted(self):
+        value = 'own uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid, 'value': value}},
+                              value, 'the own uuid')
+
+    def test_upper_case_own_uuid_is_accepted(self):
+        value = 'upper uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid.upper(), 'value': value}},
+                              value, 'the upper-cased own uuid')
+
+    def test_body_without_uuid_is_accepted(self):
+        value = 'no uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'value': value}}, value, 'a body without a uuid')
+
+    def test_body_id_of_another_cluster_is_ignored(self):
+        value = 'foreign id %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid, 'id': int(self.victim['id']),
+                                                 'value': value}},
+                              value, 'a body id naming a locked cluster')
+
+    def _stored_galaxy(self, galaxy_id):
+        return self.admin._prepare_request('GET', 'galaxies/view/%d' % int(galaxy_id)).json()['Galaxy']
+
+    def test_galaxy_edit_body_naming_another_galaxy_is_refused(self):
+        before = self._stored_galaxy(self.victim['galaxy_id'])
+        response = self.syncer._prepare_request(
+            'POST', 'galaxies/edit/%d' % int(self.own['galaxy_id']),
+            data={'Galaxy': {'uuid': self.victim_galaxy, 'description': 'hijacked'}})
+        self.assertEqual(400, response.status_code, response.text[:300])
+        after = self._stored_galaxy(self.victim['galaxy_id'])
+        for field in ('name', 'description', 'distribution', 'version'):
+            self.assertEqual(before[field], after[field], 'the galaxy edit changed %s' % field)
+
+    def test_galaxy_edit_with_own_uuid_is_accepted(self):
+        description = 'edited %s' % random()
+        response = self.syncer._prepare_request(
+            'POST', 'galaxies/edit/%d' % int(self.own['galaxy_id']),
+            data={'Galaxy': {'uuid': self.own_galaxy, 'description': description}})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(description, self._stored_galaxy(self.own['galaxy_id'])['description'])
+
+
 class ProtectedEventSyncWrites(unittest.TestCase):
     """A protected event may be changed by an external sync user only through events/edit with a
     valid signature; no other write route (attributes, objects, populate, publish, tags, reports,
@@ -3695,6 +3871,380 @@ class ProtectedEventKeyRevocation(unittest.TestCase):
         stored = self._lookup(uuid)
         self.assertEqual(405, response.status_code, response.text[:300])
         self.assertIsNone(stored, 'the refused event was stored')
+
+
+class ProtectedEventKeyLifecycle(unittest.TestCase):
+    """GnuPG reports a signature made by an expired key (EXPKEYSIG), by a key revoked in OpenPGP
+    (REVKEYSIG) or one that has itself expired (EXPSIG) with a VALIDSIG line, which Crypt_GPG
+    counted as valid. Such signatures are refused for a protected event, a good one is accepted,
+    and a revoked or expired key cannot be added to an event.
+    """
+    DAY = 86400
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        cls.now = int(time.time())
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            cls.org = make_org(cls.admin, 'regression key lifecycle org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.created_users = [cls.ext_user]
+            cls.good = cls._key(10 * cls.DAY, '100d')
+            cls.revoked = cls._key(10 * cls.DAY, '100d')
+            cls.expired = cls._key(10 * cls.DAY, '100d')
+            cls.expired_at_birth = cls._key(10 * cls.DAY, '1d')
+            cls._revoke(cls.revoked)
+            cls._expire(cls.expired)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _gpg(cls, env, *args, stdin=None):
+        return subprocess.run(['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', ''] +
+                              list(args), env=env, input=stdin, check=True, capture_output=True,
+                              timeout=120).stdout
+
+    @classmethod
+    def _key(cls, age, expiry):
+        """A key created `age` seconds ago; `signer` is a copy of it that stays as it was."""
+        base = os.environ.get('REGRESSION_TMP') or tempfile.gettempdir()
+        homes = []
+        for _ in range(2):
+            home = tempfile.mkdtemp(prefix='regression-gnupg-', dir=base)
+            os.chmod(home, 0o700)
+            cls.gnupg_homes.append(home)
+            homes.append(dict(os.environ, GNUPGHOME=home))
+        env, signer = homes
+        cls._gpg(env, '--faked-system-time', '%d!' % (cls.now - age), '--quick-generate-key',
+                 'regression-%s@test.local' % random(), 'rsa2048', 'sign', expiry)
+        colons = cls._gpg(env, '--with-colons', '--fingerprint').decode().splitlines()
+        fingerprint = [line.split(':')[9] for line in colons if line.startswith('fpr:')][0].upper()
+        cls._gpg(signer, '--import', stdin=cls._gpg(env, '--export-secret-keys'))
+        pub = cls._gpg(env, '--armor', '--export').decode()
+        return {'env': env, 'signer': signer, 'fingerprint': fingerprint, 'pub': pub,
+                'original': pub}
+
+    @classmethod
+    def _revoke(cls, pgp):
+        home = pgp['env']['GNUPGHOME']
+        path = '%s/openpgp-revocs.d/%s.rev' % (home, pgp['fingerprint'])
+        with open(path) as handle:
+            certificate = handle.read().replace(':-----BEGIN', '-----BEGIN', 1)
+        cls._gpg(pgp['env'], '--import', stdin=certificate.encode())
+        pgp['pub'] = cls._gpg(pgp['env'], '--armor', '--export').decode()
+
+    @classmethod
+    def _expire(cls, pgp):
+        cls._gpg(pgp['env'], '--faked-system-time', '%d!' % (cls.now - 5 * cls.DAY),
+                 '--quick-set-expire', pgp['fingerprint'], '1d')
+        pgp['pub'] = cls._gpg(pgp['env'], '--armor', '--export').decode()
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+        for home in getattr(cls, 'gnupg_homes', []):
+            subprocess.run(['gpgconf', '--homedir', home, '--kill', 'all'], capture_output=True)
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _post(self, path, event, pgp, when=0, expire=None, user_key=None):
+        raw = json.dumps({'Event': event}).encode()
+        args = []
+        if when:
+            args += ['--faked-system-time', '%d!' % (self.now - when)]
+        if expire:
+            args += ['--default-sig-expire', expire]
+        signature = self._gpg(pgp['signer'], *args, '--detach-sign',
+                              stdin=re.sub(rb'\s+', b'', raw))
+        headers = {'Authorization': user_key or self.ext_user.authkey,
+                   'Content-Type': 'application/json', 'Accept': 'application/json',
+                   'x-pgp-signature': base64.b64encode(signature).decode()}
+        return requests.post('%s/%s' % (url, path), data=raw, headers=headers, timeout=120,
+                             verify=False)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    @staticmethod
+    def _entry(pgp, revoked=False, current=False):
+        return {'type': 'pgp', 'key_data': pgp['pub' if current else 'original'],
+                'fingerprint': pgp['fingerprint'], 'revoked': revoked}
+
+    def _api(self, path, data):
+        return self.admin._prepare_request('POST', path, data=data)
+
+    def _event(self, keys, label):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        return {'uuid': uuid, 'info': 'regression key lifecycle %s %s' % (label, random()),
+                'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                'date': time.strftime('%Y-%m-%d'), 'protected': True,
+                'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}],
+                'CryptographicKey': keys}
+
+    def _fixture(self, listed):
+        """A protected event listing `listed` as it was when the owner pushed it, and the good
+        key."""
+        event = self._event([self._entry(listed), self._entry(self.good)], 'fixture')
+        response = self._post('events/add', event, self.good)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(event['uuid'])
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _publish_state(self, pgp):
+        """Hand the instance's keyring the revoked / expired state of a key by listing it as a
+        revoked key on an unrelated event."""
+        event = self._event([self._entry(pgp, True, True)], 'keyring')
+        response = self._api('events/add', {'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertIsNotNone(self._lookup(event['uuid']))
+
+    def _edit(self, stored, pgp, **kwargs):
+        event = dict(stored)
+        event['info'] = stored['info'] + ' edited'
+        event['timestamp'] = str(int(time.time()) + 5)
+        response = self._post('events/edit/%s' % stored['uuid'], event, pgp, **kwargs)
+        return response, self._lookup(stored['uuid'])
+
+    def _refused(self, stored, response, after):
+        self.assertEqual(405, response.status_code, response.text[:300])
+        self.assertIn('signature validation', response.text)
+        self.assertEqual(stored['info'], after['info'])
+
+    def test_edit_signed_by_revoked_listed_key_is_refused(self):
+        stored = self._fixture(self.revoked)
+        self._publish_state(self.revoked)
+        self._refused(stored, *self._edit(stored, self.revoked))
+
+    def test_edit_signed_by_expired_listed_key_is_refused(self):
+        stored = self._fixture(self.expired)
+        self._publish_state(self.expired)
+        self._refused(stored, *self._edit(stored, self.expired, when=int(4.5 * self.DAY)))
+
+    def test_edit_with_expired_signature_is_refused(self):
+        stored = self._fixture(self.good)
+        self._refused(stored, *self._edit(stored, self.good, when=5 * self.DAY, expire='1d'))
+
+    def test_edit_with_good_signature_is_accepted(self):
+        stored = self._fixture(self.good)
+        response, after = self._edit(stored, self.good)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(stored['info'] + ' edited', after['info'])
+
+    def _admin_event(self):
+        event = self._event([self._entry(self.good)], 'admin')
+        response = self._api('events/add', {'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(event['uuid'])
+        self.assertIsNotNone(stored)
+        return stored
+
+    def _add_key(self, stored, pgp):
+        return self._api('cryptographicKeys/add/Event/%s' % stored['id'],
+                        {'CryptographicKey': {'type': 'pgp', 'key_data': pgp['original']}})
+
+    def _key_fingerprints(self, stored):
+        return [k['fingerprint'].upper() for k in self._lookup(stored['uuid'])
+                .get('CryptographicKey', [])]
+
+    def test_adding_an_expired_key_is_refused(self):
+        stored = self._admin_event()
+        response = self._add_key(stored, self.expired_at_birth)
+        self.assertNotEqual(200, response.status_code, response.text[:300])
+        self.assertIn('expired', response.text)
+        self.assertEqual([self.good['fingerprint']], self._key_fingerprints(stored))
+
+    def test_adding_a_good_key_is_accepted(self):
+        stored = self._admin_event()
+        other = self._key(0, '1d')
+        response = self._add_key(stored, other)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertIn(other['fingerprint'], self._key_fingerprints(stored))
+
+
+class ProtectedEventExactSignature(unittest.TestCase):
+    """Protected events are signed over their exact bytes (x-pgp-signature-v2) and the signed
+    body carries "signature_version": 2. The older signature ignores all whitespace, so a relay
+    could change whitespace inside a string value unnoticed: it is refused on a body carrying
+    the marker, and altogether when Security.protected_event_require_exact_signature is on.
+    """
+    STRICT = 'Security.protected_event_require_exact_signature'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            cls.org = make_org(cls.admin, 'regression exact signature org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.created_users = [cls.ext_user]
+            cls.pgp = cls._make_pgp_key()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+    tearDownClass = classmethod(ProtectedEventKeyRevocation.tearDownClass.__func__)
+
+    def _sign(self, data):
+        signature = subprocess.run(
+            ['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', '',
+             '--detach-sign'], input=data, env=self.pgp['env'], check=True,
+            capture_output=True, timeout=30).stdout
+        return base64.b64encode(signature).decode()
+
+    def _send(self, path, body, v2=None, v1=None):
+        """`v2` and `v1` are the data each signature is made over (None: header omitted)."""
+        headers = {'Authorization': self.ext_user.authkey, 'Content-Type': 'application/json',
+                   'Accept': 'application/json'}
+        if v2 is not None:
+            headers['x-pgp-signature-v2'] = self._sign(v2)
+        if v1 is not None:
+            headers['x-pgp-signature'] = self._sign(re.sub(rb'\s+', b'', v1))
+        return requests.post('%s/%s' % (url, path), data=body, headers=headers, timeout=120,
+                             verify=False)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _body(self, event, marked=True):
+        event = dict(event)
+        if marked:
+            event['signature_version'] = 2
+        return json.dumps({'Event': event}).encode()
+
+    def _fixture(self):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        event = {'uuid': uuid, 'info': 'regression exact signature %s' % random(),
+                 'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                 'date': time.strftime('%Y-%m-%d'), 'protected': True,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}],
+                 'CryptographicKey': [{'type': 'pgp', 'key_data': self.pgp['pub'],
+                                       'fingerprint': self.pgp['fingerprint']}]}
+        body = self._body(event)
+        response = self._send('events/add', body, v2=body)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _edited(self, stored):
+        event = dict(stored)
+        event['info'] = stored['info'] + ' edited'
+        event['timestamp'] = str(int(time.time()) + 5)
+        return event
+
+    def _accepted(self, stored, response):
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(stored['info'] + ' edited', self._lookup(stored['uuid'])['info'])
+
+    def _refused(self, stored, response):
+        self.assertEqual(405, response.status_code, response.text[:300])
+        self.assertIn('signature validation', response.text)
+        self.assertEqual(stored['info'], self._lookup(stored['uuid'])['info'])
+
+    def test_exact_signature_is_accepted(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored))
+        self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v2=body))
+
+    def test_whitespace_changed_inside_a_value_is_refused(self):
+        stored = self._fixture()
+        signed = self._body(self._edited(stored))
+        sent = signed.replace(b'regression exact', b'regression  exact', 1)
+        self.assertNotEqual(signed, sent)
+        self._refused(stored, self._send('events/edit/%s' % stored['uuid'], sent, v2=signed))
+
+    def test_old_signature_on_a_marked_body_is_refused(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored))
+        self._refused(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+
+    def test_old_signature_on_an_unmarked_body_is_accepted(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored), marked=False)
+        self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+
+    def test_old_signature_is_refused_when_exact_ones_are_required(self):
+        stored = self._fixture()
+        previous = self.admin.get_server_setting(self.STRICT)['value']
+        check_response(self.admin.set_server_setting(self.STRICT, True, force=True))
+        try:
+            body = self._body(self._edited(stored), marked=False)
+            self._refused(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+            body = self._body(self._edited(stored))
+            self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v2=body))
+        finally:
+            check_response(self.admin.set_server_setting(self.STRICT, previous, force=True))
+
+    def test_get_version_advertises_exact_signatures(self):
+        self.assertTrue(send(self.admin, 'GET', 'servers/getVersion').get('signature_v2'))
+
+    def test_view_of_a_protected_event_carries_both_signatures(self):
+        stored = self._fixture()
+        response = self.admin._prepare_request('GET', 'events/view/%s' % stored['id'])
+        if response.status_code == 500 and 'signing data' in response.text:
+            self.skipTest('this instance has no usable signing key')
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertTrue(response.headers.get('x-pgp-signature'))
+        self.assertTrue(response.headers.get('x-pgp-signature-v2'))
+        self.assertEqual(2, int(response.json()['Event']['signature_version']))
 
 
 class GalaxyClusterDetachScope(unittest.TestCase):
@@ -5521,6 +6071,114 @@ class LoginLockoutCanonicalAddress(unittest.TestCase):
         self.assertTrue(self._login(lower, other_password, other.email)[1], 'lower-case variant did not log in')
 
 
+class AnonymousWritesAreBounded(unittest.TestCase):
+    """The anonymous endpoints (failed login, self-registration) must refuse oversized or
+    non-scalar input before logging or storing it, and store permission flags as booleans."""
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = False
+        cls.marker = 'regrbound%s' % uuidlib.uuid4().hex[:12]
+        use_setting(cls, 'Security.allow_self_registration', True)
+        cls.addClassCleanup(cls._cleanup)
+
+    @classmethod
+    def _cleanup(cls):
+        for item in cls._registrations():
+            cls.admin._prepare_request(
+                'POST', 'users/discardRegistrations/%s' % item['Inbox']['id'])
+        subprocess.run(['/var/www/MISP5/app/Console/cake', 'Admin', 'clearBruteforce',
+                        cls.marker + '-ctl@example.org'], capture_output=True)
+
+    @classmethod
+    def _registrations(cls):
+        found = cls.admin._prepare_request('GET', 'users/registrations').json()
+        return [r for r in found if cls.marker in json.dumps(r)]
+
+    def _login(self, email, headers=None):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = []
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value and name.group(1) not in ('data[User][email]', 'data[User][password]'):
+                fields.append((name.group(1), html.unescape(value.group(1))))
+        if isinstance(email, list):
+            fields.extend((('data[User][email][]', e) for e in email))
+        else:
+            fields.append(('data[User][email]', email))
+        fields.append(('data[User][password]', 'wrong-%s' % self.marker))
+        return session.post(url + '/users/login', data=fields, headers=headers or {},
+                            allow_redirects=False)
+
+    def _register(self, **fields):
+        return requests.post(url + '/users/register', json=fields,
+                             headers={'Accept': 'application/json'}, allow_redirects=False)
+
+    def _valid(self, **override):
+        data = {'email': self.marker + '-reg@example.org', 'org_name': 'regression org',
+                'message': 'short'}
+        data.update(override)
+        return data
+
+    def test_login_overlong_name_refused(self):
+        self.assertEqual(400, self._login(self.marker + 'a' * 300 + '@example.org').status_code)
+
+    def test_login_whitespace_padded_name_refused(self):
+        response = self._login(self.marker + '@example.org' + ' ' * 60000)
+        self.assertEqual(400, response.status_code)
+
+    def test_login_array_name_refused(self):
+        self.assertEqual(400, self._login([self.marker + '@example.org']).status_code)
+
+    def test_login_control_and_log_sizes(self):
+        self._login(self.marker + 'a' * 300 + '@example.org')
+        self._login(self.marker + '@example.org' + ' ' * 60000)
+        control = self.marker + '-ctl@example.org'
+        response = self._login(control, {'User-Agent': 'é' * 8000,
+                                         'Accept-Language': 'é' * 8000})
+        self.assertNotEqual(400, response.status_code)
+        self.assertNotEqual(500, response.status_code)
+        rows = self.admin.search_logs(title='%' + self.marker + '%', action='login_fail')
+        rows = [r['Log'] if 'Log' in r else r for r in rows]
+        self.assertEqual(1, len(rows), [len(r['title']) for r in rows])
+        self.assertIn(control, rows[0]['title'])
+        self.assertLess(len(rows[0]['title']), 300)
+        self.assertLess(len(rows[0]['change'].encode('utf-8')), 4096)
+
+    def test_register_oversized_message_refused(self):
+        self.assertEqual(400, self._register(**self._valid(message='x' * 200000)).status_code)
+
+    def test_register_bad_org_uuid_refused(self):
+        self.assertEqual(400, self._register(**self._valid(org_uuid='not-a-uuid')).status_code)
+
+    def test_register_non_scalar_refused(self):
+        self.assertEqual(400, self._register(**self._valid(message=['x'])).status_code)
+
+    def test_register_control_stores_boolean_flags(self):
+        response = self._register(**self._valid(custom_perms='1', perm_admin='0'))
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = [r for r in self._registrations()
+                  if r['Inbox']['data'].get('email') == self.marker + '-reg@example.org']
+        self.assertEqual(1, len(stored))
+        data = stored[0]['Inbox']['data']
+        self.assertIs(data['custom_perms'], True)
+        self.assertIs(data['perm_admin'], False)
+
+    def test_register_refused_requests_store_nothing(self):
+        bad = self.marker + '-bad@example.org'
+        self._register(**self._valid(email=bad, message='x' * 200000))
+        self._register(**self._valid(email=bad, org_uuid='not-a-uuid'))
+        self._register(**self._valid(email=bad, message=['x']))
+        self.assertEqual([], [r for r in self._registrations()
+                              if r['Inbox']['data'].get('email') == bad])
+
+
 class LoginChangeExternalAuth(unittest.TestCase):
     """While external authentication is configured, only site admins may change a login e-mail.
 
@@ -5628,6 +6286,132 @@ class LoginChangeExternalAuth(unittest.TestCase):
     def test_site_admin_login_change_allowed_with_external_auth(self):
         target, stored = self._run('site_admin', True)
         self.assertEqual(target, stored)
+
+
+class CustomAuthBrowserSessionOtp(unittest.TestCase):
+    """A CustomAuth header that opens a browser session still owes MISP's own OTP.
+
+    Browser requests for a user with TOTP enrolled are held at users/otp until it is passed;
+    API requests carrying only the header are served as before. Users without OTP are unaffected.
+    """
+    HEADER_SETTING = 'Plugin.CustomAuth_header'
+    HEADER = 'X-MISP-REGRESSION-EXT'
+    BROWSER = {'Accept': 'text/html'}
+    API = {'Accept': 'application/json'}
+
+    @staticmethod
+    def _totp(secret):
+        raw = base64.b32decode(secret)
+        counter = int(time.time()) // 30
+        digest = hmac.new(raw, counter.to_bytes(8, 'big'), 'sha1').digest()
+        offset = digest[-1] & 0x0f
+        number = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff
+        return '%06d' % (number % 1000000)
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def _add_user(cls, role, marker, totp=None):
+        data = {'email': 'regression-%s@test.local' % random(), 'org_id': int(cls.org.id),
+                'role_id': role, 'external_auth_required': 1, 'external_auth_key': marker,
+                'change_pw': 0}
+        created = send(cls.admin, 'POST', 'admin/users/add', data=data)
+        user_id = int(created['User']['id'])
+        cls.user_ids.append(user_id)
+        if totp:
+            send(cls.admin, 'POST', 'admin/users/edit/%s' % user_id, data={'totp': totp})
+        return user_id
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user_ids = []
+        try:
+            cls.org = make_org(cls.admin, 'regression custom auth otp org')
+            role = cls._role('User')
+            cls.secret = base64.b32encode(os.urandom(20)).decode()
+            cls.key_a = 'regr-ext-a-%s' % random()
+            cls.key_b = 'regr-ext-b-%s' % random()
+            cls._add_user(role, cls.key_a, cls.secret)
+            cls._add_user(role, cls.key_b)
+            use_setting(cls, cls.HEADER_SETTING, 'X_MISP_REGRESSION_EXT')
+            use_setting(cls, 'Plugin.CustomAuth_enable', True)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for user_id in cls.user_ids:
+            cls.admin.delete_user(user_id)
+        if cls.org is not None:
+            cls.admin.delete_organisation(cls.org.id)
+
+    def _get(self, session, path, marker=None, headers=None):
+        sent = dict(headers or self.BROWSER)
+        if marker:
+            sent[self.HEADER] = marker
+        return session.get(url + '/' + path, headers=sent, allow_redirects=False)
+
+    def _held(self, response):
+        return response.status_code == 302 and response.headers.get('Location', '').endswith('users/otp')
+
+    def _otp_login(self, session):
+        page = self._get(session, 'users/otp', self.key_a)
+        self.assertEqual(200, page.status_code, page.text[:200])
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', page.text):
+            name = re.search(r'name="([^"]*)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and 'type="hidden"' in tag:
+                fields[html.unescape(name.group(1))] = html.unescape(value.group(1)) if value else ''
+        fields['data[User][otp]'] = self._totp(self.secret)
+        return session.post(url + '/users/otp', data=fields, allow_redirects=False,
+                            headers=dict(self.BROWSER, **{self.HEADER: self.key_a}))
+
+    def test_totp_user_held_at_otp_page(self):
+        session = requests.Session()
+        for _ in range(2):
+            response = self._get(session, 'events/index', self.key_a)
+            self.assertTrue(self._held(response), '%s %s' % (response.status_code,
+                                                           response.headers.get('Location')))
+
+    def test_session_open_after_otp_passed(self):
+        session = requests.Session()
+        self.assertTrue(self._held(self._get(session, 'events/index', self.key_a)), 'not held first')
+        posted = self._otp_login(session)
+        self.assertEqual(302, posted.status_code, posted.text[:200])
+        for _ in range(2):
+            response = self._get(session, 'events/index', self.key_a)
+            self.assertEqual(200, response.status_code, response.headers.get('Location'))
+
+    def test_user_without_totp_unaffected(self):
+        response = self._get(requests.Session(), 'events/index', self.key_b)
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+
+    def test_api_request_served_without_otp(self):
+        response = self._get(requests.Session(), 'events/index', self.key_a, self.API)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        response.json()
+
+    def test_header_switch_does_not_keep_previous_session(self):
+        session = requests.Session()
+        self.assertEqual(200, self._get(session, 'events/index', self.key_b).status_code)
+        response = self._get(session, 'events/index', self.key_a)
+        self.assertTrue(self._held(response), '%s %s' % (response.status_code,
+                                                       response.headers.get('Location')))
+        after = self._get(session, 'events/index')
+        self.assertEqual(302, after.status_code, 'session still logged in without the header')
+        self.assertFalse(after.headers.get('Location', '').endswith('events/index'))
 
 
 class FeedHeadersRedacted(unittest.TestCase):
@@ -7137,6 +7921,1864 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
             self.skipTest('MISP.disable_user_login_change is on')
         self.assertEqual(new, stored['email'])
         self.assertLess(r.status_code, 300, r.text[:200])
+
+
+class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
+    """The freetext/CSV feed preview shows the info of the events an entry correlates with in a
+    popover that renders its data-content as HTML. The info is free text, so it has to be escaped
+    for both layers: once decoded from the attribute it must still be text, not markup.
+    """
+    MARKUP = '<img src=x data-regression="1"> & "quoted"'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.feed_ids = []
+        cls.dirs = []
+        try:
+            if cls.admin.get_server_setting('Security.disable_local_feed_access')['value']:
+                raise unittest.SkipTest('Security.disable_local_feed_access is on')
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_add')
+            org = make_org(cls.admin, 'regression feed preview org')
+            cls.created_orgs = [org]
+            cls.viewer = make_user(cls.admin, org.id, role)
+            cls.created_users = [cls.viewer]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            cls.value = 'regression-%s.example.com' % random()
+            response = PyMISP(url, cls.viewer.authkey)._prepare_request(
+                'POST', 'events/add', data={'Event': {
+                    'info': cls.MARKUP + ' %s' % random(), 'distribution': 0,
+                    'threat_level_id': 4, 'analysis': 0,
+                    'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                                   'value': cls.value}]}})
+            assert response.status_code == 200, response.text[:300]
+            cls.event_id = int(response.json()['Event']['id'])
+            cls.event_ids.append(cls.event_id)
+            base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                'app', 'tmp')
+            directory = tempfile.mkdtemp(prefix='regression-feed-', dir=base)
+            cls.dirs.append(directory)
+            os.chmod(directory, 0o755)
+            path = os.path.join(directory, 'feed.txt')
+            with open(path, 'w') as handle:
+                handle.write(cls.value + '\n')
+            os.chmod(path, 0o644)
+            response = cls.admin._prepare_request('POST', 'feeds/add', data={'Feed': {
+                'name': 'regression feed preview %s' % random(), 'provider': 'regression',
+                'url': path, 'source_format': 'freetext', 'input_source': 'local',
+                'distribution': 0, 'enabled': False, 'caching_enabled': False,
+                'lookup_visible': True}})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Feed', created)
+            assert created.get('id'), response.text[:300]
+            cls.feed_ids.append(int(created['id']))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for feed_id in getattr(cls, 'feed_ids', []):
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % feed_id)
+        for path in getattr(cls, 'dirs', []):
+            shutil.rmtree(path, ignore_errors=True)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the default theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def test_correlating_event_info_stays_text_in_the_popover(self):
+        path = 'feeds/previewIndex/%d' % self.feed_ids[0]
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s: %s' % (response.status_code, response.headers.get('Location')))
+        link = re.search(r'<a href="[^"]*/events/view/%d"[^>]*data-toggle="popover"'
+                         r'[^>]*data-content="([^"]*)"' % self.event_id, response.text)
+        self.assertIsNotNone(link, 'the correlation is not listed on the preview page')
+        content = html.unescape(link.group(1))
+        self.assertNotIn('<img src=x data-regression', response.text)
+        self.assertNotRegex(content, r'<[a-zA-Z/]')
+        self.assertIn('&lt;img src=x data-regression', content)
+        self.assertIn('/events/view/%d' % self.event_id, response.text)
+
+
+class FeedUpdateOfProtectedEvent(unittest.TestCase):
+    """A feed copy of an event never updates a local protected event without a valid signature
+    from the local event's own keys, whatever the copy itself claims; an ordinary local event is
+    still updated from a newer feed copy.
+
+    The signature was only demanded when the feed copy declared itself protected, so a copy
+    saying "protected": false rewrote a protected event unsigned.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.event_ids = []
+        cls.feed_ids = []
+        cls.dirs = []
+        try:
+            if cls.admin.get_server_setting('Security.disable_local_feed_access')['value']:
+                raise unittest.SkipTest('Security.disable_local_feed_access is on')
+            cls.key = ProtectedEventAdd._make_pgp_key.__func__(type('K', (), {'gnupg_homes': []}))
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for feed_id in getattr(cls, 'feed_ids', []):
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % feed_id)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        for path in getattr(cls, 'dirs', []):
+            shutil.rmtree(path, ignore_errors=True)
+        home = getattr(cls, 'key', {}).get('env', {}).get('GNUPGHOME')
+        if home:
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _local_event(self, protected):
+        uuid = str(uuidlib.uuid4())
+        event = {'uuid': uuid, 'info': 'regression feed update %s' % random(),
+                 'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                 'date': time.strftime('%Y-%m-%d'), 'published': False,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}]}
+        if protected:
+            event['protected'] = True
+            event['CryptographicKey'] = [{'type': 'pgp', 'key_data': self.key['pub'],
+                                          'fingerprint': self.key['fingerprint']}]
+        response = self.admin._prepare_request('POST', 'events/add', data={'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the local event was not stored')
+        self.assertEqual(bool(protected), bool(int(stored.get('protected') or 0)))
+        return stored
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _feed_with_copy(self, local, signature=None):
+        """Serves a newer, unprotected copy of the local event with another info."""
+        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            'app', 'tmp')
+        directory = tempfile.mkdtemp(prefix='regression-feed-', dir=base)
+        type(self).dirs.append(directory)
+        os.chmod(directory, 0o755)
+        copy = {'uuid': local['uuid'], 'info': 'feed rewrite %s' % random(),
+                'timestamp': str(int(local['timestamp']) + 100), 'published': False,
+                'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                'date': local['date'], 'protected': False,
+                'Orgc': {'uuid': local['Orgc']['uuid'], 'name': local['Orgc']['name']},
+                'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random(),
+                               'uuid': str(uuidlib.uuid4()), 'timestamp': str(int(time.time()))}]}
+        files = {'%s.json' % local['uuid']: json.dumps({'Event': copy}),
+                 'manifest.json': json.dumps({local['uuid']: {
+                     'info': copy['info'], 'timestamp': copy['timestamp'],
+                     'date': copy['date'], 'analysis': 0, 'threat_level_id': 4,
+                     'Orgc': copy['Orgc']}})}
+        if signature is not None:
+            files['%s.asc' % local['uuid']] = signature
+        for name, content in files.items():
+            path = os.path.join(directory, name)
+            with open(path, 'w') as handle:
+                handle.write(content)
+            os.chmod(path, 0o644)
+        response = self.admin._prepare_request('POST', 'feeds/add', data={'Feed': {
+            'name': 'regression feed %s' % random(), 'provider': 'regression',
+            'url': directory, 'source_format': 'misp', 'input_source': 'local',
+            'distribution': 0, 'enabled': False, 'caching_enabled': False}})
+        created = response.json() if response.status_code == 200 else {}
+        created = created.get('Feed', created)
+        self.assertTrue(created.get('id'), response.text[:300])
+        type(self).feed_ids.append(int(created['id']))
+        return int(created['id']), copy
+
+    def _fetch(self, feed_id, uuid):
+        response = requests.get('%s/feeds/getEvent/%s/%s' % (url, feed_id, uuid),
+                                headers={'Authorization': key, 'Accept': 'application/json'},
+                                allow_redirects=False, timeout=120, verify=False)
+        self.assertIn(response.status_code, (200, 302), response.text[:300])
+
+    def _assert_untouched(self, local):
+        stored = self._lookup(local['uuid'])
+        self.assertEqual(local['info'], stored['info'])
+        self.assertTrue(int(stored.get('protected') or 0))
+
+    def test_unsigned_copy_cannot_update_protected_event(self):
+        local = self._local_event(True)
+        feed_id, _ = self._feed_with_copy(local)
+        self._fetch(feed_id, local['uuid'])
+        self._assert_untouched(local)
+
+    def test_garbage_signature_cannot_update_protected_event(self):
+        local = self._local_event(True)
+        feed_id, _ = self._feed_with_copy(local, 'not a signature\n')
+        self._fetch(feed_id, local['uuid'])
+        self._assert_untouched(local)
+
+    def test_unprotected_event_is_still_updated(self):
+        local = self._local_event(False)
+        feed_id, copy = self._feed_with_copy(local)
+        self._fetch(feed_id, local['uuid'])
+        stored = self._lookup(local['uuid'])
+        self.assertEqual(copy['info'], stored['info'])
+
+
+class EventEditBodyMustNameTheEvent(unittest.TestCase):
+    """events/edit/<id> refuses, with a 400 and without saving anything, a body whose Event.uuid
+    names another event than the one in the URL; a body without a uuid, or with the URL event's
+    own uuid in any case, is saved as before.
+
+    The URL event was authorised, but Event::_edit() picked the row to save by the body's uuid.
+    A sync user could therefore rewrite or unprotect any locked event, protected ones included
+    and without their signature, through an unprotected event it could edit, and a user allowed
+    to modify only its own events could change a colleague's event through one of its own.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_roles = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            body = {'name': 'regression modify own %s' % random(), 'permission': 1,
+                    'perm_add': 1, 'perm_modify': 1, 'perm_modify_org': 0, 'perm_auth': 1}
+            response = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id') or int(created.get('perm_modify_org', 0)):
+                raise unittest.SkipTest('no modify-own role could be created')
+            cls.created_roles.append(int(created['id']))
+            cls.org = make_org(cls.admin, 'regression edit body org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.user1 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
+            cls.user2 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
+            cls.created_users = [cls.ext_user, cls.user1, cls.user2]
+            cls.ext = PyMISP(url, cls.ext_user.authkey)
+            cls.own1 = PyMISP(url, cls.user1.authkey)
+            cls.own2 = PyMISP(url, cls.user2.authkey)
+            cls.pgp = cls._make_pgp_key()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+        for role_id in getattr(cls, 'created_roles', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _add(self, label, user_key=None, protected=False):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        event = {'uuid': uuid, 'info': '%s %s' % (label, random()), 'distribution': 0,
+                 'threat_level_id': 4, 'analysis': 0, 'date': time.strftime('%Y-%m-%d'),
+                 'published': False,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}]}
+        if protected:
+            event['protected'] = True
+            event['locked'] = True
+            event['CryptographicKey'] = [{'type': 'pgp', 'key_data': self.pgp['pub'],
+                                          'fingerprint': self.pgp['fingerprint']}]
+        connector = PyMISP(url, user_key) if user_key else self.admin
+        response = connector._prepare_request('POST', 'events/add', data={'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _edit(self, connector, url_event, body_uuid, **extra):
+        event = {'info': 'regression edited %s' % random(), 'published': False}
+        if body_uuid is not None:
+            event['uuid'] = body_uuid
+        event.update(extra)
+        return connector._prepare_request('POST', 'events/edit/%s' % url_event['uuid'],
+                                          data={'Event': event}), event
+
+    def test_sync_user_cannot_rewrite_locked_protected_event(self):
+        protected = self._add('regression locked protected', protected=True)
+        self.assertTrue(int(protected['protected']) and int(protected['locked']),
+                        'the fixture event is not locked and protected')
+        own = self._add('regression sync own', self.ext_user.authkey)
+        response, event = self._edit(self.ext, own, protected['uuid'],
+                                     timestamp=str(int(protected['timestamp']) + 100),
+                                     protected=False)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        after = self._lookup(protected['uuid'])
+        self.assertEqual(protected['info'], after['info'])
+        self.assertTrue(int(after['protected']))
+        self.assertEqual(own['info'], self._lookup(own['uuid'])['info'])
+
+    def test_modify_own_user_cannot_edit_colleagues_event(self):
+        mine = self._add('regression own event', self.user1.authkey)
+        theirs = self._add('regression colleague event', self.user2.authkey)
+        response, event = self._edit(self.own1, mine, theirs['uuid'])
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self.assertEqual(theirs['info'], self._lookup(theirs['uuid'])['info'])
+        self.assertEqual(mine['info'], self._lookup(mine['uuid'])['info'])
+
+    def _control(self, body_uuid):
+        mine = self._add('regression own event', self.user1.authkey)
+        response, event = self._edit(self.own1, mine, body_uuid(mine))
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(event['info'], self._lookup(mine['uuid'])['info'])
+
+    def test_control_own_uuid_in_body(self):
+        self._control(lambda event: event['uuid'])
+
+    def test_control_own_uuid_in_upper_case(self):
+        # Event::_edit() looks the row up by that uuid with the column's collation, which may be
+        # case sensitive: only the refusal of a case-insensitive match is the guard's business.
+        mine = self._add('regression own event', self.user1.authkey)
+        response, event = self._edit(self.own1, mine, mine['uuid'].upper())
+        self.assertNotEqual(400, response.status_code, response.text[:300])
+        self.assertNotIn('does not match', response.text)
+
+    def test_control_no_uuid_in_body(self):
+        self._control(lambda event: None)
+
+
+class GalaxyElementDeleteSelectionScope(unittest.TestCase):
+    """galaxy_elements/deleteSelection deletes only elements of clusters the caller may edit:
+    a nested id list is refused with a 400 and deletes nothing, and a flat list removes the
+    caller's own elements only.
+
+    The first posted entry was authorised and the whole entry was then handed to delete(), so
+    a nested list [[own, other, other]] also removed another organisation's elements.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxy = galaxies[0]
+            cls.galaxy_id = int((galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy)['id'])
+            cls.org_a = make_org(cls.admin, 'regression element scope org')
+            cls.created_orgs.append(cls.org_a)
+            cls.org_b = make_org(cls.admin, 'regression element scope org')
+            cls.created_orgs.append(cls.org_b)
+            cls.user_a = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users.append(cls.user_a)
+            cls.user_b = make_user(cls.admin, cls.org_b.id, role)
+            cls.created_users.append(cls.user_b)
+            cls.caller = PyMISP(url, cls.user_a.authkey)
+            cls.other = PyMISP(url, cls.user_b.authkey)
+            cls.own_ids = cls._new_cluster(cls.caller, 2)
+            cls.foreign_ids = cls._new_cluster(cls.other, 3)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _new_cluster(cls, api, count):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        elements = [{'key': 'regression', 'value': 'element %s' % random()} for _ in range(count)]
+        response = api._prepare_request(
+            'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+            data={'GalaxyCluster': {'uuid': cluster_uuid, 'value': 'element scope %s' % random(),
+                                    'description': 'regression', 'distribution': 0,
+                                    'elements': json.dumps(elements)}})
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        cls.cluster_ids.append(int(stored['id']))
+        ids = sorted(int(e['id']) for e in stored['GalaxyElement'])
+        assert len(ids) == count, 'unexpected element count: %s' % ids
+        return ids
+
+    @classmethod
+    def _stored(cls, cluster_ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cluster_ref)
+        assert response.status_code == 200, response.text[:200]
+        return response.json()['GalaxyCluster']
+
+    @classmethod
+    def _existing(cls):
+        found = set()
+        for cluster_id in cls.cluster_ids:
+            found.update(int(e['id']) for e in cls._stored(cluster_id)['GalaxyElement'])
+        return found
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _delete(self, ids):
+        return self.caller._prepare_request(
+            'POST', 'galaxy_elements/deleteSelection', data={'GalaxyElement': {'id': ids}})
+
+    def _assert_all_present(self):
+        every = set(self.own_ids) | set(self.foreign_ids)
+        self.assertEqual(every, self._existing() & every, 'an element was deleted')
+
+    def test_nested_list_is_refused(self):
+        # own_ids[0] is created before every foreign element, so it has the lowest id
+        nested = [[self.own_ids[0]] + self.foreign_ids[:2]]
+        self.assertLess(self.own_ids[0], min(self.foreign_ids))
+        response = self._delete(nested)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_all_present()
+
+    def test_nested_list_as_json_string_is_refused(self):
+        nested = json.dumps([[self.own_ids[0]] + self.foreign_ids[:2]])
+        response = self._delete(nested)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_all_present()
+
+    def test_zz_flat_list_deletes_only_own_elements(self):
+        response = self._delete([self.foreign_ids[0], self.own_ids[1]])
+        self.assertEqual(200, response.status_code, response.text[:300])
+        remaining = self._existing()
+        self.assertNotIn(self.own_ids[1], remaining)
+        self.assertEqual(set(self.foreign_ids), remaining & set(self.foreign_ids))
+        self.assertIn(self.own_ids[0], remaining)
+
+
+class GroupAttributesDroppedReferencesScope(unittest.TestCase):
+    """objects/groupAttributesIntoObject lists the references a conversion would drop for the
+    authorised selection only, and only from objects the caller can see.
+
+    The list was built from the raw ids in the URL with unscoped lookups, so another
+    organisation's attribute value, and a private extension event's reference comment, were
+    printed into the form.
+    """
+
+    TEMPLATE = 'domain-ip'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.admin_raw = PyMISP(url, key)
+        cls.admin_raw.global_pythonify = False
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.mark = random()
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.template = cls._template()
+            org_a = make_org(cls.admin, 'regression group refs org')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression group refs org')
+            cls.created_orgs.append(org_b)
+            user_a = make_user(cls.admin, org_a.id, role)
+            cls.created_users.append(user_a)
+            user_b = make_user(cls.admin, org_b.id, role)
+            cls.created_users.append(user_b)
+            cls.api_a = PyMISP(url, user_a.authkey)
+            cls.api_a.global_pythonify = False
+            cls.api_b = PyMISP(url, user_b.authkey)
+            cls.api_b.global_pythonify = False
+
+            cls.a1_value = 'own-%s.example.com' % cls.mark
+            cls.b1_value = 'foreign-%s.example.com' % cls.mark
+            cls.rel_a = 'derived-from'
+            cls.comment_b = 'foreign-comment-%s' % cls.mark
+            cls.comment_x = 'extension-comment-%s' % cls.mark
+
+            ea = cls._event(cls.api_a, 3, cls.a1_value)
+            cls.event_a = int(ea['id'])
+            cls.a1 = cls._attribute(ea, cls.a1_value)
+            oa = cls._object(cls.api_a, cls.event_a)
+            cls._reference(cls.api_a, oa, cls.a1, cls.rel_a, 'own-comment-%s' % cls.mark)
+
+            eb = cls._event(cls.api_b, 0, cls.b1_value)
+            cls.b1 = cls._attribute(eb, cls.b1_value)
+            ob = cls._object(cls.api_b, int(eb['id']))
+            cls._reference(cls.api_b, ob, cls.b1, 'related-to', cls.comment_b)
+
+            ex = cls._event(cls.api_b, 0, 'ext-%s.example.com' % cls.mark,
+                            extends_uuid=ea['uuid'])
+            ox = cls._object(cls.api_b, int(ex['id']))
+            cls.extension_error = None
+            made = cls.api_b._prepare_request(
+                'POST', 'object_references/add/%s' % ox['id'], data={
+                'ObjectReference': {'referenced_uuid': cls.a1['uuid'],
+                                    'relationship_type': 'related-to',
+                                    'comment': cls.comment_x}})
+            if made.status_code != 200 or 'errors' in made.json():
+                cls.extension_error = made.text[:200]
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _template(cls):
+        for entry in send(cls.admin_raw, 'GET', 'objectTemplates/index'):
+            template = entry.get('ObjectTemplate', entry)
+            if template.get('name') == cls.TEMPLATE and template.get('active'):
+                return template
+        raise unittest.SkipTest('no active %s object template on this instance' % cls.TEMPLATE)
+
+    @classmethod
+    def _event(cls, api, distribution, value, extends_uuid=None):
+        event = {'info': 'regression group refs %s' % random(), 'distribution': distribution,
+                 'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                                'value': value, 'distribution': 5}]}
+        if extends_uuid:
+            event['extends_uuid'] = extends_uuid
+        return send(api, 'POST', 'events/add', data={'Event': event})['Event']
+
+    @classmethod
+    def _attribute(cls, event, value):
+        stored = send(cls.admin_raw, 'GET', 'events/view/%s' % event['id'])['Event']
+        return next(a for a in stored['Attribute'] if a['value'] == value)
+
+    @classmethod
+    def _object(cls, api, event_id):
+        made = send(api, 'POST', 'objects/add/%d/%s' % (event_id, cls.template['id']),
+                    data={'Object': {
+                        'name': cls.TEMPLATE, 'meta-category': cls.template['meta-category'],
+                        'template_uuid': cls.template['uuid'],
+                        'template_version': cls.template['version'], 'distribution': 0,
+                        'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                                       'value': 'seed-%s.example.com' % random(),
+                                       'distribution': 0}]}})
+        return made['Object']
+
+    @classmethod
+    def _reference(cls, api, obj, attribute, relationship, comment):
+        send(api, 'POST', 'object_references/add/%s' % obj['id'], data={'ObjectReference': {
+            'referenced_uuid': attribute['uuid'],
+            'relationship_type': relationship, 'comment': comment}})
+
+    def _form(self, attribute_ids):
+        response = requests.get(
+            '%s/objects/groupAttributesIntoObject/%d/%s/%s' % (
+                url, self.event_a, self.template['id'], quote(json.dumps(attribute_ids))),
+            allow_redirects=False,
+            headers={'Authorization': self.api_a.key, 'Accept': 'application/json, text/html',
+                     'X-Requested-With': 'XMLHttpRequest'})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.text
+
+    def test_foreign_attribute_in_selection_is_not_listed(self):
+        body = self._form([int(self.a1['id']), int(self.b1['id'])])
+        self.assertNotIn(self.b1_value, body)
+        self.assertNotIn(self.comment_b, body)
+
+    def test_private_extension_reference_is_not_listed(self):
+        if self.extension_error:
+            self.skipTest('the extension event cannot reference the attribute: %s'
+                          % self.extension_error)
+        body = self._form([int(self.a1['id'])])
+        self.assertNotIn(self.comment_x, body)
+
+    def test_own_reference_is_listed(self):
+        body = self._form([int(self.a1['id'])])
+        self.assertIn('Dropped Object references', body)
+        self.assertIn(self.a1_value, body)
+        self.assertIn(self.rel_a, body)
+
+
+class EventViewFilterRulesScriptSafe(unittest.TestCase):
+    """The classic event view prints its filters as script-safe JSON built from scalars only.
+
+    Every query-string key was copied into the filter state, and the filter builder printed
+    array values with their request keys in a <script> block and in QueryBuilder options with
+    plain JSON encoding, so a key holding markup or </script ended up raw in the page.
+    """
+
+    MARKER = '<b data-n48-regression="1">k</b>'
+    KEY = '</script>' + MARKER
+    PARAMS = ('searchFor', 'correlationId', 'warninglistId', 'distribution',
+              'taggedAttributes', 'galaxyAttachedAttributes')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            org = make_org(cls.admin, 'regression filter rules org')
+            cls.created_orgs.append(org)
+            cls.user = make_user(cls.admin, org.id, cls._default_role())
+            cls.created_users.append(cls.user)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
+            owner = PyMISP(url, cls.user.authkey)
+            owner.global_pythonify = True
+            event = make_event(owner, 'regression filter rules')
+            cls.event = event
+            attribute = {'type': 'domain', 'category': 'Network activity',
+                         'value': 'filter-rules-%s.example.com' % random()}
+            check_response(owner.add_attribute(event.id, attribute))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _default_role(cls) -> int:
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role.get('name') == 'User':
+                return int(role['id'])
+        raise unittest.SkipTest('no User role on this instance')
+
+    @classmethod
+    def _login(cls):
+        """A web session for the user, in the Default theme the classic view needs."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.user.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.user.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.user.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.user.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _view(self, path='', params=None) -> str:
+        response = self.session.get('%s/events/view/%s%s' % (url, self.event.id, path),
+                                    params=params, allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         'events/view did not render: %s %s' % (
+                             response.status_code, response.headers.get('Location')))
+        self.assertIn(self.event.info, response.text)
+        return response.text
+
+    @staticmethod
+    def _rules_line(body: str) -> str:
+        found = re.findall(r'^\s*rules: (\[.*\]),\s*$', body, re.M)
+        assert len(found) == 1, 'expected one rules line, got %d' % len(found)
+        return found[0]
+
+    def test_request_keys_do_not_reach_the_page(self):
+        baseline = self._view().count('</script')
+        for param in self.PARAMS:
+            with self.subTest(param=param):
+                body = self._view(params={'%s[%s]' % (param, self.KEY): '1'})
+                self.assertNotIn('<b data-n48-regression', body)
+                self.assertEqual(baseline, body.count('</script'))
+                rules = self._rules_line(body)
+                for char in '<>\'':
+                    self.assertNotIn(char, rules)
+
+    def test_tag_option_values_are_a_list(self):
+        body = self._view(params={'taggedAttributes[%s]' % self.KEY: 'tlp:white'})
+        self.assertNotIn('<b data-n48-regression', body)
+        start = re.search(r'"label": "Tags",\s*"values": ', body)
+        self.assertIsNotNone(start, 'no Tags options in the filter builder')
+        values, _ = json.JSONDecoder().raw_decode(body[start.end():])
+        self.assertEqual(['tlp:white'], values)
+
+    def test_named_filters_still_apply(self):
+        body = self._view('/searchFor:foo/distribution:0||1')
+        rules = {rule['id']: rule['value'] for rule in json.loads(self._rules_line(body))}
+        self.assertEqual('foo', rules['searchFor'])
+        self.assertEqual([0, 1], rules['distribution'])
+
+
+class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
+    """objects/get_row takes a digit-only index and an existing template id.
+
+    The index was printed with h() inside a <script> block, so a crafted link put script
+    into the page; an unknown template id answered 500.
+    """
+
+    PAYLOAD = '1]);function enableDisableObjectRows(){window.__regr=1}([1'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            org = make_org(cls.admin, 'regression get_row org')
+            cls.created_orgs.append(org)
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                row = entry['Role'] if 'Role' in entry else entry
+                if row.get('name') == 'User':
+                    role = int(row['id'])
+            if role is None:
+                raise unittest.SkipTest('no User role on this instance')
+            cls.user = make_user(cls.admin, org.id, role)
+            cls.created_users.append(cls.user)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
+            cls._find_template()
+            cls.session = EventViewFilterRulesScriptSafe._login.__func__(cls)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _find_template(cls):
+        listed = send(cls.admin, 'GET', 'objectTemplates/index')
+        candidates = [e['ObjectTemplate'] for e in listed if 'ObjectTemplate' in e]
+        candidates.sort(key=lambda t: t.get('name') != 'domain-ip')
+        for template in candidates:
+            detail = send(cls.admin, 'GET', 'objectTemplates/view/%s' % template['id'])
+            elements = detail.get('ObjectTemplateElement', [])
+            if elements:
+                cls.template_id = int(template['id'])
+                cls.relation = elements[0]['object_relation']
+                return
+        raise unittest.SkipTest('no object template with elements on this instance')
+
+    def _get(self, template, k, ajax=True):
+        headers = {'X-Requested-With': 'XMLHttpRequest'} if ajax else {}
+        return self.session.get(
+            '%s/objects/get_row/%s/%s/%s' % (
+                url, template, quote(self.relation, safe=''), quote(str(k), safe='')),
+            headers=headers, allow_redirects=False)
+
+    def test_numeric_index_renders(self):
+        response = self._get(self.template_id, 3)
+        self.assertEqual(200, response.status_code)
+        self.assertIn('enableDisableObjectRows([3]);', response.text)
+
+    def test_script_in_index_is_refused(self):
+        response = self._get(self.template_id, self.PAYLOAD)
+        self.assertEqual(400, response.status_code)
+        self.assertNotIn('function enableDisableObjectRows', response.text)
+        self.assertNotIn('window.__regr', response.text)
+
+    def test_non_digit_indexes_are_refused(self):
+        for k in ('-1', '1.5'):
+            with self.subTest(k=k):
+                self.assertEqual(400, self._get(self.template_id, k).status_code)
+
+    def test_bad_template_ids_are_not_found(self):
+        for template in ('1abc', '999999'):
+            with self.subTest(template=template):
+                self.assertEqual(404, self._get(template, 3).status_code)
+
+    def test_script_in_index_is_refused_for_plain_navigation(self):
+        response = self._get(self.template_id, self.PAYLOAD, ajax=False)
+        self.assertEqual(400, response.status_code)
+        # the full error page echoes the URL percent-encoded in bookmark attributes
+        self.assertNotIn('function enableDisableObjectRows', response.text)
+        self.assertNotIn('window.__regr=1', response.text)
+
+
+class OvermindHeaderDescriptionIsText(unittest.TestCase):
+    """The Overmind page header prints a view's headerDescription as text.
+
+    The header element printed the description raw, and the decaying model view passes the stored
+    model description there, so a model written by one organisation ran its markup in the page of
+    every user who opened it. Views that build their own header markup supply headerDescriptionHtml.
+    """
+
+    MARKER = '<b data-n39-regression="1">k</b> & co'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_models = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            org_a = make_org(cls.admin, 'regression header author org')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression header viewer org')
+            cls.created_orgs.append(org_b)
+            author = make_user(cls.admin, org_a.id, least_privileged_role(cls.admin, 'perm_decaying'))
+            cls.created_users.append(author)
+            cls.viewer = make_user(cls.admin, org_b.id, cls._default_role())
+            cls.created_users.append(cls.viewer)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            made = send(PyMISP(url, author.authkey), 'POST', 'decayingModel/add', data={
+                'name': 'regression header model %s' % random(), 'formula': 'polynomial',
+                'version': '1', 'description': cls.MARKER, 'all_orgs': True,
+                'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5,
+                               'default_base_score': 0}})
+            model = made['data']['DecayingModel'] if 'data' in made else made['DecayingModel']
+            cls.model_id = str(model['id'])
+            cls.created_models.append(cls.model_id)
+            viewer_api = PyMISP(url, cls.viewer.authkey)
+            viewer_api.global_pythonify = True
+            cls.event = make_event(viewer_api, 'regression header event')
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for model_id in getattr(cls, 'created_models', []):
+            send(cls.admin, 'POST', 'decayingModel/delete/%s' % model_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _default_role(cls) -> int:
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role.get('name') == 'User':
+                return int(role['id'])
+        raise unittest.SkipTest('no User role on this instance')
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the Overmind theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Overmind'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _page(self, path: str) -> str:
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s did not render: %s %s' % (
+                             path, response.status_code, response.headers.get('Location')))
+        return response.text
+
+    def test_decaying_model_description_is_escaped(self):
+        body = self._page('decayingModel/view/%s' % self.model_id)
+        self.assertNotIn('<b data-n39-regression', body)
+        self.assertIn('&lt;b data-n39-regression=&quot;1&quot;&gt;k&lt;/b&gt; &amp; co', body)
+
+    def test_event_header_markup_still_renders(self):
+        body = self._page('events/view2/%s' % self.event.id)
+        self.assertIn(self.event.info, body)
+        self.assertIn('<i class="fas fa-calendar', body)
+        self.assertNotIn('&lt;span class=&quot;d-inline-flex', body)
+
+
+class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
+    """The classic cluster fork form prints array fields and the script's forkedCluster as text.
+
+    The preview escaped array values but not their keys, and authors may be a JSON object whose
+    keys the cluster's creator chooses, so they reached the page as markup.
+    """
+
+    MARKER = '<b data-n29-regression="1">k</b>'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxy = galaxies[0]
+            cls.galaxy_id = int((galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy)['id'])
+            org_a = make_org(cls.admin, 'regression fork preview author org')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression fork preview viewer org')
+            cls.created_orgs.append(org_b)
+            author = make_user(cls.admin, org_a.id, role)
+            cls.created_users.append(author)
+            cls.viewer = make_user(cls.admin, org_b.id, role)
+            cls.created_users.append(cls.viewer)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            cls.cluster_uuid = str(uuidlib.uuid4())
+            cls.cluster_uuids.append(cls.cluster_uuid)
+            response = PyMISP(url, author.authkey)._prepare_request(
+                'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+                data={'GalaxyCluster': {'uuid': cls.cluster_uuid,
+                                        'value': 'fork preview %s' % random(),
+                                        'description': 'regression', 'distribution': 3,
+                                        'authors': {cls.MARKER: 'v'}}})
+            assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+            stored = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cls.cluster_uuid)
+            assert stored.status_code == 200, stored.text[:200]
+            cls.cluster_ids.append(int(stored.json()['GalaxyCluster']['id']))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the default theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _fork_page(self) -> str:
+        path = 'galaxy_clusters/add/%d/forkUuid:%s' % (self.galaxy_id, self.cluster_uuid)
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s did not render: %s %s' % (
+                             path, response.status_code, response.headers.get('Location')))
+        return response.text
+
+    def test_preview_prints_array_keys_as_text(self):
+        body = self._fork_page()
+        self.assertNotIn('<b data-n29-regression', body)
+        start = body.index('fork_galaxy_preview')
+        block = body[start:]
+        self.assertIn('{&quot;&lt;b data-n29-regression=', block[block.index('data-toggle="json"'):])
+        self.assertNotIn('<b data-n29-regression', block)
+
+    def test_script_variable_is_script_safe_json(self):
+        body = self._fork_page()
+        match = re.search(r'^\s*var forkedCluster = (.*);\s*$', body, re.M)
+        self.assertIsNotNone(match, 'no forkedCluster line in the page')
+        self.assertNotIn('<', match.group(1))
+        self.assertIn('data-n29-regression', match.group(1))
+        json.loads(match.group(1))
+
+
+class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
+    """A uuid that authorised the caller's own record never reaches another record's id.
+
+    MySQL casts a digit-led uuid such as 00000042-... to the integer 42 when it is compared with
+    an id column. removeTag, saveFreeText, galaxy cluster detach, attributes/edit and the key add
+    authorised a record named by uuid and then queried with the raw input, so a user who created
+    an event or attribute under such a uuid acted on, or read, record 42 of another organisation.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.tag_ids = []
+        cls.gnupg_homes = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            org_a = make_org(cls.admin, 'regression digit uuid caller org')
+            org_b = make_org(cls.admin, 'regression digit uuid victim org')
+            cls.created_orgs = [org_a, org_b]
+            user_a = make_user(cls.admin, org_a.id, role)
+            user_b = make_user(cls.admin, org_b.id, role)
+            cls.created_users = [user_a, user_b]
+            cls.user_a = user_a
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.a.global_pythonify = False
+            b = PyMISP(url, user_b.authkey)
+            b.global_pythonify = False
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, user_a.id))
+            token = random()
+            cls.tags = {}
+            for i in range(1, 4):
+                made = send(cls.admin, 'POST', 'tags/add',
+                            data={'name': 'regression-digit-%s-t%d' % (token, i)})
+                cls.tags[i] = int(made['Tag']['id'])
+                cls.tag_ids.append(cls.tags[i])
+            cls.tag_names = {i: 'regression-digit-%s-t%d' % (token, i) for i in cls.tags}
+            clusters = send(cls.admin, 'POST', 'galaxy_clusters/restSearch',
+                            data={'limit': 1, 'returnFormat': 'json'})
+            found = clusters.get('response', []) if isinstance(clusters, dict) else clusters
+            if not found:
+                raise unittest.SkipTest('no galaxy cluster on the instance')
+            cls.cluster_id = int(found[0]['GalaxyCluster']['id'])
+            cls.cluster_tag_name = found[0]['GalaxyCluster']['tag_name']
+            cls.w_value = 'victim-%s.example.com' % token
+            made = send(b, 'POST', 'events/add', data={
+                'info': 'regression digit uuid victim %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': cls.w_value, 'distribution': 5}]})['Event']
+            cls.v_id = int(made['id'])
+            cls.v_uuid = made['uuid']
+            cls.w_id = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.v_id)
+            cls.event_uuids.append(cls.v_uuid)
+            send(cls.admin, 'POST', 'attributes/addTag/%d/%d' % (cls.w_id, cls.tags[1]))
+            send(cls.admin, 'POST', 'events/addTag/%d/%d' % (cls.v_id, cls.tags[2]))
+            send(cls.admin, 'POST', 'galaxies/attachCluster/%d/event' % cls.v_id,
+                 data={'Galaxy': {'target_id': cls.cluster_id}})
+            cls.cluster_tag = cls._tag_id_on_event(cls.v_id, cls.cluster_tag_name)
+            cls.x_uuid = '%08d-1111-4222-8333-%012x' % (cls.v_id, int(uuidlib.uuid4().int % (1 << 48)))
+            cls.a_uuid = '%08d-1111-4222-8333-%012x' % (cls.w_id, int(uuidlib.uuid4().int % (1 << 48)))
+            cls.a_value = 'caller-%s.example.com' % token
+            made = send(cls.a, 'POST', 'events/add', data={
+                'uuid': cls.x_uuid, 'info': 'regression digit uuid caller %s' % token,
+                'distribution': 0,
+                'Attribute': [{'uuid': cls.a_uuid, 'type': 'domain', 'value': cls.a_value,
+                               'distribution': 5}]})['Event']
+            cls.x_id = int(made['id'])
+            cls.a_attr_id = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.x_id)
+            cls.event_uuids.append(cls.x_uuid)
+            assert cls.x_uuid == made['uuid'] and cls.a_uuid == made['Attribute'][0]['uuid']
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        for tag_id in getattr(cls, 'tag_ids', []):
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _tag_id_on_event(cls, event_id, name):
+        event = send(cls.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        for tag in event.get('Tag', []):
+            if tag['name'] == name:
+                return int(tag['id'])
+        raise AssertionError('tag %s is not on event %d' % (name, event_id))
+
+    @classmethod
+    def _victim_state(cls):
+        event = send(cls.admin, 'GET', 'events/view/%d' % cls.v_id)['Event']
+        attribute = [a for a in event['Attribute'] if int(a['id']) == cls.w_id][0]
+        return {'event_tags': sorted(int(t['id']) for t in event.get('Tag', [])),
+                'attribute_tags': sorted(int(t['id']) for t in attribute.get('Tag', [])),
+                'timestamp': event['timestamp'], 'published': event['published'],
+                'attributes': len(event['Attribute']),
+                'keys': len(event.get('CryptographicKey', []))}
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+
+    def _post(self, path, data=None):
+        response = self.a._prepare_request('POST', path, data=data if data is not None else {})
+        try:
+            body = response.json()
+        except ValueError:
+            body = response.text[:200]
+        if isinstance(body, dict):
+            body = {k: body.get(k) for k in ('saved', 'success', 'errors', 'message', 'name')}
+        return response.status_code, body
+
+    def _remove_tag(self, ref, tag_id):
+        # A uuid in the route is only honoured when the body names the event too.
+        return self._post('events/removeTag/%s/%d' % (ref, tag_id),
+                          {'Event': {'Event': {'id': str(ref)}}})
+
+    def _event_tags(self, event_id):
+        event = send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        return {int(t['id']) for t in event.get('Tag', [])}
+
+    def setUp(self):
+        # Put back whatever an earlier (failing) test took off the hidden event.
+        event = send(self.admin, 'GET', 'events/view/%d' % self.v_id)['Event']
+        have = {int(t['id']) for t in event.get('Tag', [])}
+        if self.tags[2] not in have:
+            send(self.admin, 'POST', 'events/addTag/%d/%d' % (self.v_id, self.tags[2]))
+        if self.cluster_tag not in have:
+            send(self.admin, 'POST', 'galaxies/attachCluster/%d/event' % self.v_id,
+                 data={'Galaxy': {'target_id': self.cluster_id}})
+        attribute = [a for a in event['Attribute'] if int(a['id']) == self.w_id][0]
+        if self.tags[1] not in {int(t['id']) for t in attribute.get('Tag', [])}:
+            send(self.admin, 'POST', 'attributes/addTag/%d/%d' % (self.w_id, self.tags[1]))
+        self.before = self._victim_state()
+
+    def assertVictimUnchanged(self):
+        self.assertEqual(self.before, self._victim_state(), 'the hidden event or attribute changed')
+
+    def _tag_x(self, tag_id):
+        send(self.admin, 'POST', 'events/addTag/%d/%d' % (self.x_id, tag_id))
+
+    def test_remove_tag_by_uuid_leaves_the_hidden_event_alone(self):
+        present = self._remove_tag(self.x_uuid, self.tags[2])
+        absent = self._remove_tag(self.x_uuid, self.tags[3])
+        self.assertEqual(present, absent, 'removeTag tells whether the hidden event has the tag')
+        self.assertVictimUnchanged()
+
+    def test_detach_by_uuid_leaves_the_hidden_event_alone(self):
+        present = self._post('galaxy_clusters/detach/%s/event/%d' % (self.x_uuid, self.cluster_tag))
+        absent = self._post('galaxy_clusters/detach/%s/event/%d' % (self.x_uuid, self.tags[3]))
+        self.assertEqual(present, absent, 'detach tells whether the hidden event has the cluster')
+        self.assertVictimUnchanged()
+
+    def test_save_free_text_by_uuid_leaves_the_hidden_event_alone(self):
+        sent = self._post('events/saveFreeText/%s' % self.x_uuid, {'Attribute': {
+            'JsonObject': json.dumps([{'type': 'domain', 'value': self.w_value,
+                                       'remove_tags': [self.tag_names[1]]}]),
+            'default_comment': ''}})
+        self.assertEqual(self.before, self._victim_state(), 'saveFreeText changed the hidden event: %s' % (sent,))
+
+    def test_key_add_by_uuid_puts_no_key_on_the_hidden_event(self):
+        pgp = self._make_pgp_key()
+        if not pgp:
+            self.skipTest('no gpg to make a key with')
+        self._post('cryptographicKeys/add/Event/%s' % self.x_uuid,
+                   {'CryptographicKey': {'type': 'pgp', 'key_data': pgp['pub']}})
+        self.assertVictimUnchanged()
+
+    def test_attribute_edit_form_by_uuid_shows_the_callers_attribute(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.user_a.email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        page = session.get('%s/attributes/edit/%s' % (url, self.a_uuid), allow_redirects=False)
+        self.assertEqual(200, page.status_code, 'the edit form did not render: %s' % page.status_code)
+        self.assertNotIn(self.w_value, page.text, 'the form shows the hidden attribute')
+        self.assertIn(self.a_value, page.text, 'the form does not show the caller\'s attribute')
+
+    def test_control_event_tag_and_cluster_removal_still_work(self):
+        for ref in (str(self.x_id), self.x_uuid):
+            self._tag_x(self.tags[2])
+            self.assertIn(self.tags[2], self._event_tags(self.x_id))
+            self._remove_tag(ref, self.tags[2])
+            self.assertNotIn(self.tags[2], self._event_tags(self.x_id),
+                             'removeTag by %s no longer removes the tag' % ref)
+            send(self.admin, 'POST', 'galaxies/attachCluster/%d/event' % self.x_id,
+                 data={'Galaxy': {'target_id': self.cluster_id}})
+            self.assertIn(self.cluster_tag, self._event_tags(self.x_id))
+            self._post('galaxy_clusters/detach/%s/event/%d' % (ref, self.cluster_tag))
+            self.assertNotIn(self.cluster_tag, self._event_tags(self.x_id),
+                             'detach by %s no longer removes the cluster' % ref)
+        self.assertVictimUnchanged()
+
+
+class AttributeRemoveTagTouchesOnlyTheAuthorisedAttribute(unittest.TestCase):
+    """attributes/removeTag acts on the attribute it authorised, never on one named in the body.
+
+    A route id such as 5x passed the authorisation as attribute 5 and the body's
+    Attribute.Attribute.id was then used for the lookup, the delete and the log, so a tagger could
+    strip tags from any attribute of any organisation.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.tag_ids = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            org_a = make_org(cls.admin, 'regression removetag caller org')
+            org_b = make_org(cls.admin, 'regression removetag victim org')
+            cls.created_orgs = [org_a, org_b]
+            user_a = make_user(cls.admin, org_a.id, role)
+            user_b = make_user(cls.admin, org_b.id, role)
+            cls.created_users = [user_a, user_b]
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.a.global_pythonify = False
+            b = PyMISP(url, user_b.authkey)
+            b.global_pythonify = False
+            token = random()
+            cls.tags = {}
+            for i in (1, 2):
+                made = send(cls.admin, 'POST', 'tags/add', data={'name': 'regression-rmtag-%s-t%d' % (token, i)})
+                cls.tags[i] = int(made['Tag']['id'])
+                cls.tag_ids.append(cls.tags[i])
+            made = send(cls.a, 'POST', 'events/add', data={
+                'info': 'regression removetag caller %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': 'caller-%s.example.com' % token, 'distribution': 5}]})['Event']
+            cls.a_event = int(made['id'])
+            cls.a_attr = int(made['Attribute'][0]['id'])
+            cls.a_attr_uuid = made['Attribute'][0]['uuid']
+            cls.event_ids.append(cls.a_event)
+            cls.event_uuids.append(made['uuid'])
+            made = send(b, 'POST', 'events/add', data={
+                'info': 'regression removetag victim %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': 'victim-%s.example.com' % token, 'distribution': 5}]})['Event']
+            cls.b_event = int(made['id'])
+            cls.b_attr = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.b_event)
+            cls.event_uuids.append(made['uuid'])
+            cls._tag_b()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _tag_b(cls):
+        send(cls.admin, 'POST', 'attributes/addTag/%d/%d' % (cls.b_attr, cls.tags[1]))
+        send(cls.admin, 'POST', 'attributes/addTag/%d/%d/local:1' % (cls.b_attr, cls.tags[2]))
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        for tag_id in getattr(cls, 'tag_ids', []):
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _post(self, path, data=None):
+        response = self.a._prepare_request('POST', path, data=data if data is not None else {})
+        try:
+            body = response.json()
+        except ValueError:
+            body = response.text[:200]
+        if isinstance(body, dict):
+            body = {k: body.get(k) for k in ('saved', 'success', 'errors', 'message', 'name')}
+        return response.status_code, body
+
+    def _attribute_tags(self, attribute_id):
+        attribute = send(self.admin, 'GET', 'attributes/view/%d' % attribute_id)['Attribute']
+        return {int(t['id']) for t in attribute.get('Tag', [])}
+
+    def _b_event_state(self):
+        event = send(self.admin, 'GET', 'events/view/%d' % self.b_event)['Event']
+        return event['timestamp'], event['published']
+
+    def setUp(self):
+        have = self._attribute_tags(self.b_attr)
+        if have != {self.tags[1], self.tags[2]}:
+            for tag_id in have:
+                send(self.admin, 'POST', 'attributes/removeTag/%d/%d' % (self.b_attr, tag_id), check_errors=False)
+            self._tag_b()
+        self._tag_a()
+        self.before = self._b_event_state()
+
+    def _tag_a(self):
+        if self.tags[1] not in self._attribute_tags(self.a_attr):
+            send(self.admin, 'POST', 'attributes/addTag/%d/%d' % (self.a_attr, self.tags[1]))
+
+    def test_route_id_with_a_suffix_cannot_redirect_to_the_body_id(self):
+        body = {'Attribute': {'Attribute': {'id': self.b_attr}}}
+        swapped = self._post('attributes/removeTag/%dx/%d' % (self.a_attr, self.tags[1]), body)
+        missing = self._post('attributes/removeTag/2147483646/%d' % self.tags[1], body)
+        self.assertEqual({self.tags[1], self.tags[2]}, self._attribute_tags(self.b_attr))
+        self.assertTrue(swapped == missing or swapped[0] == 404, 'unexpected reply: %s' % (swapped,))
+
+    def test_body_only_request_cannot_redirect_to_the_body_id(self):
+        self._post('attributes/removeTag', {'Attribute': {
+            'attribute': [self.a_attr], 'tag': self.tags[1], 'Attribute': {'id': self.b_attr}}})
+        self.assertEqual({self.tags[1], self.tags[2]}, self._attribute_tags(self.b_attr))
+        self.assertEqual(self.before, self._b_event_state())
+
+    def test_control_removal_by_route_id_body_and_uuid(self):
+        self._post('attributes/removeTag/%d/%d' % (self.a_attr, self.tags[1]))
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by route id failed')
+        self._tag_a()
+        self._post('attributes/removeTag', {'attribute': self.a_attr, 'tag': self.tags[1]})
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by body failed')
+        self._tag_a()
+        self._post('attributes/removeTag/%s/%d' % (self.a_attr_uuid, self.tags[1]))
+        self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by uuid failed')
+
+
+class ExternalAuthKeyMasking(unittest.TestCase):
+    """external_auth_key (usually an SSO name) is shown in clear only to site admins and to the
+    user in a web session; org admins and the user's own API keys get '*****', and neither log
+    engine writes it (or totp) in clear."""
+    MASK = '*****'
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def _add_user(cls, role, **extra):
+        data = {'email': 'regression-%s@test.local' % random(), 'org_id': int(cls.org.id),
+                'role_id': role, 'external_auth_required': 0}
+        data.update(extra)
+        created = send(cls.admin, 'POST', 'admin/users/add', data=data)
+        user = created['User']
+        cls.user_ids.append(int(user['id']))
+        return user
+
+    @classmethod
+    def _add_key(cls, user_id, **extra):
+        data = {'comment': 'regression'}
+        data.update(extra)
+        created = send(cls.admin, 'POST', 'authKeys/add/%s' % user_id, data=data)
+        cls.key_ids.append(int(created['AuthKey']['id']))
+        return PyMISP(url, created['AuthKey']['authkey_raw'])
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user_ids = []
+        cls.key_ids = []
+        try:
+            cls.org = make_org(cls.admin, 'regression sso mask org')
+            cls.marker = 'regr-sso-%s' % random()
+            cls.password = 'Regr-%s-Pw!9x' % random()
+            cls.org_admin = cls._add_user(cls._role('Org Admin'))
+            cls.target = cls._add_user(cls._role('User'), external_auth_key=cls.marker,
+                                       password=cls.password, change_pw=0)
+            cls.uid = int(cls.target['id'])
+            cls.oa_client = cls._add_key(cls.org_admin['id'])
+            cls.ro_client = cls._add_key(cls.uid, read_only=1)
+            cls.rw_client = cls._add_key(cls.uid, read_only=0)
+            stored = send(cls.admin, 'GET', 'admin/users/view/%s' % cls.uid)
+            if stored['User']['external_auth_key'] != cls.marker:
+                raise unittest.SkipTest('external_auth_key was not stored')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in cls.key_ids:
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+        for user_id in cls.user_ids:
+            cls.admin.delete_user(user_id)
+        if cls.org is not None:
+            cls.admin.delete_organisation(cls.org.id)
+
+    def _get(self, api, path):
+        response = api._prepare_request('GET', path)
+        self.assertEqual(200, response.status_code, '%s: %s' % (path, response.text[:200]))
+        return response.text, response.json()
+
+    def test_org_admin_sees_mask(self):
+        text, body = self._get(self.oa_client, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.MASK, body['User']['external_auth_key'])
+        self.assertNotIn(self.marker, text)
+
+    def test_own_api_keys_see_mask(self):
+        for name in ('ro_client', 'rw_client'):
+            text, body = self._get(getattr(self, name), 'users/view/me')
+            self.assertEqual(self.MASK, body['User']['external_auth_key'], name)
+            self.assertNotIn(self.marker, text, name)
+
+    def test_site_admin_sees_key(self):
+        _, body = self._get(self.admin, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.marker, body['User']['external_auth_key'])
+
+    def test_masked_value_posted_back_keeps_key(self):
+        _, body = self._get(self.oa_client, 'admin/users/view/%s' % self.uid)
+        posted = {k: v for k, v in body['User'].items() if k not in ('password', 'totp', 'totp_is_set', 'orgAdmins')}
+        response = self.oa_client._prepare_request('POST', 'admin/users/edit/%s' % self.uid,
+                                                   data={'User': posted})
+        self.assertEqual(200, response.status_code, response.text[:200])
+        self.assertNotIn(self.marker, response.text)
+        _, after = self._get(self.admin, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.marker, after['User']['external_auth_key'])
+
+    def _edit_and_collect(self, rows_fn):
+        new = 'regr-sso-%s' % random()
+        old = self.admin._prepare_request('GET', 'admin/users/view/%s' % self.uid).json()
+        old = old['User']['external_auth_key']
+        send(self.admin, 'POST', 'admin/users/edit/%s' % self.uid,
+             data={'external_auth_key': new})
+        try:
+            rows = rows_fn()
+            blob = json.dumps(rows)
+            self.assertTrue(rows, 'no log rows found for the user')
+            for value in (old, new):
+                self.assertNotIn(value, blob)
+            self.assertIn(self.MASK, blob)
+        finally:
+            send(self.admin, 'POST', 'admin/users/edit/%s' % self.uid,
+                 data={'external_auth_key': self.marker})
+
+    def test_legacy_log_does_not_hold_key(self):
+        def rows():
+            r = self.admin._prepare_request('POST', 'admin/logs/index.json',
+                                            data={'model': 'User', 'model_id': self.uid})
+            self.assertEqual(200, r.status_code, r.text[:200])
+            return [row['Log'] for row in r.json()]
+        self._edit_and_collect(rows)
+
+    def test_audit_log_does_not_hold_key(self):
+        use_setting(type(self), 'MISP.log_new_audit', True)
+
+        def rows():
+            r = self.admin._prepare_request(
+                'GET', 'admin/audit_logs/index/model:User/model_id:%s.json' % self.uid)
+            self.assertEqual(200, r.status_code, r.text[:200])
+            return [row['AuditLog'] for row in r.json()]
+        self._edit_and_collect(rows)
+
+    def test_user_sees_own_key_in_session(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.target['email']
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        response = session.get(url + '/users/view/me.json', allow_redirects=False,
+                               headers={'Accept': 'application/json'})
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+        self.assertEqual(self.marker, response.json()['User']['external_auth_key'])
+
+
+class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
+    """An org admin reads the audit rows of their organisation's actions, but the values of a row
+    (change, model title) only where the record it is about belongs to their organisation. Rows
+    about other organisations' records keep who, when and what but carry no values (redacted),
+    fullChange returns nothing for them and a title filter does not match them. Site admins read
+    everything. The history of an event (eventIndex) treats the event's owning organisation
+    (org_id), not its creator (orgc_id), as its owner.
+    """
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        try:
+            use_setting(cls, 'MISP.log_new_audit', True)
+            cls.host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            user_role = cls._role('User')
+            cls.org_b = make_org(cls.admin, 'regression audit foreign org')
+            cls.created_orgs = [cls.org_b]
+            cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
+            cls.user_b = make_user(cls.admin, cls.org_b.id, user_role)
+            cls.created_users = [cls.org_admin, cls.user_b]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.org_admin.id))
+            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.session = cls._login()
+            cls.secret = 'regression-secret-%s' % random()
+            cls.own = 'regression-own-%s' % random()
+            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+                                                             cls.secret + '-a', 0)
+            cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
+            cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
+            cls._edit_attribute(cls.own_attr, cls.own + '-b')
+            # Owned by the host organisation, created by org B
+            cls.shared_event, _ = cls._event(cls.admin, 'regression-shared-%s' % random(), 3,
+                                             creator={'Orgc': {'uuid': cls.org_b.uuid}})
+            cls.hidden_from_b = cls._add_attribute(cls.shared_event,
+                                                 'regression-owned-%s' % random())
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _login(cls):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.org_admin.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    @classmethod
+    def _event(cls, api, value, distribution, creator=None):
+        event = {'info': 'regression audit foreign %s' % random(), 'distribution': 0,
+                 'threat_level_id': 4, 'analysis': 0,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': value,
+                                'distribution': 0}]}
+        if distribution:
+            event['distribution'] = distribution
+        event.update(creator or {})
+        response = api._prepare_request('POST', 'events/add', data={'Event': event})
+        assert response.status_code == 200, response.text[:300]
+        created = response.json()['Event']
+        cls.event_ids.append(int(created['id']))
+        return int(created['id']), int(created['Attribute'][0]['id'])
+
+    @classmethod
+    def _edit_attribute(cls, attribute_id, value):
+        response = cls.admin._prepare_request('POST', 'attributes/edit/%s' % attribute_id,
+                                              data={'value': value})
+        assert response.status_code == 200, response.text[:300]
+
+    @classmethod
+    def _add_attribute(cls, event_id, value):
+        response = cls.admin._prepare_request(
+            'POST', 'attributes/add/%s' % event_id,
+            data={'type': 'comment', 'category': 'Other', 'value': value, 'distribution': 0})
+        assert response.status_code == 200, response.text[:300]
+        return int(response.json()['Attribute']['id'])
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    def _rows(self, api, query):
+        response = api._prepare_request('GET', 'admin/audit_logs/index/%s.json' % query)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.text, [row['AuditLog'] for row in response.json()]
+
+    def _full_change(self, row_id):
+        response = self.session.get('%s/audit_logs/fullChange/%s' % (url, row_id),
+                                    allow_redirects=False)
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+        return response.text
+
+    def test_foreign_event_rows_carry_no_values(self):
+        text, rows = self._rows(self.oa, 'event_id:%s' % self.foreign_event)
+        self.assertTrue([r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit'])
+        self.assertNotIn(self.secret, text)
+        for row in rows:
+            self.assertTrue(row.get('redacted'), row)
+            self.assertFalse(row['change'])
+            self.assertFalse(row['model_title'])
+            self.assertTrue(row['created'] and row['action'] and row['model'])
+
+    def test_foreign_user_row_carries_no_values(self):
+        text, rows = self._rows(self.oa, 'model:User/model_id:%s' % self.user_b.id)
+        self.assertTrue(rows, 'the creation of the foreign user is not listed')
+        self.assertNotIn(self.user_b.email, text)
+        for row in rows:
+            self.assertTrue(row.get('redacted'), row)
+            self.assertFalse(row['change'])
+            self.assertFalse(row['model_title'])
+
+    def test_own_event_rows_keep_their_values(self):
+        text, rows = self._rows(self.oa, 'event_id:%s' % self.own_event)
+        edits = [r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertTrue(edits)
+        for row in edits:
+            self.assertFalse(row.get('redacted'), row)
+            self.assertIn(self.own + '-b', row['model_title'])
+            self.assertTrue(row['change'])
+
+    def test_site_admin_sees_everything(self):
+        text, rows = self._rows(self.admin, 'event_id:%s' % self.foreign_event)
+        edits = [r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertTrue(edits)
+        for row in edits:
+            self.assertFalse(row.get('redacted'), row)
+            self.assertIn(self.secret + '-b', row['model_title'])
+            self.assertTrue(row['change'])
+
+    def test_title_filter_does_not_find_foreign_values(self):
+        text, rows = self._rows(self.oa, 'model_title:%s' % self.secret)
+        self.assertEqual([], rows)
+        text, rows = self._rows(self.oa, 'model_title:%s' % self.own)
+        self.assertTrue(rows, 'the own value is not found')
+        text, rows = self._rows(self.admin, 'model_title:%s' % self.secret)
+        self.assertTrue(rows, 'the site admin does not find the foreign value')
+
+    def test_full_change_is_empty_for_foreign_rows(self):
+        _, foreign = self._rows(self.admin, 'event_id:%s' % self.foreign_event)
+        _, own = self._rows(self.admin, 'event_id:%s' % self.own_event)
+        foreign_edit = [r for r in foreign if r['model'] == 'Attribute' and r['action'] == 'edit']
+        own_edit = [r for r in own if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertNotIn(self.secret, self._full_change(foreign_edit[0]['id']))
+        self.assertIn(self.own, self._full_change(own_edit[0]['id']))
+
+    def test_event_history_belongs_to_the_owning_organisation(self):
+        # The event is owned by the host organisation and created by org B; the attribute is
+        # private to the owner, so org B's history of it must not list its rows.
+        def about_attribute(api):
+            response = api._prepare_request('GET', 'audit_logs/eventIndex/%s.json' % self.shared_event)
+            self.assertEqual(200, response.status_code, response.text[:300])
+            return [r for r in (row['AuditLog'] for row in response.json())
+                    if r['model'] == 'Attribute' and int(r['model_id']) == self.hidden_from_b]
+        self.assertTrue(about_attribute(self.oa), 'the owning organisation sees no row')
+        self.assertEqual([], about_attribute(PyMISP(url, self.user_b.authkey)))
+
+
+class LogIndexOrgAdminForeignTargets(unittest.TestCase):
+    """The legacy log index follows the same rule as the audit log: an org admin keeps the values
+    of a row (title, change, description) only where the record it is about belongs to their
+    organisation. Other rows keep who, when and what, with Model (id) as title; title and change
+    filters do not match them. Own rows are intact and site admins see everything.
+    """
+
+    _role = classmethod(AuditIndexOrgAdminForeignTargets._role.__func__)
+    _event = classmethod(AuditIndexOrgAdminForeignTargets._event.__func__)
+    _edit_attribute = classmethod(AuditIndexOrgAdminForeignTargets._edit_attribute.__func__)
+    tearDownClass = classmethod(AuditIndexOrgAdminForeignTargets.tearDownClass.__func__)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        try:
+            use_setting(cls, 'MISP.log_new_audit', False)
+            cls.host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            cls.org_b = make_org(cls.admin, 'regression log foreign org')
+            cls.created_orgs = [cls.org_b]
+            cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
+            cls.user_b = make_user(cls.admin, cls.org_b.id, cls._role('User'))
+            cls.created_users = [cls.org_admin, cls.user_b]
+            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.secret = 'regression-secret-%s' % random()
+            cls.own = 'regression-own-%s' % random()
+            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+                                                             cls.secret + '-a', 0)
+            cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
+            cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
+            cls._edit_attribute(cls.own_attr, cls.own + '-b')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    def _rows(self, api, **filters):
+        response = api._prepare_request('POST', 'admin/logs/index.json', data=filters)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.text, [row['Log'] for row in response.json()]
+
+    def test_foreign_rows_carry_no_values(self):
+        text, rows = self._rows(self.oa, model='Attribute', model_id=self.foreign_attr)
+        self.assertEqual({'edit'}, {r['action'] for r in rows})
+        self.assertNotIn(self.secret, text)
+        for row in rows:
+            self.assertEqual('Attribute (%s)' % self.foreign_attr, row['title'])
+            self.assertFalse(row['change'])
+            self.assertFalse(row['description'])
+            self.assertTrue(row['created'] and row['email'])
+
+    def test_foreign_user_row_carries_no_values(self):
+        text, rows = self._rows(self.oa, model='User', model_id=self.user_b.id)
+        self.assertTrue(rows, 'the creation of the foreign user is not listed')
+        self.assertNotIn(self.user_b.email, text)
+        for row in rows:
+            self.assertEqual('User (%s)' % self.user_b.id, row['title'])
+            self.assertFalse(row['change'])
+            self.assertFalse(row['description'])
+
+    def test_own_rows_keep_their_values(self):
+        text, rows = self._rows(self.oa, model='Attribute', model_id=self.own_attr)
+        self.assertEqual({'add', 'edit'}, {r['action'] for r in rows})
+        for row in rows:
+            self.assertIn(self.own, row['title'])
+            self.assertIn(self.own, row['change'])
+            self.assertTrue(row['description'])
+
+    def test_site_admin_sees_everything(self):
+        text, rows = self._rows(self.admin, model='Attribute', model_id=self.foreign_attr)
+        self.assertEqual({'add', 'edit'}, {r['action'] for r in rows})
+        for row in rows:
+            self.assertIn(self.secret, row['title'])
+            self.assertIn(self.secret, row['change'])
+
+    def test_value_filters_do_not_find_foreign_rows(self):
+        for column in ('title', 'change'):
+            text, rows = self._rows(self.oa, **{column: '%' + self.secret + '%'})
+            self.assertEqual([], rows, column)
+            text, rows = self._rows(self.oa, **{column: '%' + self.own + '%'})
+            self.assertTrue(rows, 'own value not found by %s' % column)
+            text, rows = self._rows(self.admin, **{column: '%' + self.secret + '%'})
+            self.assertTrue(rows, 'site admin does not find the foreign value by %s' % column)
 
 
 if __name__ == '__main__':
