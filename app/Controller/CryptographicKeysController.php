@@ -39,6 +39,7 @@ class CryptographicKeysController extends AppController
         if (empty($existingEvent)) {
             throw new MethodNotAllowedException(__('Invalid Event.'));
         }
+        $parent_id = (int)$existingEvent['Event']['id'];
         // A sync user's own key on a protected event would let it sign edits.
         $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
         $params = [

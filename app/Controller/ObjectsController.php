@@ -51,6 +51,7 @@ class ObjectsController extends AppController
         if (!$this->__canModifyEvent($event)) {
             throw new ForbiddenException(__('You do not have permission to do that.'));
         }
+        $event_id = $event['Event']['id'];
         $sharing_groups = array();
         if ($this->request->data['Object']['distribution'] == 4) {
             $sharing_groups[$this->request->data['Object']['sharing_group_id']] = false;

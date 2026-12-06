@@ -7984,5 +7984,224 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
         json.loads(match.group(1))
 
 
+class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
+    """A uuid that authorised the caller's own record never reaches another record's id.
+
+    MySQL casts a digit-led uuid such as 00000042-... to the integer 42 when it is compared with
+    an id column. removeTag, saveFreeText, galaxy cluster detach, attributes/edit and the key add
+    authorised a record named by uuid and then queried with the raw input, so a user who created
+    an event or attribute under such a uuid acted on, or read, record 42 of another organisation.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.tag_ids = []
+        cls.gnupg_homes = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            org_a = make_org(cls.admin, 'regression digit uuid caller org')
+            org_b = make_org(cls.admin, 'regression digit uuid victim org')
+            cls.created_orgs = [org_a, org_b]
+            user_a = make_user(cls.admin, org_a.id, role)
+            user_b = make_user(cls.admin, org_b.id, role)
+            cls.created_users = [user_a, user_b]
+            cls.user_a = user_a
+            cls.a = PyMISP(url, user_a.authkey)
+            cls.a.global_pythonify = False
+            b = PyMISP(url, user_b.authkey)
+            b.global_pythonify = False
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, user_a.id))
+            token = random()
+            cls.tags = {}
+            for i in range(1, 4):
+                made = send(cls.admin, 'POST', 'tags/add',
+                            data={'name': 'regression-digit-%s-t%d' % (token, i)})
+                cls.tags[i] = int(made['Tag']['id'])
+                cls.tag_ids.append(cls.tags[i])
+            cls.tag_names = {i: 'regression-digit-%s-t%d' % (token, i) for i in cls.tags}
+            clusters = send(cls.admin, 'POST', 'galaxy_clusters/restSearch',
+                            data={'limit': 1, 'returnFormat': 'json'})
+            found = clusters.get('response', []) if isinstance(clusters, dict) else clusters
+            if not found:
+                raise unittest.SkipTest('no galaxy cluster on the instance')
+            cls.cluster_id = int(found[0]['GalaxyCluster']['id'])
+            cls.cluster_tag_name = found[0]['GalaxyCluster']['tag_name']
+            cls.w_value = 'victim-%s.example.com' % token
+            made = send(b, 'POST', 'events/add', data={
+                'info': 'regression digit uuid victim %s' % token, 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'value': cls.w_value, 'distribution': 5}]})['Event']
+            cls.v_id = int(made['id'])
+            cls.v_uuid = made['uuid']
+            cls.w_id = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.v_id)
+            cls.event_uuids.append(cls.v_uuid)
+            send(cls.admin, 'POST', 'attributes/addTag/%d/%d' % (cls.w_id, cls.tags[1]))
+            send(cls.admin, 'POST', 'events/addTag/%d/%d' % (cls.v_id, cls.tags[2]))
+            send(cls.admin, 'POST', 'galaxies/attachCluster/%d/event' % cls.v_id,
+                 data={'Galaxy': {'target_id': cls.cluster_id}})
+            cls.cluster_tag = cls._tag_id_on_event(cls.v_id, cls.cluster_tag_name)
+            cls.x_uuid = '%08d-1111-4222-8333-%012x' % (cls.v_id, int(uuidlib.uuid4().int % (1 << 48)))
+            cls.a_uuid = '%08d-1111-4222-8333-%012x' % (cls.w_id, int(uuidlib.uuid4().int % (1 << 48)))
+            cls.a_value = 'caller-%s.example.com' % token
+            made = send(cls.a, 'POST', 'events/add', data={
+                'uuid': cls.x_uuid, 'info': 'regression digit uuid caller %s' % token,
+                'distribution': 0,
+                'Attribute': [{'uuid': cls.a_uuid, 'type': 'domain', 'value': cls.a_value,
+                               'distribution': 5}]})['Event']
+            cls.x_id = int(made['id'])
+            cls.a_attr_id = int(made['Attribute'][0]['id'])
+            cls.event_ids.append(cls.x_id)
+            cls.event_uuids.append(cls.x_uuid)
+            assert cls.x_uuid == made['uuid'] and cls.a_uuid == made['Attribute'][0]['uuid']
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        for tag_id in getattr(cls, 'tag_ids', []):
+            send(cls.admin, 'POST', 'tags/delete/%d' % tag_id, check_errors=False)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _tag_id_on_event(cls, event_id, name):
+        event = send(cls.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        for tag in event.get('Tag', []):
+            if tag['name'] == name:
+                return int(tag['id'])
+        raise AssertionError('tag %s is not on event %d' % (name, event_id))
+
+    @classmethod
+    def _victim_state(cls):
+        event = send(cls.admin, 'GET', 'events/view/%d' % cls.v_id)['Event']
+        attribute = [a for a in event['Attribute'] if int(a['id']) == cls.w_id][0]
+        return {'event_tags': sorted(int(t['id']) for t in event.get('Tag', [])),
+                'attribute_tags': sorted(int(t['id']) for t in attribute.get('Tag', [])),
+                'timestamp': event['timestamp'], 'published': event['published'],
+                'attributes': len(event['Attribute']),
+                'keys': len(event.get('CryptographicKey', []))}
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+
+    def _post(self, path, data=None):
+        response = self.a._prepare_request('POST', path, data=data if data is not None else {})
+        try:
+            body = response.json()
+        except ValueError:
+            body = response.text[:200]
+        if isinstance(body, dict):
+            body = {k: body.get(k) for k in ('saved', 'success', 'errors', 'message', 'name')}
+        return response.status_code, body
+
+    def _remove_tag(self, ref, tag_id):
+        # A uuid in the route is only honoured when the body names the event too.
+        return self._post('events/removeTag/%s/%d' % (ref, tag_id),
+                          {'Event': {'Event': {'id': str(ref)}}})
+
+    def _event_tags(self, event_id):
+        event = send(self.admin, 'GET', 'events/view/%d' % event_id)['Event']
+        return {int(t['id']) for t in event.get('Tag', [])}
+
+    def setUp(self):
+        # Put back whatever an earlier (failing) test took off the hidden event.
+        event = send(self.admin, 'GET', 'events/view/%d' % self.v_id)['Event']
+        have = {int(t['id']) for t in event.get('Tag', [])}
+        if self.tags[2] not in have:
+            send(self.admin, 'POST', 'events/addTag/%d/%d' % (self.v_id, self.tags[2]))
+        if self.cluster_tag not in have:
+            send(self.admin, 'POST', 'galaxies/attachCluster/%d/event' % self.v_id,
+                 data={'Galaxy': {'target_id': self.cluster_id}})
+        attribute = [a for a in event['Attribute'] if int(a['id']) == self.w_id][0]
+        if self.tags[1] not in {int(t['id']) for t in attribute.get('Tag', [])}:
+            send(self.admin, 'POST', 'attributes/addTag/%d/%d' % (self.w_id, self.tags[1]))
+        self.before = self._victim_state()
+
+    def assertVictimUnchanged(self):
+        self.assertEqual(self.before, self._victim_state(), 'the hidden event or attribute changed')
+
+    def _tag_x(self, tag_id):
+        send(self.admin, 'POST', 'events/addTag/%d/%d' % (self.x_id, tag_id))
+
+    def test_remove_tag_by_uuid_leaves_the_hidden_event_alone(self):
+        present = self._remove_tag(self.x_uuid, self.tags[2])
+        absent = self._remove_tag(self.x_uuid, self.tags[3])
+        self.assertEqual(present, absent, 'removeTag tells whether the hidden event has the tag')
+        self.assertVictimUnchanged()
+
+    def test_detach_by_uuid_leaves_the_hidden_event_alone(self):
+        present = self._post('galaxy_clusters/detach/%s/event/%d' % (self.x_uuid, self.cluster_tag))
+        absent = self._post('galaxy_clusters/detach/%s/event/%d' % (self.x_uuid, self.tags[3]))
+        self.assertEqual(present, absent, 'detach tells whether the hidden event has the cluster')
+        self.assertVictimUnchanged()
+
+    def test_save_free_text_by_uuid_leaves_the_hidden_event_alone(self):
+        sent = self._post('events/saveFreeText/%s' % self.x_uuid, {'Attribute': {
+            'JsonObject': json.dumps([{'type': 'domain', 'value': self.w_value,
+                                       'remove_tags': [self.tag_names[1]]}]),
+            'default_comment': ''}})
+        self.assertEqual(self.before, self._victim_state(), 'saveFreeText changed the hidden event: %s' % (sent,))
+
+    def test_key_add_by_uuid_puts_no_key_on_the_hidden_event(self):
+        pgp = self._make_pgp_key()
+        if not pgp:
+            self.skipTest('no gpg to make a key with')
+        self._post('cryptographicKeys/add/Event/%s' % self.x_uuid,
+                   {'CryptographicKey': {'type': 'pgp', 'key_data': pgp['pub']}})
+        self.assertVictimUnchanged()
+
+    def test_attribute_edit_form_by_uuid_shows_the_callers_attribute(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.user_a.email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        page = session.get('%s/attributes/edit/%s' % (url, self.a_uuid), allow_redirects=False)
+        self.assertEqual(200, page.status_code, 'the edit form did not render: %s' % page.status_code)
+        self.assertNotIn(self.w_value, page.text, 'the form shows the hidden attribute')
+        self.assertIn(self.a_value, page.text, 'the form does not show the caller\'s attribute')
+
+    def test_control_event_tag_and_cluster_removal_still_work(self):
+        for ref in (str(self.x_id), self.x_uuid):
+            self._tag_x(self.tags[2])
+            self.assertIn(self.tags[2], self._event_tags(self.x_id))
+            self._remove_tag(ref, self.tags[2])
+            self.assertNotIn(self.tags[2], self._event_tags(self.x_id),
+                             'removeTag by %s no longer removes the tag' % ref)
+            send(self.admin, 'POST', 'galaxies/attachCluster/%d/event' % self.x_id,
+                 data={'Galaxy': {'target_id': self.cluster_id}})
+            self.assertIn(self.cluster_tag, self._event_tags(self.x_id))
+            self._post('galaxy_clusters/detach/%s/event/%d' % (ref, self.cluster_tag))
+            self.assertNotIn(self.cluster_tag, self._event_tags(self.x_id),
+                             'detach by %s no longer removes the cluster' % ref)
+        self.assertVictimUnchanged()
+
+
 if __name__ == '__main__':
     unittest.main()

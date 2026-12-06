@@ -10389,6 +10389,10 @@ class Event extends AppModel
      */
     public function processFreeTextData(array $user, $attributes, $id, $default_comment = '', $proposals = false, $adhereToWarninglists = false, $jobId = false, $returnRawResults = false)
     {
+        // Callers authorise the event first and pass its id; a uuid here would be cast by MySQL.
+        if (!is_int($id) && !ctype_digit((string)$id)) {
+            throw new InvalidArgumentException('Invalid event id.');
+        }
         $event = $this->find('first', array(
             'conditions' => array('id' => $id),
             'recursive' => -1,

@@ -1084,6 +1084,7 @@ class AttributesController extends AppController
             throw new NotFoundException(__('Invalid attribute'));
         }
         $this->MispAttribute->id = $attribute['Attribute']['id'];
+        $id = $attribute['Attribute']['id'];
         if (!$this->__canModifyEvent($attribute)) {
             $message = __('You do not have permission to do that.');
             if ($this->_isRest()) {

@@ -6835,6 +6835,8 @@ class EventsController extends AppController
             if (empty($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid event.')), 'status'=>200, 'type' => 'json'));
             }
+            // A uuid was authorised: MySQL would cast a digit-led one to another event's id.
+            $id = (int)$event['Event']['id'];
             $eventTag = $this->Event->EventTag->find('first', array(
                 'conditions' => array(
                     'event_id' => $id,
@@ -7017,6 +7019,7 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        $id = (int)$event['Event']['id'];
 
         $this->Event->insertLock($this->Auth->user(), $id);
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
