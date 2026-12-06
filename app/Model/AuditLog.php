@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 /**
  * @property Event $Event
@@ -230,6 +231,14 @@ class AuditLog extends AppModel
             $auditLog['model_title'] = mb_substr($auditLog['model_title'], 0, 252) . '...';
         }
 
+        if (isset($auditLog['change'])) {
+            foreach (LogRedactionTool::SECRET_FIELDS as $field) {
+                if (isset($auditLog['change'][$field])) {
+                    $auditLog['change'][$field] = LogRedactionTool::MASK;
+                }
+            }
+        }
+
         $this->logData($this->data);
 
         if (isset($auditLog['ip'])) {
@@ -237,12 +246,6 @@ class AuditLog extends AppModel
         }
 
         if (isset($auditLog['change'])) {
-            $sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-            foreach ($sanitiseFields as $field) {
-                if (isset($auditLog['change'][$field])) {
-                    $auditLog['change'][$field] = '***';
-                }
-            }
             $auditLog['change'] = $this->encodeChange($auditLog['change']);
             if (strlen($auditLog['change']) > self::CHANGE_MAX_SIZE) {
                 // Change is too big to save in database, skipping

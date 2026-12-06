@@ -222,7 +222,7 @@ class ApiKeyFormSecurityExemptionTest extends TestCase
     {
         $source = file_get_contents(__DIR__ . '/../Controller/UsersController.php');
         $this->assertStringNotContainsString("header('Authorization')", $source);
-        $this->assertSame(3, substr_count($source, '$this->_authenticatedByKey()'));
+        $this->assertSame(4, substr_count($source, '$this->_authenticatedByKey()'));
         $pwChange = substr($source, strpos($source, 'private function __pw_change('));
         $pwChange = substr($pwChange, 0, strpos($pwChange, "\n    }\n"));
         $this->assertStringNotContainsString('else if (!$this->_isRest())', $pwChange);

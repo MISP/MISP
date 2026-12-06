@@ -103,7 +103,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         } else {
-            $this->set('user', $user);
+            $this->set('user', $this->__maskExternalAuthKey($user));
             $this->set('admin_view', false);
             $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
         }
@@ -124,6 +124,7 @@ class UsersController extends AppController
         }
         $user['User']['password'] = '*****';
         $user['User']['totp'] = '*****';
+        $user = $this->__maskExternalAuthKey($user);
         $temp = [];
         $objectsToInclude = array('User', 'Role', 'UserSetting', 'Organisation', 'Server');
         foreach ($objectsToInclude as $objectToInclude) {
@@ -132,6 +133,51 @@ class UsersController extends AppController
             }
         }
         return $temp;
+    }
+
+    /**
+     * external_auth_key is usually an SSO name: shown to site admins and to its
+     * user in a session, masked for org admins and for the user's own API keys.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayReadExternalAuthKey(array $user)
+    {
+        if ($this->_isSiteAdmin()) {
+            return true;
+        }
+        return isset($user['User']['id']) &&
+            (int)$user['User']['id'] === (int)$this->Auth->user('id') &&
+            !$this->_authenticatedByKey();
+    }
+
+    /**
+     * @param array $user
+     * @return array
+     */
+    private function __maskExternalAuthKey(array $user)
+    {
+        if (!empty($user['User']['external_auth_key']) && !$this->__mayReadExternalAuthKey($user)) {
+            $user['User']['external_auth_key'] = '*****';
+        }
+        return $user;
+    }
+
+    /**
+     * A masked key posted back, or the form's empty field for a masked key, keeps the stored one.
+     *
+     * @param array $data
+     * @param bool $mayRead
+     * @return array
+     */
+    private function __keepUnchangedExternalAuthKey(array $data, $mayRead)
+    {
+        $key = $data['User']['external_auth_key'] ?? null;
+        if ($key === '*****' || ($key === '' && !$mayRead && !$this->_isRest())) {
+            unset($data['User']['external_auth_key']);
+        }
+        return $data;
     }
 
     public function request_API()
@@ -743,7 +789,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         }
-        $this->set('user', $user);
+        $this->set('user', $this->__maskExternalAuthKey($user));
 
         if (!empty($user['User']['invited_by'])) {
             $invitedBy = $this->User->find('first', [
@@ -924,6 +970,7 @@ class UsersController extends AppController
                             if (!empty(Configure::read('Security.advanced_authkeys'))) {
                                 $user['User']['authkey'] = $newKey;
                             }
+                            $user = $this->__maskExternalAuthKey($user);
                             return $this->RestResponse->viewData($user, $this->response->type());
                         } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
                             // Overmind add modal: signal success so the JS closes the
@@ -1035,6 +1082,8 @@ class UsersController extends AppController
         $roles = $this->User->Role->find('list', $params);
         $syncRoles = $this->User->Role->find('list', array('conditions' => array('perm_sync' => 1), 'recursive' => -1));
         $this->set('currentId', $id);
+        $mayReadExternalAuthKey = $this->__mayReadExternalAuthKey($userToEdit);
+        $this->set('externalAuthKeyMasked', !$mayReadExternalAuthKey && !empty($userToEdit['User']['external_auth_key']));
         if ($this->request->is('post') || $this->request->is('put')) {
             if (!isset($this->request->data['User'])) {
                 $this->request->data = array('User' => $this->request->data);
@@ -1106,6 +1155,7 @@ class UsersController extends AppController
             }
             if (!$abortPost) {
                 $this->request->data['User']['id'] = $id;
+                $this->request->data = $this->__keepUnchangedExternalAuthKey($this->request->data, $mayReadExternalAuthKey);
                 if (!isset($this->request->data['User']['email'])) {
                     $this->request->data['User']['email'] = $userToEdit['User']['email'];
                 }
@@ -1225,6 +1275,7 @@ class UsersController extends AppController
                         if (!empty(Configure::read('Security.advanced_authkeys'))) {
                             unset($user['User']['authkey']);
                         }
+                        $user = $this->__maskExternalAuthKey($user);
                         return $this->RestResponse->viewData($user, $this->response->type());
                     } elseif ($isOvermindAjax) {
                         $this->Flash->success(__('The user has been saved'));
@@ -1258,6 +1309,9 @@ class UsersController extends AppController
                 $this->redirect(array('controller' => 'users', 'action' => 'index', 'admin' => true));
             }
             $this->request->data = $userToEdit;
+            if (!$mayReadExternalAuthKey) {
+                $this->request->data['User']['external_auth_key'] = '';
+            }
             if ($this->request->is('ajax') && $this->theme === 'Overmind') {
                 // Body-only fragment for the Overmind "Edit user" modal.
                 $this->layout = false;

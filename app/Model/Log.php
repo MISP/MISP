@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 class Log extends AppModel
 {
@@ -175,10 +176,8 @@ class Log extends AppModel
             if (is_array($this->data['Log']['change'])) {
                 $output = [];
                 foreach ($this->data['Log']['change'] as $field => $values) {
-                    $sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-                    $isSecret = in_array($field, $sanitiseFields) || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                    if ($isSecret) {
-                        $oldValue = $newValue = "*****";
+                    if (LogRedactionTool::isSecret($this->data['Log']['model'] ?? '', $field)) {
+                        $oldValue = $newValue = LogRedactionTool::MASK;
                     } else {
                         list($oldValue, $newValue) = $values;
                     }
@@ -302,9 +301,8 @@ class Log extends AppModel
         if (is_array($change)) {
             $output = [];
             foreach ($change as $field => $values) {
-                $isSecret = str_contains($field, 'password') || $field === 'api_key' || $field === 'headers' || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                if ($isSecret) {
-                    $oldValue = $newValue = "*****";
+                if (str_contains($field, 'password') || LogRedactionTool::isSecret($model, $field)) {
+                    $oldValue = $newValue = LogRedactionTool::MASK;
                 } else {
                     list($oldValue, $newValue) = $values;
                 }

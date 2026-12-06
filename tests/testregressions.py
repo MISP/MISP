@@ -8332,5 +8332,157 @@ class AttributeRemoveTagTouchesOnlyTheAuthorisedAttribute(unittest.TestCase):
         self.assertNotIn(self.tags[1], self._attribute_tags(self.a_attr), 'removal by uuid failed')
 
 
+class ExternalAuthKeyMasking(unittest.TestCase):
+    """external_auth_key (usually an SSO name) is shown in clear only to site admins and to the
+    user in a web session; org admins and the user's own API keys get '*****', and neither log
+    engine writes it (or totp) in clear."""
+    MASK = '*****'
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def _add_user(cls, role, **extra):
+        data = {'email': 'regression-%s@test.local' % random(), 'org_id': int(cls.org.id),
+                'role_id': role, 'external_auth_required': 0}
+        data.update(extra)
+        created = send(cls.admin, 'POST', 'admin/users/add', data=data)
+        user = created['User']
+        cls.user_ids.append(int(user['id']))
+        return user
+
+    @classmethod
+    def _add_key(cls, user_id, **extra):
+        data = {'comment': 'regression'}
+        data.update(extra)
+        created = send(cls.admin, 'POST', 'authKeys/add/%s' % user_id, data=data)
+        cls.key_ids.append(int(created['AuthKey']['id']))
+        return PyMISP(url, created['AuthKey']['authkey_raw'])
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user_ids = []
+        cls.key_ids = []
+        try:
+            cls.org = make_org(cls.admin, 'regression sso mask org')
+            cls.marker = 'regr-sso-%s' % random()
+            cls.password = 'Regr-%s-Pw!9x' % random()
+            cls.org_admin = cls._add_user(cls._role('Org Admin'))
+            cls.target = cls._add_user(cls._role('User'), external_auth_key=cls.marker,
+                                       password=cls.password, change_pw=0)
+            cls.uid = int(cls.target['id'])
+            cls.oa_client = cls._add_key(cls.org_admin['id'])
+            cls.ro_client = cls._add_key(cls.uid, read_only=1)
+            cls.rw_client = cls._add_key(cls.uid, read_only=0)
+            stored = send(cls.admin, 'GET', 'admin/users/view/%s' % cls.uid)
+            if stored['User']['external_auth_key'] != cls.marker:
+                raise unittest.SkipTest('external_auth_key was not stored')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in cls.key_ids:
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+        for user_id in cls.user_ids:
+            cls.admin.delete_user(user_id)
+        if cls.org is not None:
+            cls.admin.delete_organisation(cls.org.id)
+
+    def _get(self, api, path):
+        response = api._prepare_request('GET', path)
+        self.assertEqual(200, response.status_code, '%s: %s' % (path, response.text[:200]))
+        return response.text, response.json()
+
+    def test_org_admin_sees_mask(self):
+        text, body = self._get(self.oa_client, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.MASK, body['User']['external_auth_key'])
+        self.assertNotIn(self.marker, text)
+
+    def test_own_api_keys_see_mask(self):
+        for name in ('ro_client', 'rw_client'):
+            text, body = self._get(getattr(self, name), 'users/view/me')
+            self.assertEqual(self.MASK, body['User']['external_auth_key'], name)
+            self.assertNotIn(self.marker, text, name)
+
+    def test_site_admin_sees_key(self):
+        _, body = self._get(self.admin, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.marker, body['User']['external_auth_key'])
+
+    def test_masked_value_posted_back_keeps_key(self):
+        _, body = self._get(self.oa_client, 'admin/users/view/%s' % self.uid)
+        posted = {k: v for k, v in body['User'].items() if k not in ('password', 'totp', 'totp_is_set', 'orgAdmins')}
+        response = self.oa_client._prepare_request('POST', 'admin/users/edit/%s' % self.uid,
+                                                   data={'User': posted})
+        self.assertEqual(200, response.status_code, response.text[:200])
+        self.assertNotIn(self.marker, response.text)
+        _, after = self._get(self.admin, 'admin/users/view/%s' % self.uid)
+        self.assertEqual(self.marker, after['User']['external_auth_key'])
+
+    def _edit_and_collect(self, rows_fn):
+        new = 'regr-sso-%s' % random()
+        old = self.admin._prepare_request('GET', 'admin/users/view/%s' % self.uid).json()
+        old = old['User']['external_auth_key']
+        send(self.admin, 'POST', 'admin/users/edit/%s' % self.uid,
+             data={'external_auth_key': new})
+        try:
+            rows = rows_fn()
+            blob = json.dumps(rows)
+            self.assertTrue(rows, 'no log rows found for the user')
+            for value in (old, new):
+                self.assertNotIn(value, blob)
+            self.assertIn(self.MASK, blob)
+        finally:
+            send(self.admin, 'POST', 'admin/users/edit/%s' % self.uid,
+                 data={'external_auth_key': self.marker})
+
+    def test_legacy_log_does_not_hold_key(self):
+        def rows():
+            r = self.admin._prepare_request('POST', 'admin/logs/index.json',
+                                            data={'model': 'User', 'model_id': self.uid})
+            self.assertEqual(200, r.status_code, r.text[:200])
+            return [row['Log'] for row in r.json()]
+        self._edit_and_collect(rows)
+
+    def test_audit_log_does_not_hold_key(self):
+        use_setting(type(self), 'MISP.log_new_audit', True)
+
+        def rows():
+            r = self.admin._prepare_request(
+                'GET', 'admin/audit_logs/index/model:User/model_id:%s.json' % self.uid)
+            self.assertEqual(200, r.status_code, r.text[:200])
+            return [row['AuditLog'] for row in r.json()]
+        self._edit_and_collect(rows)
+
+    def test_user_sees_own_key_in_session(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.target['email']
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        response = session.get(url + '/users/view/me.json', allow_redirects=False,
+                               headers={'Accept': 'application/json'})
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+        self.assertEqual(self.marker, response.json()['User']['external_auth_key'])
+
+
 if __name__ == '__main__':
     unittest.main()
