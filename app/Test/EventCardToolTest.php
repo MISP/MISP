@@ -7,13 +7,6 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        return vsprintf($singular, array_slice($arguments, 1));
-    }
-}
 require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueLabelPriority.php';
 require_once __DIR__ . '/../Lib/Tools/GalaxyCategory.php';

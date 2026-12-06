@@ -36,13 +36,7 @@ if (!defined('APP')) {
 if (!defined('DS')) {
     define('DS', DIRECTORY_SEPARATOR);
 }
-if (!function_exists('__')) {
-    function __($s)
-    {
-        $args = func_get_args();
-        return count($args) > 1 ? vsprintf($s, array_slice($args, 1)) : $s;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Lib/Tools/EventTemplateDependencyMissingException.php';
 require_once __DIR__ . '/../Lib/Tools/EventTemplateDependencies.php';

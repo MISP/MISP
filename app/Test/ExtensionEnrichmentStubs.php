@@ -49,12 +49,6 @@ if (!class_exists('ClassRegistry', false)) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return empty($args) ? $text : vsprintf($text, $args);
-    }
-}
 require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/DistributionLevel.php';
 require_once __DIR__ . '/../Model/Event.php';

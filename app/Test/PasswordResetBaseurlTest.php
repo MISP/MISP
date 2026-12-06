@@ -81,12 +81,7 @@ if (!class_exists('RandomTool', false)) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($singular)
-    {
-        return $singular;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Model/User.php';
 

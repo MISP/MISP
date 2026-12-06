@@ -1,12 +1,7 @@
 <?php
 // Loaded from CRUDComponentEditTest::setUp(), which runs each test in its own process.
 
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        return vsprintf($singular, array_slice(func_get_args(), 1));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 class Component
 {

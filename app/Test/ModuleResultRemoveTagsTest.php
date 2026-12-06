@@ -40,12 +40,6 @@ if (!class_exists('ComplexTypeTool', false)) {
     {
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
 require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Model/Module.php';

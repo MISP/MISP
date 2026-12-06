@@ -1,11 +1,5 @@
 <?php
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = array_slice(func_get_args(), 1);
-        return $arguments ? vsprintf($singular, $arguments) : $singular;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/MispQL/MispQLCompiler.php';
 require_once __DIR__ . '/../Lib/Tools/MispQL/MispQLRows.php';
 

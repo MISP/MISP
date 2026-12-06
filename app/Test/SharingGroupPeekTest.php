@@ -1,11 +1,4 @@
 <?php
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        return count($arguments) > 1 ? vsprintf($singular, array_slice($arguments, 1)) : $singular;
-    }
-}
 require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/SharingGroupPeek.php';
 

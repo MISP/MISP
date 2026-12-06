@@ -3,13 +3,7 @@ require_once __DIR__ . '/../Lib/Tools/GalaxyElementInput.php';
 
 use PHPUnit\Framework\TestCase;
 
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $args = array_slice(func_get_args(), 1);
-        return $args ? vsprintf($singular, $args) : $singular;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 class GalaxyElementInputTest extends TestCase
 {

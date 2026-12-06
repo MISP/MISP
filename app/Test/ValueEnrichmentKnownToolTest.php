@@ -15,14 +15,6 @@ if (!class_exists('App', false)) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $args = func_get_args();
-        array_shift($args);
-        return $args ? vsprintf($singular, $args) : $singular;
-    }
-}
 require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueUrlTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueFindingsTool.php';
