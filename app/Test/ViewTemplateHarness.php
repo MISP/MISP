@@ -115,6 +115,26 @@ class ViewTemplateHarness
         return '';
     }
 
+    /** @var array what the template passed to set() */
+    public $vars = array();
+
+    public function set($name, $value = null)
+    {
+        $this->vars[$name] = $value;
+    }
+
+    public function append($name, $value = null)
+    {
+    }
+
+    public function start($name)
+    {
+    }
+
+    public function end()
+    {
+    }
+
     public function fetch($name)
     {
         return '';

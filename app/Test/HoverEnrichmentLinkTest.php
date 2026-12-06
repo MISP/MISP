@@ -11,7 +11,6 @@ require_once __DIR__ . '/ViewTemplateHarness.php';
 class HoverEnrichmentLinkTest extends TestCase
 {
     const TEMPLATES = [
-        'Default' => 'Attributes/ajax/hover_enrichment.ctp',
         'Overmind' => 'Themed/Overmind/Attributes/ajax/hover_enrichment.ctp',
     ];
 

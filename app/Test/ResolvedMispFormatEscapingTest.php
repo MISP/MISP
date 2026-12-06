@@ -44,20 +44,27 @@ class ResolvedMispFormatEscapingTest extends TestCase
 
     public function testObjectReferencesEscapeWhatTheyPointTo()
     {
-        $html = (new ViewTemplateHarness())->render('Events/resolved_misp_format.ctp', [
+        $html = (new ViewTemplateHarness())->render('Themed/Overmind/Events/resolved_misp_format.ctp', [
             'title' => 'Merge',
+            'type' => 'Import',
+            'backPath' => '/events/importModule',
             'event' => $this->event(),
             'baseurl' => '',
             'importComment' => '',
             'distributions' => [0 => 'Your organisation only'],
             'sgs' => [],
         ]);
-        $references = substr($html, strpos($html, 'class="ObjectReference"'));
+        // The page shows no reference listing: references travel in data-references
         $this->assertStringContainsString(
-            '<span class="ReferencedUUID">' . self::TARGET . '</span> (' . h(self::FOREIGN) . ': ' . h(self::FOREIGN) . ')',
-            $references
+            'data-references="' . h(json_encode([
+                ['referenced_uuid' => self::TARGET, 'relationship_type' => 'related-to'],
+                ['referenced_uuid' => self::FOREIGN, 'relationship_type' => 'related-to'],
+            ])) . '"',
+            $html
         );
-        $this->assertStringContainsString('<span class="ReferencedUUID">' . h(self::FOREIGN) . '</span>', $references);
+        $this->assertStringContainsString('data-name="' . h(self::FOREIGN) . '"', $html);
+        $this->assertStringContainsString('data-meta-category="' . h(self::FOREIGN) . '"', $html);
         $this->assertStringNotContainsString('<i>', $html);
+        $this->assertStringNotContainsString("x'", $html);
     }
 }

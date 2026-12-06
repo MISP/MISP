@@ -342,9 +342,6 @@ class GalaxyClusterRelationsController extends AppController
      */
     private function __setTagPicker(array $selectedNames)
     {
-        if ($this->_isRest()) {
-            return;
-        }
         $this->loadModel('Tag');
         $user = $this->Auth->user();
         $selected = [];

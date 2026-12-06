@@ -8,57 +8,45 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ViewTemplateHarness.php';
 
-class CorrelationGenerationLinksFormHelper
-{
-    public function postLink($title, $url, $options = [])
-    {
-        return sprintf('<form method="post" action="%s"></form><a href="#">%s</a>', $url, $title);
-    }
-}
-
 class CorrelationGenerationLinksTest extends TestCase
 {
-    private function topBarOf($template, array $vars)
+    private function render($template, array $vars)
     {
         $view = new ViewTemplateHarness();
-        $view->helpers['Form'] = new CorrelationGenerationLinksFormHelper();
-        $view->render($template, $vars + ['baseurl' => '', 'data' => [], 'ajax' => true, 'title_for_layout' => '']);
-        foreach ($view->elements as $element) {
-            if ($element[0] === 'genericElements/IndexTable/index_table') {
-                return $element[1]['data']['top_bar']['children'];
-            }
-        }
-        $this->fail('The index table was not rendered');
+        $html = $view->render($template, $vars + ['baseurl' => '', 'data' => [], 'ajax' => true, 'title_for_layout' => '']);
+        return [$view, $html];
     }
 
-    private function assertPostsTo(array $groups, $action)
+    // headerSection posts a type 'action' entry without onClick or modal
+    private function assertPostsTo($template, array $vars, $action)
     {
-        $plain = [];
-        $posted = false;
-        foreach ($groups as $group) {
-            foreach ($group['children'] ?? [] as $child) {
-                if (!empty($child['url']) && strpos($child['url'], $action) !== false) {
-                    $plain[] = $child['url'];
-                }
-                if (!empty($child['html']) && strpos($child['html'], 'method="post"') !== false
-                    && strpos($child['html'], $action) !== false) {
-                    $posted = true;
-                }
+        [$view, $html] = $this->render($template, $vars);
+        $entries = [];
+        foreach ($view->vars['headerActions'] ?? [] as $entry) {
+            if (strpos($entry['url'] ?? '', $action) !== false) {
+                $entries[] = $entry;
             }
         }
-        $this->assertSame([], $plain, 'Plain link to ' . $action);
-        $this->assertTrue($posted, 'No POST form for ' . $action);
+        $this->assertCount(1, $entries, 'No header action for ' . $action);
+        $this->assertSame('action', $entries[0]['type'] ?? null);
+        $this->assertArrayNotHasKey('onClick', $entries[0]);
+        $this->assertArrayNotHasKey('modal', $entries[0]);
+
+        $this->assertStringNotContainsString($action, $html);
+        $others = $view->vars;
+        unset($others['headerActions']);
+        foreach ([$others, $view->elements] as $rest) {
+            $this->assertStringNotContainsString($action, json_encode($rest, JSON_PARTIAL_OUTPUT_ON_ERROR), 'Plain link to ' . $action);
+        }
     }
 
     public function testTopCorrelationsRegeneratesByPost()
     {
-        $groups = $this->topBarOf('Correlations/top.ctp', ['age' => 1, 'age_unit' => 'h', 'onDemandEngine' => false, 'menuData' => []]);
-        $this->assertPostsTo($groups, 'generateTopCorrelations');
+        $this->assertPostsTo('Themed/Overmind/Correlations/top.ctp', ['age' => 1, 'age_unit' => 'h', 'onDemandEngine' => false, 'menuData' => []], 'generateTopCorrelations');
     }
 
     public function testOverCorrelationsRegeneratesByPost()
     {
-        $groups = $this->topBarOf('Correlations/over_correlations.ctp', ['scope' => 'all', 'menuData' => []]);
-        $this->assertPostsTo($groups, 'generateOccurrences');
+        $this->assertPostsTo('Themed/Overmind/Correlations/over_correlations.ctp', ['scope' => 'all', 'menuData' => []], 'generateOccurrences');
     }
 }

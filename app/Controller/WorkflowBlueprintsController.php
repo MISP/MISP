@@ -51,8 +51,8 @@ class WorkflowBlueprintsController extends AppController
         $this->set('fromEditor', !empty($fromEditor));
         $this->set('menuData', ['menuList' => 'workflowBlueprints', 'menuItem' => 'add']);
         if (!empty($fromEditor)) {
-            // The workflow editor stays on the classic UI and its modals
-            $this->theme = 'Default';
+            // The workflow editor keeps its own form
+            $this->render('add_from_editor');
         } else {
             $this->layout = false;
             $this->render('add');
@@ -75,11 +75,11 @@ class WorkflowBlueprintsController extends AppController
         $this->set('menuData', ['menuList' => 'workflowBlueprints', 'menuItem' => 'edit']);
         $this->set('id', $id);
         if (!empty($fromEditor)) {
-            $this->theme = 'Default';
+            $this->render('add_from_editor');
         } else {
             $this->layout = false;
+            $this->render('add');
         }
-        $this->render('add');
     }
 
     public function delete($id)

@@ -8,6 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ViewTemplateHarness.php';
 require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
+require_once __DIR__ . '/../Lib/cakephp/lib/Cake/Utility/CakeNumber.php';
+
+if (!class_exists('ObjectReferencesController')) {
+    class ObjectReferencesController
+    {
+        const TARGET_SEARCH_WINDOW = 20000;
+    }
+}
 
 class ScriptJsonEncodingTest extends TestCase
 {
@@ -50,28 +58,18 @@ class ScriptJsonEncodingTest extends TestCase
 
     public function testObjectReferenceForm()
     {
-        $event = [
-            'Event' => ['id' => 1, 'info' => self::TEXT],
-            'Attribute' => [[
-                'id' => 2,
-                'uuid' => '5bd7f6e0-0000-4000-8000-000000000002',
-                'type' => 'text',
-                'category' => 'Other',
-                'value' => self::TEXT,
-                'to_ids' => false,
-            ]],
-            'Object' => [],
-        ];
-        $html = $this->view->render('ObjectReferences/ajax/add.ctp', [
+        $html = $this->view->render('Themed/Overmind/ObjectReferences/ajax/add.ctp', [
             'baseurl' => '',
-            'objectId' => 3,
-            'relationships' => [],
-            'event' => $event,
+            'object' => [
+                'Object' => ['id' => 3, 'uuid' => self::TEXT, 'name' => self::TEXT],
+                'Event' => ['id' => 1],
+            ],
         ]);
 
-        [$json] = $this->assigned($html, 'targetEvent');
-        $this->assertScriptSafe($json);
-        $this->assertSame($event, json_decode($json, true));
+        preg_match('#<script type="application/json" id="objRefAddConfig">(.*?)</script>#s', $html, $m);
+        $this->assertNotEmpty($m, 'no objRefAddConfig');
+        $this->assertScriptSafe($m[1]);
+        $this->assertSame(self::TEXT, json_decode($m[1], true)['selfUuid']);
     }
 
     public function testAnalystDataThread()

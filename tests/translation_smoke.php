@@ -116,7 +116,7 @@ $layoutLanguages = [
     'slk' => ['sk', 'ltr'],
     'hrv' => ['hr', 'ltr'],
 ];
-foreach (['', 'Themed/Overmind/'] as $theme) {
+foreach (['Themed/Overmind/'] as $theme) {
     foreach (['default', 'dashboard'] as $layout) {
         $path = APP . 'View/' . $theme . 'Layouts/' . $layout . '.ctp';
         foreach ($layoutLanguages as $locale => [$tag, $direction]) {
