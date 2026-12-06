@@ -174,12 +174,10 @@ class ServerSettingGroups
             array(
                 'id' => 'appearance',
                 'title' => 'Look & feel',
-                'description' => 'Themes, logos and the texts shown around the interface',
+                'description' => 'Custom CSS, logos and the texts shown around the interface',
                 'icon' => 'palette',
                 'accent' => '#6f42c1',
                 'settings' => array(
-                    'MISP.enable_themes',
-                    'MISP.default_theme',
                     'MISP.custom_css',
                     'MISP.title_text',
                     'MISP.footermidleft',

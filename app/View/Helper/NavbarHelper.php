@@ -904,14 +904,6 @@ class NavbarHelper extends AppHelper {
                     && is_file($smimeCertificate)
                     && is_readable($smimeCertificate),
             ],
-            ['divider' => true],
-            [
-                'type' => 'group',
-                'label' => __('Themes'),
-                'icon' => 'fas fa-palette',
-                'requirement' => !empty($context['themesEnabled']),
-                'children' => $this->buildThemesMenu($context)
-            ]
         ];
         return [
                 'type' => 'root',
@@ -920,29 +912,6 @@ class NavbarHelper extends AppHelper {
                 'icon' => 'fas fa-circle-info',
                 'children' => $resourcesChildren
         ];
-    }
-
-    private function buildThemesMenu(array $context)
-    {
-        extract($context);
-
-        $themes = $context['themes'] ?? [];
-        $theme = $context['theme'] ?? null;
-
-        $items = [];
-
-        foreach ($themes as $tObj) {
-
-            $items[] = [
-                'type' => 'theme',
-                'label' => $tObj->label,
-                'theme' => $tObj->name,
-                'description' => $tObj->description ?? '',
-                'on' => $theme === $tObj->name
-            ];
-        }
-
-        return $items;
     }
 
     /**

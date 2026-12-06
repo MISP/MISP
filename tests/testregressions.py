@@ -1809,8 +1809,6 @@ class DelegationRequestVisibility(unittest.TestCase):
         cls.requester = None
         try:
             use_setting(cls, 'MISP.delegation', True)
-            if not cls.admin.get_server_setting('MISP.enable_themes')['value']:
-                raise unittest.SkipTest('events/view2 needs MISP.enable_themes')
             delegate_role = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
             publish_role = least_privileged_role(cls.admin, 'perm_publish')
             plain_role = cls._role_without_publish()
@@ -1869,23 +1867,9 @@ class DelegationRequestVisibility(unittest.TestCase):
             raise unittest.SkipTest('no non-admin role without perm_publish on this instance')
         return sorted(candidates)[0][1]
 
-    def _set_theme(self, user, theme):
-        """events/view2 renders only in the Overmind theme, which then also serves events/view
-        as a different page; the classic view needs the Default theme (3.0 falls back to
-        Overmind when the user has none)."""
-        listed = self.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % user.id)
-        for entry in listed.json():
-            if int(entry['UserSetting']['user_id']) == int(user.id) \
-                    and entry['UserSetting']['setting'] == 'ui_theme':
-                self.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
-        if theme:
-            send(self.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % user.id,
-                 data={'value': theme})
-
     def _page(self, user, page: str) -> str:
         """The rendered HTML of a page as a user. An API key is redirected to the login page
         for HTML views, so this signs in through the web form."""
-        self._set_theme(user, 'Overmind' if page == 'events/view2' else 'Default')
         session = requests.Session()
         login = session.get(url + '/users/login', allow_redirects=False)
         form = login.text[login.text.index('id="UserLoginForm"'):]
@@ -1910,32 +1894,22 @@ class DelegationRequestVisibility(unittest.TestCase):
 
     ACTIONS = ('Accept Delegation Request', 'Discard Delegation Request')
 
-    def _assert_no_view_request(self, name: str):
-        text = self._page(self.users[name], 'events/view')
-        self.assertNotIn('take over this event', text, 'events/view showed the request to %s' % name)
-
     def _assert_no_view2_request(self, name: str):
         text = self._page(self.users[name], 'events/view2')
         for label in self.ACTIONS:
             self.assertNotIn(label, text, 'events/view2 offered %r to %s' % (label, name))
 
-    def test_third_org_without_publish_sees_no_request_on_view(self):
-        self._assert_no_view_request('c_plain')
+    def test_third_org_without_publish_sees_no_request(self):
+        self._assert_no_view2_request('c_plain')
 
     def test_third_org_with_publish_sees_no_request(self):
-        self._assert_no_view_request('c_publish')
         self._assert_no_view2_request('c_publish')
 
     def test_target_org_sees_request(self):
-        text = self._page(self.users['b'], 'events/view')
-        self.assertIn('has requested that you take over this event', text)
         text = self._page(self.users['b_publish'], 'events/view2')
         self.assertIn('Accept Delegation Request', text)
 
     def test_requester_org_sees_request(self):
-        text = self._page(self.users['a'], 'events/view')
-        self.assertIn('You have requested that %s take over this event' % html.escape(self.org_b.name),
-                      text)
         text = self._page(self.users['a'], 'events/view2')
         self.assertIn('Discard Delegation Request', text)
         self.assertNotIn('Accept Delegation Request', text)
@@ -2058,8 +2032,6 @@ class EventSubviewStatsAcl(unittest.TestCase):
         cls.sharing_group = None
         cls.warninglists = []
         try:
-            if not cls.admin.get_server_setting('MISP.enable_themes')['value']:
-                raise unittest.SkipTest('the event sub-views need MISP.enable_themes')
             add_role = least_privileged_role(cls.admin, 'perm_add')
             plain_role = least_privileged_role(cls.admin, 'perm_auth')
             cls.owner_org = make_org(cls.admin, 'regression subview owner org')
@@ -4800,17 +4772,13 @@ class UserSettingPrefillAccess(unittest.TestCase):
         session.post(url + '/users/login', data=fields, allow_redirects=False)
         return session
 
-    def _selected(self, theme, user_id):
-        """The selected option of the value select, as rendered under the caller's theme."""
-        self._store_theme(theme)
+    def _selected(self, user_id):
+        """The selected option of the value select."""
         page = self._login().get('%s/user_settings/setSetting/%s/%s'
                                  % (url, user_id, self.SETTING), allow_redirects=False)
         self.assertEqual(200, page.status_code)
-        marker = ('UserSettingValueSelect-%s' % self.SETTING if theme == 'Overmind'
-                  else 'UserSettingValueSelect')
-        if theme == 'Overmind':
-            self.assertIn('data-setting-choices="%s"' % self.SETTING, page.text)
-        start = page.text.index('id="%s"' % marker)
+        self.assertIn('data-setting-choices="%s"' % self.SETTING, page.text)
+        start = page.text.index('id="UserSettingValueSelect-%s"' % self.SETTING)
         start = page.text.rindex('<select', 0, start)
         select = page.text[start:page.text.index('</select>', start)]
         options = re.findall(r'<option[^>]*>', select)
@@ -4818,33 +4786,12 @@ class UserSettingPrefillAccess(unittest.TestCase):
         return [re.search(r'value="([^"]*)"', o).group(1) for o in options
                 if re.search(r'\sselected(=|\s|>)', o)]
 
-    def _store_theme(self, theme):
-        self._store(self.a, 'ui_theme', theme)
+    def test_own_value_preselected(self):
+        self.assertEqual([self.A_VALUE], self._selected(self.a.id), 'own value not preselected')
 
-    def _own(self, theme):
-        if theme == 'Default':
-            # the Default theme's select is keyed 0..n, so a prefilled string never matches
-            # an option: the page cannot show the prefill, only render the select
-            self.assertNotIn(self.V_VALUE, self._selected(theme, self.a.id))
-            return
-        self.assertEqual([self.A_VALUE], self._selected(theme, self.a.id),
-                         'own value not preselected under %s' % theme)
-
-    def _cross(self, theme):
-        other = self._selected(theme, self.v.id)
-        self.assertNotIn(self.V_VALUE, other, "%s: another org's stored value was prefilled" % theme)
-
-    def test_default_own_value_preselected(self):
-        self._own('Default')
-
-    def test_overmind_own_value_preselected(self):
-        self._own('Overmind')
-
-    def test_default_other_orgs_value_not_prefilled(self):
-        self._cross('Default')
-
-    def test_overmind_other_orgs_value_not_prefilled(self):
-        self._cross('Overmind')
+    def test_other_orgs_value_not_prefilled(self):
+        self.assertNotIn(self.V_VALUE, self._selected(self.v.id),
+                         "another org's stored value was prefilled")
 
 
 

@@ -38,18 +38,16 @@ class UserSettingsController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
-        // These five are only ever reached by hand-built same-origin AJAX from
+        // These four are only ever reached by hand-built same-origin AJAX from
         // the menu/navbar, so they cannot produce the field hash _validatePost()
         // wants - but they can and do carry the page's CSRF token in the
         // X-CSRF-Token header, so keep that check rather than unlocking both.
-        // Nothing here has a hidden field worth hashing: setTheme,
-        // setBootstrapTheme and setEventTemplateUserFormMode take an
-        // allowlisted URL argument, eventIndexColumnToggle a column name, and
-        // setHomePage a single path the user picks anyway and which
-        // setSetting() validates server-side.
+        // Nothing here has a hidden field worth hashing: setBootstrapTheme
+        // and setEventTemplateUserFormMode take an allowlisted URL argument,
+        // eventIndexColumnToggle a column name, and setHomePage a single path
+        // the user picks anyway and which setSetting() validates server-side.
         $this->_csrfTokenHeaderOnly([
             'eventIndexColumnToggle',
-            'setTheme',
             'setBootstrapTheme',
             'setHomePage',
             'setEventTemplateUserFormMode',
@@ -612,35 +610,6 @@ class UserSettingsController extends AppController
         ];
         $this->UserSetting->setSetting($this->Auth->user(), $setting);
         return $this->RestResponse->saveSuccessResponse('UserSettings', 'eventIndexColumnToggle', false, 'json', 'Column visibility switched');
-    }
-
-    /**
-     * Toggle UI theme setting for the current user
-     * Provides a quick way to enable alternate UIs without navigating to settings
-     */
-    public function setTheme($theme)
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__('Expecting POST request.'));
-        }
-
-        $userId = $this->Auth->user('id');
-        $validThemes = array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
-        if (!isset($validThemes[$theme])) {
-            throw new BadRequestException(__('Invalid theme option provided.'));
-        }
-
-        $result = $this->UserSetting->setSettingInternal(
-            $userId, 'ui_theme', $theme
-        );
-
-        if ($result) {
-            $message = __('%s theme set. The page will now reload.', $theme);
-            return $this->RestResponse->saveSuccessResponse('UserSettings', 'setTheme', false, 'json', $message);
-        } else {
-            $message = __('Failed to set %s theme.', $theme);
-            return $this->RestResponse->saveFailResponse('UserSettings', 'setTheme', false, $message, 'json');
-        }
     }
 
     /**

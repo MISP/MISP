@@ -17,21 +17,6 @@ $type = $item['type'] ?? null;
             <span class="rc-desc"><?= h($item['description']) ?></span>
         <?php endif; ?>
     </li>
-<?php elseif ($type === 'theme'): ?>
-    <li>
-        <button type="button" class="rc-item rc-theme setTheme<?= $item['on'] ? ' is-on' : '' ?>" data-theme="<?= h($item['theme']) ?>" aria-pressed="<?= $item['on'] ? 'true' : 'false' ?>">
-            <span class="rc-ico" aria-hidden="true"><i class="fas fa-desktop fa-fw"></i></span>
-            <span class="rc-text">
-                <span class="rc-theme-head">
-                    <span class="rc-theme-name"><?= h($item['label']) ?></span>
-                    <span class="rc-badge <?= $item['on'] ? 'rc-badge-on' : 'rc-badge-off' ?>"><?= $item['on'] ? __('ON') : __('OFF') ?></span>
-                </span>
-                <?php if (!empty($item['description'])): ?>
-                    <span class="rc-desc"><?= h($item['description']) ?></span>
-                <?php endif; ?>
-            </span>
-        </button>
-    </li>
 <?php elseif ($type === 'bootstrapTheme' && !empty($item['secret'])): ?>
     <li class="theme-secret" hidden>
         <button type="button" class="rc-item rc-bstheme set-bootstrap-theme is-secret" data-theme="<?= h($item['theme']) ?>">
@@ -68,7 +53,7 @@ $type = $item['type'] ?? null;
     <?php
         $wide = false;
         foreach ($item['children'] as $child) {
-            if (in_array($child['type'] ?? null, ['theme', 'message'], true)) {
+            if (($child['type'] ?? null) === 'message') {
                 $wide = true;
             }
         }

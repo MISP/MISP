@@ -1928,12 +1928,6 @@ class Server extends AppModel
         return $languages;
     }
 
-    public function loadAvailableThemes()
-    {
-        $this->UserSetting = ClassRegistry::init('UserSetting');
-        return array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
-    }
-
     public function loadAvailableBootstrapThemes()
     {
         App::uses('MispTheme', 'Lib/MispTheme');
@@ -2051,15 +2045,6 @@ class Server extends AppModel
             }
             return true;
         };
-    }
-
-    public function testTheme($value)
-    {
-        $themes = $this->loadAvailableThemes();
-        if (!isset($themes[$value])) {
-            return __('Invalid theme.');
-        }
-        return true;
     }
 
     public function testBootstrapTheme($value)
@@ -5416,27 +5401,6 @@ class Server extends AppModel
                         return $this->loadAvailableLanguages();
                     },
                     'afterHook' => 'cleanCacheFiles'
-                ),
-                'enable_themes' => array(
-                    'level' => 0,
-                    'description' => __('Let users choose a theme other than Overmind, and MISP.default_theme set one for the instance. The classic interface (Default) is only reachable this way, and is deprecated. Overmind is always available, whatever this setting says.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true,
-                    'cli_only' => 1
-                ),
-                'default_theme' => array(
-                    'level' => 2,
-                    'description' => __('The theme pages render with for users who have not chosen one. Only applies when MISP.enable_themes is on; Overmind otherwise, or when unset. Default, the classic interface, is deprecated and will be removed in a future release.'),
-                    'value' => 'Overmind',
-                    'test' => 'testTheme',
-                    'type' => 'string',
-                    'optionsSource' => function () {
-                        return $this->loadAvailableThemes();
-                    },
-                    'null' => true,
-                    'cli_only' => 1
                 ),
                 'default_bootstrap_theme' => array(
                     'level' => 2,

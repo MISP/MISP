@@ -202,12 +202,6 @@ class ValuesController extends AppController
      * where the files are rather than a preference overriding the
      * reader's.
      *
-     * A theme the user did choose is left alone **only if it carries
-     * these views**. It is a floor, not a ceiling — but the first
-     * version tested for *no theme at all*, and an analyst whose
-     * `ui_theme` is `Default` has a theme, so the floor never fired
-     * and every one of them got a 500 instead of a value page.
-     *
      * @return void
      */
     public function beforeRender()

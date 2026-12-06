@@ -17,18 +17,6 @@ $type = $item['type'] ?? null;
             <span class="rail-desc"><?= h($item['description']) ?></span>
         <?php endif; ?>
     </li>
-<?php elseif ($type === 'theme'): ?>
-    <li>
-        <button type="button" class="rail-item rail-theme setTheme<?= $item['on'] ? ' is-on' : '' ?>" data-theme="<?= h($item['theme']) ?>" aria-pressed="<?= $item['on'] ? 'true' : 'false' ?>">
-            <span class="rail-radio" aria-hidden="true"></span>
-            <span class="rail-lbl">
-                <?= h($item['label']) ?>
-                <?php if (!empty($item['description'])): ?>
-                    <span class="rail-desc"><?= h($item['description']) ?></span>
-                <?php endif; ?>
-            </span>
-        </button>
-    </li>
 <?php elseif ($type === 'bootstrapTheme' && !empty($item['secret'])): ?>
     <li class="theme-secret" hidden>
         <button type="button" class="rail-item rail-bstheme set-bootstrap-theme is-secret" data-theme="<?= h($item['theme']) ?>">

@@ -332,46 +332,13 @@ class AppController extends Controller
             }
         }
 
-        $themeLabels = [];
-        $themesEnabled = (bool)Configure::read('MISP.enable_themes');
-        $currentTheme = 'Default';
-        $this->set('theme', $currentTheme);
+        $this->set('theme', 'Default');
         if (!$this->_isRest()) {
-            // MISP.enable_themes only unlocks choosing another theme.
-            $currentTheme = null;
-            if ($themesEnabled) {
-                if ($this->Auth->user()) {
-                    $currentTheme = $this->User->UserSetting->getUserTheme($this->Auth->user('id'));
-                }
-                $currentTheme = $currentTheme ?: Configure::read('MISP.default_theme');
-                $knownThemes = $this->User->UserSetting::VALID_SETTINGS['ui_theme']['options'];
-                if (!in_array($currentTheme, $knownThemes, true)) {
-                    $currentTheme = null;
-                }
-            }
-            $currentTheme = $currentTheme ?: MispTheme::DEFAULT_THEME;
-            $this->theme = $currentTheme;
+            $this->theme = MispTheme::DEFAULT_THEME;
             $this->viewClass = 'Theme';
-            $this->set('theme', $currentTheme);
-            if ($currentTheme === 'Overmind') {
-                $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
-            }
-            if ($themesEnabled) {
-                $availableThemes = MispTheme::getAvailableThemes($currentTheme, (bool)Configure::read('debug'));
-                $this->set('themes', $availableThemes);
-
-                foreach ($availableThemes as $availableTheme) {
-                    if ($availableTheme->name === 'Default') {
-                        continue;
-                    }
-                    $themeLabels[$availableTheme->name] = $availableTheme->label;
-                }
-            } else {
-                $this->set('themes', []);
-            }
+            $this->set('theme', $this->theme);
+            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
         }
-        $this->set('themeLabels', $themeLabels);
-        $this->set('themesEnabled', $themesEnabled);
 
 
 
