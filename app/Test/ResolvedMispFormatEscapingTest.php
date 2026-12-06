@@ -44,7 +44,7 @@ class ResolvedMispFormatEscapingTest extends TestCase
 
     public function testObjectReferencesEscapeWhatTheyPointTo()
     {
-        $html = (new ViewTemplateHarness())->render('Themed/Overmind/Events/resolved_misp_format.ctp', [
+        $html = (new ViewTemplateHarness())->render('Events/resolved_misp_format.ctp', [
             'title' => 'Merge',
             'type' => 'Import',
             'backPath' => '/events/importModule',

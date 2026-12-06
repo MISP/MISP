@@ -144,7 +144,7 @@ class RemoteEventPreviewEscapingTest extends TestCase
     public function testOvermindObjectFootCopiesTheRemoteUuidAsAString()
     {
         $html = $this->render(
-            'Themed/Overmind/Elements/Objects/object_foot.ctp',
+            'Elements/Objects/object_foot.ctp',
             ['object' => $this->remoteObject('uuid')]
         );
         $this->assertEscaped($html);
@@ -169,7 +169,7 @@ class RemoteEventPreviewEscapingTest extends TestCase
     public function testOvermindPreviewAnalystDataOpensTheRemoteUuidAsAString(array $data)
     {
         $html = $this->render(
-            'Themed/Overmind/Elements/genericElementsBS5/IndexTable/Fields/analyst_data_badges.ctp',
+            'Elements/genericElementsBS5/IndexTable/Fields/analyst_data_badges.ctp',
             [
                 'baseurl' => '/misp',
                 'row' => $this->remoteAttribute('uuid') + $data,

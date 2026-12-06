@@ -58,7 +58,7 @@ class ScriptJsonEncodingTest extends TestCase
 
     public function testObjectReferenceForm()
     {
-        $html = $this->view->render('Themed/Overmind/ObjectReferences/ajax/add.ctp', [
+        $html = $this->view->render('ObjectReferences/ajax/add.ctp', [
             'baseurl' => '',
             'object' => [
                 'Object' => ['id' => 3, 'uuid' => self::TEXT, 'name' => self::TEXT],

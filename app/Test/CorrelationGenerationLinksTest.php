@@ -42,11 +42,11 @@ class CorrelationGenerationLinksTest extends TestCase
 
     public function testTopCorrelationsRegeneratesByPost()
     {
-        $this->assertPostsTo('Themed/Overmind/Correlations/top.ctp', ['age' => 1, 'age_unit' => 'h', 'onDemandEngine' => false, 'menuData' => []], 'generateTopCorrelations');
+        $this->assertPostsTo('Correlations/top.ctp', ['age' => 1, 'age_unit' => 'h', 'onDemandEngine' => false, 'menuData' => []], 'generateTopCorrelations');
     }
 
     public function testOverCorrelationsRegeneratesByPost()
     {
-        $this->assertPostsTo('Themed/Overmind/Correlations/over_correlations.ctp', ['scope' => 'all', 'menuData' => []], 'generateOccurrences');
+        $this->assertPostsTo('Correlations/over_correlations.ctp', ['scope' => 'all', 'menuData' => []], 'generateOccurrences');
     }
 }

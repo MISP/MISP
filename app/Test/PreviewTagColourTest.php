@@ -102,7 +102,7 @@ class PreviewTagColourTest extends TestCase
                     if (is_array($left) && ($left['element'] ?? '') === 'Events/View/overview_facts') {
                         $overview = $left['params']['overview'];
                         $this->assertSame($vars['previewOverview'], $overview);
-                        return $this->view->render('Themed/Overmind/Elements/Events/View/overview_context.ctp', [
+                        return $this->view->render('Elements/Events/View/overview_context.ctp', [
                             'baseurl' => '',
                             'event' => $vars['event'],
                             'rows' => $overview['context'],
@@ -122,8 +122,8 @@ class PreviewTagColourTest extends TestCase
     public function previews()
     {
         return [
-            'feed event' => ['Themed/Overmind/Feeds/preview_event.ctp'],
-            'server event' => ['Themed/Overmind/Servers/preview_event.ctp'],
+            'feed event' => ['Feeds/preview_event.ctp'],
+            'server event' => ['Servers/preview_event.ctp'],
         ];
     }
 
@@ -163,13 +163,13 @@ class PreviewTagColourTest extends TestCase
             'tagAccess' => false,
             $key => $source,
         ];
-        $html = $this->view->render('Themed/Overmind/Elements/ajaxAttributeTags.ctp',
+        $html = $this->view->render('Elements/ajaxAttributeTags.ctp',
             $vars + ['attributeTags' => [['Tag' => $this->tag(self::COLOUR)]]]);
         $this->assertStringContainsString('hg-chip', $html);
         $this->assertStringNotContainsString('border:0', $html);
         $this->assertStringNotContainsString('--hg-c:', $html);
 
-        $html = $this->view->render('Themed/Overmind/Elements/ajaxAttributeTags.ctp',
+        $html = $this->view->render('Elements/ajaxAttributeTags.ctp',
             $vars + ['attributeTags' => [['Tag' => $this->tag('#3300ff')]]]);
         $this->assertStringContainsString('--hg-c:#3300ff', $html);
     }
@@ -178,7 +178,7 @@ class PreviewTagColourTest extends TestCase
     {
         $this->view->helpers['TagChip'] = $this->tagChip();
         $render = function ($colour) {
-            return $this->view->render('Themed/Overmind/Elements/genericElementsBS5/Badges/tag.ctp', [
+            return $this->view->render('Elements/genericElementsBS5/Badges/tag.ctp', [
                 'tag' => $this->tag($colour),
                 'local' => false,
                 'hiddenClass' => '',
