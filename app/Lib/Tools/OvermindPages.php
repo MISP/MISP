@@ -24,7 +24,9 @@ class OvermindPages
         'event_delegations' => array('index'),
         'objects' => array('index', 'add', 'edit', 'delete'),
         'sightings' => array('advanced'),
-        'event_reports' => array('index', 'view', 'add', 'edit'),
+        'event_reports' => array(
+            'index', 'view', 'add', 'edit', 'managedImportedPictures'
+        ),
         'EventReportTemplateVariables' => array('index', 'add', 'edit'),
         'collections' => array('index', 'view', 'add', 'edit'),
         'CollectionElements' => array('add', 'index', 'addElementToCollection'),
