@@ -69,6 +69,7 @@ class NavbarHelper extends AppHelper {
             'terms'         => 'resources',
             'registrations' => 'administration',
             'verifygpg' => 'administration',
+            'verifycertificate' => 'administration',
         ],
         // Logs
         'logs'        => 'logs',
