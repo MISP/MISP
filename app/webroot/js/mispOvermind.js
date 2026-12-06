@@ -1039,6 +1039,8 @@ function setView(view, save = true, scope = document) {
     const cardView  = scope.querySelector('#cardView');
     const viewList  = scope.querySelector('#viewList');
     const viewCard  = scope.querySelector('#viewCard');
+    // An index built with `card_view => false` has no card view to switch to
+    if (view === 'card' && !cardView) view = 'table';
     // Only a deliberate toggle launches the animation
     if (save) animateIndexView(view === 'card' ? cardView : tableView);
     if (view === 'card') {
