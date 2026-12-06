@@ -5365,6 +5365,9 @@ class EventsController extends AppController
                 if (!isset($this->request->data['Event'])) {
                     $this->request->data = array('Event' => $this->request->data);
                 }
+                if ($this->__bodyNamesAnotherEvent($this->request->data, $event)) {
+                    throw new BadRequestException(__('The event UUID in the request does not match the event being edited.'));
+                }
                 $fast_update = $this->request->param('named.fast_update');
                 if (!empty($this->request->data['Event']['fast_update'])) {
                     $fast_update = (bool)$this->request->data['Event']['fast_update'];
@@ -5491,6 +5494,21 @@ class EventsController extends AppController
             $this->layout = false;
         }
         $this->render('add');
+    }
+
+    /**
+     * Event::_edit() saves the row named by the body's uuid whenever one is set, not the id it is given.
+     * @param array $data Request data as ['Event' => [...]]
+     * @param array $event The event the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherEvent(array $data, array $event)
+    {
+        if (!isset($data['Event']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Event']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($event['Event']['uuid']);
     }
 
     private function __saveFailMessage($validationErrors)

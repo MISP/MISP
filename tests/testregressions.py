@@ -7236,5 +7236,156 @@ class FeedUpdateOfProtectedEvent(unittest.TestCase):
         self.assertEqual(copy['info'], stored['info'])
 
 
+class EventEditBodyMustNameTheEvent(unittest.TestCase):
+    """events/edit/<id> refuses, with a 400 and without saving anything, a body whose Event.uuid
+    names another event than the one in the URL; a body without a uuid, or with the URL event's
+    own uuid in any case, is saved as before.
+
+    The URL event was authorised, but Event::_edit() picked the row to save by the body's uuid.
+    A sync user could therefore rewrite or unprotect any locked event, protected ones included
+    and without their signature, through an unprotected event it could edit, and a user allowed
+    to modify only its own events could change a colleague's event through one of its own.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_roles = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            body = {'name': 'regression modify own %s' % random(), 'permission': 1,
+                    'perm_add': 1, 'perm_modify': 1, 'perm_modify_org': 0, 'perm_auth': 1}
+            response = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id') or int(created.get('perm_modify_org', 0)):
+                raise unittest.SkipTest('no modify-own role could be created')
+            cls.created_roles.append(int(created['id']))
+            cls.org = make_org(cls.admin, 'regression edit body org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.user1 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
+            cls.user2 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
+            cls.created_users = [cls.ext_user, cls.user1, cls.user2]
+            cls.ext = PyMISP(url, cls.ext_user.authkey)
+            cls.own1 = PyMISP(url, cls.user1.authkey)
+            cls.own2 = PyMISP(url, cls.user2.authkey)
+            cls.pgp = cls._make_pgp_key()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        uuids = getattr(cls, 'event_uuids', [])
+        for row in send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+            row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+            if row.get('event_uuid') in uuids:
+                send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+        for role_id in getattr(cls, 'created_roles', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _add(self, label, user_key=None, protected=False):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        event = {'uuid': uuid, 'info': '%s %s' % (label, random()), 'distribution': 0,
+                 'threat_level_id': 4, 'analysis': 0, 'date': time.strftime('%Y-%m-%d'),
+                 'published': False,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}]}
+        if protected:
+            event['protected'] = True
+            event['locked'] = True
+            event['CryptographicKey'] = [{'type': 'pgp', 'key_data': self.pgp['pub'],
+                                          'fingerprint': self.pgp['fingerprint']}]
+        connector = PyMISP(url, user_key) if user_key else self.admin
+        response = connector._prepare_request('POST', 'events/add', data={'Event': event})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _edit(self, connector, url_event, body_uuid, **extra):
+        event = {'info': 'regression edited %s' % random(), 'published': False}
+        if body_uuid is not None:
+            event['uuid'] = body_uuid
+        event.update(extra)
+        return connector._prepare_request('POST', 'events/edit/%s' % url_event['uuid'],
+                                          data={'Event': event}), event
+
+    def test_sync_user_cannot_rewrite_locked_protected_event(self):
+        protected = self._add('regression locked protected', protected=True)
+        self.assertTrue(int(protected['protected']) and int(protected['locked']),
+                        'the fixture event is not locked and protected')
+        own = self._add('regression sync own', self.ext_user.authkey)
+        response, event = self._edit(self.ext, own, protected['uuid'],
+                                     timestamp=str(int(protected['timestamp']) + 100),
+                                     protected=False)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        after = self._lookup(protected['uuid'])
+        self.assertEqual(protected['info'], after['info'])
+        self.assertTrue(int(after['protected']))
+        self.assertEqual(own['info'], self._lookup(own['uuid'])['info'])
+
+    def test_modify_own_user_cannot_edit_colleagues_event(self):
+        mine = self._add('regression own event', self.user1.authkey)
+        theirs = self._add('regression colleague event', self.user2.authkey)
+        response, event = self._edit(self.own1, mine, theirs['uuid'])
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self.assertEqual(theirs['info'], self._lookup(theirs['uuid'])['info'])
+        self.assertEqual(mine['info'], self._lookup(mine['uuid'])['info'])
+
+    def _control(self, body_uuid):
+        mine = self._add('regression own event', self.user1.authkey)
+        response, event = self._edit(self.own1, mine, body_uuid(mine))
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(event['info'], self._lookup(mine['uuid'])['info'])
+
+    def test_control_own_uuid_in_body(self):
+        self._control(lambda event: event['uuid'])
+
+    def test_control_own_uuid_in_upper_case(self):
+        # Event::_edit() looks the row up by that uuid with the column's collation, which may be
+        # case sensitive: only the refusal of a case-insensitive match is the guard's business.
+        mine = self._add('regression own event', self.user1.authkey)
+        response, event = self._edit(self.own1, mine, mine['uuid'].upper())
+        self.assertNotEqual(400, response.status_code, response.text[:300])
+        self.assertNotIn('does not match', response.text)
+
+    def test_control_no_uuid_in_body(self):
+        self._control(lambda event: None)
+
+
 if __name__ == '__main__':
     unittest.main()
