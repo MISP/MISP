@@ -41,10 +41,8 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $this->set('blueprintFacts', $this->SharingGroupBlueprint->indexFacts($this->viewVars['data'] ?? []));
-            $this->set('filterLabels', $this->__filterLabels());
-        }
+        $this->set('blueprintFacts', $this->SharingGroupBlueprint->indexFacts($this->viewVars['data'] ?? []));
+        $this->set('filterLabels', $this->__filterLabels());
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'indexMG'));
     }
 
@@ -69,7 +67,7 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->__setRuleVocabulary();
@@ -103,9 +101,7 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->__setRuleVocabulary();
         $this->render('add');
     }
@@ -161,13 +157,11 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $railCards = new SharingGroupBlueprintRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->slot('blueprint-pending', $this->viewVars['data']['SharingGroupBlueprint']['id']),
-                $railCards->result($this->Auth->user(), $this->viewVars['data']),
-            ]));
-        }
+        $railCards = new SharingGroupBlueprintRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('blueprint-pending', $this->viewVars['data']['SharingGroupBlueprint']['id']),
+            $railCards->result($this->Auth->user(), $this->viewVars['data']),
+        ]));
         $this->set('id', $id);
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'viewMG'));
         $this->__setRuleVocabulary();
@@ -392,7 +386,7 @@ class SharingGroupBlueprintsController extends AppController
             $this->set('question', __('Are you sure you want to detach the associated sharing group from this Sharing Group Blueprint? This action is irreversible.'));
             $this->set('actionName', __('Detach'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/sharingGroupBlueprintDetachConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -484,7 +478,7 @@ class SharingGroupBlueprintsController extends AppController
         foreach ($servers as $s) {
             $server_data[$s['Server']['id']] = $s['Server']['name'];
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->set('servers', $server_data);

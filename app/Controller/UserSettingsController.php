@@ -72,7 +72,6 @@ class UserSettingsController extends AppController
                 'setting' => $filters['setting']
             );
         }
-        // Filter bar for Overmind theme
         if (!empty($filters['quickFilter'])) {
             $conditions['AND'][] = array(
                 'UserSetting.setting LIKE' => '%' . $filters['quickFilter'] . '%',
@@ -171,7 +170,7 @@ class UserSettingsController extends AppController
             $this->set('data', $data);
             $this->set('settingDescriptions', $this->UserSetting->settingDescriptions());
             $this->set('context', empty($context) ? 'null' : $context);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if ($this->request->is('ajax')) {
                 // The Settings tab of a user's profile
                 $this->layout = false;
                 if (!empty($filters['user_id']) && is_numeric($filters['user_id'])) {
@@ -258,10 +257,7 @@ class UserSettingsController extends AppController
                 } else {
                     // if we are dealing with a UI request, redirect the user to the user view with the proper flash message
                     $this->Flash->success(__('Setting saved.'));
-                    if ($this->theme === 'Overmind') {
-                        return $this->redirect($this->__overmindReturnUrl());
-                    }
-                    $this->redirect(array('controller' => 'user_settings', 'action' => 'index', $this->Auth->User('id')));
+                    return $this->redirect($this->__overmindReturnUrl());
                 }
             } else {
                 // if we've failed saving our setting
@@ -303,7 +299,7 @@ class UserSettingsController extends AppController
         $this->set('validSettings', $this->UserSetting->settingPlaceholders($this->Auth->user()));
         $this->set('settingDescriptions', $this->UserSetting->settingDescriptions());
         $this->set('title_for_layout', __('Set User Setting'));
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -489,10 +485,7 @@ class UserSettingsController extends AppController
             } else {
                 $this->Flash->error($message ?: __('No settings were deleted.'));
             }
-            if ($this->theme === 'Overmind') {
-                return $this->redirect($this->__overmindReturnUrl());
-            }
-            return $this->redirect(array('action' => 'index'));
+            return $this->redirect($this->__overmindReturnUrl());
         }
 
         // GET → build the confirmation modal.

@@ -210,7 +210,7 @@ class AuthKeysController extends AppController
         $this->set('edit', true);
         $this->set('validity', Configure::read('Security.advanced_authkeys_validity'));
         $this->set('title_for_layout', __('Edit auth key'));
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -247,7 +247,7 @@ class AuthKeysController extends AppController
         // For modal display in Overmind (the add form on GET, the
         // generated-key display on POST success, or the form+errors on failure).
         // Must be set BEFORE CRUD->add, which renders displayOnSuccess internally.
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $selectConditions = [];
@@ -305,24 +305,22 @@ class AuthKeysController extends AppController
             $this->set('uniqueIps', $uniqueIps);
         }
 
-        if ($this->theme === 'Overmind') {
-            $authKey = $this->viewVars['data'];
-            $user = $this->Auth->user();
-            $owner = $this->AuthKey->User->find('first', [
-                'recursive' => -1,
-                'conditions' => ['User.id' => $authKey['AuthKey']['user_id']],
-                'fields' => ['User.id', 'User.disabled'],
-                'contain' => ['Role' => ['fields' => ['Role.perm_auth']]],
-            ]);
-            $mayPin = $this->ACL->canUserAccess($user, 'authKeys', 'pin')
-                && $this->AuthKey->canEditAuthKey($user, $authKey['AuthKey']['id']);
-            $railCards = new AuthKeyRailCards($usageByIp, $lastUsed);
-            $this->set('railCards', RailCard::byId([
-                $railCards->lifecycle($authKey, $owner),
-                $railCards->activity($authKey),
-                $railCards->addresses($authKey, $mayPin),
-            ]));
-        }
+        $authKey = $this->viewVars['data'];
+        $user = $this->Auth->user();
+        $owner = $this->AuthKey->User->find('first', [
+            'recursive' => -1,
+            'conditions' => ['User.id' => $authKey['AuthKey']['user_id']],
+            'fields' => ['User.id', 'User.disabled'],
+            'contain' => ['Role' => ['fields' => ['Role.perm_auth']]],
+        ]);
+        $mayPin = $this->ACL->canUserAccess($user, 'authKeys', 'pin')
+            && $this->AuthKey->canEditAuthKey($user, $authKey['AuthKey']['id']);
+        $railCards = new AuthKeyRailCards($usageByIp, $lastUsed);
+        $this->set('railCards', RailCard::byId([
+            $railCards->lifecycle($authKey, $owner),
+            $railCards->activity($authKey),
+            $railCards->addresses($authKey, $mayPin),
+        ]));
 
         $this->set('title_for_layout', __('Auth key'));
         $this->set('menuData', [
