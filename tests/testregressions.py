@@ -9322,5 +9322,190 @@ class ExternalAuthKeyMasking(unittest.TestCase):
         self.assertEqual(self.marker, response.json()['User']['external_auth_key'])
 
 
+class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
+    """An org admin reads the audit rows of their organisation's actions, but the values of a row
+    (change, model title) only where the record it is about belongs to their organisation. Rows
+    about other organisations' records keep who, when and what but carry no values (redacted),
+    fullChange returns nothing for them and a title filter does not match them. Site admins read
+    everything. The history of an event (eventIndex) treats the event's owning organisation
+    (org_id), not its creator (orgc_id), as its owner.
+    """
+
+    @classmethod
+    def _role(cls, name):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == name:
+                return int(role['id'])
+        raise unittest.SkipTest('no stock %s role' % name)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        try:
+            use_setting(cls, 'MISP.log_new_audit', True)
+            cls.host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            user_role = cls._role('User')
+            cls.org_b = make_org(cls.admin, 'regression audit foreign org')
+            cls.created_orgs = [cls.org_b]
+            cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
+            cls.user_b = make_user(cls.admin, cls.org_b.id, user_role)
+            cls.created_users = [cls.org_admin, cls.user_b]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.org_admin.id))
+            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.session = cls._login()
+            cls.secret = 'regression-secret-%s' % random()
+            cls.own = 'regression-own-%s' % random()
+            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+                                                             cls.secret + '-a', 0)
+            cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
+            cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
+            cls._edit_attribute(cls.own_attr, cls.own + '-b')
+            # Owned by the host organisation, created by org B
+            cls.shared_event, _ = cls._event(cls.admin, 'regression-shared-%s' % random(), 3,
+                                             creator={'Orgc': {'uuid': cls.org_b.uuid}})
+            cls.hidden_from_b = cls._add_attribute(cls.shared_event,
+                                                 'regression-owned-%s' % random())
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _login(cls):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.org_admin.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    @classmethod
+    def _event(cls, api, value, distribution, creator=None):
+        event = {'info': 'regression audit foreign %s' % random(), 'distribution': 0,
+                 'threat_level_id': 4, 'analysis': 0,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': value,
+                                'distribution': 0}]}
+        if distribution:
+            event['distribution'] = distribution
+        event.update(creator or {})
+        response = api._prepare_request('POST', 'events/add', data={'Event': event})
+        assert response.status_code == 200, response.text[:300]
+        created = response.json()['Event']
+        cls.event_ids.append(int(created['id']))
+        return int(created['id']), int(created['Attribute'][0]['id'])
+
+    @classmethod
+    def _edit_attribute(cls, attribute_id, value):
+        response = cls.admin._prepare_request('POST', 'attributes/edit/%s' % attribute_id,
+                                              data={'value': value})
+        assert response.status_code == 200, response.text[:300]
+
+    @classmethod
+    def _add_attribute(cls, event_id, value):
+        response = cls.admin._prepare_request(
+            'POST', 'attributes/add/%s' % event_id,
+            data={'type': 'comment', 'category': 'Other', 'value': value, 'distribution': 0})
+        assert response.status_code == 200, response.text[:300]
+        return int(response.json()['Attribute']['id'])
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    def _rows(self, api, query):
+        response = api._prepare_request('GET', 'admin/audit_logs/index/%s.json' % query)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.text, [row['AuditLog'] for row in response.json()]
+
+    def _full_change(self, row_id):
+        response = self.session.get('%s/audit_logs/fullChange/%s' % (url, row_id),
+                                    allow_redirects=False)
+        self.assertEqual(200, response.status_code, response.headers.get('Location'))
+        return response.text
+
+    def test_foreign_event_rows_carry_no_values(self):
+        text, rows = self._rows(self.oa, 'event_id:%s' % self.foreign_event)
+        self.assertTrue([r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit'])
+        self.assertNotIn(self.secret, text)
+        for row in rows:
+            self.assertTrue(row.get('redacted'), row)
+            self.assertFalse(row['change'])
+            self.assertFalse(row['model_title'])
+            self.assertTrue(row['created'] and row['action'] and row['model'])
+
+    def test_foreign_user_row_carries_no_values(self):
+        text, rows = self._rows(self.oa, 'model:User/model_id:%s' % self.user_b.id)
+        self.assertTrue(rows, 'the creation of the foreign user is not listed')
+        self.assertNotIn(self.user_b.email, text)
+        for row in rows:
+            self.assertTrue(row.get('redacted'), row)
+            self.assertFalse(row['change'])
+            self.assertFalse(row['model_title'])
+
+    def test_own_event_rows_keep_their_values(self):
+        text, rows = self._rows(self.oa, 'event_id:%s' % self.own_event)
+        edits = [r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertTrue(edits)
+        for row in edits:
+            self.assertFalse(row.get('redacted'), row)
+            self.assertIn(self.own + '-b', row['model_title'])
+            self.assertTrue(row['change'])
+
+    def test_site_admin_sees_everything(self):
+        text, rows = self._rows(self.admin, 'event_id:%s' % self.foreign_event)
+        edits = [r for r in rows if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertTrue(edits)
+        for row in edits:
+            self.assertFalse(row.get('redacted'), row)
+            self.assertIn(self.secret + '-b', row['model_title'])
+            self.assertTrue(row['change'])
+
+    def test_title_filter_does_not_find_foreign_values(self):
+        text, rows = self._rows(self.oa, 'model_title:%s' % self.secret)
+        self.assertEqual([], rows)
+        text, rows = self._rows(self.oa, 'model_title:%s' % self.own)
+        self.assertTrue(rows, 'the own value is not found')
+        text, rows = self._rows(self.admin, 'model_title:%s' % self.secret)
+        self.assertTrue(rows, 'the site admin does not find the foreign value')
+
+    def test_full_change_is_empty_for_foreign_rows(self):
+        _, foreign = self._rows(self.admin, 'event_id:%s' % self.foreign_event)
+        _, own = self._rows(self.admin, 'event_id:%s' % self.own_event)
+        foreign_edit = [r for r in foreign if r['model'] == 'Attribute' and r['action'] == 'edit']
+        own_edit = [r for r in own if r['model'] == 'Attribute' and r['action'] == 'edit']
+        self.assertNotIn(self.secret, self._full_change(foreign_edit[0]['id']))
+        self.assertIn(self.own, self._full_change(own_edit[0]['id']))
+
+    def test_event_history_belongs_to_the_owning_organisation(self):
+        # The event is owned by the host organisation and created by org B; the attribute is
+        # private to the owner, so org B's history of it must not list its rows.
+        def about_attribute(api):
+            response = api._prepare_request('GET', 'audit_logs/eventIndex/%s.json' % self.shared_event)
+            self.assertEqual(200, response.status_code, response.text[:300])
+            return [r for r in (row['AuditLog'] for row in response.json())
+                    if r['model'] == 'Attribute' and int(r['model_id']) == self.hidden_from_b]
+        self.assertTrue(about_attribute(self.oa), 'the owning organisation sees no row')
+        self.assertEqual([], about_attribute(PyMISP(url, self.user_b.authkey)))
+
+
 if __name__ == '__main__':
     unittest.main()
