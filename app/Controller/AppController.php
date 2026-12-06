@@ -332,11 +332,9 @@ class AppController extends Controller
             }
         }
 
-        $this->set('theme', 'Default');
         if (!$this->_isRest()) {
             $this->theme = MispTheme::DEFAULT_THEME;
             $this->viewClass = 'Theme';
-            $this->set('theme', $this->theme);
             $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
         }
 

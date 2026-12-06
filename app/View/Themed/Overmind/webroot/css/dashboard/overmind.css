@@ -5,19 +5,7 @@
  * wrapper (`Themed/Overmind/Elements/dashboard/widget/wrapper.ctp`).
  * In production this kind of overlay would join the Overmind theme's
  * existing CSS chain.
- *
- * Token redefinition: a heavier theme typically also retones the
- * design tokens (Level 1) here. We bump radius and shadow to lean
- * more BS5-card-like, leave colours alone — Overmind ships its own
- * palette in the main theme stylesheet outside the dashboard scope.
  */
-
-:root[data-ui-theme="Overmind"] {
-  --misp-dash-radius-md: 8px;
-  --misp-dash-radius-lg: 12px;
-  --misp-dash-shadow-sm: 0 2px 4px rgba(13, 110, 253, 0.06);
-  --misp-dash-shadow-md: 0 4px 12px rgba(13, 110, 253, 0.10);
-}
 
 /* ============================================================
  * BS5-style card body — minimal so the override renders coherently
