@@ -20,7 +20,7 @@ $generatePopover = function (array $server) {
                     foreach ($servers as $server):
                   ?>
                     <th style="text-align: center">
-                        <div data-toggle="popover" data-content="<?= $generatePopover($server); ?>" data-trigger="hover">
+                        <div data-toggle="popover" data-content="<?= h($generatePopover($server)) ?>" data-trigger="hover">
                             <?= 'S' . h($server['Server']['id']) ?>
                         </div>
                     </th>
@@ -33,7 +33,7 @@ $generatePopover = function (array $server) {
               ?>
                 <tr>
                     <td class="short">
-                        <div data-toggle="popover" data-content="<?= $generatePopover($item) ?>" data-trigger="hover">
+                        <div data-toggle="popover" data-content="<?= h($generatePopover($item)) ?>" data-trigger="hover">
                             <?= __('<b>S%s</b>: %s', h($item['Server']['id']), h($item['Server']['name'])) ?>
                         </div>
                     </td>

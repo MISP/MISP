@@ -7517,6 +7517,120 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
         self.assertLess(r.status_code, 300, r.text[:200])
 
 
+class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
+    """The freetext/CSV feed preview shows the info of the events an entry correlates with in a
+    popover that renders its data-content as HTML. The info is free text, so it has to be escaped
+    for both layers: once decoded from the attribute it must still be text, not markup.
+    """
+    MARKUP = '<img src=x data-regression="1"> & "quoted"'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.feed_ids = []
+        cls.dirs = []
+        try:
+            if cls.admin.get_server_setting('Security.disable_local_feed_access')['value']:
+                raise unittest.SkipTest('Security.disable_local_feed_access is on')
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_add')
+            org = make_org(cls.admin, 'regression feed preview org')
+            cls.created_orgs = [org]
+            cls.viewer = make_user(cls.admin, org.id, role)
+            cls.created_users = [cls.viewer]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            cls.value = 'regression-%s.example.com' % random()
+            response = PyMISP(url, cls.viewer.authkey)._prepare_request(
+                'POST', 'events/add', data={'Event': {
+                    'info': cls.MARKUP + ' %s' % random(), 'distribution': 0,
+                    'threat_level_id': 4, 'analysis': 0,
+                    'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                                   'value': cls.value}]}})
+            assert response.status_code == 200, response.text[:300]
+            cls.event_id = int(response.json()['Event']['id'])
+            cls.event_ids.append(cls.event_id)
+            base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                'app', 'tmp')
+            directory = tempfile.mkdtemp(prefix='regression-feed-', dir=base)
+            cls.dirs.append(directory)
+            os.chmod(directory, 0o755)
+            path = os.path.join(directory, 'feed.txt')
+            with open(path, 'w') as handle:
+                handle.write(cls.value + '\n')
+            os.chmod(path, 0o644)
+            response = cls.admin._prepare_request('POST', 'feeds/add', data={'Feed': {
+                'name': 'regression feed preview %s' % random(), 'provider': 'regression',
+                'url': path, 'source_format': 'freetext', 'input_source': 'local',
+                'distribution': 0, 'enabled': False, 'caching_enabled': False,
+                'lookup_visible': True}})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Feed', created)
+            assert created.get('id'), response.text[:300]
+            cls.feed_ids.append(int(created['id']))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for feed_id in getattr(cls, 'feed_ids', []):
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % feed_id)
+        for path in getattr(cls, 'dirs', []):
+            shutil.rmtree(path, ignore_errors=True)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the default theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def test_correlating_event_info_stays_text_in_the_popover(self):
+        path = 'feeds/previewIndex/%d' % self.feed_ids[0]
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s: %s' % (response.status_code, response.headers.get('Location')))
+        link = re.search(r'<a href="[^"]*/events/view/%d"[^>]*data-toggle="popover"'
+                         r'[^>]*data-content="([^"]*)"' % self.event_id, response.text)
+        self.assertIsNotNone(link, 'the correlation is not listed on the preview page')
+        content = html.unescape(link.group(1))
+        self.assertNotIn('<img src=x data-regression', response.text)
+        self.assertNotRegex(content, r'<[a-zA-Z/]')
+        self.assertIn('&lt;img src=x data-regression', content)
+        self.assertIn('/events/view/%d' % self.event_id, response.text)
+
+
 class FeedUpdateOfProtectedEvent(unittest.TestCase):
     """A feed copy of an event never updates a local protected event without a valid signature
     from the local event's own keys, whatever the copy itself claims; an ordinary local event is

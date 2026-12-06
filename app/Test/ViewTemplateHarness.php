@@ -31,6 +31,12 @@ if (!function_exists('__')) {
         if ($args === null) {
             return $singular;
         }
+        // As in Cake's I18n::insertArgs(), a % starting no conversion is text.
+        $singular = preg_replace(
+            '/(?<!%)%(?![%\'\-+bcdeEfFgGosuxX\d\.])/',
+            '%%',
+            $singular
+        );
         return vsprintf($singular, is_array($args) ? $args : array_slice(func_get_args(), 1));
     }
 }
