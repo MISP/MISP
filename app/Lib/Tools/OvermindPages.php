@@ -63,7 +63,7 @@ class OvermindPages
 
         // Lists and correlation
         'warninglists' => array('index', 'view', 'add', 'edit'),
-        'noticelists' => array('index', 'view'),
+        'noticelists' => array('index', 'view', 'preview_entries'),
         'regexp' => array('admin_index', 'index', 'admin_add'),
         'correlations' => array('top', 'overCorrelations'),
         'correlation_exclusions' => array('index', 'add'),
