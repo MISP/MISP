@@ -1080,17 +1080,6 @@ a.misp-trending-row:focus-visible {
 .misp-index-link:hover {
   border-bottom-color: currentColor;
 }
-.misp-index-tag {
-  display: inline-block;
-  padding: 1px 6px;
-  margin: 1px 2px 1px 0;
-  border-radius: var(--misp-dash-radius-sm);
-  background: var(--misp-dash-surface-sunken);
-  color: var(--misp-dash-text);
-  font-size: var(--misp-dash-fs-xs);
-  font-weight: var(--misp-dash-fw-medium);
-  white-space: nowrap;
-}
 .misp-index-muted {
   color: var(--misp-dash-text-muted);
   font-style: italic;
@@ -1210,19 +1199,6 @@ a.misp-eventcards-id:hover {
   gap: var(--misp-dash-space-1);
   min-width: 0;
   flex: 1 1 auto;
-}
-.misp-eventcards-tag {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: var(--misp-dash-radius-sm);
-  background: var(--misp-dash-surface-sunken);
-  color: var(--misp-dash-text);
-  font-size: var(--misp-dash-fs-xs);
-  font-weight: var(--misp-dash-fw-medium);
-  white-space: nowrap;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .misp-eventcards-more {
   display: inline-block;

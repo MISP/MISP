@@ -5249,32 +5249,6 @@ function generic_picker_move(scope, direction) {
     }
 }
 
-function submit_feed_overlap_tool(feedId) {
-    var result = {"Feed": [], "Server": []};
-    $('#FeedLeft').children().each(function() {
-        result.Feed.push($(this).val());
-    });
-    $('#ServerLeft').children().each(function() {
-        result.Server.push($(this).val());
-    });
-    xhr({
-        data: result,
-        success:function (data, textStatus) {
-            if (!isNaN(data)) {
-                $('#feed_coverage_bar').text(data + '%');
-                $('#feed_coverage_bar').css('width', data + '%');
-            } else {
-                handleGenericAjaxResponse({'saved':false, 'errors':['Something went wrong. Received response not in the expected format.']});
-            }
-        },
-        error:function() {
-            handleGenericAjaxResponse({'saved':false, 'errors':['Could not complete the requested action.']});
-        },
-        type:"post",
-        url: "/feeds/feedCoverage/" + feedId,
-    });
-}
-
 function fetchFormDataAjax(url, callback, errorCallback) {
     $.ajax({
         success: function (data) {

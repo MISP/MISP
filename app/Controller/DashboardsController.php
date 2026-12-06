@@ -163,8 +163,7 @@ class DashboardsController extends AppController
 
         // DD-51 — light/dark appearance preference (a stopgap
         // dashboard-local toggle until a global MISP dark theme ships).
-        // Read the per-user setting and hand it to the view so
-        // theme_boot.ctp can seed data-theme before first paint (no FOUC).
+        // Read the per-user setting and hand it to the view.
         // Values: 'auto' (follow the browser's prefers-color-scheme),
         // 'light', 'dark'. No row / a legacy or empty value normalises to
         // 'auto'. Resolved here (after the REST early-return) so REST
