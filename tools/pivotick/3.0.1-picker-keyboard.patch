@@ -1,0 +1,86 @@
+diff --git a/src/editing/PromptModal.ts b/src/editing/PromptModal.ts
+index 6c296ca4..a39fd798 100644
+--- a/src/editing/PromptModal.ts
++++ b/src/editing/PromptModal.ts
+@@ -65,4 +65,5 @@ export function runModal<T>(
+         body.addEventListener('keydown', (e) => {
+             e.stopPropagation() // shield the graph key handlers while typing
++            if (e.defaultPrevented) return
+             if (e.key === 'Escape') { e.preventDefault(); finish(null) }
+             // Submit on Enter from a single-line input (leaves textarea newlines alone).
+diff --git a/src/utils/PivotickPicker.ts b/src/utils/PivotickPicker.ts
+index 61926240..f4810a37 100644
+--- a/src/utils/PivotickPicker.ts
++++ b/src/utils/PivotickPicker.ts
+@@ -21,4 +21,5 @@ export class PivotickPicker {
+     private select: HTMLSelectElement
+     private options: Option[] = []
++    private visibleOptions: Option[] = []
+     private selected: Set<string> = new Set()
+     private mode: PickerMode
+@@ -288,6 +289,8 @@ export class PivotickPicker {
+             this.input.addEventListener('keydown', onKeyDown)
+             this.input.addEventListener('input', () => {
+-                this.focusedIndex = -1
++                this.focusedIndex = 0
+                 this.renderList(this.input.value)
++                this.openDropdown()
++                this.updateFocusedOption()
+             })
+             this.input.addEventListener('keydown', (e) => {
+@@ -349,4 +352,5 @@ export class PivotickPicker {
+             )
+             : this.options
++        this.visibleOptions = filtered
+
+         if (filtered.length === 0) {
+@@ -406,12 +410,5 @@ export class PivotickPicker {
+         if (!this.opened) return
+
+-        const filtered = this.searchable
+-            ? this.options.filter((o) =>
+-                this.searchInput?.value
+-                    ? o.label.toLowerCase().includes(this.searchInput.value.toLowerCase())
+-                    : true
+-            )
+-            : this.options
+-
++        const filtered = this.visibleOptions
+         const visibleCount = filtered.length
+
+@@ -428,5 +425,5 @@ export class PivotickPicker {
+                         }
+                     }
+-                } else {
++                } else if (visibleCount) {
+                     this.focusedIndex = (this.focusedIndex + 1) % visibleCount
+                     this.updateFocusedOption()
+@@ -452,6 +449,6 @@ export class PivotickPicker {
+                 break
+             case 'Enter':
++                e.preventDefault()
+                 if (this.focusedIndex >= 0 && this.focusedIndex < visibleCount) {
+-                    e.preventDefault()
+                     const opt = filtered[this.focusedIndex]
+                     if (!opt.disabled) {
+@@ -491,4 +488,5 @@ export class PivotickPicker {
+                 e.preventDefault()
+                 this.closeDropdown()
++                if (this.mode === 'single') this.syncFromSelect()
+                 break
+         }
+@@ -561,7 +559,11 @@ export class PivotickPicker {
+
+     private syncToSelect() {
+-        Array.from(this.select.options).forEach((opt) => {
+-            opt.selected = this.selected.has(opt.value)
+-        })
++        if (this.mode === 'single') {
++            this.select.value = this.selected.values().next().value ?? ''
++        } else {
++            Array.from(this.select.options).forEach((opt) => {
++                opt.selected = this.selected.has(opt.value)
++            })
++        }
+         this.select.dispatchEvent(new Event('change', { bubbles: true }))
+     }
