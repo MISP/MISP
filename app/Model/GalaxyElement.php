@@ -95,33 +95,16 @@ class GalaxyElement extends AppModel
     }
 
     /**
-     * The element keys a galaxy's clusters can be filtered on, with the values
-     * offered for each, most used first. Only clusters the user can see count.
+     * How each element key is used across a galaxy's clusters the user can see.
      *
      * @param array $user
      * @param int $galaxyId
-     * @return array key => ['label' => string, 'values' => string[]]
+     * @return array key => ['rows' => int, 'clusters' => int, 'values' => int]
      */
-    public function filterFacets(array $user, $galaxyId)
+    public function keySummaries(array $user, $galaxyId)
     {
         App::uses('GalaxyElementFacets', 'Tools');
-        $query = [
-            'recursive' => -1,
-            'joins' => [[
-                'table' => 'galaxy_clusters',
-                'alias' => 'GalaxyCluster',
-                'type' => 'INNER',
-                'conditions' => ['GalaxyCluster.id = GalaxyElement.galaxy_cluster_id'],
-            ]],
-            'conditions' => [
-                'AND' => [
-                    $this->GalaxyCluster->buildConditions($user),
-                    'GalaxyCluster.galaxy_id' => $galaxyId,
-                    'GalaxyCluster.deleted' => 0,
-                ],
-            ],
-        ];
-        $rows = $this->find('all', $query + [
+        $rows = $this->find('all', $this->galaxyQuery($user, $galaxyId) + [
             'fields' => [
                 'GalaxyElement.key',
                 'COUNT(*) AS n',
@@ -138,11 +121,53 @@ class GalaxyElement extends AppModel
                 'values' => (int)$row[0]['distinct_values'],
             ];
         }
+        return $summaries;
+    }
+
+    /**
+     * @param array $user
+     * @param int $galaxyId
+     * @return array find() options over the elements of the galaxy's live
+     *               clusters the user can see
+     */
+    private function galaxyQuery(array $user, $galaxyId)
+    {
+        return [
+            'recursive' => -1,
+            'joins' => [[
+                'table' => 'galaxy_clusters',
+                'alias' => 'GalaxyCluster',
+                'type' => 'INNER',
+                'conditions' => ['GalaxyCluster.id = GalaxyElement.galaxy_cluster_id'],
+            ]],
+            'conditions' => [
+                'AND' => [
+                    $this->GalaxyCluster->buildConditions($user),
+                    'GalaxyCluster.galaxy_id' => $galaxyId,
+                    'GalaxyCluster.deleted' => 0,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * The element keys a galaxy's clusters can be filtered on, with the values
+     * offered for each, most used first. Only clusters the user can see count.
+     *
+     * @param array $user
+     * @param int $galaxyId
+     * @return array key => ['label' => string, 'values' => string[]]
+     */
+    public function filterFacets(array $user, $galaxyId, ?array $summaries = null)
+    {
+        App::uses('GalaxyElementFacets', 'Tools');
+        $summaries = $summaries ?? $this->keySummaries($user, $galaxyId);
         $keys = GalaxyElementFacets::selectKeys($summaries);
         if (empty($keys)) {
             return [];
         }
 
+        $query = $this->galaxyQuery($user, $galaxyId);
         $query['conditions']['AND']['GalaxyElement.key'] = $keys;
         $query['conditions']['AND']['CHAR_LENGTH(GalaxyElement.value) <='] = GalaxyElementFacets::MAX_VALUE_LENGTH;
         $valueField = 'LEFT(GalaxyElement.value, ' . GalaxyElementFacets::MAX_VALUE_LENGTH . ')';
