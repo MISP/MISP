@@ -217,52 +217,50 @@ class EventTemplatesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('id', $id);
-        if ($this->theme === 'Overmind') {
-            $this->set('objectFieldDetails', $this->__objectFieldDetails(
-                is_array($this->viewVars['data']['EventTemplate']['definition'])
-                    ? $this->viewVars['data']['EventTemplate']['definition']
-                    : array()
-            ));
-            // Whether each attribute type goes to IDS unless a field says otherwise.
-            $this->set('attributeTypeIds', array_map(function ($definition) {
-                return !empty($definition['to_ids']);
-            }, ClassRegistry::init('MispAttribute')->typeDefinitions));
-            // The Event defaults card draws the event it creates as the event
-            // view's overview, the way a feed's event is previewed.
-            $template = $this->viewVars['data']['EventTemplate'];
-            $body = $this->EventTemplate->previewEvent(
-                is_array($template['definition']) ? $template['definition'] : array(),
-                $template
+        $this->set('objectFieldDetails', $this->__objectFieldDetails(
+            is_array($this->viewVars['data']['EventTemplate']['definition'])
+                ? $this->viewVars['data']['EventTemplate']['definition']
+                : array()
+        ));
+        // Whether each attribute type goes to IDS unless a field says otherwise.
+        $this->set('attributeTypeIds', array_map(function ($definition) {
+            return !empty($definition['to_ids']);
+        }, ClassRegistry::init('MispAttribute')->typeDefinitions));
+        // The Event defaults card draws the event it creates as the event
+        // view's overview, the way a feed's event is previewed.
+        $template = $this->viewVars['data']['EventTemplate'];
+        $body = $this->EventTemplate->previewEvent(
+            is_array($template['definition']) ? $template['definition'] : array(),
+            $template
+        );
+        App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+        $org = $this->Auth->user('Organisation') ?: array();
+        // Drawn in place, as viewEventOverviewGraph() returns an event's.
+        $graph = null;
+        if (!empty($body['ObjectReference'])) {
+            $graph = array(
+                'graph' => array('Event' => array(
+                    'id' => 0,
+                    'uuid' => '',
+                    'info' => $body['info'],
+                    'Attribute' => array(),
+                    'Object' => $body['Object'],
+                    'Orgc' => $org,
+                    'Org' => $org,
+                )),
+                'total' => count($body['Object']),
+                'limit' => 150,
             );
-            App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
-            $org = $this->Auth->user('Organisation') ?: array();
-            // Drawn in place, as viewEventOverviewGraph() returns an event's.
-            $graph = null;
-            if (!empty($body['ObjectReference'])) {
-                $graph = array(
-                    'graph' => array('Event' => array(
-                        'id' => 0,
-                        'uuid' => '',
-                        'info' => $body['info'],
-                        'Attribute' => array(),
-                        'Object' => $body['Object'],
-                        'Orgc' => $org,
-                        'Org' => $org,
-                    )),
-                    'total' => count($body['Object']),
-                    'limit' => 150,
-                );
-            }
-            $this->set('templatePreview', array(
-                'Event' => $body,
-                'Orgc' => $org,
-                'graph' => $graph,
-                'overview' => (new RemoteEventOverviewTool())->overview(
-                    $this->Auth->user(),
-                    array('Event' => $body)
-                ),
-            ));
         }
+        $this->set('templatePreview', array(
+            'Event' => $body,
+            'Orgc' => $org,
+            'graph' => $graph,
+            'overview' => (new RemoteEventOverviewTool())->overview(
+                $this->Auth->user(),
+                array('Event' => $body)
+            ),
+        ));
     }
 
     public function delete($id)

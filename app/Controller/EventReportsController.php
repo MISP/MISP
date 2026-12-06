@@ -69,7 +69,7 @@ class EventReportsController extends AppController
                 return $this->__getSuccessResponseBasedOnContext($successMessage, $report, 'add', false, $redirectTarget);
             }
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->set('event_id', $eventId);
@@ -87,7 +87,7 @@ class EventReportsController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($report, $this->response->type());
         }
-        if ($this->theme === 'Overmind' && !$ajax) {
+        if (!$ajax) {
             $user = $this->Auth->user();
             $railCards = new EventReportRailCards();
             $this->set('railCards', RailCard::byId([
@@ -166,7 +166,7 @@ class EventReportsController extends AppController
         } else {
             $this->request->data = $savedReport;
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
 
@@ -469,9 +469,6 @@ class EventReportsController extends AppController
             } else {
                 $this->set('title_for_layout', __('Event Reports'));
                 $this->set('canModify', false);
-                if ($this->theme !== 'Overmind') {
-                    $this->set('mayModify', false);
-                }
             }
         }
     }

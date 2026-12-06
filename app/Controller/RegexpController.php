@@ -23,7 +23,7 @@ class RegexpController extends AppController
 
         if ($this->request->is('post')) {
 
-            if ($this->theme === "Overmind") {
+            if (!$this->_isRest()) {
                 //Needed to fit the behavior of a list of checkboxes alike in the default theme
                 if (!empty($this->request->data['Regexp']['all']) && $this->request->data['Regexp']['all'] == 1) {
                     $this->request->data['Regexp']['all'] = 1;
@@ -67,7 +67,7 @@ class RegexpController extends AppController
             }
         }
 
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->set('types', $types);
@@ -105,7 +105,7 @@ class RegexpController extends AppController
             throw new NotFoundException('Invalid Regexp');
         }
         if ($this->request->is('post') || $this->request->is('put')) {
-            if ($this->theme === "Overmind") {
+            if (!$this->_isRest()) {
             if (!empty($this->request->data['Regexp']['all']) && $this->request->data['Regexp']['all'] == 1) {
                 $this->request->data['Regexp']['all'] = 1;
             } elseif (!empty($this->request->data['Regexp']['selected_types'])) {
@@ -198,7 +198,7 @@ class RegexpController extends AppController
             $this->set('value', $values);
         }
         $this->set('types', $types);
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('admin_add');

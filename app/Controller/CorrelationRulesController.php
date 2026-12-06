@@ -26,7 +26,7 @@ class CorrelationRulesController extends AppController
             'selector_types' => $this->CorrelationRule->valid_types
         ];
         $this->set(compact('dropdownData'));
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('add');
@@ -45,9 +45,7 @@ class CorrelationRulesController extends AppController
             'selector_types' => $this->CorrelationRule->valid_types
         ];
         $this->set(compact('dropdownData'));
-        if ($this->theme === "Overmind") {
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->render('add');
     }
 
@@ -130,7 +128,7 @@ class CorrelationRulesController extends AppController
             $this->set('question', __('Are you sure you want to execute the correlation rule and thereby decorrelate all events that match the rule with one another (currently: %d events)?', [$impact]));
             $this->set('actionName', __('Execute'));
             $this->layout = false;
-            if ($this->theme === "Overmind") {
+            if (!$this->_isRest()) {
                 $this->render('ajax/executeRuleConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');

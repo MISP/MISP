@@ -618,25 +618,17 @@ class AttributesController extends AppController
                 }
                 if (empty($fails)) {
                     $this->Flash->success($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 } else {
                     $this->Flash->error($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
                 }
                 if ($successes > 0) {
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 }
             }
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         // combobox for types
@@ -852,7 +844,7 @@ class AttributesController extends AppController
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('isMalwareSampleCategory', $isMalwareSampleCategory);
         // Seconds of Python: Overmind's form asks advancedExtractionStatus later.
-        if (($this->theme ?? null) !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('advancedExtractionAvailable', $this->MispAttribute->isAdvancedExtractionAvailable());
         }
         $this->set('attachmentObjectTemplates', MispAttribute::ATTACHMENT_OBJECT_TEMPLATES);
@@ -1024,9 +1016,7 @@ class AttributesController extends AppController
                 } else {
                     if (!CakeSession::read('Message.flash')) {
                         $this->Flash->error(__('The attribute could not be saved. Please, try again.'));
-                        if($this->theme === "Overmind") {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-                        }
+                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
                     } else {
                         $this->request->data = $this->MispAttribute->read(null, $id);
                     }
@@ -1079,7 +1069,7 @@ class AttributesController extends AppController
         $this->set('categories', $categories);
         $this->set('categoryDefinitions', $categoryDefinitions);
         $this->set('action', $this->action);
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('add');
@@ -1160,11 +1150,9 @@ class AttributesController extends AppController
             unset($attribute['Attribute']['value2']);
             $this->set('Attribute', $attribute['Attribute']);
             $this->set('_serialize', array('Attribute'));
-        } else if (($this->theme ?? null) === 'Overmind') {
+        } else {
             $tab = empty($attribute['Attribute']['object_id']) ? 'attributes' : 'objects';
             $this->redirect('/events/view/' . $attribute['Attribute']['event_id'] . '#tab-' . $tab);
-        } else {
-            $this->redirect('/events/view/' . $attribute['Attribute']['event_id']);
         }
     }
 
@@ -1247,7 +1235,7 @@ class AttributesController extends AppController
         }
         $this->__assertCanModifyEvents([$attribute['Attribute']['event_id']]);
         $this->set('id', $attribute['Attribute']['id']);
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 if ($this->MispAttribute->deleteAttribute($attribute['Attribute']['id'], $this->Auth->user(), $hard)) {
                     return new CakeResponse(array('body'=> json_encode(array('saved' => true, 'success' => 'Attribute deleted.')), 'status'=>200, 'type' => 'json'));
@@ -1261,7 +1249,7 @@ class AttributesController extends AppController
                 $counted = empty($attribute['Attribute']['deleted'])
                     && empty($attribute['Attribute']['object_id']);
                 $this->set('countedIds', $counted ? [(int)$attribute['Attribute']['id']] : []);
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->layout = false;
                     $this->render('ajax/attributeDeleteConfirmationForm');
                 } else {
@@ -1416,7 +1404,7 @@ class AttributesController extends AppController
         if (!$this->_isRest()) {
             $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);
         }
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 $result = $this->MispAttribute->restore($id, $this->Auth->user());
                 if ($result === true) {
@@ -1519,7 +1507,7 @@ class AttributesController extends AppController
 
     public function getMassEditForm($eventId, $selectedIds = '[]')
     {
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')
+        if (!$this->_isRest() && $this->request->is('ajax')
             && $this->request->is('get')) {
             return $this->__overmindMassEditForm($eventId, $selectedIds);
         }

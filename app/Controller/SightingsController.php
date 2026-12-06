@@ -153,7 +153,7 @@ class SightingsController extends AppController
         }
         $this->set('context', $context);
         $this->set('id', $input_id);
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             // The modal draws its journal, summary and timeline from one list.
             App::uses('SightingDigestTool', 'Tools');
             $sightings = $this->Sighting->listSightings($user, $id, $context);

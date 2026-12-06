@@ -116,7 +116,7 @@ class AnalystDataController extends AppController
             return $this->restResponsePayload;
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('post')) {
+        if ($this->request->is('post')) {
             return $this->redirect(['action' => 'index', $this->modelSelection]);
         }
         $this->_setViewElements();
@@ -124,7 +124,7 @@ class AnalystDataController extends AppController
             $this->set('existingRelations', $this->AnalystData->getExistingRelationships());
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'add_' . strtolower($type)));
@@ -183,7 +183,7 @@ class AnalystDataController extends AppController
                 ?? $this->RestResponse->viewData($this->__decodeGraphContent($this->viewVars['entity']), 'json');
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('post')) {
+        if ($this->request->is('post')) {
             return $this->redirect(['action' => 'index', $this->modelSelection]);
         }
         $this->_setViewElements();
@@ -191,7 +191,7 @@ class AnalystDataController extends AppController
             $this->set('existingRelations', $this->AnalystData->getExistingRelationships());
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'edit'));
@@ -209,7 +209,7 @@ class AnalystDataController extends AppController
             $id = $this->AnalystData->getIDFromUUID($type, $id);
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')
+        if (!$this->_isRest() && $this->request->is('ajax')
             && !($this->request->is('post') || $this->request->is('delete'))) {
             $this->layout = false;
             $this->set('adType', $this->modelSelection);
@@ -390,17 +390,15 @@ class AnalystDataController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $user = $this->Auth->user();
-            $record = $this->viewVars['data'][$this->modelSelection];
-            $railCards = new AnalystDataRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->target($user, $record),
-                $railCards->thread($record),
-            ]));
-            $this->set('mayModify', $this->ACL->canUserAccess($user, 'analystData', 'edit')
-                && $this->AnalystData->canEditAnalystData($user, $this->viewVars['data'], $this->modelSelection));
-        }
+        $user = $this->Auth->user();
+        $record = $this->viewVars['data'][$this->modelSelection];
+        $railCards = new AnalystDataRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->target($user, $record),
+            $railCards->thread($record),
+        ]));
+        $this->set('mayModify', $this->ACL->canUserAccess($user, 'analystData', 'edit')
+            && $this->AnalystData->canEditAnalystData($user, $this->viewVars['data'], $this->modelSelection));
         $this->set('id', $id);
         $record = $this->viewVars['data'][$this->modelSelection] ?? [];
         $targets = [];
@@ -422,14 +420,13 @@ class AnalystDataController extends AppController
 
     public function index($type = null)
     {
-        $overmind = ($this->theme ?? null) === 'Overmind';
         $isAjax = $this->request->is('ajax');
-        if ($overmind && !$isAjax && !$this->_isRest()) {
+        if (!$isAjax && !$this->_isRest()) {
             $selectedType = in_array($type, $this->__valid_types, true) ? $type : null;
             return $this->__hub($selectedType);
         }
         if (empty($type)) {
-            $type = 'Note'; // preserve the historical default (REST + non-Overmind themes)
+            $type = 'Note'; // preserve the historical default
         }
         $this->__typeSelector($type);
         if (isset($this->request->data[$type])) {
@@ -478,22 +475,20 @@ class AnalystDataController extends AppController
             return $this->restResponsePayload;
         }
 
-        if ($overmind && $isAjax) {
+        if ($isAjax) {
             $this->layout = false;
         }
-        if ($overmind) {
-            $rows = $this->viewVars['data'] ?? [];
-            $user = $this->Auth->user();
-            $this->__describeTargets($rows);
-            $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
-            // The cards' foot: what hangs off each record
-            $uuids = Hash::extract($rows, '{n}.' . $this->modelSelection . '.uuid');
-            $this->set('analystCounts', $this->AnalystData->attachedCounts($user, $uuids));
-            if ($this->modelSelection === 'Graph') {
-                App::uses('ActiveWorkspaceTool', 'Tools');
-                $active = ActiveWorkspaceTool::stored($user);
-                $this->set('workspaceGraphUuid', $active['graph_uuid'] ?? null);
-            }
+        $rows = $this->viewVars['data'] ?? [];
+        $user = $this->Auth->user();
+        $this->__describeTargets($rows);
+        $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
+        // The cards' foot: what hangs off each record
+        $uuids = Hash::extract($rows, '{n}.' . $this->modelSelection . '.uuid');
+        $this->set('analystCounts', $this->AnalystData->attachedCounts($user, $uuids));
+        if ($this->modelSelection === 'Graph') {
+            App::uses('ActiveWorkspaceTool', 'Tools');
+            $active = ActiveWorkspaceTool::stored($user);
+            $this->set('workspaceGraphUuid', $active['graph_uuid'] ?? null);
         }
         $this->_setViewElements();
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'index'));

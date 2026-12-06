@@ -27,7 +27,7 @@ class ObjectRelationshipsController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->set('menuData', ['menuList' => 'objectTemplates', 'menuItem' => 'object_relationship_add']);
@@ -102,7 +102,7 @@ class ObjectRelationshipsController extends AppController
             return $this->restResponsePayload;
         }
 
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
             $relationship = $this->request->data;
             $highlighted = $relationship['ObjectRelationship']['highlighted'];
@@ -181,7 +181,7 @@ class ObjectRelationshipsController extends AppController
             return $this->RestResponse->saveFailResponse('ObjectRelationship', 'toggleHighlighted', $name, 'Invalid ObjectRelationship', $this->response->type());
         }
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->request->allowMethod(['post']);
 
             $newState = !$relationship['ObjectRelationship']['highlighted'];

@@ -199,7 +199,7 @@ class ShadowAttributesController extends AppController
                     'fields' => array('id', 'event_id'),
             ));
             $this->set('event_id', $shadowAttribute['ShadowAttribute']['event_id']);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
                 $this->render('ajax/proposalDiscardConfirmationForm');
             } else {
@@ -667,9 +667,7 @@ class ShadowAttributesController extends AppController
                     throw new InternalErrorException(__('Could not save the proposal. Errors: %s', $message));
                 } else {
                     $this->Flash->error(__('The proposed Attribute could not be saved. Please, try again.'));
-                    if ($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $existingAttribute['Attribute']['event_id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $existingAttribute['Attribute']['event_id']));
                 }
             }
         } else {
@@ -712,7 +710,7 @@ class ShadowAttributesController extends AppController
         $this->set('attrDescriptions', $this->ShadowAttribute->fieldDescriptions);
         $this->set('typeDefinitions', $this->ShadowAttribute->typeDefinitions);
         $this->set('categoryDefinitions', $this->ShadowAttribute->Attribute->categoryDefinitions);
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             $this->layout = false;
         }
     }

@@ -76,12 +76,6 @@ class EventsController extends AppController
     );
 
     // private
-    const DEFAULT_HIDDEN_INDEX_COLUMNS = [
-        'is_extension',
-        'timestamp',
-        'publish_timestamp'
-    ];
-
     // Overmind's table shows and sorts by the last change.
     const OVERMIND_HIDDEN_INDEX_COLUMNS = [
         'is_extension',
@@ -1057,9 +1051,8 @@ class EventsController extends AppController
         }
         $this->Event->includeAnalystData = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
         $this->paginate['includeAnalystData'] = isset($passedArgs['includeAnalystData']) ? $passedArgs['includeAnalystData'] : false;
-        $withCards = $this->theme === 'Overmind';
         // ?stats=0: a page embedding the index shows its own figures instead.
-        $withStats = $withCards && $this->request->query('stats') !== '0';
+        $withStats = $this->request->query('stats') !== '0';
         if ($withStats) {
             $this->Event->Behaviors->load('EventIndexStats', [
                 'lastLogin' => (int)$this->Auth->user('last_login'),
@@ -1071,7 +1064,7 @@ class EventsController extends AppController
             $this->Event->Behaviors->unload('EventIndexStats');
         }
         // ?strip=date: the Event date strip in the filter bar, its figures in the count line.
-        if ($withCards && $this->request->query('strip') === 'date') {
+        if ($this->request->query('strip') === 'date') {
             $stripConditions = $this->paginate['conditions'] ?? [];
             foreach ($this->eventDateFilter['keys'] ?? [] as $key) {
                 unset($stripConditions['AND'][$key]);
@@ -1090,16 +1083,13 @@ class EventsController extends AppController
         }
 
         list($possibleColumns, $enabledColumns, $savedHiddenColumns) = $this->__indexColumns();
-        $attachColumns = $enabledColumns;
-        if ($withCards) {
-            // The cards ignore the table's hidden columns; the optional counts
-            // still follow their MISP.show*OnIndex settings via $possibleColumns.
-            $attachColumns = array_unique(array_merge(
-                $enabledColumns,
-                array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals']),
-                ['tags', 'clusters', 'attribute_count']
-            ));
-        }
+        // The cards ignore the table's hidden columns; the optional counts
+        // still follow their MISP.show*OnIndex settings via $possibleColumns.
+        $attachColumns = array_unique(array_merge(
+            $enabledColumns,
+            array_intersect($possibleColumns, ['correlations', 'report_count', 'sightings', 'proposals']),
+            ['tags', 'clusters', 'attribute_count']
+        ));
         $events = $this->__attachInfoToEvents($attachColumns, $events);
         if (!empty($scope['proposals'])) {
             $events = $this->__attachProposalsToEvents($events);
@@ -1132,19 +1122,15 @@ class EventsController extends AppController
             ), 'Event', 'uuid');
         }
         $this->set('extendedEvents', $extendedEvents);
-        if ($withCards) {
-            $events = $this->__attachCardsToEvents(
-                $events,
-                $profile,
-                $labelPlan,
-                array_column($extendedEvents, null, 'uuid')
-            );
-        }
+        $events = $this->__attachCardsToEvents(
+            $events,
+            $profile,
+            $labelPlan,
+            array_column($extendedEvents, null, 'uuid')
+        );
         $this->set('events', $events);
-        if ($withCards) {
-            $this->set('filterLabels', $this->__indexFilterLabels($passedArgs));
-            $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($this->Auth->user()));
-        }
+        $this->set('filterLabels', $this->__indexFilterLabels($passedArgs));
+        $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($this->Auth->user()));
 
         if ($this->request->is('ajax')) {
             $this->autoRender = false;
@@ -1381,10 +1367,8 @@ class EventsController extends AppController
             $possibleColumns[] = 'correlations';
         }
 
-        // Overmind marks the events holding reports, as it does analyst graphs
-        if (Configure::read('MISP.showEventReportCountOnIndex') || $this->theme === 'Overmind') {
-            $possibleColumns[] = 'report_count';
-        }
+        // Events holding reports are always marked, as with analyst graphs
+        $possibleColumns[] = 'report_count';
 
         if (Configure::read('MISP.showSightingsCountOnIndex')) {
             $possibleColumns[] = 'sightings';
@@ -1409,9 +1393,7 @@ class EventsController extends AppController
                 UserSetting::EVENT_INDEX_HIDEABLE_COLUMNS
             );
         } else {
-            $userDisabledColumns = $this->theme === 'Overmind'
-                ? self::OVERMIND_HIDDEN_INDEX_COLUMNS
-                : self::DEFAULT_HIDDEN_INDEX_COLUMNS;
+            $userDisabledColumns = self::OVERMIND_HIDDEN_INDEX_COLUMNS;
         }
 
         $enabledColumns = array_diff($possibleColumns, $userDisabledColumns);
@@ -1439,20 +1421,17 @@ class EventsController extends AppController
                 Event::INDEX_OBJECT_LIMIT
             );
             // Overmind's attribute count links to the tab that lists them.
-            if ($this->theme === 'Overmind') {
-                $events = $this->Event->attachAttributesInObjectsOnlyToEvents($events);
-            }
+            $events = $this->Event->attachAttributesInObjectsOnlyToEvents($events);
         }
 
         if (in_array('correlations', $columns, true)) {
             // Overmind's column links straight to the Correlation tab, so it has
             // to count what that tab lists: correlations on an excluded or
-            // over-correlating value are dropped there. The legacy theme and the
-            // API keep the unfiltered count.
+            // over-correlating value are dropped there.
             $events = $this->Event->attachCorrelationCountToEvents(
                 $user,
                 $events,
-                $this->theme === 'Overmind'
+                true
             );
         }
 
@@ -2253,8 +2232,8 @@ class EventsController extends AppController
     }
 
     /**
-     * Routes an event view to the API payload (view1), the theme's own event
-     * page (view2) or the legacy page (viewLegacy), keeping this URL.
+     * Routes an event view to the API payload (view1) or the event page
+     * (view2), keeping this URL.
      *
      * @param int|string $id Event ID or UUID
      * @param bool $continue legacy pivot thread: continue it
@@ -2274,9 +2253,6 @@ class EventsController extends AppController
             // The view2 chrome (breadcrumb, `here`, BS5) keys off the action
             $this->request->params['action'] = $target;
         }
-        if ($target === 'viewLegacy') {
-            return $this->viewLegacy($id, $continue, $fromEvent);
-        }
         return $this->{$target}($id);
     }
 
@@ -2294,10 +2270,7 @@ class EventsController extends AppController
         if ($this->_isRest()) {
             return 'view1';
         }
-        if (MispTheme::carriesView($this->theme, 'Events', 'view2')) {
-            return 'view2';
-        }
-        return 'viewLegacy';
+        return 'view2';
     }
 
     /**
@@ -5742,11 +5715,9 @@ class EventsController extends AppController
                     } else {
                         if ($add === 'blocked') {
                             $this->Flash->error(__('A blocklist entry is blocking you from creating any events. Please contact the administration team of this instance') . (Configure::read('MISP.contact') ? ' at ' . Configure::read('MISP.contact') : '') . '.');
-                        } else if ($this->theme === "Overmind") {
+                        } else {
                             $this->Flash->error($this->__saveFailMessage($validationErrors));
                             $this->redirect(array('action' => 'index'));
-                        } else {
-                            $this->Flash->error(__('The event could not be saved. Please, try again.'), 'default', array(), 'error');
                         }
                     }
                 }
@@ -5795,7 +5766,7 @@ class EventsController extends AppController
             $fieldDesc['analysis'][$key] = $this->Event->analysisDescriptions[$key]['formdesc'];
         }
 
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         } else {
             if (Configure::read('MISP.unpublishedprivate')) {
@@ -5870,7 +5841,7 @@ class EventsController extends AppController
                     $file = $this->request->data['Event']['submittedfile'];
                     if ($file['error'] === UPLOAD_ERR_NO_FILE) {
                         $this->Flash->error(__('No file was uploaded.'));
-                        $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                        $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                     }
 
                     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
@@ -5900,7 +5871,7 @@ class EventsController extends AppController
                         $fingerprint = $this->CryptographicKey->validateString($data, $signature, $this->Auth->user());
                         if (empty($fingerprint)) {
                             $this->Flash->error(__('The signature could not be validated.'));
-                            $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                            $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                         }
                     }
                 } else {
@@ -5917,11 +5888,11 @@ class EventsController extends AppController
                 } catch (Exception $e) {
                     $this->log("Exception during processing MISP file import: {$e->getMessage()}");
                     $this->Flash->error(__('Could not process MISP export file. %s', $e->getMessage()));
-                    $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
+                    $this->redirect(['controller' => 'events', 'action' => !$this->_isRest() ? 'index' : 'add_misp_export']);
                 }
             }
             $this->set('results', $results);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $created = [];
                 $existing = 0;
                 $failed = 0;
@@ -6087,7 +6058,7 @@ class EventsController extends AppController
             }
             // Send the user back to the index (the standalone STIX form is replaced by
             // the import modal) with the flash error already set above.
-            if ($this->theme === 'Overmind' && !$this->_isRest()) {
+            if (!$this->_isRest()) {
                 $this->redirect(array('action' => 'index'));
             }
         }
@@ -6542,10 +6513,8 @@ class EventsController extends AppController
             if ($this->Event->save($this->request->data, true, $fieldList)) {
                 $this->Flash->success(__('The event has been saved'));
                 $this->redirect(array('action' => 'view', $id));
-            } else if ($this->theme === "Overmind") {
-                $this->Flash->error($this->__saveFailMessage($this->Event->validationErrors));
             } else {
-                $this->Flash->error(__('The event could not be saved. Please, try again.'));
+                $this->Flash->error($this->__saveFailMessage($this->Event->validationErrors));
             }
         } else {
             $this->request->data = $event;
@@ -6587,7 +6556,7 @@ class EventsController extends AppController
         $this->set('fieldDesc', $fieldDesc);
         $this->set('eventDescriptions', $this->Event->fieldDescriptions);
         $this->set('event', $event);
-        if ($this->theme === "Overmind" && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -7211,7 +7180,7 @@ class EventsController extends AppController
 
     public function proposalEventIndex()
     {
-        if ($this->theme === 'Overmind' && !$this->_isRest()) {
+        if (!$this->_isRest()) {
             // The events index, over the events with proposals: for a site
             // admin all of them, for anyone else those of their organisation.
             $proposals = 'exists (select id from shadow_attributes where shadow_attributes.event_id = Event.id'
@@ -7695,7 +7664,7 @@ class EventsController extends AppController
         }
         $this->set('event_id', $event['Event']['id']);
         // Overmind "Populate from…" modal: openModalPostChained POSTs the IOCs
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax');
         if ($overmindModal) {
             $this->layout = false;
         }
@@ -9044,7 +9013,7 @@ class EventsController extends AppController
         //   (module === '0'/false) -> render the themed enrichmentChoice fragment.
         // - picking a module re-fetches this action WITH a module over ajax, which
         //   must render the results screen as a body-only fragment (layout = false).
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
         $isEnrichmentChoiceStep = $module === false || $module === null || $module === '' || $module === '0' || $module === 0;
 
         if ($this->request->is('ajax') && $isEnrichmentChoiceStep) {
@@ -9147,7 +9116,7 @@ class EventsController extends AppController
         if (isset($result['error'])) {
             // On an Overmind modal (ajax) a session flash would only surface on the
             // next full page load; the error is shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -9201,7 +9170,7 @@ class EventsController extends AppController
         }
         if (isset($result['error'])) {
             //Don't show flash message for Overmind, message will be shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -9251,7 +9220,7 @@ class EventsController extends AppController
         if (isset($result['error'])) {
             // On an Overmind modal (ajax) a session flash would only surface on the
             // next full page load; the error is shown inside the modal instead.
-            if (!($this->request->is('ajax') && $this->theme === 'Overmind')) {
+            if (!($this->request->is('ajax') && !$this->_isRest())) {
                 $this->Flash->error($result['error']);
             }
         }
@@ -9297,7 +9266,7 @@ class EventsController extends AppController
         $this->set('typeCategoryMapping', $typeCategoryMapping);
         $this->set('defaultAttributeDistribution', $this->Event->Attribute->defaultDistribution());
         $this->set('importComment', $importComment);
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
             $this->set('proposals', false);
             $this->set('missingTldLists', []);
@@ -9590,7 +9559,7 @@ class EventsController extends AppController
         if ($this->request->is('ajax')) {
             $this->layout = false;
         }
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
 
         $this->loadModel('Module');
         $module = $this->Module->getEnabledModule($moduleName, 'Import', $this->Auth->user());
@@ -9743,15 +9712,11 @@ class EventsController extends AppController
                         $this->set('typeDefinitions', $this->Event->Attribute->typeDefinitions);
                         $this->set('typeCategoryMapping', $typeCategoryMapping);
                         $this->set('defaultAttributeDistribution', $this->Event->Attribute->defaultDistribution());
-                        if ($this->theme === 'Overmind') {
-                            $this->set('proposals', !$mayModify);
-                            $this->set('missingTldLists', []);
-                            $this->set('moduleError', $moduleError);
-                            $this->set('eyebrow', __('Import module'));
-                            $render_name = 'freetext_resolution';
-                        } else {
-                            $render_name = 'resolved_attributes';
-                        }
+                        $this->set('proposals', !$mayModify);
+                        $this->set('missingTldLists', []);
+                        $this->set('moduleError', $moduleError);
+                        $this->set('eyebrow', __('Import module'));
+                        $render_name = 'freetext_resolution';
                     }
 
                     $distributionData = $this->Event->Attribute->fetchDistributionData($this->Auth->user());
@@ -10041,7 +10006,7 @@ class EventsController extends AppController
     public function peek($id)
     {
         $this->request->allowMethod(['get']);
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             throw new NotFoundException(__('Invalid event.'));
         }
         App::uses('EventPeekBatch', 'Tools/EventOverview');
@@ -10068,9 +10033,7 @@ class EventsController extends AppController
             return $this->RestResponse->viewData($event, $this->response->type());
         }
 
-        if ($this->request->is('ajax') || $this->theme === "Overmind") {
-            $this->layout = false;
-        }
+        $this->layout = false;
 
         $this->set('analysisLevels', $this->Event->analysisLevels);
         $this->set('validUuid', Validation::uuid($id));
@@ -10569,7 +10532,7 @@ class EventsController extends AppController
             throw new UnauthorizedException('You do not have permission to do that.');
         }
 
-        $overmindModal = $this->request->is('ajax') && $this->theme === 'Overmind';
+        $overmindModal = $this->request->is('ajax') && !$this->_isRest();
 
         if ($this->request->is('post') && !empty($this->request['data']['Event']['analysis_file']['name'])) {
             $this->set('file_uploaded', "1");

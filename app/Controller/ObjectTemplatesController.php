@@ -135,26 +135,24 @@ class ObjectTemplatesController extends AppController
         }
         $this->set('id', $id);
         $this->set('template', $this->viewVars['data']);
-        if ($this->theme === 'Overmind') {
-            $railCards = new ObjectTemplateRailCards();
-            $template = $this->viewVars['data'];
-            $this->set('railCards', RailCard::byId([
-                $railCards->slot('template-usage', $id),
-                $railCards->inventory($template),
-                $railCards->versions($template),
-                $railCards->requiredBy($this->Auth->user(), $template),
-            ]));
-            $this->set('templateElements', $this->ObjectTemplate->ObjectTemplateElement->find('all', [
-                'recursive' => -1,
-                'conditions' => ['ObjectTemplateElement.object_template_id' => $id],
-                'fields' => [
-                    'ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type',
-                    'ObjectTemplateElement.multiple', 'ObjectTemplateElement.disable_correlation',
-                    'ObjectTemplateElement.description', 'ObjectTemplateElement.ui-priority',
-                ],
-                'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
-            ]));
-        }
+        $railCards = new ObjectTemplateRailCards();
+        $template = $this->viewVars['data'];
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('template-usage', $id),
+            $railCards->inventory($template),
+            $railCards->versions($template),
+            $railCards->requiredBy($this->Auth->user(), $template),
+        ]));
+        $this->set('templateElements', $this->ObjectTemplate->ObjectTemplateElement->find('all', [
+            'recursive' => -1,
+            'conditions' => ['ObjectTemplateElement.object_template_id' => $id],
+            'fields' => [
+                'ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type',
+                'ObjectTemplateElement.multiple', 'ObjectTemplateElement.disable_correlation',
+                'ObjectTemplateElement.description', 'ObjectTemplateElement.ui-priority',
+            ],
+            'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
+        ]));
     }
 
     /**
@@ -202,7 +200,7 @@ class ObjectTemplatesController extends AppController
     public function index($all = false)
     {
         $conditions = [];
-        if ((!$all || !$this->_isSiteAdmin()) && $this->theme !== "Overmind") {
+        if ((!$all || !$this->_isSiteAdmin()) && $this->_isRest()) {
             $conditions['ObjectTemplate.active'] = 1;
             $this->set('all', false);
         } else {
@@ -235,7 +233,7 @@ class ObjectTemplatesController extends AppController
         if (!empty($this->params['named']['force'])) {
             $force = $this->params['named']['force'];
         }
-        if ($this->theme === 'Overmind' && $this->request->is('ajax') && $this->request->is('get')) {
+        if (!$this->_isRest() && $this->request->is('ajax') && $this->request->is('get')) {
             $this->set('templateName', $type);
             $this->set('force', !empty($force));
             $this->layout = false;
@@ -309,7 +307,7 @@ class ObjectTemplatesController extends AppController
             }
             $this->Flash->success($message);
         }
-        if ($this->theme === 'Overmind' && $type) {
+        if (!$this->_isRest() && $type) {
             $latest = $this->ObjectTemplate->find('first', [
                 'recursive' => -1,
                 'conditions' => ['ObjectTemplate.name' => $type],

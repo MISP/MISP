@@ -40,10 +40,6 @@ class ObjectsController extends AppController
     public function index()
     {
         $this->__htmlOnly();
-        if (!MispTheme::carriesView($this->theme, 'Objects', 'index')) {
-            $this->Flash->info(__('The objects index needs the Overmind theme.'));
-            return $this->redirect(['controller' => 'attributes', 'action' => 'index']);
-        }
         $user = $this->Auth->user();
         $filters = $this->__indexFilters();
         $page = (int)($this->request->params['named']['page'] ?? ($this->request->query['page'] ?? 1));
@@ -488,11 +484,7 @@ class ObjectsController extends AppController
                 } else {
                     if (is_numeric($result)) {
                         $this->Flash->success($groupMessage ?? 'Object saved.');
-                        if ($this->theme === 'Overmind') {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, '#' => 'tab-objects'));
-                        } else {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-                        }
+                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, '#' => 'tab-objects'));
                     }
                 }
             }
@@ -926,11 +918,7 @@ class ObjectsController extends AppController
                 return $this->render('/Elements/Flash/error');
             }
             $this->Flash->error($message, ['params' => $params]);
-            if($this->theme === "Overmind"){
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
-            } else {
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id']));
-            }
+            $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
         }
         if (!empty($template) || $update_template_available) {
             $templateData = $this->MispObject->resolveUpdatedTemplate($template, $object, $update_template_available);
@@ -1042,11 +1030,7 @@ class ObjectsController extends AppController
                     } else {
                         $this->Flash->error($error_message);
                     }
-                    if ($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $object['Object']['event_id'], '#' => 'tab-objects'));
                 }
             }
         } else {
@@ -1082,7 +1066,7 @@ class ObjectsController extends AppController
         $this->set('object', $object);
         $this->set('update_template_available', $update_template_available);
         $this->set('newer_template_version', empty($templateData['newer_template_version']) ? false : $templateData['newer_template_version']);
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('templateList', []);
@@ -1502,7 +1486,7 @@ class ObjectsController extends AppController
                 }
             }
         } else {
-            if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+            if ($this->request->is('ajax') || !$this->_isRest()) {
                 $this->layout = false;
                 $this->set('hard', $hard);
                 $this->set('id', $id);
@@ -1511,7 +1495,7 @@ class ObjectsController extends AppController
                 // The event view's Objects tab counts live objects.
                 $this->set('countedIds', empty($object['Object']['deleted'])
                     ? [(int)$object['Object']['id']] : []);
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->render('ajax/objectDeleteConfirmationForm');
                 } else {
                     $this->render('ajax/delete');
@@ -1735,7 +1719,7 @@ class ObjectsController extends AppController
                 $object['Object']['Attribute'] = $object['Attribute'];
             }
             return $this->RestResponse->viewData(array('Object' => $object['Object']), $this->response->type());
-        } else if (($this->theme ?? null) === 'Overmind') {
+        } else {
             $this->redirect([
                 'controller' => 'events',
                 'action' => 'view',
@@ -1743,8 +1727,6 @@ class ObjectsController extends AppController
                 'object' => $object['Object']['id'],
                 '#' => 'tab-objects',
             ]);
-        } else {
-            $this->redirect('/events/view/' . $object['Object']['event_id']);
         }
     }
 
@@ -2053,7 +2035,7 @@ class ObjectsController extends AppController
         $this->set('potential_templates', $res['templates']);
         $this->set('selected_types', $res['types']);
         $this->set('event_id', $eventId);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->set('selectedAttributeIds', $selectedAttributes);
             $this->layout = false;
         }
