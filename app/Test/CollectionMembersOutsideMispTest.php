@@ -63,14 +63,7 @@ if (!class_exists('Validation', false)) {
     require_once __DIR__ . '/../Lib/cakephp/lib/Cake/Utility/Validation.php';
 }
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 if (!class_exists('AppModel', false)) {
     class AppModel

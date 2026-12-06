@@ -29,12 +29,7 @@ if (!class_exists('CakeLog', false)) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($singular, ...$args)
-    {
-        return vsprintf($singular, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Lib/Tools/CidrTool.php';
 

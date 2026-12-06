@@ -14,9 +14,10 @@
  *
  * @var array $data
  */
+$reports = array_slice($data['reports'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-fv">
-    <?php foreach ($data['reports'] as $report): ?>
+    <?php foreach ($reports as $report): ?>
         <?php
         $mark = $report['reading'] === 'threat'
             ? 'mal'
@@ -71,4 +72,8 @@
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($reports),
+        'total' => count($data['reports']),
+    )) ?>
 </div>

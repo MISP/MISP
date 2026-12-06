@@ -383,7 +383,7 @@
         var eventId = pop.root.getAttribute('data-event-id');
         var note = document.createElement(eventId ? 'a' : 'span');
         note.className = 'dk-pop-more';
-        if (eventId) note.href = (window.baseurl || '') + '/events/view/' + eventId;
+        if (eventId) note.href = pop.root.getAttribute('data-event-url') || ((window.baseurl || '') + '/events/view/' + eventId);
         var foot = el.querySelector('.dk-pop-foot');
         foot.insertBefore(note, foot.firstChild);
         var say = function (n) { note.textContent = '+' + n + ' not shown' + (eventId ? ' · open the event' : ''); };

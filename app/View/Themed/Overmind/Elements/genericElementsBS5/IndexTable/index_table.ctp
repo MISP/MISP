@@ -23,9 +23,13 @@ $tableFields = array_filter($data['fields'], function($field) {
 foreach ($data['data'] as $k => $data_row) {
 
     $primary = !empty($data['primary_id_path']) ? Hash::get($data_row, $data['primary_id_path']) : null;
-    $viewUrl = ($dblclickUrl !== null && $primary !== null && $primary !== '')
-        ? str_replace('%id%', (string)$primary, $dblclickUrl)
-        : null;
+    // row_dblclick_url: a template with %id%, or a Closure building it from the row
+    $viewUrl = null;
+    if ($dblclickUrl !== null && $primary !== null && $primary !== '') {
+        $viewUrl = $dblclickUrl instanceof Closure
+            ? ((string)$dblclickUrl($data_row) ?: null)
+            : str_replace('%id%', (string)$primary, $dblclickUrl);
+    }
 
     $rowClass = '';
     if (!empty($data['row_class_callable']) && is_callable($data['row_class_callable'])) {
@@ -65,6 +69,9 @@ foreach ($data['data'] as $k => $data_row) {
     $row = '<tr data-row-id="' . h($k) . '"';
     if (!empty($primary)) {
         $row .= ' data-primary-id="' . h($primary) . '"';
+    }
+    if ($viewUrl !== null) {
+        $row .= ' data-view-url="' . h($viewUrl) . '"';
     }
     foreach ($rowData as $name => $value) {
         $name = strtolower(preg_replace('/[^A-Za-z0-9-]/', '', (string)$name));
@@ -138,12 +145,11 @@ foreach ($data['data'] as $k => $data_row) {
 (function () {
     var table = document.getElementById(<?= json_encode($tableId) ?>);
     if (!table) return;
-    var urlPattern = table.dataset.dblclickUrl;
     table.addEventListener('dblclick', function (e) {
         if (e.target.closest('a, button, input, label, .dropdown, td:first-child')) return;
-        var tr = e.target.closest('tr[data-primary-id]');
+        var tr = e.target.closest('tr[data-view-url]');
         if (!tr) return;
-        window.location.href = urlPattern.replace('%id%', tr.dataset.primaryId);
+        window.location.href = tr.dataset.viewUrl;
     });
 }());
 </script>

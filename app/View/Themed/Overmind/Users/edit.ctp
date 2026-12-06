@@ -9,6 +9,7 @@ if (empty($ajax)) {
 }
 
 $canFetchPgpKey = !empty($canFetchPgpKey);
+$customPasswordReset = (string)Configure::read('Plugin.CustomAuth_custom_password_reset');
 
 // Strip PCRE delimiters from the complexity regex so it can feed a JS RegExp.
 $pwRegexBody = (string)$complexity;
@@ -146,6 +147,30 @@ echo $this->Form->create('User', [
                             ]) ?>
                             <div id="profileConfirmFeedback" class="small mt-1"></div>
                         </div>
+                    </div>
+                </div>
+            </div>
+        <?php elseif ($customPasswordReset !== ''): ?>
+            <!-- PASSWORD, changed outside MISP -->
+            <?php $resetAccent = $this->ModalAccent->get('primary'); ?>
+            <div class="w-100 px-2">
+                <?= $this->element('genericElementsBS5/Forms/section_label', [
+                    'label' => __('Password'),
+                ]) ?>
+                <div class="row g-2">
+                    <div class="col-12">
+                        <a class="d-flex align-items-center justify-content-between gap-3 w-100 border rounded-3 px-3 py-2 bg-light text-body text-decoration-none"
+                           id="customPasswordReset"
+                           href="<?= h($customPasswordReset) ?>" target="_blank" rel="noopener noreferrer">
+                            <span class="d-flex align-items-center gap-2" style="min-width:0;">
+                                <i class="fas fa-key <?= h($resetAccent['textClass']) ?> flex-shrink-0" style="width:1rem; font-size:.8rem; <?= $resetAccent['textStyle'] ?>"></i>
+                                <span style="min-width:0;">
+                                    <span class="fw-semibold d-block" style="font-size:.85rem; line-height:1.25;"><?= __('Change password') ?></span>
+                                    <span class="text-muted d-block" style="font-size:.7rem; line-height:1.3;"><?= __('Your password is managed outside MISP on this instance.') ?></span>
+                                </span>
+                            </span>
+                            <i class="fas fa-arrow-up-right-from-square text-muted flex-shrink-0" style="font-size:.8rem;"></i>
+                        </a>
                     </div>
                 </div>
             </div>

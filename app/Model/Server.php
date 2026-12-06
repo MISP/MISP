@@ -6677,22 +6677,6 @@ class Server extends AppModel
                     'null' => true,
                     'cli_only' => true,
                 ],
-                'menu_custom_right_link' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu URL.'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
-                'menu_custom_right_link_html' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu text (it is possible to use HTML).'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
                 'enable_synchronisation_filtering_on_type' => [
                     'level' => self::SETTING_OPTIONAL,
                     'description' => __('Allows server synchronisation connections to be filtered on Attribute type or Object name. Warning: This feature can potentially cause your synchronisation partners to receive incomplete versions of the events you are propagating on behalf of others. This means that even if they would be receiving the unfiltered version through another instance, your filtered version might be the one they receive on a first-come-first-serve basis.'),
@@ -6959,13 +6943,6 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ],
-                'advanced_authkeys' => array(
-                    'level' => 0,
-                    'description' => __('Advanced authkeys will allow each user to create and manage a set of authkeys for themselves, each with individual expirations and comments. API keys are stored in a hashed state and can no longer be recovered from MISP. Users will be prompted to note down their key when creating a new authkey. You can generate a new set of API keys for all users on demand in the diagnostics page, or by triggering %s.', sprintf('<a href="%s/servers/serverSettings/diagnostics#advanced_authkey_update">%s</a>', $this->baseurl, __('the advanced upgrade'))),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                ),
                 'advanced_authkeys_validity' => [
                     'level' => self::SETTING_OPTIONAL,
                     'description' => __('Maximal key lifetime in days. Use can limit that validity even more. Just newly created keys will be affected. When not set, key validity is not limited.'),
@@ -8795,7 +8772,6 @@ class Server extends AppModel
                 'data' => array(
                     'Get setting' => 'MISP/app/Console/cake Admin getSetting [setting|all]',
                     'Set setting' => 'MISP/app/Console/cake Admin setSetting [setting] [value]',
-                    'Get authkey' => 'MISP/app/Console/cake Admin getAuthkey [user_email]',
                     'Change authkey' => 'MISP/app/Console/cake User change_authkey [user_id|email] [authkey]',
                     'Set baseurl' => 'MISP/app/Console/cake Admin setSetting MISP.baseurl [baseurl]',
                     'Change password' => 'MISP/app/Console/cake User change_pw [email] [new_password] [--no_password_change]',

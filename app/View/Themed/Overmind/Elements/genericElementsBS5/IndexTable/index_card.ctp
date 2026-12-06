@@ -81,9 +81,12 @@ $cardFields = array_filter($data['fields'], function($field) {
 });
 
 $primary = !empty($data['primary_id_path']) ? Hash::get($row, $data['primary_id_path']) : null;
-$viewUrl = (!empty($data['row_dblclick_url']) && $primary !== null && $primary !== '')
-    ? str_replace('%id%', (string)$primary, $data['row_dblclick_url'])
-    : null;
+$viewUrl = null;
+if (!empty($data['row_dblclick_url']) && $primary !== null && $primary !== '') {
+    $viewUrl = $data['row_dblclick_url'] instanceof Closure
+        ? ((string)$data['row_dblclick_url']($row) ?: null)
+        : str_replace('%id%', (string)$primary, $data['row_dblclick_url']);
+}
 
 foreach ($cardFields as $column => $field) {
 

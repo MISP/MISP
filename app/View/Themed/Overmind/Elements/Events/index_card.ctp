@@ -48,7 +48,7 @@ $line = function ($lane, $count, array $chips, $empty) use ($ei) {
 $rows = $card['rows'];
 
 // A count above zero opens the event's tab that lists them.
-$count = function ($n, $tab, $icon, $title, $more = false) use ($ei, $id) {
+$count = function ($n, $tab, $icon, $title, $more = false) use ($ei, $event) {
     $n = (int)$n;
     $inner = $icon . '<b>' . EventCardTool::compactCount($n) . ($more ? '+' : '') . '</b>';
     if (!$n) {
@@ -56,7 +56,7 @@ $count = function ($n, $tab, $icon, $title, $more = false) use ($ei, $id) {
     }
     return sprintf(
         '<a class="dk-n" href="%s" title="%s">%s</a>',
-        h($ei->tabUrl($id, $tab)),
+        h($ei->tabUrl($event, $tab)),
         h($title),
         $inner
     );
@@ -96,7 +96,7 @@ if (isset($event['correlation_count'])) {
 $extras = $ei->extras($event, $card['graphs']);
 
 ?>
-<article class="dk-card" data-event-id="<?= $id ?>">
+<article class="dk-card" data-event-id="<?= $id ?>" data-event-url="<?= h($ei->viewUrl($event)) ?>">
     <div class="dk-kick">
         <span class="dk-lead">
             <i class="misp-icon misp-icon-event misp-simple" aria-hidden="true"></i>
@@ -111,7 +111,7 @@ $extras = $ei->extras($event, $card['graphs']);
         <?php endif; ?>
     </div>
     <h3 class="dk-title">
-        <a href="<?= h($baseurl . '/events/view/' . $id) ?>" title="<?= h($event['info']) ?>"><?= h($event['info']) ?></a>
+        <a href="<?= h($ei->viewUrl($event)) ?>" title="<?= h($event['info']) ?>"><?= h($event['info']) ?></a>
     </h3>
     <div class="dk-org">
         <?= $this->element('genericElementsBS5/Badges/organisation', ['org' => $orgc, 'orgTitle' => $ei->orgTitle($row)]) ?>

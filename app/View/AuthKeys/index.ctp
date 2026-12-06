@@ -1,8 +1,5 @@
 <?php
     echo sprintf('<div%s>', empty($ajax) ? ' class="index"' : '');
-    if (!$advancedEnabled) {
-        echo '<div class="alert">' . __('Advanced auth keys are not enabled.') . '</div>';
-    }
     $fields = [
         [
             'name' => '#',

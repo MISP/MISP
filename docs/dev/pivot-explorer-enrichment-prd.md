@@ -95,7 +95,7 @@ necessarily the one clicked, and it sends no object or event context. A `simplif
 type the value is held as, the enabled expansion and hover modules that accept it
 (`enrichmentEligible`, VP:14843, over `Module::getEnabledModules`: the service switch, the
 per-module switch, the per-org restriction). Every call is a round trip to the module server.
-Each row carries `name`, `kinds`, the types, the output `format`, a description, `locality`, and
+Each row carries `name`, `kinds`, the types, the output `format`, a description, and
 the latest stored answer. `can_run` is `perm_add` (VP:14241). **Nothing filters out modules that
 are not enrichment** — sample submitters, uploaders, document transforms — so the Value
 Profile's tab offers them today.
@@ -155,7 +155,7 @@ enrichment at all (E7).
 | E4 | **Where results sit, and what they are.** | **Attribute: `enr:<type>:<value>`**, one node shared across modules, origins and runs, each module adding its own edge. **Object: `enr-obj:<module>:<hash>`**, the hash over its name and sorted `(relation, type, value)` triples, so identical records collapse, reruns keep their ids and two origins never collide. Its attributes are its own children, `<object id>:<relation>:<value>`, never shared `enr:` nodes. A result is never merged into a MISP attribute or value node; `known` says the value is in MISP. |
 | E5 | **Provenance.** | **`scope: 'module'`, labelled *From enrichment*.** The Provenance legend and facet appear whenever a module result is on the canvas, even on a host that turns provenance off: *This event · Elsewhere · From enrichment* on the event page, *In MISP · From enrichment* on the value page. |
 | E6 | **What did not come back.** | **One `graph.notifier.warning` per run**, listing each module that gave nothing and why, and each capped answer. A run where no module answered throws with their reasons. No pivotick change: the notifier is already the explorer's, and the stored failure shows in the facet label next time. |
-| E7 | **Legacy text modules, and modules that are not enrichment.** | **A legacy element lands as its first listed type**, flagged untyped by the module, with its other types in the sidebar; an ip-src/ip-dst duplicate against a typed module's answer is accepted. **A shipped deny-list, `ModuleRole`**, removes the modules that are not enrichment — submitters and uploaders (they send a sample out, with side effects), document transforms, query builders and validators — with a profile override like `ModuleLocality`'s. The Value Intelligence's tab honours it too. |
+| E7 | **Legacy text modules, and modules that are not enrichment.** | **A legacy element lands as its first listed type**, flagged untyped by the module, with its other types in the sidebar; an ip-src/ip-dst duplicate against a typed module's answer is accepted. **A shipped deny-list, `ModuleRole`**, removes the modules that are not enrichment — submitters and uploaders (they send a sample out, with side effects), document transforms, query builders and validators — with a profile override. The Value Intelligence's tab honours it too. |
 | E8 | **Saving into the event.** | **Not this pass** at first; taken up and ruled 2026-09-30 in §10 (S1–S8). The value page has no event to save into, so it declares no `save`. |
 | E9 | **Potential.** | **No rim badge for enrichment**, stored answer or not. |
 | E10 | **Many origins.** | **5 calls in flight; at most 25 asked pairs** (node × module) per run, stored answers not counted. Over it, `fetch` refuses **before any call**, with the number, the limit and the way out. `maxCandidates: NODE_BUDGET` as every other pivot. |
@@ -167,8 +167,8 @@ enrichment at all (E7).
 
 ### 5.1 Server
 
-**`app/Lib/Tools/ModuleRole.php`** — a shipped list of modules that are not enrichment, in
-`ModuleLocality`'s style, with the analyst profile able to override it per module.
+**`app/Lib/Tools/ModuleRole.php`** — a shipped list of modules that are not enrichment, with the
+analyst profile able to override it per module.
 `enrichmentEligible` drops them, so the Value Intelligence and the graph agree.
 
 Three JSON actions on `ValuesController`, ACL `perm_add` (E11), each resolving through the

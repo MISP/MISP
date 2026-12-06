@@ -7,20 +7,7 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        return vsprintf($singular, array_slice($arguments, 1));
-    }
-}
-if (!function_exists('__n')) {
-    function __n($singular, $plural, $count, $args = null)
-    {
-        $arguments = func_get_args();
-        return vsprintf($count == 1 ? $singular : $plural, array_slice($arguments, 3));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueLabelPriority.php';
 require_once __DIR__ . '/../Lib/Tools/GalaxyCategory.php';
 require_once __DIR__ . '/../Lib/Tools/EventOverview/EventContextTool.php';

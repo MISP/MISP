@@ -536,12 +536,9 @@ class BaselineGeneratorTest extends TestCase
 
         // The seed block: marker verbatim, ON CONFLICT, the three rewritten
         // cells, quoting through the driver, datetimes as NOW().
-        // Exactly once: misp-wipe finds the seed block by sed-matching it, and
-        // a second occurrence higher up would hand it the DDL instead.
         $this->assertStringContainsString("--\n-- Default values for initial installation\n--\n", $sql);
         $this->assertSame(1, substr_count($sql, BaselineGenerator::SEED_MARKER));
-        // admin_settings: one single-line statement per row, so that a line
-        // filter (misp-wipe's) drops each whole.
+        // admin_settings: one single-line statement per row.
         $this->assertStringContainsString(
             "INSERT INTO \"admin_settings\" (\"id\", \"setting\", \"value\") VALUES (1, 'db_version', '159') ON CONFLICT DO NOTHING;\n"
                 . "INSERT INTO \"admin_settings\" (\"id\", \"setting\", \"value\") VALUES (8, 'fix_login', FLOOR(EXTRACT(EPOCH FROM NOW()))::bigint::text) ON CONFLICT DO NOTHING;\n"
@@ -748,9 +745,8 @@ class BaselineGeneratorTest extends TestCase
             'ALTER TABLE `correlations` ALTER COLUMN `created` SET DEFAULT UNIX_TIMESTAMP();',
             $sql
         );
-        // admin_settings one row per single-line statement: misp-wipe.sh
-        // replays the seed block after a wipe and filters that table out by
-        // line. Every other table stays one multi-row INSERT.
+        // admin_settings one row per single-line statement; every other
+        // table stays one multi-row INSERT.
         $this->assertStringContainsString(
             "INSERT IGNORE INTO `admin_settings` (`id`, `setting`, `value`) VALUES (1, 'db_version', '159');\n"
                 . "INSERT IGNORE INTO `admin_settings` (`id`, `setting`, `value`) VALUES (8, 'fix_login', UNIX_TIMESTAMP());\n"

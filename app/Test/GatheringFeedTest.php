@@ -44,9 +44,7 @@ if (!class_exists('Validation', false)) {
         public static function uuid($value) { return (bool)preg_match('/^[0-9a-f-]{36}$/i', $value); }
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args) { return $args ? vsprintf($text, $args) : $text; }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('JsonTool', false)) {
     require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 }

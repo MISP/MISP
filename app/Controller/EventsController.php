@@ -2665,7 +2665,7 @@ class EventsController extends AppController
         $this->set('correlation_count', $this->Event->getRelatedEventCount($user, $event['Event']['id'], $sgids, true));
 
         $this->set('event', $event);
-        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id']));
+        $this->set('contributors', $this->Event->ShadowAttribute->getEventContributors($event['Event']['id'], true));
 
         // The checks only ask whether the event has content, so counts stand in for the rows.
         $eventWarnings = [];
@@ -4850,9 +4850,10 @@ class EventsController extends AppController
      * The Timeline tab's data, as JSON: how many attributes and objects are
      * seen across the event's span, and those seen within a window of it.
      *
-     * Query: from, to (`Y-m-d`), q, kind (attribute|object), types[],
-     * objects[], categories[], events[]; or object (an object id) for that
-     * object's dated attributes alone. Honours extended:1 / extending:1.
+     * Query: from, to (`Y-m-d`), q, kind (attribute|object) or kinds[]
+     * (attribute, object, analyst: the rows shown), types[], objects[],
+     * categories[], events[]; or object (an object id) for that object's
+     * dated attributes alone. Honours extended:1 / extending:1.
      *
      * @param int|string $id Event ID or UUID
      */
@@ -4893,6 +4894,7 @@ class EventsController extends AppController
             'to' => $query['to'] ?? null,
             'q' => isset($query['q']) ? (string)$query['q'] : null,
             'kind' => $query['kind'] ?? null,
+            'kinds' => isset($query['kinds']) ? $list('kinds') : null,
             'types' => $list('types'),
             'objects' => $list('objects'),
             'categories' => $list('categories'),
@@ -7037,15 +7039,6 @@ class EventsController extends AppController
         // generate the list of Attribute types
         $this->loadModel('MispAttribute');
         $this->set('sigTypes', array_keys($this->MispAttribute->typeDefinitions));
-        $this->loadModel('Server');
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $authkey = $this->Event->User->find('first', [
-                'fields' => ['authkey'],
-                'conditions' => ['User.id' => $this->Auth->user()['id']],
-                'recursive' => -1
-            ])['User']['authkey'];
-            $this->set('authkey', $authkey);
-        }
         $rpzSettings = $this->Server->retrieveCurrentSettings('Plugin', 'RPZ_');
         $this->set('rpzSettings', $rpzSettings);
         $this->set('hashTypes', array_keys(MispAttribute::FILE_HASH_TYPES));
@@ -7791,6 +7784,7 @@ class EventsController extends AppController
             $this->set('title', __('Freetext Import Results'));
             $this->set('missingTldLists', $this->Warninglist->missingTldLists());
             if ($overmindModal) {
+                $this->set('suggestObjectTemplates', $this->__canModifyEvent($event));
                 $this->render('freetext_resolution');
             } else {
                 $this->render('resolved_attributes');
@@ -7856,7 +7850,32 @@ class EventsController extends AppController
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
         $defaultComment = $this->request->data['Attribute']['default_comment'];
         $proposals = !$this->__canModifyEvent($event) || (isset($this->request->data['Attribute']['force']) && $this->request->data['Attribute']['force']);
-        $flashMessage = $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals);
+        $flashMessage = '';
+        $objectGroups = $this->request->data['Attribute']['ObjectGroups'] ?? '';
+        if ($objectGroups !== '') {
+            if ($proposals) {
+                throw new ForbiddenException(__('Objects can only be imported directly into events you can modify.'));
+            }
+            $groups = $this->_jsonDecode($objectGroups);
+            if (!is_array($groups) || !is_array($attributes)) {
+                throw new BadRequestException(__('Invalid freetext import data.'));
+            }
+            try {
+                $count = $this->Event->Object->importFreetextObjects($event, $this->Auth->user(), $attributes, $groups, $defaultComment);
+            } catch (BadRequestException $e) {
+                if (!$this->request->is('ajax')) {
+                    throw $e;
+                }
+                // The submitted form token was consumed. Let the user correct the rows and retry.
+                return $this->RestResponse->throwException(400, $e->getMessage(), '', 'json', false, [], [
+                    'csrfToken' => $this->request->params['_Token']['key'] ?? null,
+                ]);
+            }
+            $flashMessage = __n('%s object imported.', '%s objects imported.', $count, $count);
+        }
+        if ($attributes || $flashMessage === '') {
+            $flashMessage = trim($flashMessage . ' ' . $this->Event->processFreeTextDataRouter($this->Auth->user(), $attributes, $id, $defaultComment, $proposals));
+        }
         $this->Flash->success($flashMessage);
 
         if ($this->request->is('ajax')) {
@@ -9849,6 +9868,13 @@ class EventsController extends AppController
     public function pushEventToZMQ($id)
     {
         $id = $this->Toolbox->findIdByUuid($this->Event, $id);
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to ZMQ'),
+                __('Are you sure you wish to republish the current event to the ZMQ channel?')
+            );
+        }
         if ($this->request->is('Post')) {
             if (Configure::read('Plugin.ZeroMQ_enable')) {
                 $pubSubTool = $this->Event->getPubSubTool();
@@ -9880,6 +9906,13 @@ class EventsController extends AppController
 
     public function pushEventToKafka($id)
     {
+        if (!$this->request->is('post') && !$this->_isRest()) {
+            return $this->__renderPushConfirmation(
+                $id,
+                __('Publish event to Kafka'),
+                __('Are you sure you wish to republish the current event to the Kafka topic?')
+            );
+        }
         if ($this->request->is('Post')) {
             $message = 'Kafka event publishing not enabled.';
             if (Configure::read('Plugin.Kafka_enable')) {
@@ -9929,6 +9962,28 @@ class EventsController extends AppController
             }
             $this->redirect($this->referer());
         }
+    }
+
+    /**
+     * The confirmation the Overmind event menu opens before a push to ZMQ or
+     * Kafka, which only act on POST.
+     *
+     * @param int|string $id
+     * @param string $title
+     * @param string $question
+     * @return void
+     */
+    private function __renderPushConfirmation($id, $title, $question)
+    {
+        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        $this->set('title', $title);
+        $this->set('question', $question);
+        $this->set('actionName', $title);
+        $this->layout = false;
+        $this->render('/genericTemplates/confirm');
     }
 
     public function runWorkflow($id)

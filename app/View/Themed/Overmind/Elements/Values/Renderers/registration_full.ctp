@@ -20,6 +20,7 @@ $tierWords = array(
     RegistrationRenderer::FRESH => array(__('Fresh'), 'mal'),
     RegistrationRenderer::YOUNG => array(__('Young'), 'unknown'),
 );
+$records = array_slice($data['records'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-reg">
     <?php if ($data['thresholds'] !== null): ?>
@@ -31,7 +32,7 @@ $tierWords = array(
             $data['thresholds']['young_days']
         )) ?></div>
     <?php endif; ?>
-    <?php foreach ($data['records'] as $record): ?>
+    <?php foreach ($records as $record): ?>
         <?php
         $reading = $record['reading'] ?? null;
         $scored = $reading !== null && !$reading['reregistered'];
@@ -126,4 +127,8 @@ $tierWords = array(
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($records),
+        'total' => count($data['records']),
+    )) ?>
 </div>

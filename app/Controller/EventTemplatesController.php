@@ -71,7 +71,7 @@ class EventTemplatesController extends AppController
             $populateSummary = $this->EventTemplate->populateIfEmpty($user);
             if (is_array($populateSummary) && !empty($populateSummary['installed'])) {
                 $this->Flash->info(__(
-                    'Loaded %d event template(s) from the bundled library. They are inactive by default — flip the active flag per template to expose them to your team.',
+                    'Loaded %d event template(s) from the bundled library. They are disabled by default — enable them one by one (Enable action) to offer them to your team.',
                     count($populateSummary['installed'])
                 ));
             }
@@ -118,6 +118,40 @@ class EventTemplatesController extends AppController
             1 => __('Community'),
         ));
         $this->set('list', $this->viewVars['data']);
+        $this->set(
+            'templateTagColours',
+            $this->__defaultTagColours($this->viewVars['data'])
+        );
+    }
+
+    /**
+     * Colours of the tags the listed templates put on a new event, for the
+     * index cards. One query for the whole page.
+     */
+    private function __defaultTagColours(array $rows)
+    {
+        $names = array();
+        foreach ($rows as $row) {
+            $tags = isset($row['EventTemplate']['definition']['event_defaults']['tags'])
+                ? (array)$row['EventTemplate']['definition']['event_defaults']['tags']
+                : array();
+            foreach ($tags as $tag) {
+                $name = is_array($tag)
+                    ? (string)(isset($tag['name']) ? $tag['name'] : '')
+                    : (string)$tag;
+                if ($name !== '') {
+                    $names[$name] = true;
+                }
+            }
+        }
+        if (empty($names)) {
+            return array();
+        }
+        return ClassRegistry::init('Tag')->find('list', array(
+            'recursive' => -1,
+            'conditions' => array('Tag.name' => array_keys($names)),
+            'fields' => array('Tag.name', 'Tag.colour'),
+        ));
     }
 
     /**
@@ -183,6 +217,52 @@ class EventTemplatesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('id', $id);
+        if ($this->theme === 'Overmind') {
+            $this->set('objectFieldDetails', $this->__objectFieldDetails(
+                is_array($this->viewVars['data']['EventTemplate']['definition'])
+                    ? $this->viewVars['data']['EventTemplate']['definition']
+                    : array()
+            ));
+            // Whether each attribute type goes to IDS unless a field says otherwise.
+            $this->set('attributeTypeIds', array_map(function ($definition) {
+                return !empty($definition['to_ids']);
+            }, ClassRegistry::init('MispAttribute')->typeDefinitions));
+            // The Event defaults card draws the event it creates as the event
+            // view's overview, the way a feed's event is previewed.
+            $template = $this->viewVars['data']['EventTemplate'];
+            $body = $this->EventTemplate->previewEvent(
+                is_array($template['definition']) ? $template['definition'] : array(),
+                $template
+            );
+            App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+            $org = $this->Auth->user('Organisation') ?: array();
+            // Drawn in place, as viewEventOverviewGraph() returns an event's.
+            $graph = null;
+            if (!empty($body['ObjectReference'])) {
+                $graph = array(
+                    'graph' => array('Event' => array(
+                        'id' => 0,
+                        'uuid' => '',
+                        'info' => $body['info'],
+                        'Attribute' => array(),
+                        'Object' => $body['Object'],
+                        'Orgc' => $org,
+                        'Org' => $org,
+                    )),
+                    'total' => count($body['Object']),
+                    'limit' => 150,
+                );
+            }
+            $this->set('templatePreview', array(
+                'Event' => $body,
+                'Orgc' => $org,
+                'graph' => $graph,
+                'overview' => (new RemoteEventOverviewTool())->overview(
+                    $this->Auth->user(),
+                    array('Event' => $body)
+                ),
+            ));
+        }
     }
 
     public function delete($id)
@@ -302,7 +382,7 @@ class EventTemplatesController extends AppController
             $this->set('data', $existing);
             $this->set('id', $id);
             $this->set('title_for_layout', __('Edit Event Template'));
-            $this->__setBuilderConfig();
+            $this->__setBuilderConfig($existing['EventTemplate']['definition'] ?? null);
             $this->render('edit');
             return;
         }
@@ -559,6 +639,67 @@ class EventTemplatesController extends AppController
         );
     }
 
+    public function enable($id)
+    {
+        return $this->__setEnabled($id, true);
+    }
+
+    public function disable($id)
+    {
+        return $this->__setEnabled($id, false);
+    }
+
+    /**
+     * GET renders the confirmation modal, POST flips the flag. Saved through
+     * saveField so the template's content version is left alone.
+     */
+    private function __setEnabled($id, $enable)
+    {
+        $id = $this->__resolveId($id);
+        $template = $this->__fetchForWrite($id);
+        $action = $enable ? 'enable' : 'disable';
+
+        if (!$this->request->is('post') && !$this->request->is('put')) {
+            if ($this->IndexFilter->isRest()) {
+                throw new MethodNotAllowedException(
+                    __('This action requires POST.')
+                );
+            }
+            $this->set('template', $template['EventTemplate']);
+            $this->set('enable', $enable);
+            $this->layout = false;
+            return $this->render('ajax/eventTemplateToggleConfirmationForm');
+        }
+
+        $this->EventTemplate->id = $id;
+        $saved = $this->EventTemplate->saveField('active', $enable ? 1 : 0);
+        $name = $template['EventTemplate']['name'];
+        if (!$saved) {
+            $message = $enable
+                ? __('Could not enable event template "%s".', $name)
+                : __('Could not disable event template "%s".', $name);
+            if ($this->IndexFilter->isRest()) {
+                return $this->RestResponse->saveFailResponse(
+                    'EventTemplates', $action, $id, $message, 'json'
+                );
+            }
+            $this->Flash->error($message);
+            return $this->redirect($this->referer(array('action' => 'index')));
+        }
+
+        if ($this->IndexFilter->isRest()) {
+            $fresh = $this->EventTemplate->find('first', array(
+                'conditions' => array('EventTemplate.id' => $id),
+                'recursive' => -1,
+            ));
+            return $this->RestResponse->viewData($fresh, 'json');
+        }
+        $this->Flash->success($enable
+            ? __('Event template "%s" enabled.', $name)
+            : __('Event template "%s" disabled.', $name));
+        return $this->redirect($this->referer(array('action' => 'index')));
+    }
+
     public function instantiate($id)
     {
         $id = $this->__resolveId($id);
@@ -662,6 +803,88 @@ class EventTemplatesController extends AppController
     }
 
     /**
+     * The object template an object field builds with: the lowest active
+     * version at or above the one it pins.
+     */
+    private function __findObjectTemplate($uuid, $pinned)
+    {
+        $this->loadModel('ObjectTemplate');
+        return $this->ObjectTemplate->find('first', array(
+            'recursive' => -1,
+            'contain' => array('ObjectTemplateElement'),
+            'conditions' => array(
+                'ObjectTemplate.uuid' => $uuid,
+                'ObjectTemplate.version >=' => $pinned,
+                'ObjectTemplate.active' => true,
+            ),
+            'order' => array('ObjectTemplate.version' => 'ASC'),
+        ));
+    }
+
+    /**
+     * Each object field with the object template it builds, prepared as
+     * objects/add prepares it, and the relations the field offers in the
+     * form (null when it offers them all), for the view's Dependencies tab.
+     */
+    private function __objectFieldDetails(array $definition)
+    {
+        $out = array();
+        $structure = isset($definition['structure']) && is_array($definition['structure'])
+            ? $definition['structure']
+            : array();
+        $this->loadModel('MispObject');
+        foreach ($structure as $el) {
+            if (!is_array($el) || ($el['type'] ?? '') !== 'object_field' || empty($el['id'])) {
+                continue;
+            }
+            $ot = isset($el['object_template']) && is_array($el['object_template']) ? $el['object_template'] : array();
+            $uuid = strtolower((string)($ot['uuid'] ?? ''));
+            $pinned = (int)($ot['minimum_version'] ?? 0);
+            $offered = null;
+            if (!empty($el['relations']) && is_array($el['relations'])) {
+                $offered = array();
+                foreach ($el['relations'] as $rel) {
+                    if (is_array($rel) && !empty($rel['object_relation'])) {
+                        $offered[(string)$rel['object_relation']] = array(
+                            'label' => (string)($rel['label_override'] ?? ''),
+                            'help' => (string)($rel['help_override'] ?? ''),
+                            'mandatory' => !empty($rel['mandatory']),
+                        );
+                    }
+                }
+            }
+            $row = $uuid === '' ? null : $this->__findObjectTemplate($uuid, $pinned);
+            $detail = array(
+                'field' => array(
+                    'id' => (string)$el['id'],
+                    'label' => (string)($el['label'] ?? $el['id']),
+                    'help' => (string)($el['help'] ?? ''),
+                    'mandatory' => !empty($el['mandatory']),
+                    'repeatable' => !empty($el['repeatable']),
+                ),
+                'name' => (string)($ot['name'] ?? ''),
+                'uuid' => $uuid,
+                'minimum_version' => $pinned,
+                'offered' => $offered,
+                'template' => null,
+            );
+            if (!empty($row)) {
+                $requirements = $row['ObjectTemplate']['requirements'] ?? array();
+                if (!is_array($requirements)) {
+                    $requirements = json_decode((string)$requirements, true) ?: array();
+                }
+                $prepared = $this->MispObject->prepareTemplate($row);
+                $detail['template'] = $prepared['ObjectTemplate'];
+                $detail['template']['requirements'] = $requirements;
+                $detail['elements'] = $prepared['ObjectTemplateElement'] ?? array();
+                $detail['warnings'] = $prepared['warnings'] ?? array();
+            }
+            $out[] = $detail;
+        }
+        return $out;
+    }
+
+    /**
      * For every object_field element in the definition, looks up the
      * matching ObjectTemplate at the pinned version and returns its
      * relations (object_relation, type, description, multiple,
@@ -670,6 +893,21 @@ class EventTemplatesController extends AppController
      * form can render a friendly error instead of silently dropping
      * the element.
      */
+    /**
+     * An object template element's values_list / sane_default, which a
+     * contained find hands over still JSON-encoded.
+     */
+    private function __jsonList($value)
+    {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
+        if (!is_array($value)) {
+            return array();
+        }
+        return array_values(array_filter($value, 'is_scalar'));
+    }
+
     private function __collectObjectRelationSpecs(array $definition)
     {
         $out = array();
@@ -688,16 +926,7 @@ class EventTemplatesController extends AppController
             if ($id === null || $uuid === '' || $pinned === 0) {
                 continue;
             }
-            $row = $this->ObjectTemplate->find('first', array(
-                'recursive' => -1,
-                'contain' => array('ObjectTemplateElement'),
-                'conditions' => array(
-                    'ObjectTemplate.uuid' => $uuid,
-                    'ObjectTemplate.version >=' => $pinned,
-                    'ObjectTemplate.active' => true,
-                ),
-                'order' => array('ObjectTemplate.version' => 'ASC'),
-            ));
+            $row = $this->__findObjectTemplate($uuid, $pinned);
             if (empty($row)) {
                 $out[$id] = array(
                     'missing' => true,
@@ -715,6 +944,8 @@ class EventTemplatesController extends AppController
                     'description' => (string)($rel['description'] ?? ''),
                     'multiple' => !empty($rel['multiple']),
                     'ui_priority' => (int)($rel['ui-priority'] ?? 0),
+                    'values_list' => $this->__jsonList($rel['values_list'] ?? null),
+                    'sane_default' => $this->__jsonList($rel['sane_default'] ?? null),
                 );
             }
             usort($rels, function ($a, $b) {
@@ -723,19 +954,29 @@ class EventTemplatesController extends AppController
 
             // Apply the template creator's per-relation whitelist:
             // a non-empty `relations[]` on the element restricts the
-            // user form to just those relations. Empty/absent = show
-            // every relation the object template defines.
+            // user form to just those relations, in the creator's order,
+            // with the label, help and mandatory flag the creator gave
+            // each. Empty/absent = show every relation the object
+            // template defines.
             if (isset($el['relations']) && is_array($el['relations']) && !empty($el['relations'])) {
-                $wanted = array();
-                foreach ($el['relations'] as $rel) {
-                    if (is_array($rel) && !empty($rel['object_relation'])) {
-                        $wanted[(string)$rel['object_relation']] = true;
-                    }
+                $byName = array();
+                foreach ($rels as $r) {
+                    $byName[$r['object_relation']] = $r;
                 }
-                if (!empty($wanted)) {
-                    $rels = array_values(array_filter($rels, function ($r) use ($wanted) {
-                        return isset($wanted[$r['object_relation']]);
-                    }));
+                $picked = array();
+                foreach ($el['relations'] as $rel) {
+                    $name = is_array($rel) ? (string)($rel['object_relation'] ?? '') : '';
+                    if ($name === '' || !isset($byName[$name]) || isset($picked[$name])) {
+                        continue;
+                    }
+                    $picked[$name] = $byName[$name] + array(
+                        'label' => (string)($rel['label_override'] ?? ''),
+                        'help' => (string)($rel['help_override'] ?? ''),
+                        'mandatory' => !empty($rel['mandatory']),
+                    );
+                }
+                if (!empty($picked)) {
+                    $rels = array_values($picked);
                 }
             }
 
@@ -1073,8 +1314,12 @@ class EventTemplatesController extends AppController
      * partials can render populated dropdowns without further AJAX.
      * Called from the GET paths of add() and edit().
      */
-    private function __setBuilderConfig()
+    private function __setBuilderConfig($definition = null)
     {
+        $this->loadModel('TagCollection');
+        $this->set('tagCollections', $this->TagCollection->pickerList($this->Auth->user()));
+        $this->set('defaultLabelDetails', $this->__defaultLabelDetails($definition));
+
         $this->loadModel('MispAttribute');
         $categories = array();
         foreach ($this->MispAttribute->categoryDefinitions as $name => $def) {
@@ -1163,6 +1408,75 @@ class EventTemplatesController extends AppController
             );
         }
         $this->set('galaxyTypesAvailable', $galaxyTypes);
+    }
+
+    /**
+     * What the editor's label chips need about the tags and clusters a
+     * template already puts on the event: each tag's colour, and each
+     * cluster's id, tag name and galaxy, keyed "<type>\0<value>". Clusters
+     * are looked up as the instantiator resolves them.
+     */
+    private function __defaultLabelDetails($definition)
+    {
+        $out = array('tags' => array(), 'clusters' => array());
+        if (!is_array($definition) || !is_array($definition['event_defaults'] ?? null)) {
+            return $out;
+        }
+        $out['tags'] = $this->__defaultTagColours(array(
+            array('EventTemplate' => array('definition' => $definition)),
+        ));
+        $pairs = array();
+        foreach ((array)($definition['event_defaults']['galaxy_clusters'] ?? array()) as $gc) {
+            if (is_array($gc) && !empty($gc['galaxy_type']) && isset($gc['value']) && $gc['value'] !== '') {
+                $pairs[] = array(
+                    'GalaxyCluster.type' => (string)$gc['galaxy_type'],
+                    'GalaxyCluster.value' => (string)$gc['value'],
+                );
+            }
+        }
+        if (empty($pairs)) {
+            return $out;
+        }
+        $this->loadModel('GalaxyCluster');
+        $conditions = array('GalaxyCluster.deleted' => false, 'OR' => $pairs);
+        $acl = $this->GalaxyCluster->buildConditions($this->Auth->user());
+        if (!empty($acl)) {
+            $conditions['AND'][] = $acl;
+        }
+        $rows = $this->GalaxyCluster->find('all', array(
+            'recursive' => -1,
+            'conditions' => $conditions,
+            'fields' => array(
+                'GalaxyCluster.id', 'GalaxyCluster.type', 'GalaxyCluster.value',
+                'GalaxyCluster.tag_name', 'GalaxyCluster.galaxy_id',
+            ),
+            'order' => array('GalaxyCluster.default' => 'DESC', 'GalaxyCluster.id' => 'ASC'),
+        ));
+        $galaxyIds = array_unique(array_map(function ($r) {
+            return (int)$r['GalaxyCluster']['galaxy_id'];
+        }, $rows));
+        $this->loadModel('Galaxy');
+        $galaxies = $this->Galaxy->find('all', array(
+            'recursive' => -1,
+            'conditions' => array('Galaxy.id' => $galaxyIds),
+            'fields' => array('Galaxy.id', 'Galaxy.name', 'Galaxy.icon'),
+        ));
+        $galaxies = Hash::combine($galaxies, '{n}.Galaxy.id', '{n}.Galaxy');
+        foreach ($rows as $r) {
+            $c = $r['GalaxyCluster'];
+            $key = $c['type'] . "\0" . $c['value'];
+            if (isset($out['clusters'][$key])) {
+                continue;
+            }
+            $galaxy = $galaxies[(int)$c['galaxy_id']] ?? array();
+            $out['clusters'][$key] = array(
+                'id' => (int)$c['id'],
+                'tag_name' => (string)$c['tag_name'],
+                'galaxy' => (string)($galaxy['name'] ?? $c['type']),
+                'galaxy_id' => (int)$c['galaxy_id'],
+            );
+        }
+        return $out;
     }
 
     private function __renderDependencyMissing(array $missing)

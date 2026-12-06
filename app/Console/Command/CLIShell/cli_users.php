@@ -31,7 +31,7 @@ trait CLIUsersTrait
                 'adminOnly' => true,
                 // Credential columns: never read.
                 'hiddenFields' => [
-                    'password', 'authkey', 'totp',
+                    'password', 'totp',
                     'hotp_counter',
                     'external_auth_key',
                 ],
@@ -285,28 +285,14 @@ trait CLIUsersTrait
         $result = $this->User->save($userData);
         if ($result) {
             $newId = $this->User->id;
-            $newUser = $this->User->find('first', [
-                'conditions' => [
-                    'User.id' => $newId,
-                ],
-                'fields' => [
-                    'User.id', 'User.authkey',
-                ],
-                'recursive' => -1,
-            ]);
+            $authKey = ClassRegistry::init('AuthKey')
+                ->createnewkey($newId);
             $this->out(
                 'User #' . $newId
                 . ' created successfully.'
             );
-            if (
-                !empty(
-                    $newUser['User']['authkey']
-                )
-            ) {
-                $this->out(
-                    '  Auth key: '
-                    . $newUser['User']['authkey']
-                );
+            if ($authKey) {
+                $this->out('  Auth key: ' . $authKey);
             }
             if (
                 empty($values['password'])

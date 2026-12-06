@@ -2,14 +2,7 @@
 
 use PHPUnit\Framework\TestCase;
 
-if (!function_exists('__')) {
-    // Fake translation function
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        return vsprintf($singular, array_slice($arguments, 1));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 if (!function_exists('env')) {
     // Only the $_SERVER lookup matters for the code under test
@@ -36,6 +29,12 @@ if (!class_exists('BadRequestException', false)) {
 
 if (!class_exists('SecurityException', false)) {
     class SecurityException extends RuntimeException
+    {
+    }
+}
+
+if (!class_exists('HttpException', false)) {
+    class HttpException extends RuntimeException
     {
     }
 }
@@ -136,6 +135,7 @@ if (!class_exists('SecurityComponent', false)) {
     }
 }
 
+require_once __DIR__ . '/../Lib/Tools/DecompressTool.php';
 require_once __DIR__ . '/../Controller/Component/BetterSecurityComponent.php';
 
 /**
@@ -147,6 +147,19 @@ class TestableBetterSecurityComponent extends BetterSecurityComponent
     public function callValidateCsrf(Controller $controller)
     {
         return $this->_validateCsrf($controller);
+    }
+}
+
+/**
+ * post_max_size cannot be changed at runtime, so the limit is fixed here.
+ */
+class SizedBetterSecurityComponent extends BetterSecurityComponent
+{
+    public $limit = 1024;
+
+    protected function _postMaxSize()
+    {
+        return $this->limit;
     }
 }
 
@@ -168,7 +181,7 @@ class BetterSecurityComponentTest extends TestCase
     protected function setUp(): void
     {
         $_POST = [];
-        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE']);
+        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'], $_SERVER['CONTENT_LENGTH']);
         $this->component = new BetterSecurityComponent();
         $this->controller = new Controller();
     }
@@ -176,7 +189,41 @@ class BetterSecurityComponentTest extends TestCase
     protected function tearDown(): void
     {
         $_POST = [];
-        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE']);
+        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'], $_SERVER['CONTENT_LENGTH']);
+    }
+
+    /**
+     * PHP drops a body over post_max_size, token included, so the request must
+     * be refused as too large before form security reports it as a CSRF error.
+     */
+    public function testBodyOverPostMaxSizeIsRefusedAsTooLarge(): void
+    {
+        $component = new SizedBetterSecurityComponent();
+        $_SERVER['CONTENT_LENGTH'] = '1025';
+        try {
+            $component->startup($this->controller);
+            $this->fail('an oversized body must be refused');
+        } catch (HttpException $e) {
+            $this->assertSame(413, $e->getCode());
+        }
+        $this->assertFalse($component->startupReached);
+    }
+
+    public function testBodyAtPostMaxSizeIsPassedThrough(): void
+    {
+        $component = new SizedBetterSecurityComponent();
+        $_SERVER['CONTENT_LENGTH'] = '1024';
+        $component->startup($this->controller);
+        $this->assertTrue($component->startupReached);
+    }
+
+    public function testNoPostMaxSizeLimitPassesAnyBody(): void
+    {
+        $component = new SizedBetterSecurityComponent();
+        $component->limit = null;
+        $_SERVER['CONTENT_LENGTH'] = (string)PHP_INT_MAX;
+        $component->startup($this->controller);
+        $this->assertTrue($component->startupReached);
     }
 
     /**

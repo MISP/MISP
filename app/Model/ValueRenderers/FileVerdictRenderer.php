@@ -99,6 +99,16 @@ class FileVerdictRenderer extends ValueRendererBase
         );
     }
 
+    public function agreement(array $prepared)
+    {
+        return $this->agreementOf(
+            __('Reading'),
+            ReputationRenderer::readingsSaid(
+                (array)($prepared['reports'] ?? array())
+            )
+        );
+    }
+
     /**
      * Which way one report points, or null for the middle.
      *

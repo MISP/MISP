@@ -67,7 +67,8 @@ $boxes = $eventScope ? array_values(array_filter(
              * coordinates has still said something, and a table built
              * from the points alone would drop it.
              */
-            $rows = empty($points) ? $places : $points;
+            $all = empty($points) ? $places : $points;
+            $rows = array_slice($all, 0, ValueRendererBase::LIST_CAP);
             ?>
             <?php foreach ($rows as $row): ?>
                 <tr>
@@ -101,11 +102,15 @@ $boxes = $eventScope ? array_values(array_filter(
                     <?php endif; ?></td>
                     <td class="font-monospace vp-rf-dim"><?=
                         $this->element('Values/Renderers/source_cell',
-                            array('sources' => $row['module'])
+                            array('sources' => $row['sources'])
                         ) ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>
     </table>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($rows),
+        'total' => count($all),
+    )) ?>
     <?php endif; ?>
 </div>

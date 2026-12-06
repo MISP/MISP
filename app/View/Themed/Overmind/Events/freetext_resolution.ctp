@@ -25,6 +25,7 @@ $distFallback = $this->DistributionLevel->fallback();
 // An enrichment's rows that cannot go into this event go to an extension the
 // user's organisation owns (EventsController::queryEnrichment).
 $toExtension = !empty($extensionImport) && !empty($resultArray);
+$suggestObjects = !empty($suggestObjectTemplates) && !$toExtension;
 $headerEyebrow = isset($eyebrow) ? $eyebrow : ($toExtension ? __('Enrichment') : __('Freetext Import'));
 $headerTitle = __('Review detected %s', $scope);
 ?>
@@ -159,6 +160,11 @@ $headerTitle = __('Review detected %s', $scope);
         'label' => false, 'div' => false, 'type' => 'text',
         'value' => $importComment, 'style' => 'display:none;',
     ]);
+    if ($suggestObjects) {
+        echo $this->Form->input('Attribute.ObjectGroups', [
+            'label' => false, 'div' => false, 'type' => 'text', 'value' => '', 'style' => 'display:none;',
+        ]);
+    }
     if ($toExtension) {
         // Text inputs hidden by style: a hidden input's value is locked by the form token.
         foreach (['extension', 'extension_event', 'extension_tags'] as $field) {
@@ -180,6 +186,33 @@ $headerTitle = __('Review detected %s', $scope);
     <?php
     $firstSg = !empty($sgs) ? (string)array_key_first($sgs) : '';
     ?>
+
+    <?php if ($suggestObjects): ?>
+        <section id="ftSuggestions" class="card shadow-sm mb-3" hidden
+                 aria-labelledby="ftSuggestionsHeading"
+                 data-url="<?= h($baseurl . '/objectTemplates/possibleObjectTemplates') ?>">
+            <div class="card-body">
+                <h6 class="mb-1" id="ftSuggestionsHeading">
+                    <i class="fas fa-cube me-1 text-event" aria-hidden="true"></i><?= __('Suggested objects') ?>
+                </h6>
+                <p class="small text-muted mb-3"><?= __('Review each group and select the ones that belong together. The remaining rows will be imported as attributes.') ?></p>
+                <div class="d-grid gap-2" id="ftSuggestionGroups"></div>
+            </div>
+        </section>
+        <template id="ftSuggestionTemplate">
+            <div class="border rounded p-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <select class="form-select form-select-sm w-auto ft-template" aria-label="<?= h(__('Object template')) ?>"></select>
+                    <label class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input ft-import-object">
+                        <span class="form-check-label"><?= __('Import as object') ?></span>
+                    </label>
+                </div>
+                <p class="ft-template-description small text-muted mb-2"></p>
+                <ul class="list-unstyled mb-0 small ft-members"></ul>
+            </div>
+        </template>
+    <?php endif; ?>
 
     <div class="card border-0 shadow-sm mb-3">
         <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom">
@@ -352,6 +385,7 @@ $headerTitle = __('Review detected %s', $scope);
                 : ($extensionImport['selected'] === 'new'
                     ? __('Import into a new extension')
                     : __('Import into extension #%s', $extensionImport['selected'])),
+            'labelHtml' => $suggestObjects ? '<span id="ftSubmitLabel">' . h(__('Create %s', $scope)) . '</span>' : null,
             'id' => 'ftSubmit',
             'type' => 'button',
         ],
@@ -383,12 +417,135 @@ $headerTitle = __('Review detected %s', $scope);
     var container = listEl.closest('#mainModalBody') || document.body;
     var toExtension = !!window.EnrichmentExtensionImport && !!formEl
         && !!formEl.querySelector('[name="data[Attribute][extension]"]');
+    var suggestEl = document.getElementById('ftSuggestions');
+    var submitBtn = document.getElementById('ftSubmit');
+    var force = document.getElementById('ftForce');
+    var groupCards = [];
+    var suggestionRequest;
+    var saving = false;
+    var objectsByRow = new Map();
 
     function rows() {
         return Array.prototype.slice.call(listEl.querySelectorAll('.ft-row'));
     }
     function activeRows() {
         return rows().filter(function (r) { return r.dataset.removed !== '1'; });
+    }
+
+    function selectedObjects() {
+        return groupCards.filter(function (card) { return card.checkbox.checked; })
+            .map(function (card) { return card.templates[card.picker.selectedIndex]; });
+    }
+
+    function updateObjectSelection() {
+        objectsByRow.clear();
+        selectedObjects().forEach(function (item) {
+            Object.keys(item.mapping).forEach(function (row) { objectsByRow.set(row, item.name); });
+        });
+        groupCards.forEach(function (card) {
+            card.checkbox.disabled = !card.checkbox.checked && card.rows.some(function (row) {
+                return objectsByRow.has(row);
+            });
+            card.checkbox.closest('label').title = card.checkbox.disabled
+                ? <?= json_encode(__('One or more of these attributes are already in a selected object.')) ?> : '';
+            card.el.classList.toggle('border-primary', card.checkbox.checked);
+        });
+        var label = document.getElementById('ftSubmitLabel');
+        if (label) {
+            label.textContent = objectsByRow.size ? <?= json_encode(__('Import selection')) ?> : <?= json_encode(__('Create %s', $scope)) ?>;
+        }
+        rows().forEach(paintRow);
+    }
+
+    function renderSuggestions(templates) {
+        var previous = new Map(selectedObjects().map(function (item) {
+            return [item.id, JSON.stringify(item.mapping)];
+        }));
+        var groups = new Map();
+        templates.forEach(function (item) {
+            var key = Object.keys(item.mapping).join(',');
+            if (!groups.has(key)) { groups.set(key, []); }
+            groups.get(key).push(item);
+        });
+        var groupsEl = document.getElementById('ftSuggestionGroups');
+        var template = document.getElementById('ftSuggestionTemplate');
+        var rowsById = new Map(activeRows().map(function (row) { return [row.dataset.row, row]; }));
+        groupCards = [];
+        groupsEl.replaceChildren();
+        groups.forEach(function (choices, key) {
+            var el = template.content.firstElementChild.cloneNode(true);
+            var picker = el.querySelector('.ft-template');
+            var checkbox = el.querySelector('.ft-import-object');
+            choices.forEach(function (item, index) {
+                picker.add(new Option(item.name, item.id));
+                if (previous.get(item.id) === JSON.stringify(item.mapping)) {
+                    picker.selectedIndex = index;
+                    checkbox.checked = true;
+                }
+            });
+            function renderMembers() {
+                var item = choices[picker.selectedIndex];
+                el.querySelector('.ft-template-description').textContent = item.description;
+                var members = el.querySelector('.ft-members');
+                members.replaceChildren();
+                Object.entries(item.mapping).forEach(function (entry) {
+                    var li = document.createElement('li');
+                    li.className = 'd-flex flex-wrap align-items-baseline gap-2 py-1';
+                    var relation = document.createElement('span');
+                    relation.className = 'badge text-bg-light border';
+                    relation.textContent = entry[1];
+                    var value = document.createElement('code');
+                    value.className = 'text-body text-break ft-member-value';
+                    value.dataset.row = entry[0];
+                    value.textContent = rowsById.get(entry[0]).dataset.value;
+                    li.append(relation, value);
+                    members.appendChild(li);
+                });
+            }
+            renderMembers();
+            picker.addEventListener('change', function () {
+                renderMembers();
+                updateObjectSelection();
+            });
+            checkbox.addEventListener('change', updateObjectSelection);
+            groupCards.push({el: el, picker: picker, checkbox: checkbox, templates: choices, rows: key.split(',')});
+            groupsEl.appendChild(el);
+        });
+        suggestEl.hidden = !groupCards.length;
+        updateObjectSelection();
+    }
+
+    function refreshSuggestions() {
+        if (!suggestEl) { return; }
+        if (suggestionRequest) { suggestionRequest.abort(); }
+        suggestionRequest = null;
+        var candidates = activeRows().filter(function (row) { return !row.dataset.removeTags; });
+        if ((force && force.checked) || candidates.length < 2) {
+            renderSuggestions([]);
+            submitBtn.disabled = saving;
+            return;
+        }
+        var typesByRow = Object.fromEntries(candidates.map(function (row) { return [row.dataset.row, row.dataset.type]; }));
+        var body = new URLSearchParams({typesByRow: JSON.stringify(typesByRow)});
+        var request = new AbortController();
+        suggestionRequest = request;
+        submitBtn.disabled = true;
+        fetch(suggestEl.dataset.url, {
+            method: 'POST', body: body, signal: request.signal,
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        }).then(function (response) {
+            if (!response.ok) { throw new Error(response.status); }
+            return response.json();
+        }).then(function (templates) {
+            if (suggestionRequest === request) { renderSuggestions(templates); }
+        }).catch(function () {
+            if (suggestionRequest === request) { renderSuggestions([]); }
+        }).finally(function () {
+            if (suggestionRequest === request) {
+                suggestionRequest = null;
+                submitBtn.disabled = saving;
+            }
+        });
     }
 
     // ── painting the compact row ──────────────────────────────────
@@ -431,6 +588,9 @@ $headerTitle = __('Review detected %s', $scope);
 
         // second line: whatever the row carries that the columns do not show
         var bits = [];
+        if (objectsByRow.has(d.row)) {
+            bits.push(<?= json_encode(__('Object: %s')) ?>.replace('%s', function () { return objectsByRow.get(d.row); }));
+        }
         if (d.comment) { bits.push(d.comment); }
         if (d.tags) { bits.push('#' + d.tags.split(',').join(' #')); }
         if (d.removeTags) { bits.push('−' + d.removeTags.split(',').join(' −')); }
@@ -554,6 +714,11 @@ $headerTitle = __('Review detected %s', $scope);
             else if (t.classList.contains('ft-f-remove-tags')) { d.removeTags = t.value; }
             else { return; }
             paintRow(row);
+            if (suggestEl && t.classList.contains('ft-f-value')) {
+                suggestEl.querySelectorAll('.ft-member-value[data-row="' + d.row + '"]').forEach(function (value) {
+                    value.textContent = d.value;
+                });
+            }
         });
         tr.addEventListener('change', function (e) {
             var t = e.target;
@@ -563,6 +728,7 @@ $headerTitle = __('Review detected %s', $scope);
                 var cats = catsFor(row);
                 if (cats.indexOf(d.category) === -1) { d.category = cats[0] || ''; }
                 fillSelect(q('.ft-f-category'), cats, d.category);
+                refreshSuggestions();
             } else if (t.classList.contains('ft-f-category')) {
                 d.category = t.value;
             } else if (t.classList.contains('ft-f-dist')) {
@@ -570,6 +736,8 @@ $headerTitle = __('Review detected %s', $scope);
                 revealSg();
             } else if (t.classList.contains('ft-f-sg')) {
                 d.sg = t.value;
+            } else if (t.classList.contains('ft-f-remove-tags')) {
+                refreshSuggestions();
             } else {
                 return;
             }
@@ -603,6 +771,7 @@ $headerTitle = __('Review detected %s', $scope);
             closeEditor(row);
             row.classList.add('d-none');
             applyFilter();
+            refreshSuggestions();
             return;
         }
         if (e.target.closest('.ft-edit-btn')) {
@@ -650,16 +819,20 @@ $headerTitle = __('Review detected %s', $scope);
                 paintRow(row);
             });
             applyFilter();
+            refreshSuggestions();
         });
     }
 
     // ── submit ────────────────────────────────────────────────────
-    var submitBtn = document.getElementById('ftSubmit');
     if (submitBtn) {
         submitBtn.addEventListener('click', function () {
-            var arr = activeRows().map(function (row) {
+            var selected = selectedObjects();
+            var arr = selected.length ? {} : [];
+            var active = activeRows();
+            if (!active.length) { return; }
+            active.forEach(function (row, index) {
                 var d = row.dataset;
-                return {
+                arr[selected.length ? d.row : index] = {
                     value: d.value,
                     category: d.category,
                     type: d.type,
@@ -674,9 +847,13 @@ $headerTitle = __('Review detected %s', $scope);
                     remove_tags: d.removeTags || ''
                 };
             });
-            if (arr.length === 0) { return; }
             document.getElementById('AttributeJsonObject').value = JSON.stringify(arr);
+            if (suggestEl) {
+                formEl.querySelector('[name="data[Attribute][ObjectGroups]"]').value = selected.length
+                    ? JSON.stringify(selected.map(function (item) { return {id: Number(item.id), mapping: item.mapping}; })) : '';
+            }
             var form = document.getElementById('freetextResolveForm');
+            saving = true;
             submitBtn.disabled = true;
             fetch(form.getAttribute('action'), {
                 method: 'POST',
@@ -687,20 +864,31 @@ $headerTitle = __('Review detected %s', $scope);
             .then(function (r) {
                 // Into an extension the answer says what landed: the modal reports it.
                 if (toExtension) { return EnrichmentExtensionImport.answered(container, r); }
-                if (!r.ok) { throw new Error(r.status); }
+                if (!r.ok) {
+                    return r.json().then(function (error) {
+                        var token = form.querySelector('input[name="data[_Token][key]"]');
+                        if (token && error.csrfToken) { token.value = error.csrfToken; }
+                        throw new Error(error.message || L.saveFailed);
+                    }, function () {
+                        throw new Error(L.saveFailed);
+                    });
+                }
                 returnToEventView(EVENT_ID);
             })
-            .catch(function () {
-                submitBtn.disabled = false;
+            .catch(function (error) {
+                saving = false;
+                submitBtn.disabled = !!suggestionRequest;
                 if (toExtension) {
                     EnrichmentExtensionImport.failed(container);
                 } else if (typeof showToast === 'function') {
-                    showToast(L.saveFailed, 'danger');
+                    showToast(error.message || L.saveFailed, 'danger');
                 }
             });
         });
     }
 
+    if (force) { force.addEventListener('change', refreshSuggestions); }
+    refreshSuggestions();
     if (toExtension) { EnrichmentExtensionImport.mount(container); }
 })();
 </script>

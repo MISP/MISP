@@ -23,6 +23,29 @@ $kcColumns = function ($count) {
     return implode(';', $vars);
 };
 
+// Where the galaxy sits in misp-galaxy's category vocabulary
+App::uses('GalaxyCategory', 'Tools');
+$category = (string)($data['category'] ?? '');
+$subCategory = (string)($data['sub_category'] ?? '');
+$categoryIcons = [
+    'named-threat' => 'fas fa-user-secret',
+    'technique' => 'fas fa-chess-knight',
+    'victim' => 'fas fa-bullseye',
+    'defensive' => 'fas fa-shield-halved',
+    'detection' => 'fas fa-magnifying-glass',
+    'targeting' => 'fas fa-server',
+    'context' => 'fas fa-newspaper',
+    'reference' => 'fas fa-book',
+];
+$categoryIcon = $categoryIcons[$category] ?? 'fas fa-shapes';
+$categoryPalette = $this->GalaxyColour->paletteFromList($category, GalaxyCategory::categories());
+$categoryText = (string)($subCategory !== ''
+    ? GalaxyCategory::describeSubCategory($category, $subCategory)
+    : GalaxyCategory::describe($category));
+$humanise = function ($value) {
+    return ucfirst(str_replace('-', ' ', (string)$value));
+};
+
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
 $tileStyle = 'width:1.75rem;height:1.75rem;';
@@ -68,37 +91,36 @@ $flags = [
             ]) ?>
         </div>
 
-        <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Tagging') ?></div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <span class="d-inline-flex align-items-stretch border rounded-pill bg-body-tertiary font-monospace overflow-hidden lh-base mw-100">
-                    <span class="d-inline-flex align-items-center gap-1 px-2 text-body-secondary" title="<?= h(__('Type')) ?>">
-                        <i class="fas fa-shapes opacity-50"></i><?= h($data['type'] ?? '') ?>
-                    </span>
-                    <span class="vr my-1"></span>
-                    <button type="button" class="ov-copy-target focus-ring d-inline-flex align-items-center gap-1 border-0 bg-transparent text-body-secondary px-2 mb-0 text-truncate"
-                            title="<?= h(__('Clusters of this galaxy are attached as tags of this form — click to copy')) ?>"
-                            data-copy-value="<?= h($connectorPrefix) ?>"
-                            data-copy-msg="<?= h(__('Connector copied to clipboard')) ?>"
-                            onclick="copyValueToClipboard(this.dataset.copyValue, this.dataset.copyMsg)">
-                        <i class="fas fa-tag opacity-50"></i><?= h($connectorPrefix) ?><span class="opacity-50">"&hellip;"</span><i class="fas fa-copy fa-xs"></i>
-                    </button>
-                </span>
-            </div>
-        </div>
-
-        <div>
-            <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Category') ?></div>
-            <?php if (empty($data['category'])): ?>
-                <span class="text-body-secondary fst-italic small"><?= __('Not classified') ?></span>
-            <?php else: ?>
-                <div class="d-inline-flex align-items-center gap-2">
-                    <span class="badge rounded-pill bg-body-tertiary text-body border fw-normal"><?= h($data['category']) ?></span>
-                    <?php if (!empty($data['sub_category'])): ?>
-                        <span class="text-body-secondary small"><?= h($data['sub_category']) ?></span>
-                    <?php endif; ?>
+        <div class="gvc-pair">
+            <div class="gvc-tagging">
+                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Tagging') ?></div>
+                <div class="gvc-type" title="<?= h(__('Type')) ?>">
+                    <i class="fas fa-shapes" aria-hidden="true"></i><span><?= h($data['type'] ?? '') ?></span>
                 </div>
-            <?php endif; ?>
+                <button type="button" class="gvc-connector ov-copy-target focus-ring"
+                        title="<?= h(__('Clusters of this galaxy are attached as tags of this form — click to copy')) ?>"
+                        data-copy-value="<?= h($connectorPrefix) ?>"
+                        data-copy-msg="<?= h(__('Connector copied to clipboard')) ?>"
+                        onclick="copyValueToClipboard(this.dataset.copyValue, this.dataset.copyMsg)">
+                    <i class="fas fa-tag" aria-hidden="true"></i><span class="gvc-connector-text"><?= h($connectorPrefix) ?><span class="opacity-50">"&hellip;"</span></span><i class="fas fa-copy gvc-connector-copy" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <div class="gvc-category">
+                <div class="<?= $labelClass ?> mb-1" style="<?= $labelStyle ?>"><?= __('Category') ?></div>
+                <?php if ($category === ''): ?>
+                    <span class="gvc-cat is-none"><?= __('Not classified') ?></span>
+                <?php else: ?>
+                    <span class="gvc-cat" title="<?= h($categoryText) ?>">
+                        <i class="<?= h($categoryIcon) ?>" style="color:<?= h($categoryPalette['tintIcon']) ?>;" aria-hidden="true"></i>
+                        <span class="gvc-cat-name"><?= h($humanise($category)) ?></span>
+                        <?php if ($subCategory !== ''): ?>
+                            <i class="fas fa-chevron-right gvc-cat-sep" aria-hidden="true"></i>
+                            <span class="gvc-cat-sub"><?= h($humanise($subCategory)) ?></span>
+                        <?php endif; ?>
+                    </span>
+                <?php endif; ?>
+            </div>
         </div>
 
         <div>

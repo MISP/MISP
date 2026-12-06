@@ -409,6 +409,8 @@ class ACLComponent extends Component
             'delete' => array('perm_template'),
             'deleteSelection' => array('AND' => ['theming_enabled', 'perm_template']),
             'duplicate' => array('perm_template'),
+            'enable' => array('perm_template'),
+            'disable' => array('perm_template'),
             'export' => array('*'),
             'import' => array('perm_template'),
             'instantiate' => array('perm_add'),
@@ -637,6 +639,7 @@ class ACLComponent extends Component
         'galaxyElements' => array(
             'delete' => array('perm_galaxy_editor'),
             'deleteSelection' => array('AND' => ['perm_galaxy_editor', 'theming_enabled']),
+            'edit' => array('perm_galaxy_editor'),
             'flattenJson' => array('perm_galaxy_editor'),
             'index' => array('*'),
         ),
@@ -1082,7 +1085,6 @@ class ACLComponent extends Component
             'statistics' => array('*'),
             'tagStatisticsGraph' => array('*'),
             'terms' => array('*'),
-            'updateToAdvancedAuthKeys' => array(),
             'userIp' => [],
             'verifyCertificate' => array(),
             'verifyGPG' => array(),
@@ -1164,6 +1166,11 @@ class ACLComponent extends Component
             'viewRelationThreats' => array('theming_enabled'),
             'viewRelationSettings' => array('theming_enabled'),
             'viewEnrichment' => array('theming_enabled'),
+            'viewEnrichmentFinding' => array('theming_enabled'),
+            'viewEnrichmentFindings' => array('theming_enabled'),
+            'viewEnrichmentItems' => array('theming_enabled'),
+            'viewEnrichmentKnown' => array('theming_enabled'),
+            'viewEnrichmentKnownEvents' => array('theming_enabled'),
             // Running a module is the one action on this page that
             // leaves the building, and MISP's own bar for querying one
             // at all is `perm_add` — both `attributes/hoverEnrichment`

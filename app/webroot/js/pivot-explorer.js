@@ -4793,9 +4793,6 @@
             });
         }
 
-        // What a node can be enriched as: [{ value, type }], one per type any
-        // module accepts. A result only when MISP holds it, since the engine
-        // enriches a value the reader can see.
         function offered(type) {
             return !!type && (_enrichTypes.types[type] || []).length > 0;
         }
@@ -4820,15 +4817,16 @@
         }
 
         // What a node can be enriched as: [{ value, type }], one per type any
-        // module accepts. A result only when MISP holds it, since the engine
-        // enriches a value the reader can see.
+        // module accepts. A module's answer too, held or not: the engine
+        // matches a value the reader holds no occurrence of on the type
+        // named. A value no occurrence types goes by what it reads as.
         function enrichItems(node) {
             var d = node.getData() || {};
             if (!_enrichTypes) return [];
-            if (d.type === 'object') return isEnrichmentResult(d) ? [] : objectItems(node);
+            if (d.type === 'object') return objectItems(node);
             if (d.value == null) return [];
-            var types = d.type === 'value' ? (d.types || [])
-                : (d.type === 'attribute' && (!isEnrichmentResult(d) || d.known)) ? [d['attr-type']] : [];
+            var types = d.type === 'value' ? (d.types && d.types.length ? d.types : d.read_types || [])
+                : d.type === 'attribute' ? [d['attr-type']] : [];
             return types.filter(offered).map(function (t) { return { value: String(d.value), type: t }; });
         }
 

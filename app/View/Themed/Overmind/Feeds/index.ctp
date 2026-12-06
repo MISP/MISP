@@ -50,6 +50,13 @@ if ($isSiteAdmin) {
             ],
             ['type' => 'divider'],
             [
+                'type' => 'modal',
+                'label' => __('Enable caching for all feeds'),
+                'icon' => 'toggle-on',
+                'url' => $baseurl . '/feeds/toggleSelected/1/1/all',
+                'size' => 'md',
+            ],
+            [
                 'type' => 'action',
                 'label' => __('Cache all feeds'),
                 'icon' => 'bolt',

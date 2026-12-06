@@ -105,80 +105,67 @@ if ($isSiteAdmin && !empty($unknownClustersDetails)) {
  */
 $fields = [
     [
-        'name' => __('Creator Org'),
-        'sort' => 'Galaxy.orgc_id',
-        'data_path' => 'Orgc',
-        'element' => 'organisation',
-        'default_org' => __('Default galaxy'),
-        'card_section' => 'meta',
-        'display_in' => ['card']
-    ],
-    [
         'element' => 'checkbox',
         'data_path' => 'Galaxy.id',
         'enable_path' => 'Galaxy.enabled',
         'card_section' => 'selector',
     ],
+    // The card view draws its own card (Galaxies/index_card).
     [
         'name' => __('ID'),
         'sort' => 'Galaxy.id',
         'data_path' => 'Galaxy.id',
         'element' => 'id',
         'url' => $baseurl . '/galaxies/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
         'sort' => 'name',
         'data_path' => 'Galaxy.name',
         'element' => 'galaxy_name',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'link_to_view' => true,
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Namespace'),
         'sort' => 'Galaxy.namespace',
         'data_path' => 'Galaxy.namespace',
         'element' => 'namespace',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('Distribution'),
-        'data_path' => 'Galaxy.distribution',
-        'element' => 'distribution',
-        'card_section' => 'top',
-        'display_in' => ['table','card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
         'data_path' => 'Galaxy.version',
         'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'enabled',
         'data_path' => 'Galaxy.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Local Only'),
         'sort' => 'local_only',
         'data_path' => 'Galaxy.local_only',
         'element' => 'local',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Distribution'),
+        'sort' => 'Galaxy.distribution',
+        'data_path' => 'Galaxy.distribution',
+        'element' => 'distribution',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'Galaxy.id',
-        'card_section' => 'meta',
+        'card_section' => 'extra',
         'actions' => [
             [
                 'type' => 'navigate',
@@ -237,11 +224,18 @@ $fields = [
  * Call the generic scaffold
  * ==============================================================
  */
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'galaxies-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+echo '<div class="dk-index gxk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $galaxyList,
-            'cards_per_row' => 4,
+            'cards_per_row' => 1,
+            'card_element' => 'Galaxies/index_card',
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -289,3 +283,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/galaxies'
 ]);
+echo '</div>';

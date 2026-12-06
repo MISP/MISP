@@ -12,7 +12,7 @@
     <div class="alert alert-warning d-flex gap-2 py-2">
         <i class="fas fa-triangle-exclamation mt-1"></i>
         <div class="small">
-            <?= __('The provided JSON is flattened into key/value elements and <u>replaces</u> the current elements of this cluster.') ?>
+            <?= __('The provided JSON is flattened into key/value elements and <u>added</u> to the current elements of this cluster.') ?>
         </div>
     </div>
 
@@ -79,21 +79,24 @@
                     if (m) { m.hide(); }
                 }
                 showToast(data.message || data.success || 'Elements updated.', 'success');
-                // Reload the Elements tab in place.
+                // An elements index on the page reloads in place; the cluster
+                // view draws them in several places and reloads whole.
                 var container = document.querySelector('.ajax-tab-content[data-url*="galaxy_elements/index"]');
-                if (container && container.dataset.url) {
-                    fetch(container.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(function (res) { return res.text(); })
-                        .then(function (html) {
-                            container.innerHTML = html;
-                            container.querySelectorAll('script').forEach(function (o) {
-                                var s = document.createElement('script');
-                                if (o.src) { s.src = o.src; } else { s.textContent = o.textContent; }
-                                document.head.appendChild(s);
-                                document.head.removeChild(s);
-                            });
-                        });
+                if (!container || !container.dataset.url) {
+                    window.location.reload();
+                    return;
                 }
+                fetch(container.dataset.url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (res) { return res.text(); })
+                    .then(function (html) {
+                        container.innerHTML = html;
+                        container.querySelectorAll('script').forEach(function (o) {
+                            var s = document.createElement('script');
+                            if (o.src) { s.src = o.src; } else { s.textContent = o.textContent; }
+                            document.head.appendChild(s);
+                            document.head.removeChild(s);
+                        });
+                    });
             } else {
                 showToast(data.errors || data.message || msgFail, 'danger');
                 btn.disabled = false;

@@ -137,13 +137,6 @@ $filterChildren[] = [
 ];
 ?>
 
-<?php if (empty($advancedEnabled)): ?>
-    <div class="alert alert-warning">
-        <i class="fas fa-triangle-exclamation me-1"></i>
-        <?= __('Advanced auth keys are not enabled.') ?>
-    </div>
-<?php endif; ?>
-
 <?php
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [

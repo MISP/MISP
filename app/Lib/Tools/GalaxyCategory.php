@@ -142,6 +142,7 @@ class GalaxyCategory
             self::$vocabulary[$entry['value']] = array(
                 'description' => $entry['description'] ?? '',
                 'sub_categories' => array(),
+                'sub_descriptions' => array(),
             );
         }
         foreach ($subCategories['values'] ?? array() as $entry) {
@@ -149,6 +150,8 @@ class GalaxyCategory
             if (isset(self::$vocabulary[$parent])) {
                 self::$vocabulary[$parent]['sub_categories'][]
                     = $entry['value'];
+                self::$vocabulary[$parent]['sub_descriptions'][$entry['value']]
+                    = $entry['description'] ?? '';
             }
         }
         return self::$vocabulary;
@@ -370,5 +373,19 @@ class GalaxyCategory
             return null;
         }
         return $vocabulary[$category]['description'];
+    }
+
+    /**
+     * What a sub-category means, in one line.
+     *
+     * @param string $category
+     * @param string $subCategory
+     * @return string|null
+     */
+    public static function describeSubCategory($category, $subCategory)
+    {
+        $vocabulary = self::vocabulary();
+        return $vocabulary[$category]['sub_descriptions'][$subCategory]
+            ?? null;
     }
 }

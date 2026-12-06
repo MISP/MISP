@@ -9,6 +9,7 @@
     --misp-timeline-attribute-edge: color-mix(in srgb,
         var(--bs-attribute, #97cc04) 52%, #000);
     --misp-timeline-object: var(--bs-object, #524948);
+    --misp-timeline-analyst: var(--bs-analystData, #8f2d56);
     --misp-timeline-child: color-mix(in srgb,
         var(--misp-timeline-attribute) 78%, var(--bs-object, #524948));
     --misp-timeline-envelope-bg: color-mix(in srgb,
@@ -33,6 +34,8 @@
         var(--bs-attribute, #97cc04) 62%, #fff);
     --misp-timeline-object: color-mix(in srgb,
         var(--bs-object, #524948) 40%, var(--bs-body-color));
+    --misp-timeline-analyst: color-mix(in srgb,
+        var(--bs-analystData, #8f2d56) 70%, var(--bs-body-color));
     --misp-timeline-child: color-mix(in srgb,
         var(--bs-attribute, #97cc04) 72%, var(--bs-body-color));
     --misp-timeline-envelope-bg: color-mix(in srgb,
@@ -313,6 +316,17 @@
     margin-top: -4px;
 }
 .tl-row-child .tl-mark-point { width: 8px; margin-left: -4px; }
+/* A row of its own kind (an analyst entry): a diamond in its colour, never
+ * read as a seen date. */
+.tl-row-analyst .tl-mark { --tl-c: var(--misp-timeline-analyst); }
+.tl-row-analyst .tl-mark-point {
+    width: 9px;
+    height: 9px;
+    margin-top: -4.5px;
+    margin-left: -4.5px;
+    border-radius: 1px;
+    transform: rotate(45deg);
+}
 .tl-mark:hover { filter: brightness(1.08) saturate(1.1); }
 
 /* An envelope: the span of a row and its children. Unfolded, it runs
@@ -521,10 +535,19 @@
     gap: 1px;
 }
 .tl-ov-bar {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     border-radius: 1px 1px 0 0;
     background: var(--misp-timeline-overview);
+}
+.tl-ov-mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    border-radius: inherit;
+    background: var(--misp-timeline-analyst);
 }
 .tl-ov-bar.tl-ov-bar-zero { height: 1px; background: var(--bs-border-color); }
 .tl-ov-axis {

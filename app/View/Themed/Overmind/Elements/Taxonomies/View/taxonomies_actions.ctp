@@ -81,7 +81,27 @@ if ($isSiteAdmin) {
             'class' => 'text-warning'
         ];
     }
+}
 
+$notEnabled = 0;
+foreach ($entries ?? [] as $entry) {
+    if (empty($entry['existing_tag']) || !empty($entry['existing_tag']['Tag']['hide_tag'])) {
+        $notEnabled++;
+    }
+}
+if ($enabled && $notEnabled > 0 && $this->Acl->canAccess('taxonomies', 'addTag')) {
+    $actions[] = [
+        'url' => "$baseurl/taxonomies/addTag/$taxonomyId",
+        'onclick' => "event.preventDefault(); openModal('$baseurl/taxonomies/addTag/$taxonomyId', 'md');",
+        'icon' => 'fas fa-tags',
+        'entity' => 'tag',
+        'add' => true,
+        'label' => __('Enable all tags'),
+        'short' => __('Enable tags'),
+    ];
+}
+
+if ($isSiteAdmin) {
     $actions[] = [
         'url' => "$baseurl/taxonomies/delete/$taxonomyId",
         'onclick' => "event.preventDefault(); openModal('$baseurl/taxonomies/deleteSelection/$taxonomyId', 'md');",

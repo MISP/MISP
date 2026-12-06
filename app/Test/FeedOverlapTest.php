@@ -5,12 +5,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/../Vendor/autoload.php';
 require_once __DIR__ . '/../Lib/Tools/FeedOverlap.php';
 
-if (!function_exists('__')) {
-    function __($singular, ...$args)
-    {
-        return $args ? vsprintf($singular, $args) : $singular;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 class FeedOverlapTest extends TestCase
 {

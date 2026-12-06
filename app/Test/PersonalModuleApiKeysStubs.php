@@ -23,9 +23,7 @@ if (!class_exists('Configure', false)) {
 if (!class_exists('MethodNotAllowedException', false)) {
     class MethodNotAllowedException extends RuntimeException {}
 }
-if (!function_exists('__')) {
-    function __($text, ...$args) { return $args ? vsprintf($text, $args) : $text; }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 require_once __DIR__ . '/../Lib/Tools/BetterSecurity.php';
 require_once __DIR__ . '/../Lib/Tools/EncryptedValue.php';

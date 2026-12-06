@@ -289,6 +289,13 @@ function boot() {
     });
     document.getElementById('wb-clear').addEventListener('click', function () {
         writer.setValue('');
+        // a run in flight keeps its waiting card: its result still lands
+        if (!running) {
+            current = null;
+            resetResult();
+            emptyResult();
+            drawList();
+        }
         writer.focus();
     });
     const examplesEl = document.getElementById('wb-examples');
@@ -413,13 +420,18 @@ function boot() {
         }
     }
 
-    function showResult(r, opts) {
+    /** The result panel emptied, with the selection bar and what the last result opened. */
+    function resetResult() {
         resultEl.classList.remove('is-running');
         resultEl.innerHTML = '';
         if (selection) {
             selection.hide();
         }
         inPlace.reset();
+    }
+
+    function showResult(r, opts) {
+        resetResult();
         const head = el('div', 'wb-result-head');
         const meta = [];
         if (r.table) {

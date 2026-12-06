@@ -80,14 +80,7 @@ if (!class_exists('BaseAuthenticate', false)) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Plugin/LdapAuth/Controller/Component/Auth/LdapAuthenticate.php';
 

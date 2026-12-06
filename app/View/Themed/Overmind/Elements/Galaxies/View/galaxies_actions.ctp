@@ -9,7 +9,7 @@ if ($this->Acl->canModifyGalaxy($galaxy)) {
         'url' => "$baseurl/galaxies/edit/$id",
         'onclick' => "event.preventDefault(); openModal('$baseurl/galaxies/edit/$id');",
         'icon' => 'fas fa-pen',
-        'entity' => 'galaxy',
+        'entity' => 'event',
         'label' => __('Edit Galaxy'),
         'short' => __('Edit'),
     ];
@@ -42,7 +42,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/galaxies/enable/$id",
             'onclick' => "event.preventDefault(); openModal('$baseurl/galaxies/toggle/$id', 'md');",
             'icon' => 'fas fa-toggle-on',
-            'entity' => 'galaxy',
+            'entity' => 'success',
             'label' => __('Enable Galaxy'),
             'short' => __('Enable'),
         ];
@@ -51,7 +51,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/galaxies/disable/$id",
             'onclick' => "event.preventDefault(); openModal('$baseurl/galaxies/toggle/$id', 'md');",
             'icon' => 'fas fa-toggle-off',
-            'entity' => 'galaxy',
+            'entity' => 'warning',
             'label' => __('Disable Galaxy'),
             'short' => __('Disable'),
         ];

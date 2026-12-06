@@ -119,43 +119,38 @@ $prose = array(
         . ' down, and the other modules are untouched.'
     ),
     'refused' => __(
-        'The query was stopped before it left the instance. An'
-        . ' `enrichment-before-query` workflow can decline a query,'
-        . ' and nothing was sent to anybody.'
+        'An `enrichment-before-query` workflow declined the query,'
+        . ' so the module was not asked.'
     ),
     'profile_refused' => __(
-        'Nothing was sent anywhere. This is your own declaration,'
-        . ' not a restriction the instance placed on you — change'
-        . ' the state in your Analyst Profile to run it.'
+        'This is your own declaration, not a restriction the'
+        . ' instance placed on you — change the state in your'
+        . ' Analyst Profile to run it.'
     ),
     'unreachable' => __(
-        'Nothing answered at the configured address. Nothing was sent'
-        . ' to any module.'
+        'Nothing answered at the configured address.'
     ),
     'ineligible' => __(
         'A run may only name a module offered for this value, under a'
-        . ' type that module accepts. Nothing was sent anywhere.'
+        . ' type that module accepts.'
     ),
     'auto_not_allowed' => __(
         'Your profile asks for this module to run on its own, and this'
-        . ' instance does not allow that. Nothing was sent anywhere,'
-        . ' and pressing Run still works.'
+        . ' instance does not allow that. Pressing Run still works.'
     ),
     'auto_typed' => __(
         'Modules only run on their own for a type you hold an'
-        . ' occurrence of. Nothing was sent anywhere, and pressing Run'
-        . ' still works.'
+        . ' occurrence of. Pressing Run still works.'
     ),
     'needs_occurrence' => __(
         'This instance checks every enrichment query against an'
         . ' `enrichment-before-query` workflow, and that check needs an'
-        . ' attribute. You hold no occurrence of this value, so nothing'
-        . ' was sent anywhere.'
+        . ' attribute. You hold no occurrence of this value, so the'
+        . ' module was not asked.'
     ),
     'expired' => __(
         'The module was asked and what it said is no longer held —'
-        . ' answers are not kept forever. Nothing was sent anywhere;'
-        . ' running it asks again.'
+        . ' answers are not kept forever. Running it asks again.'
     ),
 );
 
@@ -329,7 +324,7 @@ $manyObjects = count($run['objects']) > 1;
             <?= h(isset($labels[$state]) ? $labels[$state] : $heading) ?>
             <?php if ($answered): ?>
                 <?php if (!empty($run['from_store'])): ?>
-                    <span class="vp-e-res-age" title="<?= h(__('Kept for your organisation. Nothing was sent anywhere to show you this.')) ?>">
+                    <span class="vp-e-res-age" title="<?= h(__('Kept for your organisation.')) ?>">
                         <?= $this->element('Values/View/value_enrichment_age', array('askedAge' => $run['age'])) ?>
                     </span>
                 <?php else: ?>
@@ -351,9 +346,6 @@ $manyObjects = count($run['objects']) > 1;
         </span>
         <?php if ($answered): ?>
             <span class="vp-e-res-acts">
-                <?php if ($canPick && $state === 'ok'): ?>
-                    <?= $this->element('Values/View/value_new_event_pick_all') ?>
-                <?php endif; ?>
                 <?= $this->element('Values/View/value_enrichment_button', array(
                     'module' => array('name' => $run['module'], 'type' => $run['type']),
                     'canRun' => true,
@@ -463,13 +455,11 @@ $manyObjects = count($run['objects']) > 1;
      * question. The pane is a module's own pane and a widget here
      * carrying somebody else's data would be answering a question the
      * rail did not ask.
+     *
+     * Drawn by the model from the whole answer, before the rows below
+     * were cut to the first 200.
      */
-    $drawn = $state === 'ok'
-        ? ValueRendererTool::drawFor(
-            array($run),
-            $valueIntelligence['facts'] ?? array()
-        )
-        : array();
+    $drawn = $state === 'ok' ? ($valueIntelligence['shapes'] ?? array()) : array();
     ?>
     <?php foreach ($drawn as $shape): ?>
         <?= $this->element('Values/View/value_enrichment_shape', array(
@@ -640,27 +630,9 @@ $manyObjects = count($run['objects']) > 1;
                                         <?php if (empty($object['attributes'])): ?>
                                             <div class="vp-e-obj-empty"><?= h(__('The module returned this object with no attributes.')) ?></div>
                                         <?php else: ?>
-                                            <table class="table table-hover align-middle mb-0 ix-table vp-e-table">
-                                                <?= $attributeHead ?></tr></thead>
-                                                <tbody>
-                                                    <?php foreach ($object['attributes'] as $attribute): ?>
-                                                        <tr>
-                                                            <td class="text-break"><?= $valueCell($attribute, true) ?></td>
-                                                            <td>
-                                                                <div class="d-flex align-items-center gap-1">
-                                                                    <?= $this->element('genericElementsBS5/Badges/category', array(
-                                                                        'category' => $attribute['category'] ?? '',
-                                                                        'full' => (string)($attribute['relation'] ?? '') !== '',
-                                                                    )) ?>
-                                                                    <?= $this->element('genericElementsBS5/Badges/object_relation', array('relation' => $attribute['relation'] ?? '')) ?>
-                                                                </div>
-                                                            </td>
-                                                            <td><?= $this->element('genericElementsBS5/Badges/type', array('type' => $attribute['type'] ?? '')) ?></td>
-                                                            <td class="text-center"><?= $idsCell($attribute) ?></td>
-                                                        </tr>
-                                                    <?php endforeach; ?>
-                                                </tbody>
-                                            </table>
+                                            <?= $this->element('Values/View/value_enrichment_attributes', array(
+                                                'attributes' => $object['attributes'],
+                                            )) ?>
                                         <?php endif; ?>
                                     </div>
                                 </td>

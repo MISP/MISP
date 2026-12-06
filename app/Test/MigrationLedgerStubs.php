@@ -23,14 +23,7 @@ require_once APPLIBS . 'Migration/MigrationDeferredException.php';
 require_once APPLIBS . 'Migration/AbstractMigration.php';
 require_once APPLIBS . 'Migration/MigrationManager.php';
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 // -------- migrations to be discovered --------
 // Real classes with real names, because the id is derived from the class name

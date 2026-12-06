@@ -1598,4 +1598,69 @@ class Galaxy extends AppModel
         }
         return $names;
     }
+
+    /**
+     * What the galaxies index cards show of each galaxy's clusters the user
+     * can see: how many were shipped, how many were made here, and the first
+     * few by name.
+     *
+     * @param array $user
+     * @param array $galaxyIds
+     * @param int $sample clusters named per galaxy
+     * @return array galaxy id => shipped, local, sample (id, value)
+     */
+    public function indexFacts(array $user, array $galaxyIds, $sample = 8)
+    {
+        $galaxyIds = array_values(array_unique(array_map('intval', $galaxyIds)));
+        if (empty($galaxyIds)) {
+            return [];
+        }
+        $facts = [];
+        foreach ($galaxyIds as $id) {
+            $facts[$id] = ['shipped' => 0, 'local' => 0, 'sample' => []];
+        }
+        $acl = $this->GalaxyCluster->buildConditions($user);
+        $rows = $this->GalaxyCluster->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'GalaxyCluster.galaxy_id', 'GalaxyCluster.default',
+                'COUNT(GalaxyCluster.id) AS n',
+            ],
+            'conditions' => [
+                'AND' => [
+                    $acl,
+                    'GalaxyCluster.galaxy_id' => $galaxyIds,
+                    'GalaxyCluster.deleted' => false,
+                ],
+            ],
+            'group' => ['GalaxyCluster.galaxy_id', 'GalaxyCluster.default'],
+            'callbacks' => false,
+        ]);
+        foreach ($rows as $row) {
+            $id = (int)$row['GalaxyCluster']['galaxy_id'];
+            $key = $row['GalaxyCluster']['default'] ? 'shipped' : 'local';
+            $facts[$id][$key] += (int)$row[0]['n'];
+        }
+        foreach ($galaxyIds as $id) {
+            if ($facts[$id]['shipped'] + $facts[$id]['local'] === 0) {
+                continue;
+            }
+            $clusters = $this->GalaxyCluster->find('all', [
+                'recursive' => -1,
+                'fields' => ['GalaxyCluster.id', 'GalaxyCluster.value'],
+                'conditions' => [
+                    'AND' => [
+                        $acl,
+                        'GalaxyCluster.galaxy_id' => $id,
+                        'GalaxyCluster.deleted' => false,
+                    ],
+                ],
+                'order' => ['GalaxyCluster.value'],
+                'limit' => $sample,
+                'callbacks' => false,
+            ]);
+            $facts[$id]['sample'] = array_column($clusters, 'GalaxyCluster');
+        }
+        return $facts;
+    }
 }

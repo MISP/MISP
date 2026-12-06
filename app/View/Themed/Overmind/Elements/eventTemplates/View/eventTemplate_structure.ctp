@@ -1,256 +1,327 @@
 <?php
+/*
+ * The Structure tab: the form as the reporter walks it, step by step. A rail
+ * numbers the sections; each step lists its fields with what each one
+ * creates in the event. Elements belong to the section before them, as in
+ * the user form; text blocks before the first section are shown above the
+ * form, references between objects under the step that completes them.
+ *
+ * $objectFieldDetails and $attributeTypeIds come from
+ * EventTemplatesController::view().
+ */
 $tpl = $data['EventTemplate'] ?? [];
 $definition = is_array($tpl['definition'] ?? null) ? $tpl['definition'] : [];
-$structure = is_array($definition['structure'] ?? null)
-    ? $definition['structure']
-    : [];
+$structure = is_array($definition['structure'] ?? null) ? $definition['structure'] : [];
+$infoTemplate = (string)($definition['event_defaults']['info_template'] ?? '');
+$typeIds = $attributeTypeIds ?? [];
+$objectDetails = [];
+foreach ($objectFieldDetails ?? [] as $detail) {
+    $objectDetails[$detail['field']['id']] = $detail;
+}
 
-$typeMeta = [
-    'section' => ['label' => __('Section'), 'icon' => 'folder'],
-    'text_block' => ['label' => __('Text block'), 'icon' => 'align-left'],
-    'attribute_field' => ['label' => __('Attribute'), 'icon' => 'tag'],
-    'object_field' => ['label' => __('Object'), 'icon' => 'cube'],
-    'tag_field' => ['label' => __('Tag'), 'icon' => 'tags'],
-    'galaxy_field' => ['label' => __('Galaxy'), 'icon' => 'globe'],
-    'file_field' => ['label' => __('File'), 'icon' => 'file'],
-    'event_report' => ['label' => __('Event report'), 'icon' => 'file-lines'],
-    'object_reference' => ['label' => __('Reference'), 'icon' => 'link'],
+preg_match_all('/\{\{\s*field:([^}\s]+)\s*\}\}/', $infoTemplate, $m);
+$inTitle = array_flip($m[1] ?? []);
+
+$kinds = [
+    'attribute_field' => ['misp-icon misp-icon-attribute misp-simple', 'attribute', __('Attribute')],
+    'object_field' => ['misp-icon misp-icon-object misp-simple', 'object', __('Object')],
+    'tag_field' => ['misp-icon misp-icon-tag misp-simple', 'tag', __('Tag')],
+    'galaxy_field' => ['misp-icon misp-icon-galaxy misp-simple', 'galaxy', __('Galaxy')],
+    'file_field' => ['fas fa-file-arrow-up', 'attribute', __('File')],
+    'event_report' => ['misp-icon misp-icon-report misp-simple', 'report', __('Event report')],
 ];
 
-/*
- * Two passes: collect the sections first so a child that happens to be
- * authored before its parent still lands in the right group. Elements with no
- * (or an unknown) parent are rendered on their own, above the sections.
- */
-$sections = [];
-foreach ($structure as $element) {
-    if (($element['type'] ?? '') === 'section' && !empty($element['id'])) {
-        $sections[$element['id']] = ['section' => $element, 'children' => []];
+// Steps in the order the form shows them; elements before the first
+// section come first, the way the form lays them out.
+$steps = [];
+$labels = [];
+foreach ($structure as $el) {
+    if (!empty($el['id'])) {
+        $labels[$el['id']] = (string)($el['label'] ?? $el['id']);
+    }
+    if (($el['type'] ?? '') === 'section' && !empty($el['id'])) {
+        $steps[$el['id']] = ['section' => $el, 'items' => [], 'links' => []];
     }
 }
-$orphans = [];
-foreach ($structure as $element) {
-    if (($element['type'] ?? '') === 'section') {
+$loose = ['section' => null, 'items' => [], 'links' => []];
+$notesAbove = [];
+$references = [];
+$stepOf = [];
+// By position, as the user form reads it: a section owns what follows it.
+$current = '';
+foreach ($structure as $el) {
+    $type = $el['type'] ?? '';
+    if ($type === 'section') {
+        $current = isset($steps[$el['id'] ?? '']) ? $el['id'] : $current;
         continue;
     }
-    $parent = $element['parent'] ?? null;
-    if ($parent !== null && isset($sections[$parent])) {
-        $sections[$parent]['children'][] = $element;
+    if ($type === 'object_reference') {
+        $references[] = $el;
+        continue;
+    }
+    if ($current !== '') {
+        $steps[$current]['items'][] = $el;
+        $stepOf[$el['id'] ?? ''] = $current;
+    } elseif ($type === 'text_block') {
+        $notesAbove[] = $el;
     } else {
-        $orphans[] = $element;
+        $loose['items'][] = $el;
+        $stepOf[$el['id'] ?? ''] = '';
     }
 }
-
-/**
- * One structure element as a row: type badge, label, stable id, flags and the
- * type-specific detail line.
- */
-$renderElement = function (array $element) use ($typeMeta, $baseurl) {
-    $type = $element['type'] ?? '';
-    $meta = $typeMeta[$type] ?? ['label' => $type, 'icon' => 'circle'];
-    $label = $element['label'] ?? '';
-
-    $flags = '';
-    if (!empty($element['mandatory'])) {
-        $flags .= '<span class="badge bg-warning-subtle text-warning-emphasis'
-            . ' border border-warning-subtle" title="'
-            . h(__('The reporter cannot leave this empty')) . '">'
-            . '<i class="fas fa-asterisk me-1"></i>' . __('Mandatory') . '</span>';
+$order = array_keys($steps);
+$unplaced = [];
+foreach ($references as $ref) {
+    // Under the later of the two steps holding its ends.
+    $at = null;
+    foreach ([$ref['from'] ?? '', $ref['to'] ?? ''] as $end) {
+        if (!isset($stepOf[$end])) {
+            continue;
+        }
+        $index = $stepOf[$end] === '' ? -1 : array_search($stepOf[$end], $order, true);
+        $at = $at === null ? $index : max($at, $index);
     }
-    if (!empty($element['repeatable'])) {
-        $flags .= '<span class="badge bg-body border text-body-secondary fw-normal" title="'
-            . h(__('The reporter can add several entries')) . '">'
-            . '<i class="fas fa-plus me-1"></i>' . __('Repeatable') . '</span>';
+    if ($at === null) {
+        $unplaced[] = $ref;
+    } elseif ($at === -1) {
+        $loose['links'][] = $ref;
+    } else {
+        $steps[$order[$at]]['links'][] = $ref;
     }
-    if (!empty($element['multiple'])) {
-        $flags .= '<span class="badge bg-body border text-body-secondary fw-normal" title="'
-            . h(__('Several values can be picked')) . '">'
-            . '<i class="fas fa-layer-group me-1"></i>' . __('Multiple') . '</span>';
-    }
+}
+if ($unplaced && $steps) {
+    $steps[end($order)]['links'] = array_merge($steps[end($order)]['links'], $unplaced);
+} elseif ($unplaced) {
+    $loose['links'] = array_merge($loose['links'], $unplaced);
+}
+$all = [];
+if ($loose['items'] || $loose['links']) {
+    $all[] = $loose;
+}
+foreach ($steps as $step) {
+    $all[] = $step;
+}
 
-    // Type-specific detail: what this element ends up producing in the event.
-    $detail = '';
-    if ($type === 'attribute_field') {
-        $misp = is_array($element['misp'] ?? null) ? $element['misp'] : [];
-        $bits = [];
-        if (!empty($misp['category'])) {
-            $bits[] = $this->element('genericElementsBS5/Badges/category', [
-                'category' => $misp['category'],
-                'full' => true,
-            ]);
-        }
-        if (!empty($misp['type'])) {
-            $bits[] = $this->element('genericElementsBS5/Badges/type', [
-                'type' => $misp['type'],
-            ]);
-        }
-        if (!empty($misp['to_ids_default'])) {
-            $bits[] = '<span class="badge bg-body border text-body-secondary fw-normal">'
-                . '<i class="fas fa-shield-halved text-warning me-1"></i>'
-                . __('IDS by default') . '</span>';
-        }
-        if (!empty($misp['default_value'])) {
-            $bits[] = '<span class="text-muted small">'
-                . __('Default: %s', '<code>' . h($misp['default_value']) . '</code>')
-                . '</span>';
-        }
-        $detail = implode('', $bits);
-    } elseif ($type === 'object_field') {
-        $objectTemplate = is_array($element['object_template'] ?? null)
-            ? $element['object_template']
-            : [];
-        if (!empty($objectTemplate['name'])) {
-            $detail .= '<span class="badge bg-body border text-body-secondary fw-normal">'
-                . '<i class="fas fa-cube me-1"></i>' . h($objectTemplate['name'])
-                . (!empty($objectTemplate['minimum_version'])
-                    ? ' v' . (int)$objectTemplate['minimum_version']
-                    : '')
-                . '</span>';
-        }
-        $relations = is_array($element['relations'] ?? null) ? $element['relations'] : [];
-        if (!empty($relations)) {
-            $detail .= '<span class="text-muted small">'
-                . __n('%s object attribute', '%s object attributes',
-                    count($relations), count($relations))
-                . '</span>';
-        }
-    } elseif ($type === 'tag_field') {
-        $taxonomies = is_array($element['restrict_taxonomies'] ?? null)
-            ? $element['restrict_taxonomies']
-            : [];
-        $detail = empty($taxonomies)
-            ? '<span class="text-muted small">' . __('Any taxonomy') . '</span>'
-            : '<span class="text-muted small">'
-                . __('Restricted to: %s', h(implode(', ', $taxonomies))) . '</span>';
-    } elseif ($type === 'galaxy_field') {
-        $galaxyTypes = is_array($element['restrict_galaxy_types'] ?? null)
-            ? $element['restrict_galaxy_types']
-            : [];
-        $detail = empty($galaxyTypes)
-            ? '<span class="text-muted small">' . __('Any galaxy') . '</span>'
-            : '<span class="text-muted small">'
-                . __('Restricted to: %s', h(implode(', ', $galaxyTypes))) . '</span>';
-    } elseif ($type === 'file_field') {
-        $detail = '<span class="badge bg-body border text-body-secondary fw-normal">'
-            . '<i class="fas fa-paperclip me-1"></i>'
-            . __('Saved as %s', h($element['as'] ?? 'attachment')) . '</span>';
-    } elseif ($type === 'text_block') {
-        $content = trim((string)($element['content'] ?? ''));
-        $detail = $content === ''
-            ? '<span class="text-muted small fst-italic">' . __('Empty text block') . '</span>'
-            : '<span class="text-muted small">' . h(mb_strimwidth($content, 0, 160, '…')) . '</span>';
-    } elseif ($type === 'object_reference') {
-        $detail = '<span class="text-muted small font-monospace">'
-            . h($element['from'] ?? '?') . ' &rarr; ' . h($element['to'] ?? '?')
-            . ' (' . h($element['relationship_type'] ?? '?') . ')</span>';
-    }
-
-    $help = trim((string)($element['help'] ?? ''));
-
-    return '<div class="border rounded p-3 bg-body">'
-        . '<div class="d-flex align-items-center flex-wrap gap-2">'
-            . '<span class="badge bg-secondary-subtle text-secondary-emphasis'
-                . ' text-uppercase" style="font-size:.6rem; letter-spacing:.05em;">'
-                . '<i class="fas fa-' . h($meta['icon']) . ' me-1"></i>'
-                . h($meta['label']) . '</span>'
-            . '<span class="fw-semibold">'
-                . ($label !== '' ? h($label) : '<span class="text-muted fst-italic">'
-                    . __('(unnamed)') . '</span>')
-                . '</span>'
-            . '<code class="text-muted ms-auto" style="font-size:.75rem;">'
-                . h($element['id'] ?? '') . '</code>'
-        . '</div>'
-        . ($flags !== '' || $detail !== ''
-            ? '<div class="d-flex align-items-center flex-wrap gap-2 mt-2">'
-                . $flags . $detail . '</div>'
-            : '')
-        . ($help !== ''
-            ? '<div class="text-muted mt-2" style="font-size:.8rem;">'
-                . '<i class="fas fa-circle-info me-1" style="font-size:.7rem;"></i>'
-                . nl2br(h($help)) . '</div>'
-            : '')
-        . '</div>';
+App::uses('EventTemplate', 'Model');
+$isField = function (array $el) {
+    return EventTemplate::isFormField($el);
 };
+$countText = function (array $items) use ($isField) {
+    $fields = array_filter($items, $isField);
+    $n = count($fields);
+    $mandatory = count(array_filter($fields, function ($el) {
+        return !empty($el['mandatory']);
+    }));
+    if ($n === 0) {
+        return __('No field');
+    }
+    if ($mandatory === $n) {
+        return $n === 1 ? __('1 field · mandatory') : __('%s fields · all mandatory', $n);
+    }
+    if ($mandatory === 0) {
+        return __n('%s field · optional', '%s fields · optional', $n, $n);
+    }
+    return __('%s fields · %s mandatory', $n, $mandatory);
+};
+
+// What a field creates in the event: [lead, code, extras].
+$makes = function (array $el) use ($typeIds, $objectDetails) {
+    $type = $el['type'] ?? '';
+    $multiple = !empty($el['multiple']);
+    switch ($type) {
+        case 'attribute_field':
+            $misp = is_array($el['misp'] ?? null) ? $el['misp'] : [];
+            $attrType = (string)($misp['type'] ?? '');
+            $ids = array_key_exists('to_ids_default', $misp)
+                ? !empty($misp['to_ids_default'])
+                : !empty($typeIds[$attrType]);
+            $extras = [];
+            if ($ids) {
+                $extras[] = __('Sent to IDS');
+            }
+            if (($misp['default_value'] ?? '') !== '') {
+                $extras[] = __('Default: %s', $misp['default_value']);
+            }
+            return [empty($misp['category']) ? '' : $misp['category'] . ' ›', $attrType, $extras];
+        case 'object_field':
+            $detail = $objectDetails[$el['id'] ?? ''] ?? null;
+            $name = (string)($el['object_template']['name'] ?? '');
+            if ($detail === null || $detail['template'] === null) {
+                return [__('Object'), $name, [__('Not installed here')]];
+            }
+            $total = count(array_unique(array_column($detail['elements'], 'object_relation')));
+            $extra = $detail['offered'] === null
+                ? __('Every attribute in the form')
+                : __('%s of %s attributes in the form', count($detail['offered']), $total);
+            return [__('Object'), $name . ' v' . $detail['template']['version'], [$extra]];
+        case 'tag_field':
+            $taxonomies = (array)($el['restrict_taxonomies'] ?? []);
+            return [$multiple ? __('Tags from') : __('One tag from'),
+                $taxonomies ? implode(', ', $taxonomies) : __('any taxonomy'), []];
+        case 'galaxy_field':
+            $galaxies = (array)($el['restrict_galaxy_types'] ?? []);
+            return [$multiple ? __('Clusters from') : __('One cluster from'),
+                $galaxies ? implode(', ', $galaxies) : __('any galaxy'), []];
+        case 'file_field':
+            return [__('Saved as'), (string)($el['as'] ?? 'attachment'), []];
+        case 'event_report':
+            return [__('Report'), 'markdown',
+                ($el['default_content'] ?? '') === '' ? [] : [__('Starts from an outline')]];
+    }
+    return ['', $type, []];
+};
+
+$shape = EventTemplate::shape($structure);
+$fieldCount = $shape['fields'];
+$mandatoryCount = $shape['mandatory'];
+$noteCount = count(array_filter($structure, function ($el) {
+    return ($el['type'] ?? '') === 'text_block';
+}));
 ?>
-<div class="card mb-3 shadow-sm" data-tour="event-template-structure">
-    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
-        <span>
-            <i class="fas fa-list-check me-2"></i><?= __('What the reporter is asked for') ?>
-        </span>
-        <?php if ($this->Acl->canAccess('eventTemplates', 'preview')): ?>
-            <button type="button" class="btn btn-sm btn-outline-primary"
-                    onclick="openModal('<?= h($baseurl . '/event_templates/preview/' . (int)($tpl['id'] ?? 0)) ?>', 'xl');"
-                    title="<?= h(__('Walk through the generated form without creating anything')) ?>">
-                <i class="fas fa-eye me-1"></i><?= __('Preview the form') ?>
-            </button>
-        <?php endif; ?>
+<?php if (empty($structure)): ?>
+    <div class="card mb-3 shadow-sm">
+        <div class="card-body p-4 text-muted fst-italic">
+            <?= __('This template has no elements yet — open it in the builder to compose one.') ?>
+        </div>
     </div>
-    <div class="card-body p-4">
+<?php else: ?>
+<div class="ets" data-tour="event-template-structure">
 
-        <?php if (empty($structure)): ?>
-            <div class="text-muted fst-italic">
-                <?= __('This template has no elements yet — open it in the builder to compose one.') ?>
+    <aside class="ets-rail">
+        <div class="ets-rail-title"><?= __('The form, step by step') ?></div>
+        <?php $n = 0; ?>
+        <?php foreach ($all as $i => $step): ?>
+            <?php $mark = $step['section'] === null ? '·' : (string)(++$n); ?>
+            <a class="ets-rail-step" href="#ets-step-<?= $i ?>" data-ets-step="<?= $i ?>">
+                <span class="ets-no<?= $step['section'] === null ? ' is-loose' : '' ?>"><?= h($mark) ?></span>
+                <span class="min-w-0">
+                    <span class="ets-rail-name"><?= h($step['section'] === null ? __('Outside any section') : ($step['section']['label'] ?? __('(untitled section)'))) ?></span>
+                    <span class="ets-rail-count"><?= h($countText($step['items'])) ?></span>
+                </span>
+            </a>
+        <?php endforeach; ?>
+        <div class="ets-rail-sum">
+            <span><?= __('%s fields · %s mandatory', '<b>' . $fieldCount . '</b>', '<b>' . $mandatoryCount . '</b>') ?></span>
+            <?php if ($inTitle): ?>
+                <span><?= __n('%s fills the event title', '%s fill the event title', count($inTitle), '<b>' . count($inTitle) . '</b>') ?></span>
+            <?php endif; ?>
+            <?php if ($noteCount || $references): ?>
+                <span><?= h(implode(' · ', array_filter([
+                    $noteCount ? __n('%s note', '%s notes', $noteCount, $noteCount) : '',
+                    $references ? __n('%s link between objects', '%s links between objects', count($references), count($references)) : '',
+                ]))) ?></span>
+            <?php endif; ?>
+        </div>
+    </aside>
+
+    <div class="ets-main">
+
+        <?php if ($notesAbove): ?>
+            <div class="ets-above">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <div class="min-w-0">
+                    <div class="ets-above-title"><?= __('Shown above the form') ?></div>
+                    <?php foreach ($notesAbove as $note): ?>
+                        <div class="ets-md"><?= $this->EventTemplateMarkdown->render((string)($note['content'] ?? '')) ?></div>
+                    <?php endforeach; ?>
+                </div>
             </div>
-        <?php else: ?>
+        <?php endif; ?>
 
-            <div class="d-flex flex-column gap-4">
+        <?php $n = 0; ?>
+        <?php foreach ($all as $i => $step): ?>
+            <?php
+            $section = $step['section'];
+            $mark = $section === null ? '·' : (string)(++$n);
+            ?>
+            <section class="ets-step" id="ets-step-<?= $i ?>">
+                <header class="ets-step-head">
+                    <span class="ets-no is-lg<?= $section === null ? ' is-loose' : '' ?>"><?= h($mark) ?></span>
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                            <h3 class="ets-step-title" title="<?= h($section['id'] ?? '') ?>"><?= h($section === null ? __('Outside any section') : ($section['label'] ?? __('(untitled section)'))) ?></h3>
+                            <span class="ets-count"><?= h($countText($step['items'])) ?></span>
+                        </div>
+                        <?php if (!empty($section['help'])): ?>
+                            <div class="ets-desc ets-md"><?= $this->EventTemplateMarkdown->render($section['help']) ?></div>
+                        <?php endif; ?>
+                    </div>
+                </header>
 
-                <?php if (!empty($orphans)): ?>
-                    <div>
-                        <?= $this->element('genericElementsBS5/Forms/section_label', [
-                            'accent' => 'primary',
-                            'label' => __('Outside any section'),
-                        ]) ?>
-                        <div class="d-flex flex-column gap-2">
-                            <?php foreach ($orphans as $element): ?>
-                                <?= $renderElement($element) ?>
+                <?php foreach ($step['items'] as $el): ?>
+                    <?php if (($el['type'] ?? '') === 'text_block'): ?>
+                        <div class="ets-note ets-md">
+                            <i class="fas fa-align-left" aria-hidden="true"></i>
+                            <div class="min-w-0"><?= $this->EventTemplateMarkdown->render((string)($el['content'] ?? '')) ?></div>
+                        </div>
+                        <?php continue; ?>
+                    <?php endif; ?>
+                    <?php
+                    list($icon, $tone, $kindName) = $kinds[$el['type'] ?? ''] ?? ['fas fa-circle', 'other', (string)($el['type'] ?? '')];
+                    list($lead, $code, $extras) = $makes($el);
+                    $id = (string)($el['id'] ?? '');
+                    ?>
+                    <div class="ets-field ets-k-<?= h($tone) ?>">
+                        <span class="ets-kind" title="<?= h($kindName) ?>"><i class="<?= h($icon) ?>" aria-hidden="true"></i></span>
+                        <div class="ets-field-main">
+                            <div class="ets-line">
+                                <span class="ets-label" title="<?= h($id) ?>"><?= h($el['label'] ?? $id) ?></span>
+                                <?php if (!empty($el['mandatory'])): ?>
+                                    <span class="ets-req" title="<?= h(__('Mandatory')) ?>">*</span>
+                                <?php endif; ?>
+                                <?php if (isset($inTitle[$id])): ?>
+                                    <span class="ets-chip is-title"><?= __('In the event title') ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($el['repeatable'])): ?>
+                                    <span class="ets-chip"><?= __('Repeatable') ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($el['multiple'])): ?>
+                                    <span class="ets-chip"><?= __('Several values') ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <?php if (($el['help'] ?? '') !== ''): ?>
+                                <div class="ets-help ets-md"><?= $this->EventTemplateMarkdown->render($el['help']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="ets-makes">
+                            <span class="ets-kind-name"><?= h($kindName) ?></span>
+                            <span class="ets-what">
+                                <?php if ($lead !== ''): ?><span><?= h($lead) ?></span><?php endif; ?>
+                                <code><?= h($code) ?></code>
+                            </span>
+                            <?php foreach ($extras as $extra): ?>
+                                <span class="ets-extra"><?= h($extra) ?></span>
                             <?php endforeach; ?>
                         </div>
                     </div>
-                <?php endif; ?>
-
-                <?php foreach ($sections as $group): ?>
-                    <?php $section = $group['section']; ?>
-                    <div>
-                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
-                            <span class="text-accent fw-bold text-uppercase"
-                                  style="font-size:.65rem; letter-spacing:.1em;">
-                                <i class="fas fa-folder me-1"></i>
-                                <?= h($section['label'] ?? __('(untitled section)')) ?>
-                            </span>
-                            <span class="badge bg-secondary-subtle text-secondary-emphasis"
-                                  style="font-size:.6rem;">
-                                <?= count($group['children']) ?>
-                            </span>
-                            <code class="text-muted ms-auto" style="font-size:.75rem;">
-                                <?= h($section['id'] ?? '') ?>
-                            </code>
-                        </div>
-
-                        <?php if (!empty($section['help'])): ?>
-                            <div class="text-muted mb-2" style="font-size:.8rem;">
-                                <i class="fas fa-circle-info me-1" style="font-size:.7rem;"></i>
-                                <?= nl2br(h($section['help'])) ?>
-                            </div>
-                        <?php endif; ?>
-
-                        <?php if (empty($group['children'])): ?>
-                            <div class="text-muted fst-italic" style="font-size:.85rem;">
-                                <?= __('Empty section.') ?>
-                            </div>
-                        <?php else: ?>
-                            <div class="d-flex flex-column gap-2 ps-3 border-start border-2 border-light-subtle">
-                                <?php foreach ($group['children'] as $element): ?>
-                                    <?= $renderElement($element) ?>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endif; ?>
-                    </div>
                 <?php endforeach; ?>
 
-            </div>
-
-        <?php endif; ?>
-
+                <?php foreach ($step['links'] as $ref): ?>
+                    <div class="ets-link">
+                        <i class="fas fa-link" aria-hidden="true"></i>
+                        <b><?= h($labels[$ref['from'] ?? ''] ?? ($ref['from'] ?? '?')) ?></b>
+                        <code><?= h($ref['relationship_type'] ?? 'related-to') ?></code>
+                        <b><?= h($labels[$ref['to'] ?? ''] ?? ($ref['to'] ?? '?')) ?></b>
+                        <span class="ets-link-note">· <?= __('linked automatically once both are filled') ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </section>
+        <?php endforeach; ?>
     </div>
 </div>
+<script>
+(function () {
+    // The rail scrolls to a step without touching the address, which names the tab.
+    document.querySelectorAll('[data-ets-step]:not([data-ets-bound])').forEach(function (link) {
+        link.setAttribute('data-ets-bound', '');
+        link.addEventListener('click', function (event) {
+            var step = document.getElementById('ets-step-' + link.getAttribute('data-ets-step'));
+            if (step) {
+                event.preventDefault();
+                step.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    });
+})();
+</script>
+<?php endif; ?>

@@ -9,6 +9,7 @@
  *
  * @var array $data
  */
+$services = array_slice($data['services'], 0, ValueRendererBase::LIST_CAP);
 ?>
 <div class="vp-rf vp-rf-ports">
     <table class="table table-sm vp-rf-table">
@@ -24,7 +25,7 @@
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($data['services'] as $service): ?>
+            <?php foreach ($services as $service): ?>
                 <tr class="<?= $service['service'] !== null
                     ? 'vp-rf-hot' : '' ?>">
                     <td class="font-monospace"><?=
@@ -47,4 +48,8 @@
             <?php endforeach; ?>
         </tbody>
     </table>
+    <?= $this->element('Values/Renderers/list_cut', array(
+        'listed' => count($services),
+        'total' => count($data['services']),
+    )) ?>
 </div>

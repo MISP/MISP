@@ -1,141 +1,69 @@
 /*
- * MISP Event Templates — Overmind-theme builder (Phase 3.3.1).
+ * MISP Event Templates — Overmind-theme template editor.
  *
- * Alpine.js component owning the builder state. Data shape and the
- * save/validate request bodies are byte-identical to the default-theme
- * builder.js so the backend (controller + EventTemplateValidator +
- * EventTemplateInstantiator) is unchanged. Differences from builder.js:
+ * One Alpine component (`etBuilder`) behind the add/edit modal: four steps
+ * (Identity, Form, Event defaults, Review) over the same state. The save and
+ * validate request bodies keep the shape the controller, EventTemplateValidator
+ * and EventTemplateInstantiator read.
  *
- *   - State + mutations + computed values live on a single Alpine
- *     component (`etBuilder`). Markup binds via x-model / :value /
- *     @input / @click, no manual DOM scrubbing.
- *   - jQuery UI sortable is gone. Phase 3.3.2 will hook SortableJS into
- *     the canvas.
- *   - The two BS5 modal pickers (object template + multipicker) are
- *     opened via window.bootstrap.Modal. Phase 3.3.3 will replace them
- *     with Tom Select dropdowns.
- *   - Inline error surfacing per element lands in Phase 3.3.4.
+ * definition.structure stays a flat array, as the user form reads it: a
+ * section opens a step and owns every element up to the next section. The
+ * editor draws those groups, moves elements between them by position, and
+ * writes `parent` back from the position when it saves.
  */
 (function () {
     'use strict';
 
-    // The shell.ctp emits this asset BEFORE alpine.min.js (so we can
-    // register our component factory ahead of Alpine's auto-boot) and
-    // BEFORE the inline <script> that sets window.ET_BUILDER_CONFIG.
-    // That means cfg isn't readable at module-load time; defer the
-    // lookup until the factory runs (i.e. when Alpine instantiates the
-    // x-data directive, by which point the body has parsed and the
-    // config script has executed).
+    // shell.ctp sets window.ET_BUILDER_CONFIG after this file loads.
     function getCfg() {
         return window.ET_BUILDER_CONFIG || {};
     }
 
     const ELEMENT_TYPES = {
-        section: {
-            label: 'Section',
-            factory: (id) => ({type: 'section', id, label: 'New section', help: ''}),
-            summary: (el) => el.label || '(untitled section)'
-        },
-        text_block: {
-            label: 'Text block',
-            factory: (id) => ({type: 'text_block', id, content: ''}),
-            summary: (el) => (el.content || '(empty text block)').slice(0, 80)
-        },
-        attribute_field: {
-            label: 'Attribute',
-            factory: (id) => ({
-                type: 'attribute_field', id,
-                label: 'New attribute', help: '',
-                mandatory: false, repeatable: false,
-                misp: {
-                    category: '', type: '',
-                    to_ids_default: false,
-                    comment_template: '', default_value: ''
-                }
-            }),
-            summary: (el) => {
-                const label = el.label || '(unnamed)';
-                const t = (el.misp && el.misp.type) || '?';
-                const c = (el.misp && el.misp.category) || '?';
-                return `${label} — ${c}/${t}`;
-            }
-        },
-        object_field: {
-            label: 'Object',
-            factory: (id) => ({
-                type: 'object_field', id,
-                label: 'New object', help: '',
-                mandatory: false, repeatable: false,
-                object_template: {uuid: '', name: '', minimum_version: 0},
-                relations: []
-            }),
-            summary: (el) => {
-                const label = el.label || '(unnamed)';
-                const ot = el.object_template || {};
-                return label + ' — ' + (ot.name || 'no template') +
-                    (ot.minimum_version ? ' v' + ot.minimum_version : '');
-            }
-        },
-        tag_field: {
-            label: 'Tag',
-            factory: (id) => ({
-                type: 'tag_field', id,
-                label: 'New tag field', help: '',
-                mandatory: false, multiple: true,
-                restrict_taxonomies: []
-            }),
-            summary: (el) => el.label || '(unnamed)'
-        },
-        galaxy_field: {
-            label: 'Galaxy',
-            factory: (id) => ({
-                type: 'galaxy_field', id,
-                label: 'New galaxy field', help: '',
-                mandatory: false, multiple: false,
-                restrict_galaxy_types: []
-            }),
-            summary: (el) => el.label || '(unnamed)'
-        },
-        file_field: {
-            label: 'File',
-            factory: (id) => ({
-                type: 'file_field', id,
-                label: 'New file field', help: '',
-                mandatory: false, repeatable: false,
-                as: 'attachment'
-            }),
-            summary: (el) =>
-                (el.label || '(unnamed)') + ' — as ' + (el.as || 'attachment')
-        },
-        event_report: {
-            label: 'Event report',
-            factory: (id) => ({
-                type: 'event_report', id,
-                label: 'New report', help: '',
-                mandatory: false,
-                default_content: ''
-            }),
-            summary: (el) => el.label || '(unnamed report)'
-        },
-        object_reference: {
-            label: 'Reference',
-            factory: (id) => ({
-                type: 'object_reference', id,
-                from: '', to: '', relationship_type: '', comment: ''
-            }),
-            summary: (el) =>
-                (el.from || '?') + ' → ' + (el.to || '?') +
-                ' (' + (el.relationship_type || '?') + ')'
-        }
+        section: (id) => ({type: 'section', id, label: 'New section', help: ''}),
+        text_block: (id) => ({type: 'text_block', id, content: ''}),
+        attribute_field: (id) => ({
+            type: 'attribute_field', id, label: 'New question', help: '',
+            mandatory: false, repeatable: false,
+            misp: {category: '', type: '', to_ids_default: false, comment_template: '', default_value: ''}
+        }),
+        object_field: (id) => ({
+            type: 'object_field', id, label: 'New object', help: '',
+            mandatory: false, repeatable: false,
+            object_template: {uuid: '', name: '', minimum_version: 0},
+            relations: []
+        }),
+        tag_field: (id) => ({
+            type: 'tag_field', id, label: 'New tag question', help: '',
+            mandatory: false, multiple: true, restrict_taxonomies: []
+        }),
+        galaxy_field: (id) => ({
+            type: 'galaxy_field', id, label: 'New galaxy question', help: '',
+            mandatory: false, multiple: false, restrict_galaxy_types: []
+        }),
+        file_field: (id) => ({
+            type: 'file_field', id, label: 'New file', help: '',
+            mandatory: false, repeatable: false, as: 'attachment'
+        }),
+        event_report: (id) => ({
+            type: 'event_report', id, label: 'New report', help: '',
+            mandatory: false, default_content: ''
+        }),
+        object_reference: (id) => ({
+            type: 'object_reference', id, from: '', to: '', relationship_type: 'related-to', comment: ''
+        })
     };
 
     const ID_PREFIX = {
-        section: 'section', text_block: 'text',
-        attribute_field: 'attr', object_field: 'obj',
-        tag_field: 'tags', galaxy_field: 'gal',
-        file_field: 'file', event_report: 'report',
+        section: 'section', text_block: 'note', attribute_field: 'attr', object_field: 'obj',
+        tag_field: 'tags', galaxy_field: 'gal', file_field: 'file', event_report: 'report',
         object_reference: 'ref'
     };
+
+    // The element types the schema lets carry `parent`.
+    const PARENT_TYPES = ['attribute_field', 'object_field', 'tag_field', 'galaxy_field', 'file_field', 'event_report'];
+    const FIELD_TYPES = PARENT_TYPES;
+    const STEPS = ['identity', 'form', 'event', 'review'];
 
     function uuidv4() {
         if (window.crypto && window.crypto.randomUUID) {
@@ -149,13 +77,7 @@
     }
 
     function getDeep(obj, path) {
-        const parts = path.split('.');
-        let cur = obj;
-        for (let i = 0; i < parts.length; i += 1) {
-            if (cur == null || typeof cur !== 'object') { return undefined; }
-            cur = cur[parts[i]];
-        }
-        return cur;
+        return path.split('.').reduce((cur, part) => (cur == null ? undefined : cur[part]), obj);
     }
 
     function setDeep(obj, path, value) {
@@ -173,661 +95,927 @@
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
     function alpineInit() {
-        // ELEMENT_TYPES is closed over; expose only the factory so the
-        // component can produce starter elements without re-declaring
-        // shape rules.
         window.Alpine.data('etBuilder', () => {
-        const cfg = getCfg();
-        return {
-            envelope: {name: '', description: '', distribution: 0, active: 1, misp_default: 0, exposed: 0},
-            definition: {
-                schema_version: 1, uuid: '', name: '',
-                event_defaults: {distribution: 0}, structure: []
-            },
-            selectedId: null,
-            errors: [],
-            saving: false,
-            validateStatus: '',
-            validateStatusKind: '',
-            attrCategories: cfg.attrCategories || {},
-            objectTemplates: cfg.objectTemplates || [],
-            multipickerSources: cfg.multipickerSources || {},
-            objectTemplateRelationCache: {},
-            objectTemplateRelations: [],
-            objectTemplateRelationsLoading: false,
+            const cfg = getCfg();
+            const t = cfg.texts || {};
+            const labelCfg = cfg.labels || {};
+            // What the chips need beyond the definition: tag colours, and each
+            // cluster's tag name and galaxy, filled as the browser picks.
+            const labelInfo = {
+                tags: Object.assign({}, (labelCfg.details && labelCfg.details.tags) || {}),
+                clusters: Object.assign({}, (labelCfg.details && labelCfg.details.clusters) || {})
+            };
+            // Kept out of Alpine's reach: the browser is not reactive data.
+            let labelBrowser = null;
+            let labelReveal = null;
+            return {
+                envelope: {name: '', description: '', distribution: 0, misp_default: 0, exposed: 0},
+                definition: {schema_version: 1, uuid: '', name: '', event_defaults: {distribution: 0}, structure: []},
+                step: 'identity',
+                openId: null,
+                expanded: {},
+                errors: [],
+                saving: false,
+                validated: null,
+                validating: false,
+                attrCategories: cfg.attrCategories || {},
+                objectTemplates: cfg.objectTemplates || [],
+                multipickerSources: cfg.multipickerSources || {},
+                txt: t,
+                relationCache: {},
+                relationFilter: '',
+                labelKind: 'tag',
+                confirmId: null,
 
-            init() {
-                Object.assign(this.envelope, clone(cfg.envelope || {}));
-                this.definition = clone(cfg.definition || this.definition);
-                if (!this.definition.uuid) {
-                    this.definition.uuid = uuidv4();
-                }
-                if (!this.definition.event_defaults) {
-                    this.definition.event_defaults = {distribution: 0};
-                }
-                if (!Array.isArray(this.definition.structure)) {
-                    this.definition.structure = [];
-                }
-                this.$nextTick(() => this.attachSortable());
-            },
-
-            // ---------- drag-and-drop reorder ----------
-
-            attachSortable() {
-                if (typeof window.Sortable === 'undefined') { return; }
-                const $canvas = this.$root.querySelector('#et-canvas');
-                if (!$canvas) { return; }
-                // Sortable holds onto the container and queries its
-                // children at drag time — the .et-canvas-element nodes
-                // Alpine's <template x-for> emits/removes are picked up
-                // automatically. The handle scopes the drag to the ☰
-                // span so a click anywhere else on a row still selects.
-                window.Sortable.create($canvas, {
-                    handle: '.et-drag-handle',
-                    draggable: '.et-canvas-element',
-                    animation: 150,
-                    ghostClass: 'et-sortable-ghost',
-                    chosenClass: 'et-sortable-chosen',
-                    forceFallback: false,
-                    onEnd: (evt) => this.commitReorder($canvas, evt)
-                });
-            },
-            commitReorder($canvas) {
-                // After the drop the DOM already reflects the new order.
-                // Read the order out of the DOM and rebuild the structure
-                // array from the existing elements; Alpine's x-for keyed
-                // on el.id then reconciles without re-creating nodes.
-                const ids = Array.from(
-                    $canvas.querySelectorAll('.et-canvas-element')
-                ).map(($e) => $e.getAttribute('data-element-id'));
-                if (ids.length !== this.definition.structure.length) {
-                    return;
-                }
-                const byId = {};
-                this.definition.structure.forEach((el) => { byId[el.id] = el; });
-                const reordered = ids
-                    .map((id) => byId[id])
-                    .filter((el) => el);
-                if (reordered.length !== this.definition.structure.length) {
-                    return;
-                }
-                this.definition.structure = reordered;
-            },
-
-            // ---------- computed ----------
-
-            get selected() {
-                if (!this.selectedId) { return null; }
-                return this.definition.structure.find(
-                    (el) => el.id === this.selectedId
-                ) || null;
-            },
-            get selectedType() {
-                return this.selected ? this.selected.type : null;
-            },
-            get hasElements() {
-                return this.definition.structure.length > 0;
-            },
-            get errorsByElementId() {
-                const map = {};
-                if (!this.errors || !this.errors.length) { return map; }
-                const idsByIndex = this.definition.structure.map((el) => el.id);
-                this.errors.forEach((err) => {
-                    const ids = this._errorElementIds(err, idsByIndex);
-                    ids.forEach((id) => {
-                        if (!map[id]) { map[id] = []; }
-                        map[id].push(err);
+                init() {
+                    Object.assign(this.envelope, clone(cfg.envelope || {}));
+                    this.definition = clone(cfg.definition || this.definition);
+                    if (!this.definition.uuid) {
+                        this.definition.uuid = uuidv4();
+                    }
+                    if (!this.definition.event_defaults || typeof this.definition.event_defaults !== 'object') {
+                        this.definition.event_defaults = {};
+                    }
+                    if (!Array.isArray(this.definition.structure)) {
+                        this.definition.structure = [];
+                    }
+                    const first = this.definition.structure.find((el) => el.type === 'section');
+                    if (first) {
+                        this.expanded[first.id] = true;
+                    }
+                    this.$watch('step', (step) => {
+                        this.confirmId = null;
+                        if (step === 'event') { this.$nextTick(() => this.mountLabels()); } else { this.unmountLabels(); }
                     });
-                });
-                return map;
-            },
-            errorsForElement(id) {
-                return this.errorsByElementId[id] || [];
-            },
-            _errorElementIds(err, idsByIndex) {
-                // Validator messages that name an element come in four
-                // shapes; collect any ids each match yields. The patterns
-                // are deliberately narrow to avoid false positives like
-                // matching "Network" out of '… in category "Network"'.
-                const ids = new Set();
-                // [schema] /structure/<N>/...
-                const schema = err.match(/\[schema\][^\/]*\/structure\/(\d+)/);
-                if (schema) {
-                    const idx = parseInt(schema[1], 10);
-                    if (idsByIndex[idx]) { ids.add(idsByIndex[idx]); }
-                }
-                // <type> "<id>": ...   (e.g. attribute_field "foo": …)
-                const typed = err.match(/^([a-z_]+) "([^"]+)":/);
-                if (typed) { ids.add(typed[2]); }
-                // duplicate element id: <id>
-                const dup = err.match(/duplicate element id: (\S+)/);
-                if (dup) { ids.add(dup[1]); }
-                // info_template references unknown field id: <id>
-                const info = err.match(
-                    /info_template references unknown field id: (\S+)/
-                );
-                if (info) { ids.add(info[1]); }
-                // object_reference (from|to) "<id>" does not point to ...
-                const ref = err.match(
-                    /object_reference (?:from|to) "([^"]+)" does not point to/
-                );
-                if (ref) { ids.add(ref[1]); }
-                return Array.from(ids);
-            },
-            get attributeTypeOptions() {
-                if (!this.selected || this.selected.type !== 'attribute_field') {
-                    return [];
-                }
-                const cat = (this.selected.misp && this.selected.misp.category) || '';
-                return this.attrCategories[cat] || [];
-            },
-            get objectFieldChoices() {
-                return this.definition.structure
-                    .filter((e) => e.type === 'object_field')
-                    .map((e) => ({id: e.id, label: e.label || e.id}));
-            },
+                    const modal = this.$root.closest('.modal');
+                    if (modal) { modal.addEventListener('hidden.bs.modal', () => this.unmountLabels(), {once: true}); }
+                },
 
-            // ---------- canvas summary ----------
+                // ---------- steps ----------
 
-            typeLabel(el) {
-                return (ELEMENT_TYPES[el.type] && ELEMENT_TYPES[el.type].label) || el.type;
-            },
-            elementSummary(el) {
-                const spec = ELEMENT_TYPES[el.type];
-                return spec && spec.summary ? spec.summary(el) : el.id;
-            },
-
-            // ---------- mutations ----------
-
-            newElementId(type) {
-                const prefix = ID_PREFIX[type] || 'el';
-                const existing = {};
-                this.definition.structure.forEach((el) => {
-                    if (el && el.id) { existing[el.id] = true; }
-                });
-                let n = this.definition.structure.length + 1;
-                let candidate;
-                do {
-                    candidate = prefix + '_' + n;
-                    n += 1;
-                } while (existing[candidate]);
-                return candidate;
-            },
-            addElement(type) {
-                const spec = ELEMENT_TYPES[type];
-                if (!spec) { return; }
-                const el = spec.factory(this.newElementId(type));
-                this.definition.structure.push(el);
-                this.selectedId = el.id;
-            },
-            removeElement(id) {
-                if (!window.confirm('Remove this element?')) { return; }
-                this.definition.structure = this.definition.structure.filter(
-                    (el) => el.id !== id
-                );
-                if (this.selectedId === id) { this.selectedId = null; }
-            },
-            selectElement(id) {
-                this.selectedId = id;
-                // When an object_field is selected, refresh its relations
-                // panel from cache (or kick off a fetch).
-                const el = this.selected;
-                if (el && el.type === 'object_field') {
-                    this.refreshRelationsPanel();
-                }
-            },
-
-            // ---------- field accessors (dotted path) ----------
-
-            getField(path) {
-                if (!this.selected) { return ''; }
-                const v = getDeep(this.selected, path);
-                return v == null ? '' : v;
-            },
-            setField(path, value) {
-                if (!this.selected) { return; }
-                const idx = this.definition.structure.findIndex(
-                    (e) => e.id === this.selectedId
-                );
-                if (idx === -1) { return; }
-                const next = clone(this.definition.structure[idx]);
-                setDeep(next, path, value);
-                this.definition.structure[idx] = next;
-                if (path === 'misp.category') {
-                    // Clear stale type when the category changes and the
-                    // type is no longer valid for it.
-                    const types = this.attributeTypeOptions;
-                    const cur = (next.misp && next.misp.type) || '';
-                    if (cur && types.indexOf(cur) === -1) {
-                        setDeep(next, 'misp.type', '');
-                        this.definition.structure[idx] = next;
+                get stepIndex() { return STEPS.indexOf(this.step); },
+                go(step) {
+                    this.step = step;
+                    if (step === 'review') {
+                        this.validate();
                     }
-                }
-            },
+                    const body = this.$root.querySelector('.etb-body');
+                    if (body) { body.scrollTop = 0; }
+                },
+                next() { if (this.stepIndex < STEPS.length - 1) { this.go(STEPS[this.stepIndex + 1]); } },
+                back() { if (this.stepIndex > 0) { this.go(STEPS[this.stepIndex - 1]); } },
+                stepState(step) {
+                    const i = STEPS.indexOf(step);
+                    if (i === this.stepIndex) { return 'now'; }
+                    if (step === 'identity' && !this.envelope.name.trim()) { return 'warn'; }
+                    return i < this.stepIndex ? 'done' : 'next';
+                },
+                stepMark(step) {
+                    const state = this.stepState(step);
+                    if (state === 'done') { return '✓'; }
+                    if (state === 'warn') { return '!'; }
+                    return String(STEPS.indexOf(step) + 1);
+                },
 
-            // ---------- object_field / object-template picker ----------
+                // ---------- the form, read by position ----------
 
-            pickObjectTemplate(uuid, name, version) {
-                if (!this.selected || this.selected.type !== 'object_field') {
-                    return;
-                }
-                const elementId = this.selectedId;
-                this.setField('object_template.uuid', uuid);
-                this.setField('object_template.name', name);
-                this.setField('object_template.minimum_version',
-                    parseInt(version, 10) || 0);
-                // Load relations + default to "all selected" — same UX
-                // contract as the Phase-2 builder.
-                this.ensureRelationsLoaded(uuid).then((rels) => {
-                    if (this.selectedId !== elementId) { return; }
-                    const idx = this.definition.structure.findIndex(
-                        (e) => e.id === elementId
-                    );
-                    if (idx === -1) { return; }
-                    const next = clone(this.definition.structure[idx]);
-                    next.relations = rels.map((r) => ({
-                        object_relation: r.object_relation
-                    }));
-                    this.definition.structure[idx] = next;
-                    this.objectTemplateRelations = rels;
-                });
-            },
-            ensureRelationsLoaded(uuid) {
-                if (!uuid) { return Promise.resolve([]); }
-                if (this.objectTemplateRelationCache[uuid]) {
-                    return Promise.resolve(this.objectTemplateRelationCache[uuid]);
-                }
-                this.objectTemplateRelationsLoading = true;
-                return fetch(cfg.baseurl + '/object_templates/view/' +
-                        encodeURIComponent(uuid), {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    }
-                }).then((r) => {
-                    if (!r.ok) { throw new Error('HTTP ' + r.status); }
-                    return r.json();
-                }).then((data) => {
-                    let rels = (data && data.ObjectTemplateElement) || [];
-                    rels = rels.map((r) => ({
-                        object_relation: (r.object_relation || '').toString(),
-                        type: (r.type || '').toString(),
-                        description: (r.description || '').toString(),
-                        ui_priority: parseInt(r['ui-priority'] || 0, 10)
-                    })).filter((r) => r.object_relation !== '');
-                    rels.sort((a, b) => {
-                        if (b.ui_priority !== a.ui_priority) {
-                            return b.ui_priority - a.ui_priority;
+                isField(el) { return el && FIELD_TYPES.indexOf(el.type) !== -1; },
+                get groups() {
+                    const groups = [];
+                    let current = {key: '', section: null, items: []};
+                    this.definition.structure.forEach((el) => {
+                        if (el.type === 'section') {
+                            groups.push(current);
+                            current = {key: el.id, section: el, items: []};
+                        } else if (el.type !== 'object_reference') {
+                            current.items.push(el);
                         }
-                        return a.object_relation.localeCompare(b.object_relation);
                     });
-                    this.objectTemplateRelationCache[uuid] = rels;
-                    this.objectTemplateRelationsLoading = false;
-                    return rels;
-                }).catch((err) => {
-                    this.objectTemplateRelationsLoading = false;
-                    throw err;
-                });
-            },
-            refreshRelationsPanel() {
-                const el = this.selected;
-                if (!el || el.type !== 'object_field') {
-                    this.objectTemplateRelations = [];
-                    return;
-                }
-                const uuid = (el.object_template && el.object_template.uuid) || '';
-                if (!uuid) {
-                    this.objectTemplateRelations = [];
-                    return;
-                }
-                if (this.objectTemplateRelationCache[uuid]) {
-                    this.objectTemplateRelations = this.objectTemplateRelationCache[uuid];
-                    return;
-                }
-                this.ensureRelationsLoaded(uuid).then((rels) => {
-                    if (!this.selected || this.selected.id !== el.id) { return; }
-                    this.objectTemplateRelations = rels;
-                });
-            },
-            isRelationSelected(rel) {
-                const el = this.selected;
-                if (!el || !Array.isArray(el.relations)) { return false; }
-                return el.relations.some(
-                    (r) => r && r.object_relation === rel
-                );
-            },
-            toggleRelation(rel, on) {
-                const el = this.selected;
-                if (!el || el.type !== 'object_field') { return; }
-                const idx = this.definition.structure.findIndex(
-                    (e) => e.id === el.id
-                );
-                if (idx === -1) { return; }
-                const next = clone(el);
-                if (!Array.isArray(next.relations)) { next.relations = []; }
-                const existingIdx = next.relations.findIndex(
-                    (r) => r && r.object_relation === rel
-                );
-                if (on) {
-                    if (existingIdx === -1) {
-                        next.relations.push({object_relation: rel});
+                    groups.push(current);
+                    return groups;
+                },
+                get leading() { return this.groups[0]; },
+                get leadingNotes() { return this.leading.items.filter((el) => el.type === 'text_block'); },
+                get leadingFields() { return this.leading.items.filter((el) => el.type !== 'text_block'); },
+                get sections() { return this.groups.slice(1); },
+                get fieldCount() { return this.definition.structure.filter((el) => this.isField(el)).length; },
+                get mandatoryCount() {
+                    return this.definition.structure.filter((el) => this.isField(el) && el.mandatory).length;
+                },
+                countText(items) {
+                    const fields = items.filter((el) => this.isField(el));
+                    const n = fields.length;
+                    const m = fields.filter((el) => el.mandatory).length;
+                    if (n === 0) { return t.noField || 'No field'; }
+                    const head = n === 1 ? (t.oneField || '1 field') : (t.fields || '%s fields').replace('%s', n);
+                    if (m === 0) { return head + ' · ' + (t.optional || 'optional'); }
+                    if (m === n) { return head + ' · ' + (t.mandatory || 'mandatory'); }
+                    return head + ' · ' + (t.nMandatory || '%s mandatory').replace('%s', m);
+                },
+                sectionNumber(key) {
+                    return this.sections.findIndex((g) => g.key === key) + 1;
+                },
+                fieldsSummary(items) {
+                    return items.filter((el) => el.type !== 'text_block').map((el) => {
+                        const m = this.makes(el);
+                        return (el.label || el.id) + (el.mandatory ? ' *' : '') + ' — ' + (m.lead ? m.lead + ' ' : '') + m.code + (m.extra ? ', ' + m.extra : '');
+                    }).join(' · ') || (t.noField || 'No field');
+                },
+                isExpanded(key) { return !!this.expanded[key]; },
+                toggleSection(key) { this.expanded[key] = !this.expanded[key]; },
+                showSection(key) {
+                    this.step = 'form';
+                    this.expanded[key] = true;
+                    this.$nextTick(() => {
+                        const card = this.$root.querySelector('[data-etb-section="' + key + '"]');
+                        if (card) { card.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+                    });
+                },
+
+                // ---------- what a field creates ----------
+
+                makes(el) {
+                    const multiple = !!el.multiple;
+                    switch (el.type) {
+                        case 'attribute_field': {
+                            const misp = el.misp || {};
+                            return {lead: misp.category ? misp.category + ' ›' : '', code: misp.type || (t.noType || 'no type yet')};
+                        }
+                        case 'object_field': {
+                            const ot = el.object_template || {};
+                            return {
+                                lead: t.object || 'Object',
+                                code: ot.name ? ot.name + (ot.minimum_version ? ' v' + ot.minimum_version : '') : (t.noTemplate || 'no template yet'),
+                                extra: this.relationsText(el)
+                            };
+                        }
+                        case 'tag_field': {
+                            const tx = el.restrict_taxonomies || [];
+                            return {lead: multiple ? (t.tagsFrom || 'Tags from') : (t.oneTagFrom || 'One tag from'), code: tx.length ? tx.join(', ') : (t.anyTaxonomy || 'any taxonomy')};
+                        }
+                        case 'galaxy_field': {
+                            const gt = el.restrict_galaxy_types || [];
+                            return {lead: multiple ? (t.clustersFrom || 'Clusters from') : (t.oneClusterFrom || 'One cluster from'), code: gt.length ? gt.join(', ') : (t.anyGalaxy || 'any galaxy')};
+                        }
+                        case 'file_field':
+                            return {lead: t.savedAs || 'Saved as', code: el.as || 'attachment'};
+                        case 'event_report':
+                            return {lead: t.report || 'Report', code: 'markdown'};
                     }
-                } else if (existingIdx !== -1) {
-                    next.relations.splice(existingIdx, 1);
-                }
-                this.definition.structure[idx] = next;
-            },
-            selectAllRelations() {
-                const el = this.selected;
-                if (!el || el.type !== 'object_field') { return; }
-                const idx = this.definition.structure.findIndex(
-                    (e) => e.id === el.id
-                );
-                if (idx === -1) { return; }
-                const next = clone(el);
-                next.relations = this.objectTemplateRelations.map((r) => ({
-                    object_relation: r.object_relation
-                }));
-                this.definition.structure[idx] = next;
-            },
-            selectNoRelations() {
-                const el = this.selected;
-                if (!el || el.type !== 'object_field') { return; }
-                const idx = this.definition.structure.findIndex(
-                    (e) => e.id === el.id
-                );
-                if (idx === -1) { return; }
-                const next = clone(el);
-                next.relations = [];
-                this.definition.structure[idx] = next;
-            },
-            currentObjectTemplateMeta() {
-                const el = this.selected;
-                if (!el || el.type !== 'object_field') { return ''; }
-                const uuid = (el.object_template && el.object_template.uuid) || '';
-                if (!uuid) { return ''; }
-                const ot = this.objectTemplates.find((o) => o.uuid === uuid);
-                return ot ? (ot.meta_category || '') : '';
-            },
+                    return {lead: '', code: el.type};
+                },
+                relationsText(el) {
+                    const ot = el.object_template || {};
+                    const rels = this.relationCache[ot.uuid];
+                    const offered = (el.relations || []).length;
+                    if (!ot.uuid) { return ''; }
+                    if (!rels) { return offered ? (t.nInForm || '%s in the form').replace('%s', offered) : (t.allInForm || 'every attribute in the form'); }
+                    if (!offered) { return (t.allInForm || 'every attribute in the form'); }
+                    return (t.nOfM || '%1$s of %2$s attributes in the form').replace('%1$s', offered).replace('%2$s', rels.length);
+                },
+                kindName(el) { return (cfg.kindNames || {})[el.type] || el.type; },
+                kindTone(el) { return (cfg.kindTones || {})[el.type] || 'other'; },
+                kindIcon(el) { return (cfg.kindIcons || {})[el.type] || 'fas fa-circle'; },
+                inTitle(id) {
+                    return (this.definition.event_defaults.info_template || '').indexOf('{{field:' + id + '}}') !== -1;
+                },
+                usedBy(id) {
+                    const uses = [];
+                    if (this.inTitle(id)) { uses.push(t.theTitle || 'the event title'); }
+                    const refs = this.definition.structure.filter((el) => el.type === 'object_reference' && (el.from === id || el.to === id)).length;
+                    if (refs) { uses.push(refs === 1 ? (t.oneLink || '1 link') : (t.nLinks || '%s links').replace('%s', refs)); }
+                    return uses.join(', ');
+                },
 
-            // ---------- Tom Select pickers ----------
-            /**
-             * Binds the envelope's distribution picker — the compact
-             * choice_select the shell renders — to envelope.distribution.
-             *
-             * The TomSelect belongs to initChoiceSelects() (mispOvermind.js),
-             * which carries the distribution badges and runs on DOMContentLoaded.
-             * Whether it got there first or Alpine did decides nothing: the
-             * instance is claimed if it exists and built otherwise, and the
-             * change handler is registered on the instance rather than passed
-             * to a constructor this component no longer owns.
-             */
-            initEnvelopeDistributionSelect($el) {
-                if (!$el) { return; }
+                // ---------- edits ----------
 
-                const push = (value) => {
-                    const level = parseInt(value, 10);
-                    if (!isNaN(level) && level !== this.envelope.distribution) {
-                        this.envelope.distribution = level;
+                find(id) { return this.definition.structure.find((el) => el.id === id) || null; },
+                get(id, path) {
+                    const el = this.find(id);
+                    const v = el ? getDeep(el, path) : undefined;
+                    return v == null ? '' : v;
+                },
+                set(id, path, value) {
+                    const el = this.find(id);
+                    if (!el) { return; }
+                    setDeep(el, path, value);
+                    if (path === 'misp.category') {
+                        const types = this.attrCategories[value] || [];
+                        if (el.misp.type && types.indexOf(el.misp.type) === -1) {
+                            el.misp.type = '';
+                        }
                     }
-                };
-
-                const attach = () => {
-                    if (!$el.tomselect
-                        && typeof window.initChoiceSelects === 'function') {
-                        window.initChoiceSelects(document);
-                    }
-
-                    const ts = $el.tomselect;
-                    if (!ts) {
-                        /* No TomSelect at all — the plain <select> still is the
-                           control, so read it straight. */
-                        $el.addEventListener('change', () => push($el.value));
-                        $el.value = String(this.envelope.distribution);
+                },
+                typesFor(id) {
+                    return this.attrCategories[this.get(id, 'misp.category')] || [];
+                },
+                newId(type) {
+                    const prefix = ID_PREFIX[type] || 'el';
+                    const taken = {};
+                    this.definition.structure.forEach((el) => { taken[el.id] = true; });
+                    let n = 1;
+                    while (taken[prefix + '_' + n]) { n += 1; }
+                    return prefix + '_' + n;
+                },
+                // Where a group ends in the flat array: the next section, or the end.
+                groupEnd(key) {
+                    const s = this.definition.structure;
+                    let i = key === '' ? 0 : s.findIndex((el) => el.id === key) + 1;
+                    while (i < s.length && s[i].type !== 'section') { i += 1; }
+                    return i;
+                },
+                add(type, key) {
+                    const el = ELEMENT_TYPES[type](this.newId(type));
+                    if (type === 'section') {
+                        this.definition.structure.push(el);
+                        this.expanded[el.id] = true;
+                        this.$nextTick(() => {
+                            const input = this.$root.querySelector('[data-etb-section="' + el.id + '"] .etb-section-title');
+                            if (input) { input.focus(); input.select(); }
+                        });
                         return;
                     }
-
-                    ts.on('change', push);
-                    ts.setValue(String(this.envelope.distribution), true);
-                    this.$watch('envelope.distribution', (value) => {
-                        if (ts.getValue() !== String(value)) {
-                            ts.setValue(String(value), true);
-                        }
-                    });
-                };
-
-                if (document.readyState === 'loading') {
-                    document.addEventListener('DOMContentLoaded', attach, {once: true});
-                } else {
-                    attach();
-                }
-            },
-
-            initObjectTemplateSelect($el) {
-                if (typeof window.TomSelect === 'undefined') { return; }
-                const items = (this.objectTemplates || []).map((ot) => ({
-                    value: ot.uuid,
-                    text: ot.name + ' (v' + ot.version +
-                        ', ' + ot.meta_category + ')',
-                    name: ot.name,
-                    meta_category: ot.meta_category,
-                    description: ot.description || ''
-                }));
-                this._otTomSelect = new window.TomSelect($el, {
-                    valueField: 'value',
-                    labelField: 'text',
-                    searchField: ['text', 'name', 'meta_category', 'description'],
-                    options: items,
-                    placeholder: 'Choose an object template…',
-                    create: false,
-                    maxOptions: 500,
-                    onChange: (uuid) => {
-                        if (!uuid) { return; }
-                        if (!this.selected || this.selected.type !== 'object_field') {
-                            return;
-                        }
-                        if (this.getField('object_template.uuid') === uuid) {
-                            return; // programmatic sync, not a user pick
-                        }
-                        const ot = this.objectTemplates.find((o) => o.uuid === uuid);
-                        if (!ot) { return; }
-                        this.pickObjectTemplate(uuid, ot.name, ot.version);
+                    this.definition.structure.splice(this.groupEnd(key), 0, el);
+                    if (key) { this.expanded[key] = true; }
+                    this.open(el.id);
+                },
+                open(id) {
+                    this.confirmId = null;
+                    this.openId = this.openId === id ? null : id;
+                    this.relationFilter = '';
+                    const el = this.find(id);
+                    if (el && el.type === 'object_field' && el.object_template && el.object_template.uuid) {
+                        this.loadRelations(el.object_template.uuid);
                     }
-                });
-                this.$watch('selectedId', () => this.syncObjectTemplateSelect());
-                this.$watch('definition.structure', () =>
-                    this.syncObjectTemplateSelect(), {deep: true});
-                this.syncObjectTemplateSelect();
-            },
-            syncObjectTemplateSelect() {
-                if (!this._otTomSelect) { return; }
-                const cur = (this.selected && this.selected.type === 'object_field')
-                    ? (this.getField('object_template.uuid') || '')
-                    : '';
-                if (this._otTomSelect.getValue() !== cur) {
-                    // Second arg = silent; do not fire onChange.
-                    this._otTomSelect.setValue(cur, true);
-                }
-            },
-
-            initMultipicker($el, source, field, placeholder) {
-                if (typeof window.TomSelect === 'undefined') { return; }
-                const items = (this.multipickerSources[source] || []).map((it) => ({
-                    value: it.value,
-                    text: it.label,
-                    description: it.description || ''
-                }));
-                const ts = new window.TomSelect($el, {
-                    valueField: 'value',
-                    labelField: 'text',
-                    searchField: ['text', 'description'],
-                    options: items,
-                    placeholder: placeholder || 'Select…',
-                    create: false,
-                    plugins: ['remove_button'],
-                    maxOptions: 1000,
-                    onChange: (vals) => {
-                        if (!this.selected) { return; }
-                        const arr = Array.isArray(vals)
-                            ? vals
-                            : (vals ? [vals] : []);
-                        const cur = this.getField(field);
-                        const sameSet = Array.isArray(cur) &&
-                            cur.length === arr.length &&
-                            cur.every((v, i) => v === arr[i]);
-                        if (sameSet) { return; }
-                        this.setField(field, arr);
+                },
+                remove(id) {
+                    const el = this.find(id);
+                    if (!el) { return; }
+                    this.confirmId = null;
+                    // Links to a removed object go with it.
+                    this.definition.structure = this.definition.structure.filter((e) =>
+                        e.id !== id && !(e.type === 'object_reference' && (e.from === id || e.to === id))
+                    );
+                    if (this.openId === id) { this.openId = null; }
+                },
+                removeSection(key) {
+                    const s = this.definition.structure;
+                    const start = s.findIndex((el) => el.id === key);
+                    if (start === -1) { return; }
+                    const end = this.groupEnd(key);
+                    this.confirmId = null;
+                    const gone = s.slice(start, end).map((el) => el.id);
+                    this.definition.structure = s.filter((el, i) =>
+                        (i < start || i >= end) && !(el.type === 'object_reference' && (gone.indexOf(el.from) !== -1 || gone.indexOf(el.to) !== -1))
+                    );
+                },
+                // The inline confirmation that replaces a dialog box: the strip
+                // shows where the Remove button was, focused on its own Remove.
+                askRemove(id) {
+                    this.confirmId = id;
+                    this.focusLater('[data-confirm-remove="' + id + '"]');
+                },
+                cancelRemove(id) {
+                    this.confirmId = null;
+                    this.focusLater('[data-ask-remove="' + id + '"]');
+                },
+                // x-show reveals later than $nextTick: wait for the button to show.
+                focusLater(selector) {
+                    let tries = 20;
+                    const attempt = () => {
+                        const btn = this.$root.querySelector(selector);
+                        if (btn && btn.offsetParent !== null) { btn.focus(); return; }
+                        if (--tries > 0) { requestAnimationFrame(attempt); }
+                    };
+                    this.$nextTick(attempt);
+                },
+                removeQuestion(id) {
+                    const el = this.find(id);
+                    if (!el) { return ''; }
+                    if (el.type === 'section') {
+                        const n = this.definition.structure.slice(this.definition.structure.indexOf(el) + 1, this.groupEnd(id)).length;
+                        const name = el.label || t.untitled || '';
+                        return n ? (t.askRemoveSectionN || 'Remove the section %1$s and its %2$s elements?').replace('%1$s', '«' + name + '»').replace('%2$s', n)
+                            : (t.askRemoveSection || 'Remove the section %s?').replace('%s', '«' + name + '»');
                     }
-                });
-                if (!this._multipickerInstances) {
-                    this._multipickerInstances = [];
-                }
-                this._multipickerInstances.push({
-                    instance: ts,
-                    field,
-                    matchType: source === 'taxonomies' ? 'tag_field' : 'galaxy_field'
-                });
-                const sync = () => this.syncMultipicker(ts, field, source);
-                this.$watch('selectedId', sync);
-                this.$watch('definition.structure', sync, {deep: true});
-                sync();
-            },
-            syncMultipicker(ts, field, source) {
-                if (!ts) { return; }
-                const expectedType = source === 'taxonomies'
-                    ? 'tag_field' : 'galaxy_field';
-                let values = [];
-                if (this.selected && this.selected.type === expectedType) {
-                    const v = this.getField(field);
-                    values = Array.isArray(v) ? v : [];
-                }
-                const cur = ts.getValue();
-                const curArr = Array.isArray(cur) ? cur : (cur ? [cur] : []);
-                const sameSet = curArr.length === values.length &&
-                    curArr.every((v, i) => v === values[i]);
-                if (sameSet) { return; }
-                ts.setValue(values, true);
-            },
-
-            // ---------- save / validate ----------
-
-            mirrorEnvelopeIntoDefinition() {
-                this.definition.name = this.envelope.name;
-                if (this.envelope.description) {
-                    this.definition.description = this.envelope.description;
-                } else {
-                    delete this.definition.description;
-                }
-            },
-            extractErrors(data) {
-                if (!data) { return ['Unknown error.']; }
-                if (Array.isArray(data.errors)) { return data.errors; }
-                if (data.errors && typeof data.errors === 'object') {
+                    if (el.type === 'text_block') { return t.askRemoveNote || 'Remove this note?'; }
+                    return (t.askRemoveField || 'Remove the field %s?').replace('%s', '«' + (el.label || el.id) + '»');
+                },
+                removeConsequence(id) {
+                    const el = this.find(id);
+                    if (!el) { return ''; }
+                    let ids = [id];
+                    if (el.type === 'section') {
+                        const s = this.definition.structure;
+                        ids = s.slice(s.indexOf(el), this.groupEnd(id)).map((x) => x.id);
+                    }
+                    const inTitle = ids.some((x) => this.inTitle(x));
+                    const links = this.definition.structure.filter((x) => x.type === 'object_reference' && (ids.indexOf(x.from) !== -1 || ids.indexOf(x.to) !== -1)).length;
                     const out = [];
-                    Object.keys(data.errors).forEach((field) => {
-                        const list = data.errors[field];
-                        if (Array.isArray(list)) {
-                            list.forEach((msg) =>
-                                out.push(field + ': ' + msg));
-                        } else {
-                            out.push(field + ': ' + list);
+                    if (inTitle) { out.push(t.leavesTitle || 'The event title still names it: edit the title in Event defaults.'); }
+                    if (links) { out.push((links === 1 ? (t.linkGoes || 'Its link to another object goes with it.') : (t.linksGo || 'Its %s links to other objects go with it.')).replace('%s', links)); }
+                    return out.join(' ');
+                },
+                moveSection(key, delta) {
+                    const blocks = this.sectionBlocks();
+                    const i = blocks.findIndex((b, n) => n > 0 && b[0].id === key);
+                    const j = i + delta;
+                    if (i < 1 || j < 1 || j >= blocks.length) { return; }
+                    const moved = blocks.splice(i, 1)[0];
+                    blocks.splice(j, 0, moved);
+                    this.definition.structure = [].concat.apply([], blocks);
+                },
+                // The structure cut into [leading elements] then one block per section.
+                sectionBlocks() {
+                    const blocks = [[]];
+                    this.definition.structure.forEach((el) => {
+                        if (el.type === 'section') { blocks.push([el]); } else { blocks[blocks.length - 1].push(el); }
+                    });
+                    return blocks;
+                },
+
+                // ---------- drag and drop ----------
+                // Sortable moves the DOM; the move is undone and replayed on the
+                // data, so Alpine stays the one drawing the list.
+
+                // Sortable may still be loading: try again shortly.
+                whenSortable(fn, tries) {
+                    if (typeof window.Sortable !== 'undefined') { fn(); return; }
+                    if ((tries || 0) < 20) { setTimeout(() => this.whenSortable(fn, (tries || 0) + 1), 150); }
+                },
+                bindItems($el) {
+                    if (typeof window.Sortable === 'undefined') { this.whenSortable(() => this.bindItems($el)); return; }
+                    window.Sortable.create($el, {
+                        group: 'etb-items',
+                        handle: '.etb-handle',
+                        draggable: '.etb-item',
+                        animation: 150,
+                        ghostClass: 'etb-ghost',
+                        onStart: (evt) => { this._drag = {from: evt.from, next: evt.item.nextSibling}; },
+                        onEnd: (evt) => {
+                            const id = evt.item.getAttribute('data-id');
+                            const key = evt.to.getAttribute('data-group') || '';
+                            const index = evt.newDraggableIndex;
+                            this._drag.from.insertBefore(evt.item, this._drag.next);
+                            this.moveItem(id, key, index);
                         }
                     });
-                    return out;
-                }
-                if (data.message) { return [data.message]; }
-                return ['Unknown error.'];
-            },
-            save() {
-                if (this.saving) { return; }
-                this.saving = true;
-                this.errors = [];
-                this.mirrorEnvelopeIntoDefinition();
-                const body = {
-                    EventTemplate: {
-                        name: this.envelope.name,
-                        description: this.envelope.description,
-                        distribution: Number(this.envelope.distribution) || 0,
-                        active: this.envelope.active ? 1 : 0,
-                        misp_default: this.envelope.misp_default ? 1 : 0,
-                        exposed: this.envelope.exposed ? 1 : 0,
-                        definition: this.definition
+                },
+                moveItem(id, key, index) {
+                    const s = this.definition.structure.slice();
+                    const from = s.findIndex((el) => el.id === id);
+                    if (from === -1) { return; }
+                    const el = s.splice(from, 1)[0];
+                    let start = key === '' ? 0 : s.findIndex((e) => e.id === key) + 1;
+                    let end = start;
+                    while (end < s.length && s[end].type !== 'section') { end += 1; }
+                    const visible = [];
+                    for (let i = start; i < end; i += 1) {
+                        if (s[i].type !== 'object_reference') { visible.push(i); }
                     }
-                };
-                fetch(cfg.submitUrl, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-Token': (window.csrfToken || '')
-                    },
-                    body: JSON.stringify(body)
-                }).then((r) => r.json().then((data) => ({status: r.status, data})))
-                    .then((res) => {
+                    s.splice(index < visible.length ? visible[index] : end, 0, el);
+                    this.definition.structure = s;
+                    if (key) { this.expanded[key] = true; }
+                },
+                bindSections($el) {
+                    if (typeof window.Sortable === 'undefined') { this.whenSortable(() => this.bindSections($el)); return; }
+                    window.Sortable.create($el, {
+                        handle: '.etb-section-handle',
+                        draggable: '.etb-section',
+                        animation: 150,
+                        ghostClass: 'etb-ghost',
+                        onStart: (evt) => { this._drag = {from: evt.from, next: evt.item.nextSibling}; },
+                        onEnd: (evt) => {
+                            const key = evt.item.getAttribute('data-etb-section');
+                            const index = evt.newDraggableIndex;
+                            this._drag.from.insertBefore(evt.item, this._drag.next);
+                            const blocks = this.sectionBlocks();
+                            const i = blocks.findIndex((b, n) => n > 0 && b[0].id === key);
+                            if (i === -1) { return; }
+                            const moved = blocks.splice(i, 1)[0];
+                            blocks.splice(index + 1, 0, moved);
+                            this.definition.structure = [].concat.apply([], blocks);
+                        }
+                    });
+                },
+
+                // ---------- object fields ----------
+
+                loadRelations(uuid) {
+                    if (!uuid || this.relationCache[uuid]) { return Promise.resolve(this.relationCache[uuid] || []); }
+                    return fetch(cfg.baseurl + '/object_templates/view/' + encodeURIComponent(uuid), {
+                        credentials: 'same-origin',
+                        headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+                    }).then((r) => {
+                        if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                        return r.json();
+                    }).then((data) => {
+                        const rels = ((data && data.ObjectTemplateElement) || []).map((r) => ({
+                            object_relation: String(r.object_relation || ''),
+                            type: String(r.type || ''),
+                            description: String(r.description || ''),
+                            multiple: !!r.multiple,
+                            ui_priority: parseInt(r['ui-priority'] || 0, 10)
+                        })).filter((r) => r.object_relation !== '');
+                        rels.sort((a, b) => (b.ui_priority - a.ui_priority) || a.object_relation.localeCompare(b.object_relation));
+                        this.relationCache = Object.assign({}, this.relationCache, {[uuid]: rels});
+                        return rels;
+                    }).catch(() => []);
+                },
+                relationsOf(id) {
+                    const uuid = this.get(id, 'object_template.uuid');
+                    const all = this.relationCache[uuid] || [];
+                    const q = this.relationFilter.trim().toLowerCase();
+                    return q ? all.filter((r) => r.object_relation.indexOf(q) !== -1 || r.type.indexOf(q) !== -1) : all;
+                },
+                relationTotal(id) {
+                    return (this.relationCache[this.get(id, 'object_template.uuid')] || []).length;
+                },
+                isOffered(id, rel) {
+                    const el = this.find(id);
+                    return !!(el && (el.relations || []).some((r) => r && r.object_relation === rel));
+                },
+                toggleRelation(id, rel) {
+                    const el = this.find(id);
+                    if (!el) { return; }
+                    if (!Array.isArray(el.relations)) { el.relations = []; }
+                    const i = el.relations.findIndex((r) => r && r.object_relation === rel);
+                    if (i === -1) { el.relations.push({object_relation: rel}); } else { el.relations.splice(i, 1); }
+                },
+                setAllRelations(id, on) {
+                    const el = this.find(id);
+                    if (!el) { return; }
+                    el.relations = on ? (this.relationCache[el.object_template.uuid] || []).map((r) => {
+                        const kept = (el.relations || []).find((x) => x && x.object_relation === r.object_relation);
+                        return kept || {object_relation: r.object_relation};
+                    }) : [];
+                },
+                pickObjectTemplate(id, uuid) {
+                    const el = this.find(id);
+                    const ot = this.objectTemplates.find((o) => o.uuid === uuid);
+                    if (!el || !ot || (el.object_template && el.object_template.uuid === uuid)) { return; }
+                    el.object_template = {uuid: ot.uuid, name: ot.name, minimum_version: parseInt(ot.version, 10) || 0};
+                    this.loadRelations(uuid).then((rels) => {
+                        const cur = this.find(id);
+                        if (cur && cur.object_template.uuid === uuid) {
+                            cur.relations = rels.map((r) => ({object_relation: r.object_relation}));
+                        }
+                    });
+                },
+                initObjectTemplateSelect($el, id) {
+                    if (typeof window.TomSelect === 'undefined') { return; }
+                    const ts = new window.TomSelect($el, {
+                        valueField: 'value',
+                        labelField: 'text',
+                        searchField: ['text', 'name', 'meta_category', 'description'],
+                        options: this.objectTemplates.map((ot) => ({
+                            value: ot.uuid,
+                            text: ot.name + ' (v' + ot.version + ', ' + ot.meta_category + ')',
+                            name: ot.name, meta_category: ot.meta_category, description: ot.description || ''
+                        })),
+                        placeholder: t.chooseTemplate || 'Choose an object template…',
+                        create: false,
+                        maxOptions: 500,
+                        onChange: (uuid) => { if (uuid) { this.pickObjectTemplate(id, uuid); } }
+                    });
+                    ts.setValue(this.get(id, 'object_template.uuid'), true);
+                },
+                initMultipicker($el, id, source, field) {
+                    if (typeof window.TomSelect === 'undefined') { return; }
+                    const ts = new window.TomSelect($el, {
+                        valueField: 'value',
+                        labelField: 'text',
+                        searchField: ['text', 'description'],
+                        options: (this.multipickerSources[source] || []).map((it) => ({
+                            value: it.value, text: it.label, description: it.description || ''
+                        })),
+                        placeholder: source === 'taxonomies' ? (t.anyTaxonomy || 'any taxonomy') : (t.anyGalaxy || 'any galaxy'),
+                        create: false,
+                        plugins: ['remove_button'],
+                        hidePlaceholder: true,
+                        maxOptions: 1000,
+                        onChange: (vals) => {
+                            this.set(id, field, Array.isArray(vals) ? vals : (vals ? [vals] : []));
+                        }
+                    });
+                    const cur = this.get(id, field);
+                    ts.setValue(Array.isArray(cur) ? cur : [], true);
+                },
+                get objectFields() {
+                    return this.definition.structure.filter((el) => el.type === 'object_field');
+                },
+                linksFrom(id) {
+                    return this.definition.structure.filter((el) => el.type === 'object_reference' && el.from === id);
+                },
+                linksTo(id) {
+                    return this.definition.structure.filter((el) => el.type === 'object_reference' && el.to === id);
+                },
+                labelOf(id) {
+                    const el = this.find(id);
+                    return el ? (el.label || el.id) : id;
+                },
+                addLink(id) {
+                    const target = this.objectFields.find((el) => el.id !== id);
+                    const ref = ELEMENT_TYPES.object_reference(this.newId('object_reference'));
+                    ref.from = id;
+                    ref.to = target ? target.id : '';
+                    this.definition.structure.push(ref);
+                },
+
+                // ---------- event defaults ----------
+
+                get defaults() { return this.definition.event_defaults; },
+                setDefault(key, value) {
+                    if (value === '' || value === null || value === undefined) {
+                        delete this.definition.event_defaults[key];
+                        if (key === 'distribution') { delete this.definition.event_defaults.sharing_group_id; }
+                    } else {
+                        this.definition.event_defaults[key] = value;
+                        if (key === 'distribution' && value !== 4) { delete this.definition.event_defaults.sharing_group_id; }
+                    }
+                },
+                hasDefault(key) { return Object.prototype.hasOwnProperty.call(this.definition.event_defaults, key); },
+                // The title pattern cut into text and {{…}} tokens, each named.
+                get titleParts() {
+                    const pattern = this.defaults.info_template || '';
+                    const parts = [];
+                    const re = /\{\{([^}]*)\}\}/g;
+                    let last = 0;
+                    let m;
+                    while ((m = re.exec(pattern)) !== null) {
+                        if (m.index > last) { parts.push({text: pattern.slice(last, m.index)}); }
+                        const key = m[1].trim();
+                        let name = key;
+                        let known = true;
+                        if (key.indexOf('field:') === 0) {
+                            const el = this.find(key.slice(6));
+                            known = !!el;
+                            name = el ? (el.label || el.id) : key.slice(6);
+                        } else if (cfg.titleVariables && cfg.titleVariables[key]) {
+                            name = cfg.titleVariables[key];
+                        }
+                        parts.push({token: key, name, known});
+                        last = re.lastIndex;
+                    }
+                    if (last < pattern.length) { parts.push({text: pattern.slice(last)}); }
+                    return parts;
+                },
+                get titleFields() {
+                    return this.definition.structure.filter((el) => el.type === 'attribute_field');
+                },
+                insertToken(token) {
+                    const input = this.$root.querySelector('#etb-title-pattern');
+                    const cur = this.defaults.info_template || '';
+                    const tag = '{{' + token + '}}';
+                    let pos = cur.length;
+                    if (input && typeof input.selectionStart === 'number' && document.activeElement === input) {
+                        pos = input.selectionStart;
+                    }
+                    this.setDefault('info_template', cur.slice(0, pos) + tag + cur.slice(pos));
+                    this.$nextTick(() => {
+                        if (input) { input.focus(); input.setSelectionRange(pos + tag.length, pos + tag.length); }
+                    });
+                },
+                get defaultTags() { return this.defaults.tags || []; },
+                get defaultClusters() { return this.defaults.galaxy_clusters || []; },
+                removeTag(i) {
+                    const tags = this.defaultTags.slice();
+                    tags.splice(i, 1);
+                    this.setDefault('tags', tags.length ? tags : null);
+                    this.syncLabelBrowser();
+                },
+                toggleTagLock(i) {
+                    const tags = clone(this.defaultTags);
+                    if (tags[i].locked) { delete tags[i].locked; } else { tags[i].locked = true; }
+                    this.setDefault('tags', tags);
+                },
+                removeCluster(i) {
+                    const list = this.defaultClusters.slice();
+                    list.splice(i, 1);
+                    this.setDefault('galaxy_clusters', list.length ? list : null);
+                    this.syncLabelBrowser();
+                },
+                toggleClusterLock(i) {
+                    const list = clone(this.defaultClusters);
+                    if (list[i].locked) { delete list[i].locked; } else { list[i].locked = true; }
+                    this.setDefault('galaxy_clusters', list);
+                },
+
+                // ---------- labels: the filter bars' column browser ----------
+
+                clusterInfo(c) { return labelInfo.clusters[c.galaxy_type + '\u0000' + c.value] || null; },
+                clusterTagName(c) {
+                    const info = this.clusterInfo(c);
+                    return info && info.tag_name ? info.tag_name : 'misp-galaxy:' + c.galaxy_type + '="' + c.value + '"';
+                },
+                labelSelection(kind) {
+                    return kind === 'tag'
+                        ? this.defaultTags.map((tag) => ({value: tag.name}))
+                        : this.defaultClusters.map((c) => ({value: this.clusterTagName(c)}));
+                },
+                showLabels(kind, reveal) {
+                    labelReveal = reveal || null;
+                    if (this.labelKind === kind && labelBrowser) {
+                        if (labelReveal) { labelBrowser.reveal(labelReveal); labelReveal = null; }
+                        return;
+                    }
+                    this.labelKind = kind;
+                    this.mountLabels();
+                },
+                mountLabels() {
+                    const host = this.$refs.labelHost;
+                    const kind = this.labelKind;
+                    const conf = labelCfg[kind];
+                    if (!host || !conf || typeof window.loadIndexFilterBrowser !== 'function') { return; }
+                    this.unmountLabels();
+                    window.loadIndexFilterBrowser(cfg.browserAssets).then(() => {
+                        if (!host.isConnected || this.step !== 'event' || this.labelKind !== kind) { return; }
+                        host.innerHTML = '';
+                        labelBrowser = window.IndexFilterBrowser.mount(host, Object.assign({}, conf, {
+                            strings: labelCfg.strings || {},
+                            selection: this.labelSelection(kind),
+                            onToggle: (row, on) => this.toggleLabel(kind, row, on),
+                            reserve: 490
+                        }));
+                        if (labelReveal) { labelBrowser.reveal(labelReveal); labelReveal = null; }
+                    }, () => {
+                        host.textContent = t.browserFailed || 'The browser could not be loaded.';
+                    });
+                },
+                unmountLabels() {
+                    if (labelBrowser) { labelBrowser.destroy(); labelBrowser = null; }
+                },
+                syncLabelBrowser() {
+                    if (labelBrowser) { labelBrowser.select(this.labelSelection(this.labelKind)); }
+                },
+                // A browser row ticked or unticked; a tag collection row brings its tags.
+                toggleLabel(kind, row, on) {
+                    if (kind === 'tag') {
+                        const picked = row.collection
+                            ? row.collection.tags.map((x) => ({name: x.name, colour: x.colour}))
+                            : [{name: row.value, colour: row.style && row.style.colour}];
+                        const tags = clone(this.defaultTags);
+                        picked.forEach((p) => {
+                            if (p.colour) { labelInfo.tags[p.name] = p.colour; }
+                            const i = tags.findIndex((x) => x.name === p.name);
+                            if (on && i === -1) { tags.push({name: p.name}); }
+                            if (!on && i !== -1) { tags.splice(i, 1); }
+                        });
+                        this.setDefault('tags', tags.length ? tags : null);
+                    } else {
+                        const m = /^misp-galaxy:([^=]+)=/.exec(String(row.value || ''));
+                        const type = m ? m[1] : '';
+                        const value = String(row.label || '');
+                        if (!type || !value) { return; }
+                        labelInfo.clusters[type + '\u0000' + value] = {
+                            id: row.id, tag_name: row.value, galaxy: (row.style && row.style.galaxy) || type
+                        };
+                        const list = clone(this.defaultClusters);
+                        const i = list.findIndex((c) => this.clusterTagName(c) === row.value);
+                        if (on && i === -1) { list.push({galaxy_type: type, value}); }
+                        if (!on && i !== -1) { list.splice(i, 1); }
+                        this.setDefault('galaxy_clusters', list.length ? list : null);
+                    }
+                    this.syncLabelBrowser();
+                },
+                // The picked labels as the event draws them, each with a lock and a remove.
+                labelActions(unit, locked, onLock, onRemove, onReveal) {
+                    const button = (html, title, fn) => {
+                        const b = document.createElement('button');
+                        b.type = 'button';
+                        b.className = 'hg-act';
+                        b.title = title;
+                        b.setAttribute('aria-label', title);
+                        b.innerHTML = html;
+                        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+                        return b;
+                    };
+                    unit.title = t.showWhere || '';
+                    unit.style.cursor = 'pointer';
+                    unit.classList.toggle('etb-is-locked', !!locked);
+                    unit.addEventListener('click', (e) => { e.preventDefault(); onReveal(); });
+                    unit.appendChild(button('<i class="fas ' + (locked ? 'fa-lock' : 'fa-lock-open') + '"></i>', locked ? t.locked : t.unlocked, onLock));
+                    unit.appendChild(button('&times;', t.remove || 'Remove', onRemove));
+                },
+                drawTagChips(el) {
+                    const tags = this.defaultTags;
+                    if (!window.TagChips) { el.textContent = tags.map((x) => x.name).join(', '); return; }
+                    el.innerHTML = window.TagChips.collection(tags.map((x) => ({
+                        name: x.name, colour: labelInfo.tags[x.name] || '#0088cc'
+                    })), {searchUrl: ''});
+                    el.querySelectorAll('.hg-unit[data-tag-name]').forEach((unit) => {
+                        const name = unit.getAttribute('data-tag-name');
+                        const i = tags.findIndex((x) => x.name.toLowerCase() === name);
+                        if (i === -1) { return; }
+                        this.labelActions(unit, tags[i].locked, () => this.toggleTagLock(i), () => this.removeTag(i),
+                            () => this.showLabels('tag', tags[i].name));
+                    });
+                },
+                drawClusterChips(el) {
+                    const list = this.defaultClusters;
+                    if (!window.TagChips) { el.textContent = list.map((c) => c.galaxy_type + ' › ' + c.value).join(', '); return; }
+                    const galaxyOf = (c) => { const info = this.clusterInfo(c); return info && info.galaxy ? info.galaxy : c.galaxy_type; };
+                    el.innerHTML = window.TagChips.clusters(list.map((c) => ({
+                        value: c.value, galaxy: galaxyOf(c)
+                    })), {href: () => null});
+                    el.querySelectorAll('.hg-unit[data-cluster-name]').forEach((unit) => {
+                        const value = unit.getAttribute('data-cluster-name');
+                        const galaxy = unit.getAttribute('data-galaxy-name');
+                        const i = list.findIndex((c) => c.value.toLowerCase() === value && galaxyOf(c).toLowerCase() === galaxy);
+                        if (i === -1) { return; }
+                        this.labelActions(unit, list[i].locked, () => this.toggleClusterLock(i), () => this.removeCluster(i),
+                            () => this.showLabels('galaxy', this.clusterTagName(list[i])));
+                    });
+                },
+
+                // ---------- checks and errors ----------
+
+                get checks() {
+                    const out = [];
+                    const s = this.definition.structure;
+                    const ok = (good, text) => out.push({ok: good, text});
+                    ok(!!this.envelope.name.trim(), this.envelope.name.trim() ? (t.checkName || 'The template has a name') : (t.checkNoName || 'The template needs a name'));
+                    ok(this.fieldCount > 0, this.fieldCount > 0 ? (t.checkFields || 'The form asks for something') : (t.checkNoFields || 'The form has no field yet'));
+                    const titleRefs = this.titleParts.filter((p) => p.token && p.token.indexOf('field:') === 0);
+                    const missing = titleRefs.filter((p) => !p.known).length;
+                    if (titleRefs.length) {
+                        ok(!missing, missing ? (t.checkTitleMissing || 'The event title names a field that does not exist') : (t.checkTitle || 'Every field in the event title exists'));
+                    }
+                    const bareAttr = s.filter((el) => el.type === 'attribute_field' && !(el.misp && el.misp.category && el.misp.type)).length;
+                    ok(!bareAttr, bareAttr ? (t.checkAttrMissing || '%s attribute field(s) without a category and a type').replace('%s', bareAttr) : (t.checkAttr || 'Every attribute field has a category and a type'));
+                    const bareObj = s.filter((el) => el.type === 'object_field' && !(el.object_template && el.object_template.uuid)).length;
+                    ok(!bareObj, bareObj ? (t.checkObjMissing || '%s object field(s) without an object template').replace('%s', bareObj) : (t.checkObj || 'Every object field has an object template'));
+                    const badLinks = s.filter((el) => el.type === 'object_reference' && (!this.find(el.from) || !this.find(el.to) || !el.relationship_type)).length;
+                    if (s.some((el) => el.type === 'object_reference')) {
+                        ok(!badLinks, badLinks ? (t.checkLinksBad || '%s link(s) between objects are incomplete').replace('%s', badLinks) : (t.checkLinks || 'Every link joins two object fields'));
+                    }
+                    return out;
+                },
+                get errorsByElement() {
+                    const map = {};
+                    const ids = this.definition.structure.map((el) => el.id);
+                    (this.errors || []).forEach((err) => {
+                        this.errorIds(err, ids).forEach((id) => {
+                            (map[id] = map[id] || []).push(err);
+                        });
+                    });
+                    return map;
+                },
+                errorsFor(id) { return this.errorsByElement[id] || []; },
+                errorIds(err, ids) {
+                    const found = new Set();
+                    const schema = err.match(/\[schema\][^\/]*\/structure\/(\d+)/);
+                    if (schema && ids[parseInt(schema[1], 10)]) { found.add(ids[parseInt(schema[1], 10)]); }
+                    const typed = err.match(/^([a-z_]+) "([^"]+)":/);
+                    if (typed) { found.add(typed[2]); }
+                    const dup = err.match(/duplicate element id: (\S+)/);
+                    if (dup) { found.add(dup[1]); }
+                    const info = err.match(/info_template references unknown field id: (\S+)/);
+                    if (info) { found.add(info[1]); }
+                    const ref = err.match(/object_reference (?:from|to) "([^"]+)" does not point to/);
+                    if (ref) { found.add(ref[1]); }
+                    return Array.from(found);
+                },
+                showElement(id) {
+                    const el = this.find(id);
+                    if (!el) { return; }
+                    let key = '';
+                    this.groups.forEach((g) => { if (g.items.some((x) => x.id === id)) { key = g.key; } });
+                    if (el.type === 'object_reference') { key = ''; }
+                    this.step = 'form';
+                    if (key) { this.expanded[key] = true; }
+                    this.openId = null;
+                    this.open(id);
+                    this.$nextTick(() => {
+                        const row = this.$root.querySelector('[data-id="' + id + '"]');
+                        if (row) { row.scrollIntoView({behavior: 'smooth', block: 'center'}); }
+                    });
+                },
+
+                // ---------- save / validate ----------
+
+                // The section an element sits under is its parent; the schema
+                // has no parent on a text block or a reference.
+                syncParents() {
+                    let current = null;
+                    this.definition.structure.forEach((el) => {
+                        if (el.type === 'section') {
+                            current = el.id;
+                        } else if (PARENT_TYPES.indexOf(el.type) !== -1 && current) {
+                            el.parent = current;
+                        } else {
+                            delete el.parent;
+                        }
+                    });
+                },
+                prepare() {
+                    this.syncParents();
+                    this.definition.name = this.envelope.name;
+                    if (this.envelope.description) {
+                        this.definition.description = this.envelope.description;
+                    } else {
+                        delete this.definition.description;
+                    }
+                },
+                extractErrors(data) {
+                    if (!data) { return ['Unknown error.']; }
+                    if (Array.isArray(data.errors)) { return data.errors; }
+                    if (data.errors && typeof data.errors === 'object') {
+                        const out = [];
+                        Object.keys(data.errors).forEach((field) => {
+                            const list = data.errors[field];
+                            (Array.isArray(list) ? list : [list]).forEach((msg) => out.push(field + ': ' + msg));
+                        });
+                        return out;
+                    }
+                    return [data.message || 'Unknown error.'];
+                },
+                post(url, body) {
+                    return fetch(url, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-Token': (window.csrfToken || '')
+                        },
+                        body: JSON.stringify(body)
+                    }).then((r) => r.json().then((data) => ({status: r.status, data})));
+                },
+                validate() {
+                    this.prepare();
+                    this.validating = true;
+                    this.post(cfg.baseurl + '/event_templates/validate_definition', clone(this.definition)).then((res) => {
+                        this.validating = false;
+                        const errs = (res.data && Array.isArray(res.data.errors)) ? res.data.errors : [];
+                        this.validated = !!(res.data && res.data.valid);
+                        this.errors = this.validated ? [] : (errs.length ? errs : ['Definition is invalid.']);
+                    }).catch((err) => {
+                        this.validating = false;
+                        this.validated = false;
+                        this.errors = ['Validation request failed: ' + (err && err.message ? err.message : err)];
+                    });
+                },
+                save() {
+                    if (this.saving) { return; }
+                    if (!this.envelope.name.trim()) {
+                        this.go('identity');
+                        return;
+                    }
+                    this.saving = true;
+                    this.errors = [];
+                    this.prepare();
+                    this.post(cfg.submitUrl, {
+                        EventTemplate: {
+                            name: this.envelope.name,
+                            description: this.envelope.description,
+                            distribution: Number(this.envelope.distribution) || 0,
+                            misp_default: this.envelope.misp_default ? 1 : 0,
+                            exposed: this.envelope.exposed ? 1 : 0,
+                            definition: this.definition
+                        }
+                    }).then((res) => {
                         this.saving = false;
-                        if (res.status >= 200 && res.status < 300 &&
-                                res.data.EventTemplate) {
-                            window.location.href = cfg.baseurl +
-                                '/event_templates/view/' +
-                                res.data.EventTemplate.id;
+                        if (res.status >= 200 && res.status < 300 && res.data.EventTemplate) {
+                            window.location.href = cfg.baseurl + '/event_templates/view/' + res.data.EventTemplate.id;
                             return;
                         }
                         this.errors = this.extractErrors(res.data);
+                        this.validated = false;
+                        this.step = 'review';
                     }).catch((err) => {
                         this.saving = false;
-                        this.errors = ['Network error while saving: ' +
-                            (err && err.message ? err.message : err)];
+                        this.errors = ['Network error while saving: ' + (err && err.message ? err.message : err)];
+                        this.step = 'review';
                     });
-            },
-            validate() {
-                this.mirrorEnvelopeIntoDefinition();
-                const probe = clone(this.definition);
-                this.validateStatus = 'Validating…';
-                this.validateStatusKind = '';
-                fetch(cfg.baseurl + '/event_templates/validate_definition', {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-Token': (window.csrfToken || '')
-                    },
-                    body: JSON.stringify(probe)
-                }).then((r) => r.json().then((data) => ({status: r.status, data})))
-                    .then((res) => {
-                        const valid = res.data && res.data.valid;
-                        const errs = (res.data && Array.isArray(res.data.errors))
-                            ? res.data.errors : [];
-                        if (valid) {
-                            this.errors = [];
-                            this.validateStatus = '✓ Definition is valid.';
-                            this.validateStatusKind = 'success';
-                        } else {
-                            this.errors = errs.length
-                                ? errs : ['Definition is invalid.'];
-                            this.validateStatus = '✗ ' + this.errors.length +
-                                (this.errors.length === 1 ? ' error' : ' errors');
-                            this.validateStatusKind = 'error';
-                        }
-                    }).catch((err) => {
-                        this.errors = ['Validation request failed: ' +
-                            (err && err.message ? err.message : err)];
-                        this.validateStatus = '✗ network error';
-                        this.validateStatusKind = 'error';
-                    });
-            }
-        };
+                },
+            };
         });
     }
 
+    // The modal re-inserts its scripts, which then load in any order: this
+    // one brings Alpine in itself once the component is registered, and
+    // starts an editor Alpine already walked past without it.
+    const alpineSrc = document.currentScript && document.currentScript.src
+        ? document.currentScript.src.replace(/event-templates\/builder-overmind\.js/, 'vendor/alpinejs/alpine.min.js')
+        : null;
     if (window.Alpine) {
         alpineInit();
+        document.querySelectorAll('.etb[x-data]').forEach((el) => {
+            const data = el._x_dataStack ? window.Alpine.$data(el) : null;
+            if (!data || !data.definition) {
+                window.Alpine.destroyTree(el);
+                window.Alpine.initTree(el);
+            }
+        });
     } else {
         document.addEventListener('alpine:init', alpineInit);
+        if (alpineSrc && !document.querySelector('script[data-etb-alpine]')) {
+            const script = document.createElement('script');
+            script.src = alpineSrc;
+            script.setAttribute('data-etb-alpine', '');
+            document.head.appendChild(script);
+        }
     }
 })();

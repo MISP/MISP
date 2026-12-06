@@ -10,6 +10,16 @@
  *
  * @var array $data
  */
+// The announcement window, worded by which ends the source gave.
+$window = function ($first, $last) {
+    if ($first !== null && $last !== null) {
+        return sprintf(__('announced %1$s — %2$s'),
+            date('Y-m-d', $first), date('Y-m-d', $last));
+    }
+    return $first !== null
+        ? sprintf(__('first announced %s'), date('Y-m-d', $first))
+        : sprintf(__('last announced %s'), date('Y-m-d', $last));
+};
 ?>
 <div class="vp-rf vp-rf-asn">
     <?php foreach ($data['systems'] as $as): ?>
@@ -39,25 +49,30 @@
                  * over last month.
                  */
                 ?>
-                <div class="vp-rf-sub"><?= h(sprintf(
-                    __('announced %1$s — %2$s'),
-                    $as['first'] === null
-                        ? '?' : date('Y-m-d', $as['first']),
-                    $as['last'] === null
-                        ? '?' : date('Y-m-d', $as['last'])
-                )) ?></div>
+                <div class="vp-rf-sub"><?=
+                    h($window($as['first'], $as['last'])) ?></div>
+            <?php endif; ?>
+            <?php if (!empty($as['note'])): ?>
+                <div class="vp-rf-sub"><?=
+                    h($as['note']) ?></div>
             <?php endif; ?>
             <?php if (empty($as['prefixes'])): ?>
                 <p class="vp-rf-note"><?= h(
                     __('No prefixes were returned for this system.')
                 ) ?></p>
             <?php else: ?>
+                <?php $prefixes = array_slice($as['prefixes'], 0,
+                    ValueRendererBase::LIST_CAP); ?>
                 <ul class="vp-rf-prefixes">
-                    <?php foreach ($as['prefixes'] as $prefix): ?>
+                    <?php foreach ($prefixes as $prefix): ?>
                         <li class="font-monospace"><?=
                             h($prefix) ?></li>
                     <?php endforeach; ?>
                 </ul>
+                <?= $this->element('Values/Renderers/list_cut', array(
+                    'listed' => count($prefixes),
+                    'total' => count($as['prefixes']),
+                )) ?>
             <?php endif; ?>
         </div>
     <?php endforeach; ?>

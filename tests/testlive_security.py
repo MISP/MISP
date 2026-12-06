@@ -145,10 +145,7 @@ class TestSecurity(unittest.TestCase):
 
         # Set expected config values
         check_response(cls.admin_misp_connector.set_server_setting('debug', 1, force=True))
-        check_response(cls.admin_misp_connector.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.admin_misp_connector.global_pythonify = True
-
-        # we get rid of the legacy authkey checks as those are currently broken since the fix to not having the same keys in the old + new system
 
         # Check if admin is really site admin
         assert cls.admin_misp_connector._current_role.perm_site_admin
@@ -363,57 +360,52 @@ class TestSecurity(unittest.TestCase):
         PyMISP(url, self.test_usr.authkey)
 
     def test_advanced_authkeys(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
-            self.assertNotIn("authkey", auth_key)
+        # Create advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        self.assertNotIn("authkey", auth_key)
 
-            # Try to login
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_expired(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create expired advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "expiration": "1990-01-05",
-            })
+        # Create expired advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "expiration": "1990-01-05",
+        })
 
-            # Try to login
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, auth_key["authkey_raw"])
+        # Try to login
+        with self.assertRaises(PyMISPError):
+            PyMISP(url, auth_key["authkey_raw"])
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_invalid_start_end_correct(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        # Create advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            # Try to login
-            authkey = auth_key["authkey_raw"][0:4] + ("a" * 32) + auth_key["authkey_raw"][:-4]
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, authkey)
+        # Try to login
+        authkey = auth_key["authkey_raw"][0:4] + ("a" * 32) + auth_key["authkey_raw"][:-4]
+        with self.assertRaises(PyMISPError):
+            PyMISP(url, authkey)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_deleted(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
-            self.assertErrorResponse(logged_in.get_user())
+        self.assertErrorResponse(logged_in.get_user())
 
     def test_advanced_authkeys_deleted_keep_session(self):
         with self.__setting({
             "Security": {
-                "advanced_authkeys": True,
                 "authkey_keep_session": True,
             }
         }):
@@ -444,83 +436,78 @@ class TestSecurity(unittest.TestCase):
         self.assertNotEqual(authkey, auth_key["authkey_raw"])
 
     def test_advanced_authkeys_reset_own(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        # Create advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            # Try to login
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            # Reset auth key
-            new_auth_key = send(logged_in, "POST", "users/resetauthkey/me")
-            new_auth_key = new_auth_key["message"].replace("Authkey updated: ", "")
+        # Reset auth key
+        new_auth_key = send(logged_in, "POST", "users/resetauthkey/me")
+        new_auth_key = new_auth_key["message"].replace("Authkey updated: ", "")
 
-            # Try to login with old key
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, auth_key["authkey_raw"])
+        # Try to login with old key
+        with self.assertRaises(PyMISPError):
+            PyMISP(url, auth_key["authkey_raw"])
 
-            # Try to login with new key
-            logged_in = PyMISP(url, new_auth_key)
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login with new key
+        logged_in = PyMISP(url, new_auth_key)
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            self.__delete_advanced_authkey(auth_key["id"])
-            # TODO: Delete new key
+        self.__delete_advanced_authkey(auth_key["id"])
+        # TODO: Delete new key
 
     def test_advanced_authkeys_reset_for_different_user(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        # Create advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            # Try to login
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            # Reset auth key for different user
-            new_auth_key = send(logged_in, "POST", "users/resetauthkey/1", check_errors=False)
-            self.assertErrorResponse(new_auth_key)
+        # Reset auth key for different user
+        new_auth_key = send(logged_in, "POST", "users/resetauthkey/1", check_errors=False)
+        self.assertErrorResponse(new_auth_key)
 
-            # Try to login again
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login again
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_reset_org_admin(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            # Create advanced authkey
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        # Create advanced authkey
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            # Try to login
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login
+        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            # Reset auth key from org admin account
-            new_auth_key = send(self.org_admin_misp_connector, "POST", f"users/resetauthkey/{self.test_usr.id}")
-            new_auth_key = new_auth_key["message"].replace("Authkey updated: ", "")
-            self.test_usr.authkey = new_auth_key
+        # Reset auth key from org admin account
+        new_auth_key = send(self.org_admin_misp_connector, "POST", f"users/resetauthkey/{self.test_usr.id}")
+        new_auth_key = new_auth_key["message"].replace("Authkey updated: ", "")
+        self.test_usr.authkey = new_auth_key
 
-            # Try to login with old key
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, auth_key["authkey_raw"])
+        # Try to login with old key
+        with self.assertRaises(PyMISPError):
+            PyMISP(url, auth_key["authkey_raw"])
 
-            # Try to login with new key
-            logged_in = PyMISP(url, new_auth_key)
-            self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Try to login with new key
+        logged_in = PyMISP(url, new_auth_key)
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
-            self.__delete_advanced_authkey(auth_key["id"])
-            # TODO: Delete new key
+        self.__delete_advanced_authkey(auth_key["id"])
+        # TODO: Delete new key
 
     def test_advanced_authkeys_expiration_invalid(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            with self.assertRaises(Exception) as cm:
-                self.__create_advanced_authkey(self.test_usr.id, {"expiration": "__nonsense__"})
-            self.assertIn("expiration", cm.exception.args[0][1]["errors"])
+        with self.assertRaises(Exception) as cm:
+            self.__create_advanced_authkey(self.test_usr.id, {"expiration": "__nonsense__"})
+        self.assertIn("expiration", cm.exception.args[0][1]["errors"])
 
     def test_advanced_authkeys_validity_autoset(self):
         with self.__setting({
             "Security": {
-                "advanced_authkeys": True,
                 "advanced_authkeys_validity": 365,
             }
         }):
@@ -530,7 +517,6 @@ class TestSecurity(unittest.TestCase):
     def test_advanced_authkeys_validity_in_range(self):
         with self.__setting({
             "Security": {
-                "advanced_authkeys": True,
                 "advanced_authkeys_validity": 365,
             }
         }):
@@ -542,7 +528,6 @@ class TestSecurity(unittest.TestCase):
     def test_advanced_authkeys_validity_not_in_range(self):
         with self.__setting({
             "Security": {
-                "advanced_authkeys": True,
                 "advanced_authkeys_validity": 365,
             }
         }):
@@ -552,148 +537,138 @@ class TestSecurity(unittest.TestCase):
             self.assertIn("expiration", cm.exception.args[0][1]["errors"])
 
     def test_advanced_authkeys_view(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
-            auth_key_id = auth_key["id"]
-            auth_key = send(self.admin_misp_connector, "GET", f'authKeys/view/{auth_key_id}')
-            self.__delete_advanced_authkey(auth_key_id)
-            self.assertNotIn("authkey", auth_key["AuthKey"], "Response should not contain hashed authkey")
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        auth_key_id = auth_key["id"]
+        auth_key = send(self.admin_misp_connector, "GET", f'authKeys/view/{auth_key_id}')
+        self.__delete_advanced_authkey(auth_key_id)
+        self.assertNotIn("authkey", auth_key["AuthKey"], "Response should not contain hashed authkey")
 
     def test_advanced_authkeys_index(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key_id = self.__create_advanced_authkey(self.test_usr.id)["id"]
-            auth_keys = send(self.admin_misp_connector, "GET", 'authKeys/index/')
-            self.__delete_advanced_authkey(auth_key_id)
+        auth_key_id = self.__create_advanced_authkey(self.test_usr.id)["id"]
+        auth_keys = send(self.admin_misp_connector, "GET", 'authKeys/index/')
+        self.__delete_advanced_authkey(auth_key_id)
 
-            self.assertGreaterEqual(len(auth_keys), 1, "Response should contains at least one key")
-            for auth_key in auth_keys:
-                self.assertNotIn("authkey", auth_key["AuthKey"], "Response should not contain hashed authkey")
+        self.assertGreaterEqual(len(auth_keys), 1, "Response should contains at least one key")
+        for auth_key in auth_keys:
+            self.assertNotIn("authkey", auth_key["AuthKey"], "Response should not contain hashed authkey")
 
     def test_advanced_authkeys_user_disabled(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id)
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            updated_user = self.admin_misp_connector.update_user({'disabled': True}, self.test_usr)
-            check_response(updated_user)
-            self.assertTrue(updated_user.disabled)
+        updated_user = self.admin_misp_connector.update_user({'disabled': True}, self.test_usr)
+        check_response(updated_user)
+        self.assertTrue(updated_user.disabled)
 
-            # Try to login
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, auth_key["authkey_raw"])
-
-            # Enable user
-            updated_user = self.admin_misp_connector.update_user({'disabled': False}, self.test_usr)
-            check_response(updated_user)
-            self.assertFalse(updated_user.disabled)
-
-            # Try to login
+        # Try to login
+        with self.assertRaises(PyMISPError):
             PyMISP(url, auth_key["authkey_raw"])
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        # Enable user
+        updated_user = self.admin_misp_connector.update_user({'disabled': False}, self.test_usr)
+        check_response(updated_user)
+        self.assertFalse(updated_user.disabled)
+
+        # Try to login
+        PyMISP(url, auth_key["authkey_raw"])
+
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_invalid_ip(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "allowed_ips": ["1.2.3.4"],
-            })
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "allowed_ips": ["1.2.3.4"],
+        })
 
-            # Try to login
-            with self.assertRaises(PyMISPError):
-                PyMISP(url, auth_key["authkey_raw"])
-
-            self.__delete_advanced_authkey(auth_key["id"])
-
-    def test_advanced_authkeys_allow_all(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "allowed_ips": ["0.0.0.0/0", "::/0"],
-            })
-
-            # Try to login
+        # Try to login
+        with self.assertRaises(PyMISPError):
             PyMISP(url, auth_key["authkey_raw"])
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
+
+    def test_advanced_authkeys_allow_all(self):
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "allowed_ips": ["0.0.0.0/0", "::/0"],
+        })
+
+        # Try to login
+        PyMISP(url, auth_key["authkey_raw"])
+
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_read_only_false(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "read_only": 0,
-            })
-            self.assertFalse(auth_key["read_only"])
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "read_only": 0,
+        })
+        self.assertFalse(auth_key["read_only"])
 
-            # Try to login
-            logged_in = self.__login_by_advanced_authkey(auth_key)
+        # Try to login
+        logged_in = self.__login_by_advanced_authkey(auth_key)
 
-            # Create new event should not be possible with read only key
-            event = logged_in.add_event(self.__generate_event())
-            check_response(event)
+        # Create new event should not be possible with read only key
+        event = logged_in.add_event(self.__generate_event())
+        check_response(event)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_read_only(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "read_only": 1,
-            })
-            self.assertTrue(auth_key["read_only"])
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "read_only": 1,
+        })
+        self.assertTrue(auth_key["read_only"])
 
-            # Try to login
-            logged_in = self.__login_by_advanced_authkey(auth_key)
+        # Try to login
+        logged_in = self.__login_by_advanced_authkey(auth_key)
 
-            # Create new event should not be possible with read only key
-            event = logged_in.add_event(self.__generate_event())
-            with self.assertRaises(Exception):
-                check_response(event)
+        # Create new event should not be possible with read only key
+        event = logged_in.add_event(self.__generate_event())
+        with self.assertRaises(Exception):
+            check_response(event)
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_read_only_edit_self(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "read_only": 1,
-            })
-            self.assertTrue(auth_key["read_only"])
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "read_only": 1,
+        })
+        self.assertTrue(auth_key["read_only"])
 
-            # Try to login
-            logged_in = self.__login_by_advanced_authkey(auth_key)
+        # Try to login
+        logged_in = self.__login_by_advanced_authkey(auth_key)
 
-            # Edit current auth key and set it to not read_only should be not possible
-            with self.assertRaises(Exception):
-                send(logged_in, "POST", f'authKeys/edit/{auth_key["id"]}', {"read_only": 0})
+        # Edit current auth key and set it to not read_only should be not possible
+        with self.assertRaises(Exception):
+            send(logged_in, "POST", f'authKeys/edit/{auth_key["id"]}', {"read_only": 0})
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_read_only_create_new_authkey(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "read_only": 1,
-            })
-            self.assertTrue(auth_key["read_only"])
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "read_only": 1,
+        })
+        self.assertTrue(auth_key["read_only"])
 
-            # Try to login
-            logged_in = self.__login_by_advanced_authkey(auth_key)
+        # Try to login
+        logged_in = self.__login_by_advanced_authkey(auth_key)
 
-            # Create new auth key should be not possible
-            with self.assertRaises(Exception):
-                send(logged_in, "POST", f'authKeys/add/{logged_in._current_user.id}')
+        # Create new auth key should be not possible
+        with self.assertRaises(Exception):
+            send(logged_in, "POST", f'authKeys/add/{logged_in._current_user.id}')
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_advanced_authkeys_read_only_reset_authkey(self):
-        with self.__setting("Security.advanced_authkeys", True):
-            auth_key = self.__create_advanced_authkey(self.test_usr.id, {
-                "read_only": 1,
-            })
-            self.assertTrue(auth_key["read_only"])
+        auth_key = self.__create_advanced_authkey(self.test_usr.id, {
+            "read_only": 1,
+        })
+        self.assertTrue(auth_key["read_only"])
 
-            # Try to login
-            logged_in = self.__login_by_advanced_authkey(auth_key)
+        # Try to login
+        logged_in = self.__login_by_advanced_authkey(auth_key)
 
-            # Create new auth key should be not possible
-            with self.assertRaises(Exception):
-                send(logged_in, "POST", "users/resetauthkey/me")
+        # Create new auth key should be not possible
+        with self.assertRaises(Exception):
+            send(logged_in, "POST", "users/resetauthkey/me")
 
-            self.__delete_advanced_authkey(auth_key["id"])
+        self.__delete_advanced_authkey(auth_key["id"])
 
     def test_authkey_keep_session(self):
         with self.__setting("Security.authkey_keep_session", True):
@@ -1193,7 +1168,6 @@ class TestSecurity(unittest.TestCase):
     def test_username_in_response_header_advanced_api_access(self):
         with self.__setting({
             "Security": {
-                "advanced_authkeys": True,
                 "username_in_response_header": True,
             }
         }):
@@ -1863,7 +1837,6 @@ class TestComplexQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqa" + random()
         cls.created = {"events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2159,7 +2132,6 @@ class TestComplexEventQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqe" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2446,7 +2418,6 @@ class TestComplexObjectQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqo" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2896,7 +2867,6 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         ensure_default_galaxies(admin)
         cls.marker = "mqg" + random()
         cls.meta_key = f"{cls.marker} note.x"
@@ -3284,7 +3254,6 @@ class TestComplexEventReportQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqr" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -3558,7 +3527,6 @@ class TestComplexAnalystDataQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqd" + random()
         cls.created = {"records": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -3854,7 +3822,6 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         ensure_default_galaxies(admin)
         cls.marker = "mqc" + random()
         cls.created = {"collections": [], "notes": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
@@ -4187,7 +4154,6 @@ class TestComplexTagQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         use_taxonomy(cls, admin, "tlp")
         cls.marker = "mqt" + random()
         cls.created = {"tags": [], "events": [], "users": [], "roles": [], "keys": [], "settings": []}
@@ -4543,7 +4509,6 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
         admin = PyMISP(url, key)
-        check_response(admin.set_server_setting('Security.advanced_authkeys', True, force=True))
         cls.marker = "mqo" + random()
         cls.created = {"orgs": [], "users": [], "roles": [], "keys": []}
         cls.org = None

@@ -121,6 +121,7 @@ class GeolocationRenderer extends ValueRendererBase
                 'city' => $this->firstValue($object, self::CITY),
                 'region' => $this->firstValue($object, self::REGION),
                 'module' => $object['module'] ?? null,
+                'sources' => array($object['module'] ?? null),
                 'ran_at' => $object['ran_at'] ?? null,
             );
             if ($point !== null) {
@@ -128,7 +129,18 @@ class GeolocationRenderer extends ValueRendererBase
                 $entry['lon'] = $point[1];
                 $entry['radius'] = $this->radiusOf($object);
                 $entry['reach'] = $this->reachOf($point, $entry['radius']);
-                $points[] = $entry;
+                // One place at one point is one row, naming every source.
+                $key = json_encode(array($entry['country'], $entry['code'],
+                    $entry['city'], $entry['region'], $point,
+                    $entry['radius']));
+                if (isset($points[$key])) {
+                    $points[$key]['sources'] = $this->withSource(
+                        $points[$key]['sources'],
+                        $entry['module']
+                    );
+                } else {
+                    $points[$key] = $entry;
+                }
             }
             /*
              * Deduplicated on the place and not on the object.
@@ -140,11 +152,16 @@ class GeolocationRenderer extends ValueRendererBase
              */
             if ($place !== null && !isset($places[$place])) {
                 $places[$place] = $entry;
+            } elseif ($place !== null) {
+                $places[$place]['sources'] = $this->withSource(
+                    $places[$place]['sources'],
+                    $entry['module']
+                );
             }
         }
         $newest = $this->newest($located);
         return array(
-            'points' => $points,
+            'points' => array_values($points),
             'places' => array_values($places),
             'extents' => $extents,
             'place' => $newest === null ? null : array(
@@ -156,6 +173,42 @@ class GeolocationRenderer extends ValueRendererBase
             'sources' => $this->sources($objects),
             'agreed' => count($places) < 2,
         );
+    }
+
+    /**
+     * Agreement is on the country: providers place one address in
+     * different cities far more often than in different countries.
+     */
+    public function agreement(array $prepared)
+    {
+        $said = array();
+        foreach ((array)($prepared['places'] ?? array()) as $place) {
+            $code = $place['code'] === null ? null
+                : strtoupper(trim($place['code']));
+            $key = $code ?: ($place['country'] === null ? null
+                : strtolower(trim($place['country'])));
+            $label = $place['country'] ?? $code;
+            if ($place['country'] !== null && $code) {
+                $label = $place['country'] . ' (' . $code . ')';
+            }
+            foreach ($place['sources'] as $module) {
+                $said[] = array($key, $label, $module);
+            }
+        }
+        return $this->agreementOf(__('Country'), $said);
+    }
+
+    /**
+     * @param array $sources
+     * @param string|null $module
+     * @return array
+     */
+    private function withSource(array $sources, $module)
+    {
+        if (!in_array($module, $sources, true)) {
+            $sources[] = $module;
+        }
+        return $sources;
     }
 
     /**

@@ -15,11 +15,6 @@ $confirmations[$uid . '-cache'] = array(
     'body' => '<p class="mb-0 text-muted small">' . h(__('Rebuilds the cached database schema. Safe to run whenever fields or tables look to be missing.')) . '</p>',
     'label' => __('Clean cache'), 'cls' => 'btn-primary',
 );
-$confirmations[$uid . '-authkeys'] = array(
-    'title' => __('Upgrade authkeys to the advanced format'),
-    'body' => '<p class="mb-0 text-muted small">' . h(__('Every existing plaintext API key is converted into a hashed advanced authkey so users do not lose access when the advanced format is enabled.')) . '</p>',
-    'label' => __('Upgrade authkeys'), 'cls' => 'btn-primary',
-);
 $confirmations[$uid . '-orphan-corr'] = array(
     'title' => __('Remove orphaned correlations'),
     'body' => '<p class="mb-0 text-muted small">' . h(__('Correlations pointing at attributes that no longer exist are deleted.')) . '</p>',
@@ -66,9 +61,6 @@ $confirmations[$uid . '-cull'] = array(
         <button type="button" class="btn btn-sm btn-outline-primary" onclick="dgConfirm('<?= h($uid) ?>-cache')">
             <i class="fas fa-broom me-1"></i><?= __('Clean model cache') ?>
         </button>
-        <button type="button" class="btn btn-sm btn-outline-primary" onclick="dgConfirm('<?= h($uid) ?>-authkeys')">
-            <i class="fas fa-key me-1"></i><?= __('Upgrade authkeys') ?>
-        </button>
         <button type="button" class="btn btn-sm btn-outline-danger" onclick="dgConfirm('<?= h($uid) ?>-orphan-corr')">
             <i class="fas fa-trash me-1"></i><?= __('Remove orphaned correlations') ?>
         </button>
@@ -79,8 +71,6 @@ $confirmations[$uid . '-cull'] = array(
 
     <?= $this->Form->postLink('', $baseurl . '/servers/cleanModelCaches',
         array('id' => $uid . '-cache', 'class' => 'd-none', 'escape' => false)) ?>
-    <?= $this->Form->postLink('', $baseurl . '/users/updateToAdvancedAuthKeys',
-        array('id' => $uid . '-authkeys', 'class' => 'd-none', 'escape' => false)) ?>
     <?= $this->Form->postLink('', $baseurl . '/servers/removeOrphanedCorrelations',
         array('id' => $uid . '-orphan-corr', 'class' => 'd-none', 'escape' => false)) ?>
     <?= $this->Form->postLink('', $baseurl . '/events/cullEmptyEvents',

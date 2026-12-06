@@ -71,8 +71,10 @@
 }
 .rcard-head-link i { font-size: .625rem; }
 .rcard-head-link:hover { text-decoration: underline; }
+.rcard-head-aside { flex: none; font-size: .75rem; color: var(--bs-secondary-color); white-space: nowrap; }
 
 .rcard-body {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: .875rem;
@@ -308,6 +310,21 @@ a.rcard-chip-more { color: var(--bs-secondary-color); }
 }
 .rcard-band-cell { flex: 1 1 0; border-radius: 2px; }
 .rcard-rows { display: flex; flex-direction: column; min-width: 0; }
+
+/* records under another body */
+.rcard-records {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  min-width: 0;
+  padding-top: .75rem;
+  border-top: 1px solid var(--rcard-line);
+}
+.rcard-records-h {
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--bs-secondary-color);
+}
 .rcard-row {
   position: relative;
   display: grid;
@@ -445,6 +462,14 @@ a.rcard-row-label:hover { text-decoration: underline; }
 }
 .rcard-more i { font-size: .625rem; }
 .rcard-more:hover { text-decoration: underline; }
+.rcard-fold > summary { list-style: none; cursor: pointer; }
+.rcard-fold > summary::-webkit-details-marker { display: none; }
+.rcard-fold > summary i { transition: transform .15s ease; }
+.rcard-fold[open] > summary i { transform: rotate(180deg); }
+.rcard-fold:not([open]) .rcard-fold-open,
+.rcard-fold[open] .rcard-fold-closed { display: none; }
+.rcard-body:has(.rcard-fold:not([open])) .rcard-row-folded { display: none; }
+.rcard-body:has(.rcard-fold:not([open])) .rcard-row-fold-edge { padding-bottom: 0; }
 
 /* usage legend */
 .rcard-legend { display: flex; flex-direction: column; gap: .375rem; }
@@ -565,6 +590,8 @@ a.rcard-row-label:hover { text-decoration: underline; }
   padding: .5rem .75rem;
   color: var(--bs-secondary-color);
 }
+/* A card stretched to line up with its neighbours keeps its empty state centred. */
+.rcard-body > .rcard-empty { margin-block: auto; }
 .rcard-empty-icon { display: block; font-size: 1.375rem; opacity: .5; }
 .rcard-empty-text {
   font-size: .875em;

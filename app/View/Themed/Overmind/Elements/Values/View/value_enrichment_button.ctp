@@ -1,7 +1,7 @@
 <?php
 /**
- * The one control on this page that causes anything to leave the
- * instance — and, since phase 11, its twin that does not.
+ * The control that runs a module — and, since phase 11, its twin that
+ * shows the stored answer instead.
  *
  * **Enabled, unlike every other control here** — and that is the
  * distinction it exists to draw. The rest of the page's write controls
@@ -28,7 +28,7 @@
  * nobody asked for.
  *
  * The same `perm_add` bar guards all three, even though the stored
- * path sends nothing: the endpoint decides whether to query, and a
+ * path asks no module: the endpoint decides whether to query, and a
  * control that looked cheaper than it might be would be promising on
  * the server's behalf.
  *

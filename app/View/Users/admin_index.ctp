@@ -136,14 +136,6 @@
                         'data_path' => 'User.email'
                     ),
                     array(
-                        'name' => __('Authkey'),
-                        'sort' => 'User.authkey',
-                        'class' => 'bold quickSelect',
-                        'data_path' => 'User.authkey',
-                        'privacy' => 1,
-                        'requirement' => empty(Configure::read('Security.advanced_authkeys'))
-                    ),
-                    array(
                         'name' => '',
                         'header_title' => __('TOTP'),
                         'icon' => 'mobile',

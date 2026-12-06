@@ -7,10 +7,27 @@
  *                            carries the reader's grade when `$orgGrading` is set
  *   $org           array     the owner; named as holding the record when it
  *                            differs from the creator
+ *   $orgRole       string    what `$org` is to the record, %s its name (default
+ *                            "held here by %s"); given, `$org` is named even
+ *                            when it is the creator
  *   $user          array     the creating user, shown when it carries an email
- *   $contributors  array     organisations that proposed changes, id => name
+ *   $contributors  array     organisations that proposed changes, id => name,
+ *                            or id => ['name', 'uuid'] to colour their
+ *                            monograms as the indexes do
  *   $distribution  int|null  0-5
  *   $sharingGroup  array     the sharing group at level 4 (`org_count` adds a chip)
+ *   $reach         array     for a record that is itself a way to share (a
+ *                            sharing group, a blueprint's generated group):
+ *                            drawn in the distribution's place with that
+ *                            level's look: ['level' => 0-5, 'label',
+ *                            'meta' => [HTML], 'chips' => [['icon', 'text',
+ *                            'title']]], and optionally 'url' (the label
+ *                            links there), 'icon' (in place of the level's),
+ *                            'tone' (a Bootstrap colour: its subtle tile and
+ *                            emphasis text instead of the level's colours,
+ *                            for a state that is no level) and 'action'
+ *                            (['label', 'icon', 'modal' => url, 'danger',
+ *                            'iconOnly']: a button that opens url in the modal)
  *   $link          bool      link the organisations, user and sharing group
  *                            (default true; false for a remote record whose
  *                            ids mean nothing here)
@@ -72,6 +89,32 @@ if (!empty($sharingGroup['name'])) {
 } elseif (!$inheritedFrom) {
     $distributionMeta[] = h($level['sub']);
 }
+$levelChips = [];
+if (isset($sharingGroup['org_count'])) {
+    $levelChips[] = [
+        'icon' => 'fas fa-building',
+        'text' => __n('%s organisation', '%s organisations', $sharingGroup['org_count'], $sharingGroup['org_count']),
+    ];
+}
+if (!empty($reach)) {
+    $distributionMeta = $reach['meta'] ?? [];
+    $level = [
+        'label' => $reach['label'],
+        'sub' => strip_tags(implode(' · ', $distributionMeta)),
+    ] + $this->DistributionLevel->get($reach['level'] ?? 4);
+    if (!empty($reach['icon'])) {
+        $level['icon'] = $reach['icon'];
+    }
+    $levelChips = $reach['chips'] ?? [];
+}
+$levelBg = $this->DistributionLevel->themed($level, 'bg');
+$levelFg = $this->DistributionLevel->themed($level, 'fg');
+if (in_array($reach['tone'] ?? null, ['primary', 'secondary', 'success', 'danger', 'warning', 'info'], true)) {
+    $levelBg = 'var(--bs-' . $reach['tone'] . '-bg-subtle)';
+    $levelFg = 'var(--bs-' . $reach['tone'] . '-text-emphasis)';
+}
+$levelUrl = $link && !empty($reach['url']) ? $reach['url'] : null;
+$levelAction = !empty($reach['action']['modal']) ? $reach['action'] : null;
 
 $labelClass = 'text-body-secondary text-uppercase fw-bold';
 $labelStyle = 'font-size:.7rem;';
@@ -94,26 +137,18 @@ $orgLink = function (array $organisation, $class, $style = '') use ($baseurl, $l
         h($organisation['name'])
     );
 };
+// The organisation's logo, or its monogram, as the indexes draw it (org-tile.css).
 $avatar = function (array $organisation) {
-    $logo = $this->OrgImg->getOrgLogoV2($organisation, 20, false);
-    if ($logo !== '') {
-        return '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle overflow-hidden bg-body"'
-            . ' style="width:20px;height:20px;">' . $logo . '</span>';
-    }
-    $palette = $this->GalaxyColour->palette($organisation['name']);
-    return sprintf(
-        '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-circle"'
-        . ' style="width:20px;height:20px;font-size:.6rem;background:%s;color:white;"><i class="fas fa-building"></i></span>',
-        h($palette['solidBg'])
-    );
+    return '<span class="ownership-avatar">' . $this->EventIndex->orgTile($organisation, 20) . '</span>';
 };
+$mainLogo = empty($mainOrg['name']) ? '' : $this->OrgImg->getOrgLogoV2($mainOrg, 28);
 
 $meta = [];
 if (!empty($orgNote)) {
     $meta[] = h($orgNote);
 }
-if (!$sameOrg && !empty($orgc['name']) && !empty($org['name'])) {
-    $meta[] = __('held here by %s', $orgLink($org, 'fw-semibold text-reset'));
+if (!empty($orgc['name']) && !empty($org['name']) && (!$sameOrg || isset($orgRole))) {
+    $meta[] = sprintf($orgRole ?? __('held here by %s'), $orgLink($org, 'fw-semibold text-reset'));
 }
 if (!empty($user['email'])) {
     $meta[] = __('created by %s', $link && !empty($user['id'])
@@ -121,17 +156,17 @@ if (!empty($user['email'])) {
         : h($user['email']));
 }
 
-$contributorChip = function ($id, $name) use ($avatar, $baseurl, $link) {
-    $palette = $this->GalaxyColour->palette($name);
+$contributorChip = function (array $organisation) use ($avatar, $baseurl, $link) {
+    $palette = $this->GalaxyColour->palette($organisation['name']);
     return sprintf(
         '<%1$s class="d-inline-flex align-items-center gap-1 flex-shrink-0 rounded-pill ps-1 pe-2 text-nowrap text-decoration-none"'
         . ' style="background:%2$s;color:%3$s;"%4$s data-chip>%5$s%6$s</%1$s>',
         $link ? 'a' : 'span',
         h($palette['tintBg']),
         h($palette['badgeText']),
-        $link ? ' href="' . h($baseurl . '/organisations/view/' . (int)$id) . '"' : '',
-        $avatar(['id' => $id, 'name' => $name]),
-        h($name)
+        $link ? ' href="' . h($baseurl . '/organisations/view/' . (int)$organisation['id']) . '"' : '',
+        $avatar($organisation),
+        h($organisation['name'])
     );
 };
 
@@ -160,13 +195,14 @@ $contributorRow = '';
 if (!empty($contributors)) {
     $chips = [];
     $items = [];
-    foreach ($contributors as $contribId => $contribName) {
-        $chips[] = $contributorChip($contribId, $contribName);
-        $contribAvatar = $avatar(['id' => $contribId, 'name' => $contribName]);
+    foreach ($contributors as $contribId => $contrib) {
+        $contribOrg = ['id' => $contribId] + (is_array($contrib) ? $contrib : ['name' => $contrib]);
+        $chips[] = $contributorChip($contribOrg);
+        $contribAvatar = $avatar($contribOrg);
         $items[] = $link
             ? '<a class="dropdown-item d-flex align-items-center gap-2" href="' . h($baseurl . '/organisations/view/' . (int)$contribId) . '">'
-                . $contribAvatar . h($contribName) . '</a>'
-            : '<span class="dropdown-item-text d-flex align-items-center gap-2">' . $contribAvatar . h($contribName) . '</span>';
+                . $contribAvatar . h($contribOrg['name']) . '</a>'
+            : '<span class="dropdown-item-text d-flex align-items-center gap-2">' . $contribAvatar . h($contribOrg['name']) . '</span>';
     }
     $contributorRow = $chipRow(__('Contributors'), __('Organisations that proposed changes.'), $chips, $items);
 }
@@ -215,6 +251,15 @@ if (!empty($outliers)) {
         .ownership-org-name { max-width: calc(100cqw - 21rem - 56px); }
         .ownership-dist { min-width: 10rem; }
     }
+    /* The organisations' tiles (org-tile.css) at the card's sizes. */
+    .ownership-org-tile > .dk-logo { width: 40px; height: 40px; border-radius: var(--bs-border-radius-lg); }
+    .ownership-org-tile > .dk-logo.is-mono { font-size: 1rem; }
+    .ownership-reach-link:hover,
+    .ownership-reach-link:focus-visible { text-decoration: underline !important; }
+    .ownership-avatar { display: inline-flex; flex: none; }
+    .ownership-avatar > .dk-logo { width: 20px; height: 20px; border-radius: 50%; }
+    .ownership-avatar > .dk-logo img { max-width: 20px; max-height: 20px; }
+    .ownership-avatar > .dk-logo.is-mono { font-size: 8px; }
     .ownership-marking-add:hover,
     .ownership-marking-add:focus-visible {
         color: var(--bs-body-color) !important;
@@ -229,11 +274,15 @@ if (!empty($outliers)) {
                 <span class="text-body-secondary fst-italic small"><?= h($noOrgText ?? __('No organisation set')) ?></span>
             <?php else: ?>
                 <div class="d-flex align-items-center gap-3 min-w-0">
-                    <span class="position-relative d-inline-flex flex-shrink-0<?= $gradable ? ' og-mark me-0' : '' ?>">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 overflow-hidden bg-primary-subtle text-primary"
-                              style="width:40px;height:40px;font-size:1.15rem;">
-                            <?= $this->OrgImg->getOrgLogoV2($mainOrg, 28) ?: '<i class="misp-icon misp-icon-organisation misp-simple"></i>' ?>
-                        </span>
+                    <span class="ownership-org-tile position-relative d-inline-flex flex-shrink-0<?= $gradable ? ' og-mark me-0' : '' ?>">
+                        <?php if ($mainLogo !== ''): ?>
+                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 overflow-hidden bg-primary-subtle text-primary"
+                                  style="width:40px;height:40px;">
+                                <?= $mainLogo ?>
+                            </span>
+                        <?php else: ?>
+                            <?= $this->EventIndex->orgTile($mainOrg, 40) ?>
+                        <?php endif; ?>
                         <?= $this->OrgGrade->badge($mainOrg, $grading, 'large') ?>
                     </span>
                     <div class="min-w-0">
@@ -259,25 +308,39 @@ if (!empty($outliers)) {
 
         <div class="ownership-dist min-w-0" style="flex:1 1 0%;">
             <div class="d-flex flex-wrap align-items-start gap-2">
-                <div class="d-flex align-items-center gap-3 min-w-0" style="flex:1 1 auto;">
+                <?php // A long label truncates before the chips and the action leave its line. ?>
+                <div class="d-flex align-items-center gap-3 min-w-0" style="flex:1 1 0%;min-width:10rem;">
                     <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 rounded-3"
-                          style="width:40px;height:40px;font-size:1.15rem;background:<?= h($this->DistributionLevel->themed($level, 'bg')) ?>;color:<?= h($this->DistributionLevel->themed($level, 'fg')) ?>;">
+                          style="width:40px;height:40px;font-size:1.15rem;background:<?= h($levelBg) ?>;color:<?= h($levelFg) ?>;">
                         <i class="<?= h($level['icon']) ?>"></i>
                     </span>
                     <div class="min-w-0">
-                        <div class="text-truncate fw-bold lh-sm" style="font-size:1.15rem;color:<?= h($this->DistributionLevel->themed($level, 'fg')) ?>;">
-                            <?= h($level['label']) ?>
+                        <div class="text-truncate fw-bold lh-sm" style="font-size:1.15rem;color:<?= h($levelFg) ?>;">
+                            <?php if ($levelUrl !== null): ?>
+                                <a class="ownership-reach-link text-reset text-decoration-none" href="<?= h($levelUrl) ?>"><?= h($level['label']) ?></a>
+                            <?php else: ?>
+                                <?= h($level['label']) ?>
+                            <?php endif; ?>
                         </div>
                         <div class="text-body-secondary text-truncate lh-sm" style="font-size:.74rem;" title="<?= h($level['sub']) ?>">
                             <?= implode(' &middot; ', $distributionMeta) ?>
                         </div>
                     </div>
                 </div>
-                <?php if (isset($sharingGroup['org_count'])): ?>
-                    <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal flex-shrink-0">
-                        <i class="fas fa-building me-1 opacity-50"></i>
-                        <?= h(__n('%s organisation', '%s organisations', $sharingGroup['org_count'], $sharingGroup['org_count'])) ?>
+                <?php foreach ($levelChips as $chip): ?>
+                    <span class="badge rounded-pill border bg-body-tertiary text-body-secondary fw-normal flex-shrink-0"<?= empty($chip['title']) ? '' : ' title="' . h($chip['title']) . '"' ?>>
+                        <i class="<?= h($chip['icon']) ?> me-1 opacity-50"></i>
+                        <?= h($chip['text']) ?>
                     </span>
+                <?php endforeach; ?>
+                <?php if ($levelAction !== null): ?>
+                    <?php $iconOnly = !empty($levelAction['iconOnly']); ?>
+                    <button type="button"
+                            class="btn btn-sm <?= empty($levelAction['danger']) ? 'btn-outline-secondary' : 'btn-outline-danger' ?> flex-shrink-0"
+                            onclick="openModal(<?= h(json_encode($levelAction['modal'])) ?>, 'md');"
+                            title="<?= h($levelAction['label']) ?>"<?= $iconOnly ? ' aria-label="' . h($levelAction['label']) . '"' : '' ?>>
+                        <i class="<?= h($levelAction['icon'] ?? 'fas fa-arrow-right') ?><?= $iconOnly ? '' : ' me-1' ?>"></i><?= $iconOnly ? '' : h($levelAction['label']) ?>
+                    </button>
                 <?php endif; ?>
             </div>
             <?= $outlierRow ?>

@@ -53,7 +53,6 @@ class AuthKeysController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('title_for_layout', __('Auth Keys'));
-        $this->set('advancedEnabled', !empty(Configure::read('Security.advanced_authkeys')));
         $this->set('keyUsageEnabled', $keyUsageEnabled);
         $this->set('menuData', [
             'menuList' => $this->_isSiteAdmin() ? 'admin' : 'globalActions',

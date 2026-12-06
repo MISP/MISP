@@ -46,7 +46,7 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '260';
+    private $__queryVersion = '264';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.1';
     public $phprec = '8.2';
@@ -1697,11 +1697,7 @@ class AppController extends Controller
                 file_put_contents(APP . 'Config/hmac_key.php', sprintf('<?php%s$hmac_key = \'%s\';', PHP_EOL, $hmac_key));
             }
         }
-        if (Configure::read('Security.advanced_authkeys')) {
-            $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
-        } else {
-            $user = $this->User->getAuthUserByAuthKey($authkey);
-        }
+        $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
 
         if (empty($user)) {
             return false;

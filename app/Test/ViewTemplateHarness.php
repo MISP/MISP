@@ -13,22 +13,8 @@ if (!function_exists('h')) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        if ($args === null) {
-            return $singular;
-        }
-        return vsprintf($singular, is_array($args) ? $args : array_slice(func_get_args(), 1));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
-if (!function_exists('__n')) {
-    function __n($singular, $plural, $count, ...$args)
-    {
-        return vsprintf($count == 1 ? $singular : $plural, $args ?: [$count]);
-    }
-}
 
 if (!class_exists('Configure')) {
     class Configure

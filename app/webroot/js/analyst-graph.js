@@ -101,6 +101,7 @@
             value:       v.value,
             b64:         v.b64,
             sha256:      v.sha256,
+            read_types:  v.read_types || [],
             description: 'Value',
             near_label:  'Value'
         };

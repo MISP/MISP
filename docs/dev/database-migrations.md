@@ -698,14 +698,6 @@ legacy step pins when a release moves the baseline.
   seeded as applied and a fresh install would otherwise keep whatever default
   its database was created with. PostgreSQL has no such statement.
 
-- Keep the literal comment `Default values for initial installation` verbatim
-  and once — `tools/misp-wipe/misp-wipe.sh` locates the seed block by matching
-  it, drops the `admin_settings` lines, and replays the rest after a wipe.
-  `admin_settings` is rendered one single-line statement per row for that
-  filter's sake; ledger rows are `INSERT IGNORE` / `ON CONFLICT DO NOTHING`,
-  so a replay is harmless. `misp-wipe.sql` does not truncate
-  `schema_migrations`, and should not start to — a wipe clears data, not
-  schema.
 - Do not edit the generated DDL by hand. A column added to a baseline by hand
   is a column PostgreSQL never gets; a migration is what carries both engines,
   and the next regeneration carries it into every baseline.

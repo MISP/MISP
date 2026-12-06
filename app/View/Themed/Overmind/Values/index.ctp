@@ -22,8 +22,9 @@ echo $this->element('genericElements/assetLoader', array(
     'js' => array('value-index', 'value-index-search'),
 ));
 
-$this->set('headerTitle', __('Values'));
-$this->set('headerBreadcrumb', __('Values'));
+$this->set('title_for_layout', __('Value Intelligence'));
+$this->set('headerTitle', __('Value Intelligence'));
+$this->set('headerBreadcrumb', __('Value Intelligence'));
 $this->set('headerDescription', __(
     'Look up a value to see what MISP knows about it, or paste a list'
     . ' to triage it.'
