@@ -4062,6 +4062,159 @@ class ProtectedEventKeyLifecycle(unittest.TestCase):
         self.assertIn(other['fingerprint'], self._key_fingerprints(stored))
 
 
+class ProtectedEventExactSignature(unittest.TestCase):
+    """Protected events are signed over their exact bytes (x-pgp-signature-v2) and the signed
+    body carries "signature_version": 2. The older signature ignores all whitespace, so a relay
+    could change whitespace inside a string value unnoticed: it is refused on a body carrying
+    the marker, and altogether when Security.protected_event_require_exact_signature is on.
+    """
+    STRICT = 'Security.protected_event_require_exact_signature'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.gnupg_homes = []
+        try:
+            ext_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if int(role['perm_site_admin']):
+                    continue
+                if (int(role['perm_sync']) and not int(role.get('perm_sync_internal', 0) or 0)
+                        and int(role['perm_add']) and int(role['perm_auth'])
+                        and int(role.get('perm_modify_org', 0) or 0)):
+                    ext_role = ext_role or role
+            if ext_role is None:
+                raise unittest.SkipTest('no external sync role')
+            cls.org = make_org(cls.admin, 'regression exact signature org')
+            cls.created_orgs = [cls.org]
+            cls.ext_user = make_user(cls.admin, cls.org.id, int(ext_role['id']))
+            cls.created_users = [cls.ext_user]
+            cls.pgp = cls._make_pgp_key()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    _make_pgp_key = classmethod(ProtectedEventAdd._make_pgp_key.__func__)
+    tearDownClass = classmethod(ProtectedEventKeyRevocation.tearDownClass.__func__)
+
+    def _sign(self, data):
+        signature = subprocess.run(
+            ['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', '',
+             '--detach-sign'], input=data, env=self.pgp['env'], check=True,
+            capture_output=True, timeout=30).stdout
+        return base64.b64encode(signature).decode()
+
+    def _send(self, path, body, v2=None, v1=None):
+        """`v2` and `v1` are the data each signature is made over (None: header omitted)."""
+        headers = {'Authorization': self.ext_user.authkey, 'Content-Type': 'application/json',
+                   'Accept': 'application/json'}
+        if v2 is not None:
+            headers['x-pgp-signature-v2'] = self._sign(v2)
+        if v1 is not None:
+            headers['x-pgp-signature'] = self._sign(re.sub(rb'\s+', b'', v1))
+        return requests.post('%s/%s' % (url, path), data=body, headers=headers, timeout=120,
+                             verify=False)
+
+    def _lookup(self, uuid):
+        found = self.admin._prepare_request('POST', 'events/restSearch',
+            data={'uuid': uuid, 'returnFormat': 'json'}).json().get('response', [])
+        stored = found[0]['Event'] if found else None
+        if stored and int(stored['id']) not in type(self).event_ids:
+            type(self).event_ids.append(int(stored['id']))
+        return stored
+
+    def _body(self, event, marked=True):
+        event = dict(event)
+        if marked:
+            event['signature_version'] = 2
+        return json.dumps({'Event': event}).encode()
+
+    def _fixture(self):
+        uuid = str(uuidlib.uuid4())
+        type(self).event_uuids.append(uuid)
+        event = {'uuid': uuid, 'info': 'regression exact signature %s' % random(),
+                 'distribution': 0, 'threat_level_id': 4, 'analysis': 0,
+                 'date': time.strftime('%Y-%m-%d'), 'protected': True,
+                 'Attribute': [{'type': 'comment', 'category': 'Other', 'value': random()}],
+                 'CryptographicKey': [{'type': 'pgp', 'key_data': self.pgp['pub'],
+                                       'fingerprint': self.pgp['fingerprint']}]}
+        body = self._body(event)
+        response = self._send('events/add', body, v2=body)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        stored = self._lookup(uuid)
+        self.assertIsNotNone(stored, 'the fixture event was not stored')
+        return stored
+
+    def _edited(self, stored):
+        event = dict(stored)
+        event['info'] = stored['info'] + ' edited'
+        event['timestamp'] = str(int(time.time()) + 5)
+        return event
+
+    def _accepted(self, stored, response):
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(stored['info'] + ' edited', self._lookup(stored['uuid'])['info'])
+
+    def _refused(self, stored, response):
+        self.assertEqual(405, response.status_code, response.text[:300])
+        self.assertIn('signature validation', response.text)
+        self.assertEqual(stored['info'], self._lookup(stored['uuid'])['info'])
+
+    def test_exact_signature_is_accepted(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored))
+        self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v2=body))
+
+    def test_whitespace_changed_inside_a_value_is_refused(self):
+        stored = self._fixture()
+        signed = self._body(self._edited(stored))
+        sent = signed.replace(b'regression exact', b'regression  exact', 1)
+        self.assertNotEqual(signed, sent)
+        self._refused(stored, self._send('events/edit/%s' % stored['uuid'], sent, v2=signed))
+
+    def test_old_signature_on_a_marked_body_is_refused(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored))
+        self._refused(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+
+    def test_old_signature_on_an_unmarked_body_is_accepted(self):
+        stored = self._fixture()
+        body = self._body(self._edited(stored), marked=False)
+        self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+
+    def test_old_signature_is_refused_when_exact_ones_are_required(self):
+        stored = self._fixture()
+        previous = self.admin.get_server_setting(self.STRICT)['value']
+        check_response(self.admin.set_server_setting(self.STRICT, True, force=True))
+        try:
+            body = self._body(self._edited(stored), marked=False)
+            self._refused(stored, self._send('events/edit/%s' % stored['uuid'], body, v1=body))
+            body = self._body(self._edited(stored))
+            self._accepted(stored, self._send('events/edit/%s' % stored['uuid'], body, v2=body))
+        finally:
+            check_response(self.admin.set_server_setting(self.STRICT, previous, force=True))
+
+    def test_get_version_advertises_exact_signatures(self):
+        self.assertTrue(send(self.admin, 'GET', 'servers/getVersion').get('signature_v2'))
+
+    def test_view_of_a_protected_event_carries_both_signatures(self):
+        stored = self._fixture()
+        response = self.admin._prepare_request('GET', 'events/view/%s' % stored['id'])
+        if response.status_code == 500 and 'signing data' in response.text:
+            self.skipTest('this instance has no usable signing key')
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertTrue(response.headers.get('x-pgp-signature'))
+        self.assertTrue(response.headers.get('x-pgp-signature-v2'))
+        self.assertEqual(2, int(response.json()['Event']['signature_version']))
+
+
 class GalaxyClusterDetachScope(unittest.TestCase):
     """Detaching a galaxy cluster from an event or an attribute needs the tagger permission and
     an organisation that owns or created the event. A role with the sync permission gets no

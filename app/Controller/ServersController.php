@@ -2674,6 +2674,8 @@ class ServersController extends AppController
             'request_encoding' => $this->CompressedRequestHandler->supportedEncodings(),
             'filter_sightings' => true, // check if Sightings::filterSightingUuidsForPush method is supported
             'collection_sync' => true, // check if Collection sync (indexMinimal/fetch/capture) is supported
+            // protected events verified over their exact bytes
+            'signature_v2' => true,
         ];
         return $this->RestResponse->viewData($response, 'json');
     }

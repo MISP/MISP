@@ -66,10 +66,12 @@ if (!class_exists('Feed', false)) {
 class FeedProtectedEventUpdateTestKeys
 {
     public $calls = [];
+    public $exact = [];
     public $fingerprint = false;
-    public function validateAndCheckLocalProtectedEvent($raw, array $user, $sig, array $event)
+    public function validateAndCheckLocalProtectedEvent($raw, array $user, $sig, array $event, $exact = null)
     {
         $this->calls[] = ['sig' => $sig, 'uuid' => $event['Event']['uuid']];
+        $this->exact[] = $exact;
         return $this->fingerprint;
     }
 }
@@ -201,6 +203,26 @@ class FeedProtectedEventUpdateTest extends TestCase
         $this->events->protected = [self::FILE];
         $this->serve(['response' => [$this->copy(self::FILE, false)]]);
         $this->assertRefused();
+    }
+
+    public function testTheExactSignatureFileIsTakenFirst()
+    {
+        $this->events->protected = [self::FILE];
+        $this->events->CryptographicKey->fingerprint = 'AAAA1111AAAA1111AAAA1111AAAA1111AAAA1111';
+        $this->serve($this->copy(self::FILE, true), 'SIGNATURE');
+        file_put_contents($this->directory . '/' . self::FILE . '.v2.asc', 'EXACT');
+        $this->download();
+        $this->assertSame([['sig' => null, 'uuid' => self::FILE]], $this->events->CryptographicKey->calls);
+        $this->assertSame(['EXACT'], $this->events->CryptographicKey->exact);
+    }
+
+    public function testWithoutTheExactSignatureFileTheLegacyOneIsChecked()
+    {
+        $this->events->CryptographicKey->fingerprint = 'AAAA1111AAAA1111AAAA1111AAAA1111AAAA1111';
+        $this->serve($this->copy(self::FILE, true), 'SIGNATURE');
+        $this->download();
+        $this->assertSame([['sig' => 'SIGNATURE', 'uuid' => self::FILE]], $this->events->CryptographicKey->calls);
+        $this->assertSame([null], $this->events->CryptographicKey->exact);
     }
 
     public function testACopyWithoutAUuidStringIsRefusedBeforeAnyLookup()

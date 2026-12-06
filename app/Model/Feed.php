@@ -2278,16 +2278,49 @@ class Feed extends AppModel
             }
             // A local protected event needs a signature even if the feed copy claims it is not protected.
             if (!empty($copy['Event']['protected']) || $this->isLocalEventProtected($copy['Event']['uuid'])) {
-                $path = $feed['Feed']['url'] . '/' . $eventUuid . '.asc';
-                $sig = $this->feedGetUri($feed, $path, $HttpSocket);
-                if (empty($sig)) {
-                    $error_message = __('Signature file for protected event %s not found.', $eventUuid);
-                    if (!$permissive) {
-                        throw new NotFoundException($error_message);
+                $path = $feed['Feed']['url'] . '/' . $eventUuid;
+                $sig = null;
+                try {
+                    $exactSig = $this->feedGetUri(
+                        $feed,
+                        $path . '.v2.asc',
+                        $HttpSocket
+                    );
+                } catch (Exception $e) {
+                    $exactSig = null;
+                }
+                // A host may answer a missing file with an error page
+                if (
+                    !is_string($exactSig) ||
+                    !preg_match('/^[A-Za-z0-9+\/=\s]+$/', $exactSig)
+                ) {
+                    $exactSig = null;
+                    $sig = $this->feedGetUri(
+                        $feed,
+                        $path . '.asc',
+                        $HttpSocket
+                    );
+                    if (empty($sig)) {
+                        $error_message = __('Signature file for protected event %s not found.', $eventUuid);
+                        if (!$permissive) {
+                            throw new NotFoundException($error_message);
+                        }
                     }
                 }
                 $this->Event = ClassRegistry::init('Event');
-                $fingerprint = $this->Event->CryptographicKey->validateAndCheckLocalProtectedEvent($raw_data, [], $sig, $copy);
+                $keys = $this->Event->CryptographicKey;
+                $fingerprint = $keys->validateAndCheckLocalProtectedEvent(
+                    $raw_data,
+                    [],
+                    $sig,
+                    $copy,
+                    $exactSig,
+                    sprintf(
+                        'feed #%s (%s)',
+                        $feed['Feed']['id'] ?? '',
+                        $feed['Feed']['name'] ?? ''
+                    )
+                );
                 if (!$fingerprint) {
                     $error_message = __('Protected event %s signature validation failed.', $eventUuid);
                     if (!$permissive) {

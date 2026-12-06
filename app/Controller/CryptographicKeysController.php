@@ -168,7 +168,12 @@ class CryptographicKeysController extends AppController
     {
         if ($this->request->is('post')) {
             $data = file_get_contents('php://input');
-            $signature = $this->CryptographicKey->signWithInstanceKey($data);
+            $exact = !empty($this->params['named']['exact']) ||
+                !empty($this->request->query['exact']);
+            $signature = $this->CryptographicKey->signWithInstanceKey(
+                $data,
+                $exact
+            );
             if (!$signature) {
                 throw new Exception('Could not sign data.');
             }

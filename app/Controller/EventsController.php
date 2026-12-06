@@ -2021,6 +2021,9 @@ class EventsController extends AppController
         if ($this->_isRest()) {
             if ($event['Event']['protected']) {
                 $this->RestResponse->signContents = true;
+                // Signed along: a receiver that knows it then refuses this
+                // body without its exact-byte signature
+                $event['Event']['signature_version'] = 2;
             }
             return $this->__restResponse($event);
         }
@@ -4509,7 +4512,8 @@ class EventsController extends AppController
                 !$this->Auth->user('Role')['perm_sync_internal']
             ) {
                 $pgp_signature = $this->request->header('x-pgp-signature');
-                if (empty($pgp_signature)) {
+                $exact_signature = $this->request->header('x-pgp-signature-v2');
+                if (empty($pgp_signature) && empty($exact_signature)) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
                 }
                 $raw_data = $this->request->input();
@@ -4517,7 +4521,8 @@ class EventsController extends AppController
                     $raw_data,
                     $this->Auth->user(),
                     $pgp_signature,
-                    $this->request->data
+                    $this->request->data,
+                    $exact_signature
                 );
                 if (!$fingerprint) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation.'));
@@ -4778,7 +4783,12 @@ class EventsController extends AppController
                     if (!empty($this->request->data['Event']['signature'])) {
                         $signature = $this->request->data['Event']['signature'];
                         $this->loadModel('CryptographicKey');
-                        $fingerprint = $this->CryptographicKey->validateString($data, $signature, $this->Auth->user());
+                        $fingerprint = $this->CryptographicKey->validateString(
+                            $data,
+                            $signature,
+                            $this->Auth->user(),
+                            $isXml
+                        );
                         if (empty($fingerprint)) {
                             $this->Flash->error(__('The signature could not be validated.'));
                             $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
@@ -5332,7 +5342,8 @@ class EventsController extends AppController
             !$this->Auth->user('Role')['perm_sync_internal']
         ) {
             $pgp_signature = $this->request->header('x-pgp-signature');
-            if (empty($pgp_signature)) {
+            $exact_signature = $this->request->header('x-pgp-signature-v2');
+            if (empty($pgp_signature) && empty($exact_signature)) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
             }
             $raw_data = $this->request->input();
@@ -5341,7 +5352,8 @@ class EventsController extends AppController
                     $raw_data,
                     $this->Auth->user(),
                     $pgp_signature,
-                    $event
+                    $event,
+                    $exact_signature
                 )
             ) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation.'));

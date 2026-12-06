@@ -11674,6 +11674,14 @@ class Event extends AppModel
                     $this->Job->saveField('progress', intval((100 * $i) / $eventCount));
                     $this->Job->saveField('message', 'Converting Event ' . $i . '/' . $eventCount . '.');
                 }
+                if (
+                    !empty($filters['sign']) &&
+                    !empty($event['Event']['protected'])
+                ) {
+                    // Signed along: a receiver that knows it then refuses
+                    // this event without the exact-byte signature
+                    $event['Event']['signature_version'] = 2;
+                }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
                     $tmpfile->writeWithSeparator($temp, $separator);

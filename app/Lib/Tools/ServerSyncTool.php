@@ -17,7 +17,8 @@ class ServerSyncTool
         PERM_ANALYST_DATA = 'perm_analyst_data',
         FEATURE_SIGHTING_REST_SEARCH = 'sighting_rest',
         FEATURE_FAST_CACHING = 'fast_caching',
-        FEATURE_COLLECTION_SYNC = 'collection_sync';
+        FEATURE_COLLECTION_SYNC = 'collection_sync',
+        FEATURE_SIGNATURE_V2 = 'signature_v2';
 
     /** @var array */
     private $server;
@@ -628,6 +629,8 @@ class ServerSyncTool
                 return $version[0] > 2 || ($version[0] == 2 && $version[1] == 5 && $version[2] >= 33);
             case self::FEATURE_COLLECTION_SYNC:
                 return isset($info['collection_sync']) && $info['collection_sync'];
+            case self::FEATURE_SIGNATURE_V2:
+                return !empty($info['signature_v2']);
             default:
                 throw new InvalidArgumentException("Invalid flag `$flag` provided");
         }
@@ -682,6 +685,11 @@ class ServerSyncTool
     private function post($url, $data, $logMessage = null, $etag = null)
     {
         $protectedMode = !empty($data['Event']['protected']);
+        if ($protectedMode) {
+            // Signed along: a receiver that knows it then refuses this body
+            // without its exact-byte signature
+            $data['Event']['signature_version'] = 2;
+        }
         $data = JsonTool::encode($data);
 
         if ($logMessage && !empty(Configure::read('Security.sync_audit'))) {
@@ -697,7 +705,7 @@ class ServerSyncTool
         $request = $this->request;
 
         if ($protectedMode) {
-            $request['header']['x-pgp-signature'] = $this->signEvent($data);
+            $request['header'] = array_merge($request['header'], $this->signEvent($data));
         }
 
         if ($etag) {
@@ -735,7 +743,7 @@ class ServerSyncTool
 
     /**
      * @param string $data Data to sign
-     * @return string base64 encoded signature
+     * @return array Signature headers the remote verifies, base64 encoded
      * @throws Exception
      */
     private function signEvent($data)
@@ -747,11 +755,14 @@ class ServerSyncTool
         if (!$this->cryptographicKey) {
             $this->cryptographicKey = ClassRegistry::init('CryptographicKey');
         }
-        $signature = $this->cryptographicKey->signWithInstanceKey($data);
-        if (empty($signature)) {
+        $headers = $this->cryptographicKey->signatureHeaders(
+            $data,
+            $this->isSupported(self::FEATURE_SIGNATURE_V2)
+        );
+        if (empty($headers)) {
             throw new Exception(__("Invalid signing key. This should never happen."));
         }
-        return base64_encode($signature);
+        return $headers;
     }
 
     /**
