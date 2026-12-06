@@ -2075,6 +2075,9 @@ class UsersController extends AppController
 
     public function hotp()
     {
+        if ($this->_isRest()) {
+            throw new MethodNotAllowedException(__('Paper tokens are only shown in the web interface.'));
+        }
         if (!class_exists('\OTPHP\HOTP')) {
             $this->Flash->error(__("The required PHP libraries to support OTP are not installed. Please contact your administrator to address this."));
             $this->redirect($this->referer());
@@ -2087,7 +2090,18 @@ class UsersController extends AppController
                 'totp', 'email', 'id', 'hotp_counter'
             )
         ));
-        $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+        $hotp = null;
+        if (!empty($user['User']['totp'])) {
+            try {
+                $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+            } catch (Exception $e) {
+                $hotp = null;
+            }
+        }
+        if ($hotp === null) {
+            $this->Flash->error(__('Two-factor authentication is not set up for your account.'));
+            $this->redirect(['action' => 'view', 'me']);
+        }
         $hotp_codes = [];
         for ($i=$user['User']['hotp_counter']; $i < $user['User']['hotp_counter']+50 ; $i++) {
             $hotp_codes[$i] = $hotp->at($i);
