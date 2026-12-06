@@ -7869,5 +7869,120 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
         self.assertNotIn('&lt;span class=&quot;d-inline-flex', body)
 
 
+class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
+    """The classic cluster fork form prints array fields and the script's forkedCluster as text.
+
+    The preview escaped array values but not their keys, and authors may be a JSON object whose
+    keys the cluster's creator chooses, so they reached the page as markup.
+    """
+
+    MARKER = '<b data-n29-regression="1">k</b>'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxy = galaxies[0]
+            cls.galaxy_id = int((galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy)['id'])
+            org_a = make_org(cls.admin, 'regression fork preview author org')
+            cls.created_orgs.append(org_a)
+            org_b = make_org(cls.admin, 'regression fork preview viewer org')
+            cls.created_orgs.append(org_b)
+            author = make_user(cls.admin, org_a.id, role)
+            cls.created_users.append(author)
+            cls.viewer = make_user(cls.admin, org_b.id, role)
+            cls.created_users.append(cls.viewer)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
+            cls.cluster_uuid = str(uuidlib.uuid4())
+            cls.cluster_uuids.append(cls.cluster_uuid)
+            response = PyMISP(url, author.authkey)._prepare_request(
+                'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+                data={'GalaxyCluster': {'uuid': cls.cluster_uuid,
+                                        'value': 'fork preview %s' % random(),
+                                        'description': 'regression', 'distribution': 3,
+                                        'authors': {cls.MARKER: 'v'}}})
+            assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+            stored = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cls.cluster_uuid)
+            assert stored.status_code == 200, stored.text[:200]
+            cls.cluster_ids.append(int(stored.json()['GalaxyCluster']['id']))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _login(cls):
+        """A web session for the viewer, in the default theme."""
+        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
+        for entry in listed.json():
+            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
+                    and entry['UserSetting']['setting'] == 'ui_theme':
+                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
+        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
+             data={'value': 'Default'})
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.viewer.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _fork_page(self) -> str:
+        path = 'galaxy_clusters/add/%d/forkUuid:%s' % (self.galaxy_id, self.cluster_uuid)
+        response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
+        self.assertEqual(200, response.status_code,
+                         '%s did not render: %s %s' % (
+                             path, response.status_code, response.headers.get('Location')))
+        return response.text
+
+    def test_preview_prints_array_keys_as_text(self):
+        body = self._fork_page()
+        self.assertNotIn('<b data-n29-regression', body)
+        start = body.index('fork_galaxy_preview')
+        block = body[start:]
+        self.assertIn('{&quot;&lt;b data-n29-regression=', block[block.index('data-toggle="json"'):])
+        self.assertNotIn('<b data-n29-regression', block)
+
+    def test_script_variable_is_script_safe_json(self):
+        body = self._fork_page()
+        match = re.search(r'^\s*var forkedCluster = (.*);\s*$', body, re.M)
+        self.assertIsNotNone(match, 'no forkedCluster line in the page')
+        self.assertNotIn('<', match.group(1))
+        self.assertIn('data-n29-regression', match.group(1))
+        json.loads(match.group(1))
+
+
 if __name__ == '__main__':
     unittest.main()
