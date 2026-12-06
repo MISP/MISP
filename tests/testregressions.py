@@ -2509,6 +2509,181 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
             self._restore_default()
 
 
+class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
+    """galaxy_clusters/edit/<id> and galaxies/edit/<id> save the record they authorised, whatever
+    uuid the body carries: a body naming another record is refused with a 400.
+
+    The cluster edit authorised the cluster in the URL but saved the one named by the body uuid,
+    which a sync user may edit when it is locked, whether or not it can see it.
+    """
+
+    FIELDS = ('value', 'description', 'authors', 'distribution', 'version', 'org_id', 'orgc_id')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_uuids = []
+        cls.galaxy_ids = []
+        try:
+            editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            sync_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if (int(role['perm_sync']) and int(role['perm_galaxy_editor'])
+                        and not int(role['perm_site_admin'])):
+                    sync_role = int(role['id'])
+                    break
+            if sync_role is None:
+                raise unittest.SkipTest('no non-admin role with perm_sync and perm_galaxy_editor')
+            cls.owner_org = make_org(cls.admin, 'regression cluster edit owner org')
+            cls.sync_org = make_org(cls.admin, 'regression cluster edit sync org')
+            cls.created_orgs = [cls.owner_org, cls.sync_org]
+            users = [make_user(cls.admin, cls.owner_org.id, editor_role),
+                     make_user(cls.admin, cls.sync_org.id, sync_role)]
+            cls.created_users = users
+            cls.owner, cls.syncer = [PyMISP(url, u.authkey) for u in users]
+            cls.victim_uuid, cls.victim_galaxy = cls._import(
+                cls.owner, 'victim', 0, True,
+                [{'key': 'refs', 'value': 'https://example.com/a'},
+                 {'key': 'country', 'value': 'LU'}])
+            cls.own_uuid, cls.own_galaxy = cls._import(cls.syncer, 'own', 3, False, [])
+            cls.victim = cls._stored(cls.victim_uuid)
+            cls.own = cls._stored(cls.own_uuid)
+            assert cls.victim and cls.own, 'seeding the clusters failed'
+            assert str(cls.victim['locked']) in ('1', 'True', 'true'), 'the victim is not locked'
+            assert cls.victim['element_count'] >= 2, 'the victim has no elements'
+            assert str(cls.victim['orgc_id']) == str(cls.owner_org.id), 'the victim is not owned by org A'
+            assert str(cls.own['orgc_id']) == str(cls.sync_org.id), 'the own cluster is not owned by org S'
+            hidden = cls.syncer._prepare_request('GET', 'galaxy_clusters/view/%s' % cls.victim['id'])
+            assert hidden.status_code != 200, 'the sync user can see the victim cluster'
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _import(cls, api, label, distribution, locked, elements):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        token = random()
+        galaxy = {'uuid': str(uuidlib.uuid4()), 'type': 'regression-edit-%s' % token,
+                  'name': 'regression edit %s %s' % (label, token), 'description': 'regression',
+                  'version': 1, 'namespace': 'regression', 'distribution': 0}
+        cluster = {'uuid': cluster_uuid, 'type': galaxy['type'], 'value': '%s %s' % (label, token),
+                   'description': 'description of %s' % label, 'authors': ['author %s' % label],
+                   'version': 1, 'distribution': distribution, 'locked': locked,
+                   'GalaxyElement': elements, 'Galaxy': galaxy}
+        response = api._prepare_request('POST', 'galaxies/import', data=[{'GalaxyCluster': cluster}])
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        assert stored, 'the seeded cluster was not stored'
+        cls.galaxy_ids.append(int(stored['galaxy_id']))
+        return cluster_uuid, galaxy['uuid']
+
+    @classmethod
+    def _stored(cls, ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % ref)
+        if response.status_code != 200:
+            return None
+        cluster = response.json()['GalaxyCluster']
+        cluster['element_count'] = len(cluster.get('GalaxyElement', []))
+        return cluster
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_uuid in cls.cluster_uuids:
+            found = cls._stored(cluster_uuid)
+            if found:
+                cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%s/1' % found['id'],
+                                           data={'hard': 1})
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        for galaxy_id in cls.galaxy_ids:
+            cls.admin._prepare_request('POST', 'galaxies/delete/%d' % galaxy_id)
+        drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+
+    def _assert_victim_unchanged(self, what):
+        after = self._stored(self.victim_uuid)
+        self.assertTrue(after, 'the victim cluster is gone')
+        for field in self.FIELDS + ('element_count',):
+            self.assertEqual(self.victim[field], after[field],
+                             '%s changed %s of a cluster it may not edit' % (what, field))
+
+    def _edit_own(self, body):
+        return self.syncer._prepare_request(
+            'POST', 'galaxy_clusters/edit/%s' % self.own['id'], data=body)
+
+    def _victim_body(self, uuid_value, wrapped=True):
+        fields = {'uuid': uuid_value, 'value': 'x', 'distribution': 3, 'description': '',
+                  'authors': []}
+        return {'GalaxyCluster': fields} if wrapped else fields
+
+    def test_wrapped_body_naming_another_cluster_is_refused(self):
+        response = self._edit_own(self._victim_body(self.victim_uuid))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a body naming a locked cluster')
+
+    def test_bare_body_naming_another_cluster_is_refused(self):
+        response = self._edit_own(self._victim_body(self.victim_uuid, wrapped=False))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a bare body naming a locked cluster')
+
+    def test_list_uuid_is_refused(self):
+        response = self._edit_own(self._victim_body([self.victim_uuid]))
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_victim_unchanged('a body with a list uuid')
+
+    def _assert_own_edit(self, body, value, what):
+        response = self._edit_own(body)
+        self.assertEqual(200, response.status_code, '%s: %s' % (what, response.text[:300]))
+        self.assertEqual(value, self._stored(self.own_uuid)['value'],
+                         '%s: the edit was not applied to the own cluster' % what)
+        self._assert_victim_unchanged(what)
+
+    def test_own_uuid_is_accepted(self):
+        value = 'own uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid, 'value': value}},
+                              value, 'the own uuid')
+
+    def test_upper_case_own_uuid_is_accepted(self):
+        value = 'upper uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid.upper(), 'value': value}},
+                              value, 'the upper-cased own uuid')
+
+    def test_body_without_uuid_is_accepted(self):
+        value = 'no uuid %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'value': value}}, value, 'a body without a uuid')
+
+    def test_body_id_of_another_cluster_is_ignored(self):
+        value = 'foreign id %s' % random()
+        self._assert_own_edit({'GalaxyCluster': {'uuid': self.own_uuid, 'id': int(self.victim['id']),
+                                                 'value': value}},
+                              value, 'a body id naming a locked cluster')
+
+    def _stored_galaxy(self, galaxy_id):
+        return self.admin._prepare_request('GET', 'galaxies/view/%d' % int(galaxy_id)).json()['Galaxy']
+
+    def test_galaxy_edit_body_naming_another_galaxy_is_refused(self):
+        before = self._stored_galaxy(self.victim['galaxy_id'])
+        response = self.syncer._prepare_request(
+            'POST', 'galaxies/edit/%d' % int(self.own['galaxy_id']),
+            data={'Galaxy': {'uuid': self.victim_galaxy, 'description': 'hijacked'}})
+        self.assertEqual(400, response.status_code, response.text[:300])
+        after = self._stored_galaxy(self.victim['galaxy_id'])
+        for field in ('name', 'description', 'distribution', 'version'):
+            self.assertEqual(before[field], after[field], 'the galaxy edit changed %s' % field)
+
+    def test_galaxy_edit_with_own_uuid_is_accepted(self):
+        description = 'edited %s' % random()
+        response = self.syncer._prepare_request(
+            'POST', 'galaxies/edit/%d' % int(self.own['galaxy_id']),
+            data={'Galaxy': {'uuid': self.own_galaxy, 'description': description}})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(description, self._stored_galaxy(self.own['galaxy_id'])['description'])
+
+
 class ProtectedEventSyncWrites(unittest.TestCase):
     """A protected event may be changed by an external sync user only through events/edit with a
     valid signature; no other write route (attributes, objects, populate, publish, tags, reports,

@@ -848,9 +848,12 @@ class Galaxy extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($galaxy['Galaxy']['uuid'])) {
+        if (isset($galaxy['Galaxy']['uuid']) && is_string($galaxy['Galaxy']['uuid'])) {
             $existingGalaxy = $this->find('first', [
-                'conditions' => array('Galaxy.uuid' => $galaxy['Galaxy']['uuid'])
+                'conditions' => array_merge(
+                    array('Galaxy.uuid' => $galaxy['Galaxy']['uuid']),
+                    $this->buildConditions($user)
+                )
             ]);
         } else {
             $errors[] = __('UUID not provided');
