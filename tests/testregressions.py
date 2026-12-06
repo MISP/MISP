@@ -7387,5 +7387,117 @@ class EventEditBodyMustNameTheEvent(unittest.TestCase):
         self._control(lambda event: None)
 
 
+class GalaxyElementDeleteSelectionScope(unittest.TestCase):
+    """galaxy_elements/deleteSelection deletes only elements of clusters the caller may edit:
+    a nested id list is refused with a 400 and deletes nothing, and a flat list removes the
+    caller's own elements only.
+
+    The first posted entry was authorised and the whole entry was then handed to delete(), so
+    a nested list [[own, other, other]] also removed another organisation's elements.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            use_setting(cls, 'MISP.enable_themes', True)
+            role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxy = galaxies[0]
+            cls.galaxy_id = int((galaxy['Galaxy'] if 'Galaxy' in galaxy else galaxy)['id'])
+            cls.org_a = make_org(cls.admin, 'regression element scope org')
+            cls.created_orgs.append(cls.org_a)
+            cls.org_b = make_org(cls.admin, 'regression element scope org')
+            cls.created_orgs.append(cls.org_b)
+            cls.user_a = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users.append(cls.user_a)
+            cls.user_b = make_user(cls.admin, cls.org_b.id, role)
+            cls.created_users.append(cls.user_b)
+            cls.caller = PyMISP(url, cls.user_a.authkey)
+            cls.other = PyMISP(url, cls.user_b.authkey)
+            cls.own_ids = cls._new_cluster(cls.caller, 2)
+            cls.foreign_ids = cls._new_cluster(cls.other, 3)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _new_cluster(cls, api, count):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        elements = [{'key': 'regression', 'value': 'element %s' % random()} for _ in range(count)]
+        response = api._prepare_request(
+            'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+            data={'GalaxyCluster': {'uuid': cluster_uuid, 'value': 'element scope %s' % random(),
+                                    'description': 'regression', 'distribution': 0,
+                                    'elements': json.dumps(elements)}})
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        cls.cluster_ids.append(int(stored['id']))
+        ids = sorted(int(e['id']) for e in stored['GalaxyElement'])
+        assert len(ids) == count, 'unexpected element count: %s' % ids
+        return ids
+
+    @classmethod
+    def _stored(cls, cluster_ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cluster_ref)
+        assert response.status_code == 200, response.text[:200]
+        return response.json()['GalaxyCluster']
+
+    @classmethod
+    def _existing(cls):
+        found = set()
+        for cluster_id in cls.cluster_ids:
+            found.update(int(e['id']) for e in cls._stored(cluster_id)['GalaxyElement'])
+        return found
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _delete(self, ids):
+        return self.caller._prepare_request(
+            'POST', 'galaxy_elements/deleteSelection', data={'GalaxyElement': {'id': ids}})
+
+    def _assert_all_present(self):
+        every = set(self.own_ids) | set(self.foreign_ids)
+        self.assertEqual(every, self._existing() & every, 'an element was deleted')
+
+    def test_nested_list_is_refused(self):
+        # own_ids[0] is created before every foreign element, so it has the lowest id
+        nested = [[self.own_ids[0]] + self.foreign_ids[:2]]
+        self.assertLess(self.own_ids[0], min(self.foreign_ids))
+        response = self._delete(nested)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_all_present()
+
+    def test_nested_list_as_json_string_is_refused(self):
+        nested = json.dumps([[self.own_ids[0]] + self.foreign_ids[:2]])
+        response = self._delete(nested)
+        self.assertEqual(400, response.status_code, response.text[:300])
+        self._assert_all_present()
+
+    def test_zz_flat_list_deletes_only_own_elements(self):
+        response = self._delete([self.foreign_ids[0], self.own_ids[1]])
+        self.assertEqual(200, response.status_code, response.text[:300])
+        remaining = self._existing()
+        self.assertNotIn(self.own_ids[1], remaining)
+        self.assertEqual(set(self.foreign_ids), remaining & set(self.foreign_ids))
+        self.assertIn(self.own_ids[0], remaining)
+
+
 if __name__ == '__main__':
     unittest.main()
