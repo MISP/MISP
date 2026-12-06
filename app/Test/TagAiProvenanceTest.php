@@ -88,6 +88,7 @@ if (!class_exists('ClassRegistry', false)) {
 }
 
 require_once __DIR__ . '/../Model/Module.php';
+require_once __DIR__ . '/../Lib/Tools/ComplexQueryTool.php';
 require_once __DIR__ . '/../Model/Tag.php';
 
 /**
