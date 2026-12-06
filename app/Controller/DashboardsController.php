@@ -1201,15 +1201,6 @@ class DashboardsController extends AppController
             'position'         => array('x' => $x, 'y' => $y, 'w' => $w, 'h' => $h),
         );
 
-        // Cake's themed view resolver picks Themed/<Theme>/Elements/
-        // dashboard/widget/wrapper.ctp when a theme is active, falls
-        // back to the default Elements/dashboard/widget/wrapper.ctp
-        // otherwise. AppController::beforeFilter sets $this->theme
-        // for non-REST requests; our XHR is not REST (sends Accept:
-        // text/html, no auth-key) so the active theme propagates here
-        // without extra wiring. The render_wrapper.ctp view file just
-        // dispatches to the themed-resolved element — mirrors
-        // render_widget.ctp's structure.
         $this->layout = false;
         $this->set('widget', $widgetData);
         $this->render('render_wrapper');

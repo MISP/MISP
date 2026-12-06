@@ -1,10 +1,8 @@
 <?php
 /**
- * Overmind themed override of Layouts/dashboard.ctp (DD-08).
+ * The dashboard layout (DD-08).
  *
- * Cake's Themed resolver picks this file when $this->theme is set
- * to 'Overmind' and the controller asks for $this->layout =
- * 'dashboard'. It mirrors Overmind's default.ctp BS5 chrome path —
+ * It mirrors default.ctp's BS5 chrome path —
  * navbar.ctp (Bootstrap-5 dark navbar) + footerBS5 + mainOvermind
  * CSS + mispOvermind JS — but takes that path unconditionally,
  * skipping the OvermindPages registry check Overmind's default.ctp
@@ -69,10 +67,7 @@ $useRail = $bootstrapTheme['navbar'] === 'rail';
             // above. Used by StatGrid's misp-icon glyphs (AD-21).
             ['misp-iconify'],
             // Loaded last so its rules win where they overlap with
-            // dashboard.default.css. Cake's Helper::webroot() is
-            // theme-aware and resolves this against
-            // app/View/Themed/Overmind/webroot/css/dashboard/overmind.css
-            // → /theme/Overmind/css/dashboard/overmind.css.
+            // dashboard.default.css.
             ['dashboard/overmind', ['preload' => true]],
             ['print', ['media' => 'print']],
             empty($sidePanels) ? null : ['side-panel', ['preload' => true]],
@@ -106,7 +101,7 @@ $useRail = $bootstrapTheme['navbar'] === 'rail';
         <header>
             <?php
                 // BS5 Overmind navbar — same build pattern as
-                // Themed/Overmind/Layouts/default.ctp's BS5 branch.
+                // Layouts/default.ctp's BS5 branch.
                 $context = [
                     'me' => $me,
                     'baseurl' => $baseurl,

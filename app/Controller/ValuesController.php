@@ -1,6 +1,5 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('ValueLean', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -37,13 +36,6 @@ class ValuesController extends AppController
 
     // The dictionary API's model; the panels load their own as they land.
     public $uses = array('AttributeValue');
-
-    /**
-     * Where every element this controller renders lives, and the only
-     * place any of them lives: `View/Themed/Overmind/Elements/Values`.
-     * There is no unthemed fallback to fall back to.
-     */
-    const THEME = 'Overmind';
 
     const LIMIT = 60;
 
@@ -190,27 +182,6 @@ class ValuesController extends AppController
             . ' %s representation.',
             strtoupper($extension)
         ));
-    }
-
-    /**
-     * Render under the theme the panels live in, whoever is asking.
-     *
-     * `AppController` sets a theme only for a non-REST request, so a
-     * REST call reaches `render()` with none, and every panel would
-     * throw `MissingViewException`. This page has one implementation
-     * and it is under `Overmind`, so naming it here is a statement of
-     * where the files are rather than a preference overriding the
-     * reader's.
-     *
-     * @return void
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'Values')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**

@@ -126,8 +126,6 @@ class AppController extends Controller
 
     public function beforeFilter()
     {
-        // First, so that error pages thrown from here on find their templates
-        $this->theme = MispTheme::DEFAULT_THEME;
         if (Configure::read('MISP.system_setting_db')) {
             App::uses('SystemSetting', 'Model');
             SystemSetting::setGlobalSetting();
@@ -335,7 +333,6 @@ class AppController extends Controller
         }
 
         if (!$this->_isRest()) {
-            $this->viewClass = 'Theme';
             $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
         }
 
@@ -2605,7 +2602,7 @@ class AppController extends Controller
     protected function _renderRailCard(array $card)
     {
         if ($this->_isRest()) {
-            throw new NotFoundException(__('Rail cards are only drawn by the Overmind theme.'));
+            throw new NotFoundException(__('Rail cards are only drawn in the web interface.'));
         }
         $this->layout = false;
         $this->set('card', $card);

@@ -1,29 +1,8 @@
 <?php
 /**
- * Overmind theme override for the widget wrapper (PRD §8.3 Level 3).
- *
- * The default wrapper is `app/View/Elements/dashboard/widget/
- * wrapper.ctp` — Cake's Themed resolver picks this file instead when
- * `$this->theme = 'Overmind'`. Demonstrates that a heavy theme can
- * change *markup* (class names, element types, ordering, inner
- * structure) without breaking dashboard JS, because every
- * `data-misp-*` / `data-widget-*` / `data-drag-handle` /
- * `data-resize-handle` / `data-position-*` attribute is preserved.
- *
- * Visible differences from the default wrapper:
- *   - Outer element is a BS5-style `<div class="card">` (not <article>)
- *   - Title bar uses `.card-header` + flex utilities
- *   - Body uses `.card-body`
- *
- * The styling for these classes ships at
- * `Themed/Overmind/webroot/css/dashboard/overmind.css`, loaded by
- * `Themed/Overmind/Layouts/dashboard.ctp` via the standard css
- * array entry `'dashboard/overmind'`. Cake's `Helper::webroot()`
- * is theme-aware: when `$this->theme === 'Overmind'`, it falls
- * back to `App::themePath('Overmind')/webroot/<path>` and emits a
- * `/theme/Overmind/<path>` URL. No dot-prefix needed (the
- * `Theme.path` dot-notation would be interpreted as a plugin
- * namespace by `pluginSplit` and produce a 404).
+ * Dashboard JS relies on every `data-misp-*`, `data-widget-*`,
+ * `data-drag-handle`, `data-resize-handle` and `data-position-*`
+ * attribute below. Styled by `css/dashboard/overmind.css`.
  */
 ?>
 <div class="card misp-widget--overmind"

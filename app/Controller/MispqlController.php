@@ -1,6 +1,5 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 require_once APP . 'Lib/Tools/MispQL/MispQLRunner.php';
 require_once APP . 'Lib/Tools/MispQL/MispQLCakeBackend.php';
 require_once APP . 'Lib/Tools/MispQL/MispQLHistory.php';
@@ -13,8 +12,6 @@ require_once APP . 'Lib/Tools/MispQL/MispQLLanguagePack.php';
  */
 class MispqlController extends AppController
 {
-    const THEME = 'Overmind';
-
     public $uses = [];
 
     public $components = ['RequestHandler'];
@@ -23,18 +20,6 @@ class MispqlController extends AppController
     {
         parent::beforeFilter();
         $this->_csrfTokenHeaderOnly(['explain', 'run']);
-    }
-
-    /**
-     * The console exists only under Overmind, whichever theme the user has.
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'Mispql')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     public function index()

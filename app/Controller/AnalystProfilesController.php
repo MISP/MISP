@@ -1,6 +1,5 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 App::uses('ModuleCredentials', 'Tools/AnalystProfile');
@@ -61,9 +60,6 @@ class AnalystProfilesController extends AppController
 
     public $uses = array('AnalystProfile');
 
-    /** Where these views and elements live. */
-    const THEME = 'Overmind';
-
     /** The most values an analyst may pin to the simulator (§2.2). */
     const COMPARISON_LIMIT = 8;
 
@@ -121,25 +117,6 @@ class AnalystProfilesController extends AppController
          * token cross-origin, never on its being fresh.
          */
         $this->Security->csrfUseOnce = false;
-    }
-
-    /**
-     * Render under the theme these pages live in, whoever is asking.
-     *
-     * They have one implementation and it is under `Overmind`, so
-     * naming it here says where the files are rather than overriding
-     * anybody's preference. A reader whose own theme carries the
-     * directory keeps it.
-     *
-     * @return void
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'AnalystProfiles')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**

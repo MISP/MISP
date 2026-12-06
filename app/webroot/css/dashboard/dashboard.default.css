@@ -12,12 +12,6 @@
  *   Level 2 — additionally register a named ECharts theme JSON for
  *             finer chart-palette control.
  *
- *   Level 3 — override individual .ctp files under
- *             View/Themed/<Name>/Elements/dashboard/...
- *
- *   Level 4 — supply parallel framework-version generic primitives
- *             (BS5, etc.) under View/Themed/<Name>/Elements/dashboard/generic/.
- *
  * Token names are a stable contract; bumps go through deprecation
  * notice. Dashboard JS reads a few of them (--misp-dash-accent etc.)
  * via getComputedStyle to drive ECharts theme registration at boot.

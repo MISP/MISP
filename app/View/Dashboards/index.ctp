@@ -235,11 +235,6 @@ $baseurl = Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')
         // or a user who explicitly cleared their dashboard.
         echo $this->element('dashboard/empty_state');
     } else {
-        // Each widget renders through the wrapper element so themes
-        // can surgically override it (PRD §8.3 Level 3). Cake's Themed
-        // resolver picks app/View/Themed/<active>/Elements/dashboard/
-        // widget/wrapper.ctp when $this->theme is set; otherwise the
-        // default element under app/View/Elements/ wins.
         foreach ($widgets as $w) {
             echo $this->element('dashboard/widget/wrapper', array('widget' => $w));
         }

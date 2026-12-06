@@ -1,10 +1,5 @@
 /*
- * Overmind theme — minimal dashboard overlay (Phase 0.3 demo).
- *
- * Self-contained CSS that styles the overridden Overmind widget
- * wrapper (`Themed/Overmind/Elements/dashboard/widget/wrapper.ctp`).
- * In production this kind of overlay would join the Overmind theme's
- * existing CSS chain.
+ * Dashboard widget wrapper (`Elements/dashboard/widget/wrapper.ctp`).
  */
 
 /* ============================================================

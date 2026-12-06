@@ -24,7 +24,7 @@ App::uses('Validation', 'Utility');
  * arrange that when it lands, one file changes. Verification is a grep:
  * those two column names must not appear in ValueIntelligence.php, in
  * app/Lib/Tools/Value*.php, in ValuesController.php or under
- * app/View/Themed/Overmind/Elements/Values/.
+ * app/View/Elements/Values/.
  *
  * Identity is the value, not the pair `(type, value)`. A composite
  * attribute therefore contributes two identities, which is the reading
