@@ -43,6 +43,7 @@
 .gce-empty i,
 .gcr-empty i,
 .gcj-empty i { font-size: 1.4rem; opacity: .45; }
+.gce-empty .btn i { font-size: inherit; opacity: 1; }
 
 /* Linked to from the indexes and the rail: clear of the sticky tab strip */
 #cluster-relations,

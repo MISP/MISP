@@ -25,21 +25,23 @@ $railCards = $railCards ?? [];
 
 $canEdit = empty($data['default']) && (!empty($isSiteAdmin)
     || (!empty($me['Role']['perm_galaxy_editor']) && $data['org_id'] == $me['org_id']));
+$this->set('canEditElements', $canEdit);
 if ($canEdit) {
     $this->set('headerActions', [
         [
             'type' => 'modal',
-            'label' => __("Add JSON as cluster's elements"),
-            'icon' => 'plus',
-            'url' => $baseurl . '/galaxy_elements/flattenJson/' . (int)$data['id'],
+            'label' => __('Edit elements'),
+            'icon' => 'list-ul',
+            'url' => $baseurl . '/galaxy_elements/edit/' . (int)$data['id'],
+            'size' => 'lg',
         ],
     ]);
 }
 
 // The Assessment card is drawn as on the event view.
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['event-overview', 'galaxy-cluster-view'],
-    'js' => ['event-overview', 'galaxy-cluster-view'],
+    'css' => array_merge(['event-overview', 'galaxy-cluster-view'], $canEdit ? ['galaxy-element-editor'] : []),
+    'js' => array_merge(['event-overview', 'galaxy-cluster-view'], $canEdit ? ['galaxy-element-editor'] : []),
 ]);
 
 if (!empty($matrixReach)) {

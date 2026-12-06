@@ -8,6 +8,7 @@
 App::uses('GalaxyClusterRailCards', 'Tools/RailCards');
 
 $elements = $data['GalaxyElement'] ?? [];
+$editUrl = empty($canEditElements) ? null : $baseurl . '/galaxy_elements/edit/' . (int)$data['id'];
 $palette = $this->GalaxyColour->palette($data['Galaxy']['name'] ?? $data['Galaxy']['type'] ?? '');
 
 $byKey = [];
@@ -121,6 +122,12 @@ $valueHtml = function ($value) use ($isUrl, $link) {
                        aria-label="<?= h(__('Filter keys and values')) ?>" autocomplete="off">
             </label>
         <?php endif; ?>
+        <?php if ($editUrl !== null): ?>
+            <button type="button" class="btn btn-sm btn-outline-secondary gce-json" title="<?= h(__('Add, change or remove elements')) ?>"
+                    onclick="openModal(<?= h(json_encode($editUrl)) ?>, 'lg');">
+                <i class="fas fa-pen me-1" aria-hidden="true"></i><?= __('Edit') ?>
+            </button>
+        <?php endif; ?>
         <a href="#tab-json" class="btn btn-sm btn-outline-primary gce-json" title="<?= h(__('The elements as a JSON document')) ?>">
             <i class="fas fa-code me-1" aria-hidden="true"></i><?= __('JSON') ?>
         </a>
@@ -130,6 +137,11 @@ $valueHtml = function ($value) use ($isUrl, $link) {
         <div class="gce-empty">
             <i class="fas fa-list-ul" aria-hidden="true"></i>
             <span><?= __('This cluster has no element.') ?></span>
+            <?php if ($editUrl !== null): ?>
+                <button type="button" class="btn btn-sm btn-outline-primary mt-1" onclick="openModal(<?= h(json_encode($editUrl)) ?>, 'lg');">
+                    <i class="fas fa-plus me-1" aria-hidden="true"></i><?= __('Add elements') ?>
+                </button>
+            <?php endif; ?>
         </div>
     <?php else: ?>
         <div class="gce-body">

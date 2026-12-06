@@ -1,11 +1,15 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('GalaxyElementInput', 'Tools');
+App::uses('GalaxyClusterRailCards', 'Tools/RailCards');
 
 /**
  * @property GalaxyElement $GalaxyElement
  */
 class GalaxyElementsController extends AppController
 {
+    const MAX_KEY_SUGGESTIONS = 200;
+
     public $components = array('Session', 'RequestHandler');
 
     public $paginate = array(
@@ -16,6 +20,138 @@ class GalaxyElementsController extends AppController
                 'GalaxyElement.key' => 'ASC'
             )
     );
+
+    public function beforeFilter()
+    {
+        parent::beforeFilter();
+        // The element editors post a body built in the browser, so there is no
+        // field hash to check; CSRF is still enforced through X-CSRF-Token.
+        $this->_csrfTokenHeaderOnly(['flattenJson', 'edit']);
+    }
+
+    /**
+     * Every element of a cluster at once. GET opens the editor (or, over the
+     * API, lists them); a POST of {"GalaxyElement": [{"key": …, "value": …}]}
+     * replaces the whole set and leaves the cluster unpublished.
+     *
+     * @param int $clusterId
+     */
+    public function edit($clusterId)
+    {
+        $user = $this->Auth->user();
+        $cluster = $this->GalaxyElement->GalaxyCluster->fetchIfAuthorized($user, $clusterId, ['edit'], true, false);
+        if (!empty($cluster['GalaxyCluster']['default'])) {
+            throw new MethodNotAllowedException(__('Default galaxy clusters cannot be edited.'));
+        }
+        $clusterId = (int)$cluster['GalaxyCluster']['id'];
+
+        if ($this->request->is('post') || $this->request->is('put')) {
+            $data = $this->request->data;
+            if (is_array($data) && array_key_exists('GalaxyElement', $data)) {
+                $posted = $data['GalaxyElement'];
+            } elseif (is_array($data) && !empty($data) && array_keys($data) === range(0, count($data) - 1)) {
+                $posted = $data;
+            } else {
+                // An empty body must not read as "clear every element"
+                $message = __('Post the elements as {"GalaxyElement": [{"key": …, "value": …}]}.');
+                return $this->RestResponse->saveFailResponse('GalaxyElement', 'edit', $clusterId, $message, false);
+            }
+            list($elements, $errors) = GalaxyElementInput::normalise($posted);
+            if (empty($errors)) {
+                $errors = $this->_replaceElements($user, $cluster, $elements);
+            }
+            if (!empty($errors)) {
+                return $this->RestResponse->saveFailResponse('GalaxyElement', 'edit', $clusterId, implode(' ', $errors), false);
+            }
+            $message = __n('%s element saved.', '%s elements saved.', count($elements), count($elements));
+            return $this->RestResponse->saveSuccessResponse('GalaxyElement', 'edit', $clusterId, false, $message);
+        }
+
+        $elements = $this->GalaxyElement->find('all', [
+            'recursive' => -1,
+            'conditions' => ['GalaxyElement.galaxy_cluster_id' => $clusterId],
+            'fields' => ['GalaxyElement.key', 'GalaxyElement.value'],
+            'order' => ['GalaxyElement.id' => 'ASC'],
+        ]);
+        $elements = array_map(function ($element) {
+            return [
+                'key' => (string)$element['GalaxyElement']['key'],
+                'value' => (string)$element['GalaxyElement']['value'],
+            ];
+        }, $elements);
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData(['GalaxyElement' => $elements], $this->response->type());
+        }
+
+        $galaxyId = $cluster['GalaxyCluster']['galaxy_id'];
+        $summaries = $this->GalaxyElement->keySummaries($user, $galaxyId);
+        uksort($summaries, function ($a, $b) use ($summaries) {
+            return [$summaries[$b]['clusters'], (string)$a] <=> [$summaries[$a]['clusters'], (string)$b];
+        });
+        $keySuggestions = [];
+        foreach (array_slice($summaries, 0, self::MAX_KEY_SUGGESTIONS, true) as $key => $summary) {
+            $keySuggestions[] = ['key' => (string)$key, 'clusters' => $summary['clusters']];
+        }
+        $valueSuggestions = [];
+        foreach ($this->GalaxyElement->filterFacets($user, $galaxyId, $summaries) as $key => $facet) {
+            $valueSuggestions[(string)$key] = $facet['values'];
+        }
+        $keyLabels = [];
+        foreach (array_merge(array_column($elements, 'key'), array_column($keySuggestions, 'key')) as $key) {
+            $label = GalaxyClusterRailCards::keyLabel($key);
+            if (strcasecmp($label, $key) !== 0) {
+                $keyLabels[$key] = $label;
+            }
+        }
+
+        $galaxy = $this->GalaxyElement->GalaxyCluster->Galaxy->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Galaxy.id' => $galaxyId],
+            'fields' => ['Galaxy.name', 'Galaxy.type'],
+        ]);
+        $this->set('cluster', $cluster['GalaxyCluster']);
+        $this->set('galaxy', $galaxy['Galaxy'] ?? []);
+        $this->set('editorData', [
+            'elements' => $elements,
+            'keySuggestions' => $keySuggestions,
+            'valueSuggestions' => $valueSuggestions,
+            'keyLabels' => $keyLabels,
+        ]);
+        if ($this->request->is('ajax')) {
+            $this->layout = false;
+        }
+    }
+
+    /**
+     * @param array $user
+     * @param array $cluster as fetchIfAuthorized() returns it
+     * @param array $elements normalised ['key' =>, 'value' =>] rows
+     * @return string[] errors, empty on success
+     */
+    private function _replaceElements(array $user, array $cluster, array $elements)
+    {
+        $cluster['GalaxyCluster']['GalaxyElement'] = $elements;
+        $cluster['GalaxyCluster']['published'] = false;
+        unset($cluster['GalaxyCluster']['GalaxyClusterRelation']);
+        $dataSource = $this->GalaxyElement->getDataSource();
+        $dataSource->begin();
+        try {
+            $errors = $this->GalaxyElement->GalaxyCluster->editCluster($user, $cluster, ['version', 'published']);
+        } catch (Exception $e) {
+            $dataSource->rollback();
+            throw $e;
+        }
+        if (!empty($errors)) {
+            $dataSource->rollback();
+            $flat = [];
+            array_walk_recursive($errors, function ($error) use (&$flat) {
+                $flat[] = (string)$error;
+            });
+            return $flat;
+        }
+        $dataSource->commit();
+        return [];
+    }
 
     public function index($clusterId)
     {

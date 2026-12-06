@@ -639,6 +639,7 @@ class ACLComponent extends Component
         'galaxyElements' => array(
             'delete' => array('perm_galaxy_editor'),
             'deleteSelection' => array('AND' => ['perm_galaxy_editor', 'theming_enabled']),
+            'edit' => array('perm_galaxy_editor'),
             'flattenJson' => array('perm_galaxy_editor'),
             'index' => array('*'),
         ),

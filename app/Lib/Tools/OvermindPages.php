@@ -45,7 +45,7 @@ class OvermindPages
         ),
         'galaxy_clusters' => array(
             'index', 'view', 'add', 'edit', 'delete',
-            'export_for_misp_galaxy'
+            'export_for_misp_galaxy', 'updateCluster'
         ),
         'galaxy_cluster_relations' => array('index'),
         'objectTemplates' => array('index', 'delete', 'view'),
