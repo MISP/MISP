@@ -511,9 +511,11 @@ class WorkflowsController extends AppController
     /**
      * __massToggle Shared body of the two mass-toggle endpoints.
      *
+     * The ids come as a JSON array in the URL (the multi-select toolbar and
+     * API callers) or in Workflow.id (the confirmation form).
      *
      * @param string $enabled target state, '1' or '0'
-     * @param string $idList JSON array of ids
+     * @param string|null $idList JSON array of ids
      * @param bool $isTrigger toggling triggers rather than action/logic modules
      */
     private function __massToggle($enabled, $idList, $isTrigger)
@@ -522,8 +524,12 @@ class WorkflowsController extends AppController
             throw new MethodNotAllowedException(__('Insufficient privileges'));
         }
         $enabled = !empty($enabled) && $enabled !== '0';
-        $cleanIdList = htmlspecialchars_decode(urldecode((string)$idList));
-        $ids = json_decode($cleanIdList, true);
+        if ($idList !== null && $idList !== '') {
+            $rawIds = htmlspecialchars_decode(urldecode((string)$idList));
+        } else {
+            $rawIds = $this->request->data['Workflow']['id'] ?? '';
+        }
+        $ids = is_array($rawIds) ? $rawIds : json_decode((string)$rawIds, true);
         if (empty($ids) || !is_array($ids)) {
             throw new NotFoundException(__('Invalid IDs provided.'));
         }
@@ -555,7 +561,9 @@ class WorkflowsController extends AppController
         $this->set('itemLabel', $isTrigger ? __('trigger') : __('module'));
         $this->set('itemLabelPlural', $isTrigger ? __('triggers') : __('modules'));
         $this->set('idArray', $ids);
-        $this->set('url', '/workflows/' . $endpoint . '/' . ($enabled ? '1' : '0') . '/' . urlencode($cleanIdList));
+        // A JSON list in the POST URL is black-holed, see _massActionIdList().
+        $this->request->data['Workflow']['id'] = JsonTool::encode($ids);
+        $this->set('url', '/workflows/' . $endpoint . '/' . ($enabled ? '1' : '0'));
         $this->render('ajax/massToggleConfirmationForm');
     }
 
