@@ -629,7 +629,7 @@ class User extends AppModel
             return true;
         } catch (Exception $e) {
             if ($e->getPrevious()) {
-                return $e->getMessage() . ": " . $e->getPrevious()->getMessage();
+                return $e->getMessage() . " " . $e->getPrevious()->getMessage();
             }
 
             return $e->getMessage();
