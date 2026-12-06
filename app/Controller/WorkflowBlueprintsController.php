@@ -50,14 +50,12 @@ class WorkflowBlueprintsController extends AppController
         }
         $this->set('fromEditor', !empty($fromEditor));
         $this->set('menuData', ['menuList' => 'workflowBlueprints', 'menuItem' => 'add']);
-        if ($this->theme === "Overmind") {
-            if (!empty($fromEditor)) {
-                // The workflow editor stays on the classic UI and its modals
-                $this->theme = 'Default';
-            } else {
-                $this->layout = false;
-                $this->render('add');
-            }
+        if (!empty($fromEditor)) {
+            // The workflow editor stays on the classic UI and its modals
+            $this->theme = 'Default';
+        } else {
+            $this->layout = false;
+            $this->render('add');
         }
     }
 
@@ -76,12 +74,10 @@ class WorkflowBlueprintsController extends AppController
         $this->request->data['WorkflowBlueprint']['data'] = JsonTool::encode($this->data['WorkflowBlueprint']['data']);
         $this->set('menuData', ['menuList' => 'workflowBlueprints', 'menuItem' => 'edit']);
         $this->set('id', $id);
-        if ($this->theme === "Overmind") {
-            if (!empty($fromEditor)) {
-                $this->theme = 'Default';
-            } else {
-                $this->layout = false;
-            }
+        if (!empty($fromEditor)) {
+            $this->theme = 'Default';
+        } else {
+            $this->layout = false;
         }
         $this->render('add');
     }
@@ -148,7 +144,7 @@ class WorkflowBlueprintsController extends AppController
             $this->add();
             return;
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }

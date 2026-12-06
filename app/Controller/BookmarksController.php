@@ -87,7 +87,7 @@ class BookmarksController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('menuData', ['menuList' => 'bookmarks', 'menuItem' => 'add']);
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->layout = false;
             $this->render('add');
         }
@@ -113,7 +113,7 @@ class BookmarksController extends AppController
         }
         $this->set('menuData', ['menuList' => 'bookmarks', 'menuItem' => 'edit']);
         $this->set('id', $id);
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('add');
@@ -125,7 +125,7 @@ class BookmarksController extends AppController
      */
     public function panel()
     {
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             throw new NotFoundException(__('Invalid action.'));
         }
         $user = $this->Auth->user();
@@ -205,15 +205,13 @@ class BookmarksController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $user = $this->Auth->user();
-            $railCards = new BookmarkRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->audience($this->viewVars['data']),
-                $railCards->others($user, $this->viewVars['data'], $this->viewVars['bookmarks'] ?? []),
-            ]));
-            $this->set('mayModify', $this->Bookmark->mayModify($user, (int)$id));
-        }
+        $user = $this->Auth->user();
+        $railCards = new BookmarkRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->audience($this->viewVars['data']),
+            $railCards->others($user, $this->viewVars['data'], $this->viewVars['bookmarks'] ?? []),
+        ]));
+        $this->set('mayModify', $this->Bookmark->mayModify($user, (int)$id));
         $this->set('id', $id);
         $this->set('menuData', ['menuList' => 'bookmarks', 'menuItem' => 'view']);
     }
