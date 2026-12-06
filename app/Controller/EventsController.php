@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('CakeNumber', 'Utility');
 App::uses('Xml', 'Utility');
 App::uses('GalaxyColour', 'Tools');
 App::uses('ExtensionEventColour', 'Tools');
@@ -93,6 +94,24 @@ class EventsController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
+
+        if (
+            $this->request->action === 'importModule'
+            && $this->request->is('post')
+            && empty($this->request->data)
+            && stripos((string)$this->request->contentType(), 'multipart/form-data') === 0
+        ) {
+            // PHP discards the entire form when the body exceeds post_max_size.
+            // Report the size failure before Cake checks for the discarded token.
+            $postLimit = trim((string)ini_get('post_max_size'));
+            $maxBytes = CakeNumber::fromReadableSize($postLimit, 0);
+            if ($maxBytes > 0 && (int)env('CONTENT_LENGTH') > $maxBytes) {
+                throw new HttpException(
+                    __('The upload exceeds the PHP request size limit of %s (post_max_size).', $postLimit),
+                    413
+                );
+            }
+        }
 
         $this->Security->unlockedActions[] = 'viewEventAttributes';
         // Posted by hand-built AJAX (the UiBeta publish toggle, the collections

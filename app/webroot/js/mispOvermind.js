@@ -898,10 +898,6 @@ function openModalPostChained(url, body, size = 'xl') {
                 body: body,
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             });
-            if (response.status === 413) {
-                showToast(el.dataset.postTooLarge, 'danger');
-                return;
-            }
             html = await response.text();
         } catch {
             showToast(el.dataset.postNetworkError, 'danger');
@@ -914,7 +910,10 @@ function openModalPostChained(url, body, size = 'xl') {
             template.innerHTML = html;
             const error = template.content.querySelector('.misp-error-container');
             if (!error) {
-                showToast(el.dataset.postHttpError.replace('%s', response.status), 'danger');
+                const message = response.status === 413
+                    ? el.dataset.postTooLarge
+                    : el.dataset.postHttpError.replace('%s', response.status);
+                showToast(message, 'danger');
                 return;
             }
             html = error.outerHTML;
