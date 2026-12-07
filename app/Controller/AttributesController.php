@@ -3567,6 +3567,7 @@ class AttributesController extends AppController
             'conditions' => $this->__idToConditions($id),
             'contain' => [
                 'Event',
+                'Object',
                 'AttributeTag' => [
                     'Tag'   => ['order' => false],
                     'order' => false,
