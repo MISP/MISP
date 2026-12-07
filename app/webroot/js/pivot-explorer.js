@@ -1001,6 +1001,34 @@
             };
         }
 
+        // The S drawing at rest, scaled up. Only the drawing grows: the layout
+        // spacing (LAYOUT_SIZE), the chip threshold and the label's type size
+        // stay where they were.
+        var REST_SCALE = 1.5;
+
+        // A custom shape's path is drawn at its own coordinates, not from
+        // `size`, so it is scaled here. An arc's rotation and flags stay as is.
+        function scalePath(d, k) {
+            return d.replace(/([a-z])([^a-z]*)/gi, function (_, cmd, args) {
+                var nums = args.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || [];
+                var arc = cmd.toLowerCase() === 'a';
+                return cmd + nums.map(function (n, i) {
+                    return arc && i % 7 >= 2 && i % 7 <= 4 ? n : +(n * k).toFixed(3);
+                }).join(' ');
+            });
+        }
+
+        function scaledRest(style) {
+            if (REST_SCALE === 1 || typeof style.size !== 'number') return style;
+            var out = Object.assign({}, style, { size: style.size * REST_SCALE });
+            if (style.shape && typeof style.shape.d === 'string') {
+                out.shape = Object.assign({}, style.shape, { d: scalePath(style.shape.d, REST_SCALE) });
+            }
+            // Pivotick derives a label's type from `size`; held at what it was.
+            if (out.textFontSize === undefined) out.textFontSize = Math.max(12, style.size * 0.45);
+            return out;
+        }
+
         function mispNodeStyles() {
             var N = window.MispPivotNodes;
             var rest = N.options({
@@ -1015,7 +1043,7 @@
             });
             var map = {};
             Object.keys(rest).forEach(function (entity) {
-                map[entity] = Object.assign(withBadges(rest[entity]), {
+                map[entity] = Object.assign(withBadges(scaledRest(rest[entity])), {
                     tiers:      hasChips ? [{ width: CHIP.width, height: CHIP.height,
                                               minRenderedSize: 2 * LAYOUT_SIZE * CHIP_FROM_ZOOM,
                                               style: withBadges(chip[entity]) }] : undefined,
