@@ -3056,10 +3056,12 @@ public function updateJSON()
         $this->request->allowMethod(['post']);
         $this->Server->id = $id;
         if (!$this->Server->exists()) {
-            throw new InvalidArgumentException(__('ID has to be a valid server connection'));
+            throw new NotFoundException(__('Invalid server.'));
         }
         if ($direction !== 'up' && $direction !== 'down') {
-            throw new InvalidArgumentException(__('Invalid direction. Valid options: ', 'up', 'down'));
+            throw new BadRequestException(
+                __('Invalid direction. Valid options: %s', 'up, down')
+            );
         }
         $success = $this->Server->reprioritise($id, $direction);
         if ($success) {

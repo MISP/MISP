@@ -28,7 +28,8 @@ class ServerAdminActionsRequirePostTest extends TestCase
                 }
             }');
         }
-        foreach (['HttpException', 'NotFoundException'] as $class) {
+        $exceptions = ['HttpException', 'NotFoundException', 'BadRequestException'];
+        foreach ($exceptions as $class) {
             if (!class_exists($class, false)) {
                 eval("class $class extends RuntimeException {}");
             }
@@ -415,5 +416,39 @@ class ServerAdminActionsRequirePostTest extends TestCase
         $call = substr($js, $start, strpos($js, '.then(', $start) - $start);
         $this->assertRegExp('/method:\s*\'POST\'/', $call);
         $this->assertStringContainsString("'X-CSRF-Token'", $call);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testChangePriorityRefusesAnUnknownServer(): void
+    {
+        $controller = $this->servers('post', 'changePriority');
+        $controller->Server = new class {
+            public $id;
+            public function exists()
+            {
+                return false;
+            }
+        };
+        $this->expectException(NotFoundException::class);
+        $controller->changePriority(99, 'down');
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testChangePriorityNamesTheValidDirections(): void
+    {
+        $controller = $this->servers('post', 'changePriority');
+        try {
+            $controller->changePriority(5, 'sideways');
+            $this->fail('An invalid direction was accepted');
+        } catch (BadRequestException $e) {
+            $this->assertStringContainsString('up, down', $e->getMessage());
+        }
+        $this->assertSame([], $controller->Server->calls);
     }
 }
