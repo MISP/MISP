@@ -94,6 +94,11 @@ class AnalystDataController extends AppController
                     if ($canSGBeUsed !== true) {
                         throw new MethodNotAllowedException($canSGBeUsed);
                     }
+                    // A sync account's check accepts a SharingGroup uuid next to any id
+                    $analystData[$this->modelSelection] = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                        $currentUser,
+                        $analystData[$this->modelSelection]
+                    );
                 }
                 if ($this->modelSelection === 'Graph') {
                     // Only a fork records what it was forked from
@@ -163,6 +168,11 @@ class AnalystDataController extends AppController
                     if ($canSGBeUsed !== true) {
                         throw new MethodNotAllowedException($canSGBeUsed);
                     }
+                    // A sync account's check accepts a SharingGroup uuid next to any id
+                    $analystData[$this->modelSelection] = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                        $currentUser,
+                        $analystData[$this->modelSelection]
+                    );
                 }
                 $analystData[$this->modelSelection]['modified'] = date('Y-m-d H:i:s');
                 if ($this->modelSelection === 'Graph') {

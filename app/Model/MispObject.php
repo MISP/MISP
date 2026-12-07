@@ -704,6 +704,11 @@ class MispObject extends AppModel
             }
         }
         $object['Object']['event_id'] = $eventId;
+        // A sync account's group check accepts a SharingGroup uuid next to any id
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         if ($breakOnDuplicate) {
             $duplicatedObjectId = null;
             $duplicateObjectUuid = null;
@@ -1854,6 +1859,10 @@ class MispObject extends AppModel
             $object['Object']['distribution'] = $objectToSave['Object']['distribution'];
             if ($object['Object']['distribution'] == 4) {
                 $object['Object']['sharing_group_id'] = $objectToSave['Object']['sharing_group_id'];
+                $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+                    $user,
+                    $object['Object']
+                );
             }
         }
         $time = time();
@@ -2000,6 +2009,11 @@ class MispObject extends AppModel
         if (!isset($object['Object'])) {
             $object = array('Object' => $object);
         }
+        // Event::__captureObjects() checks the group of flat objects only
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         $duplicationCheckCacheKey = null;
         if (!empty($object['Object']['breakOnDuplicate']) || $breakOnDuplicate) {
             $duplicatedObjectId = null;
@@ -2093,13 +2107,15 @@ class MispObject extends AppModel
     {
         $eventId = $event['Event']['id'];
         $object['event_id'] = $eventId;
-        if (isset($object['distribution']) && $object['distribution'] == 4) {
+        $distributionSent = isset($object['distribution']);
+        if ($distributionSent && $object['distribution'] == 4) {
             if (!empty($object['SharingGroup'])) {
                 $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
             } elseif (!empty($object['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $object['sharing_group_id'])) {
-                    unset($object['sharing_group_id']);
-                }
+                $object['sharing_group_id'] = $this->SharingGroup->authorisedIdFromInput(
+                    $user,
+                    $object['sharing_group_id']
+                );
             }
             if (empty($object['sharing_group_id'])) {
                 $object_short = (isset($object['meta-category']) ? $object['meta-category'] : 'N/A') . '/' . (isset($object['name']) ? $object['name'] : 'N/A') . ' ' . (isset($object['uuid']) ? $object['uuid'] : 'N/A');
@@ -2156,8 +2172,19 @@ class MispObject extends AppModel
         $object['uuid'] = $existingObject['Object']['uuid'];
         $object['event_id'] = $eventId;
         unset($object[$this->alias]);
-        if ($object['distribution'] == 4) {
-            $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+        // The stored object's distribution skipped the check above
+        if (!$distributionSent && $object['distribution'] == 4) {
+            $sharingGroupId = empty($object['SharingGroup'])
+                ? $this->SharingGroup->authorisedIdFromInput($user, $object['sharing_group_id'])
+                : $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+            if (empty($sharingGroupId)) {
+                $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,
+                    'Object dropped due to invalid sharing group for Event ' . $eventId . ' failed: ' . $object['name'],
+                    'Full Object: ' . json_encode($object)
+                );
+                return 'Invalid sharing group choice.';
+            }
+            $object['sharing_group_id'] = $sharingGroupId;
         }
         if (!$this->save($object)) {
             $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,

@@ -11563,11 +11563,20 @@ class Event extends AppModel
                         $attribute['comment'] = $default_comment;
                     }
                     $attribute['event_id'] = $id;
+                    // Client data: proposals are always for new attributes,
+                    // attributes stay out of objects and foreign groups.
                     if ($objectType === 'ShadowAttribute') {
                         $attribute['org_id'] = $user['org_id'];
                         $attribute['event_org_id'] = $event['Event']['orgc_id'];
                         $attribute['email'] = $user['email'];
                         $attribute['event_uuid'] = $event['Event']['uuid'];
+                        $attribute['old_id'] = 0;
+                        $attribute['proposal_to_delete'] = 0;
+                    } else {
+                        $attribute['object_id'] = 0;
+                        $attribute['object_relation'] = null;
+                        $attribute = $this->SharingGroup
+                            ->restrictElementToUsableGroup($user, $attribute);
                     }
                     // adhere to the warninglist
                     if ($adhereToWarninglists) {
@@ -15016,7 +15025,7 @@ class Event extends AppModel
             foreach ($event['Galaxy'] as $galaxy) {
                 foreach ($galaxy['GalaxyCluster'] as $cluster) {
                     foreach ($cluster['GalaxyClusterRelation'] as $relation) {
-                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && $relation['TargetCluster']['type'] == $mitre_coa_galaxy_type) {
+                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && ($relation['TargetCluster']['type'] ?? null) == $mitre_coa_galaxy_type) {
                             if (!isset($coa[$relation['TargetCluster']['tag_name']])) {
                                 $coa[$relation['TargetCluster']['tag_name']] = $relation['TargetCluster'];
                                 $coa[$relation['TargetCluster']['tag_name']]['occurrence'] = 0;
