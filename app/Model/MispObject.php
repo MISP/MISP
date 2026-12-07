@@ -527,6 +527,11 @@ class MispObject extends AppModel
             }
         }
         $object['Object']['event_id'] = $eventId;
+        // A sync account's group check accepts a SharingGroup uuid next to any id
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         if ($breakOnDuplicate) {
             $duplicatedObjectId = null;
             $duplicateObjectUuid = null;
@@ -1249,6 +1254,10 @@ class MispObject extends AppModel
             $object['Object']['distribution'] = $objectToSave['Object']['distribution'];
             if ($object['Object']['distribution'] == 4) {
                 $object['Object']['sharing_group_id'] = $objectToSave['Object']['sharing_group_id'];
+                $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+                    $user,
+                    $object['Object']
+                );
             }
         }
         $time = time();
@@ -1377,6 +1386,11 @@ class MispObject extends AppModel
         if (!isset($object['Object'])) {
             $object = array('Object' => $object);
         }
+        // Event::__captureObjects() checks the group of flat objects only
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         $duplicationCheckCacheKey = null;
         if (!empty($object['Object']['breakOnDuplicate']) || $breakOnDuplicate) {
             $duplicatedObjectId = null;

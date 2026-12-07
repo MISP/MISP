@@ -7410,6 +7410,422 @@ class SharingGroupIdMustBeAnInteger(unittest.TestCase):
         self.assertLess(r.status_code, 500)
 
 
+def make_sharing_group(admin: PyMISP, label: str, org) -> dict:
+    """A sharing group of the admin's organisation with org as its only other member."""
+    made = send(admin, 'POST', 'sharingGroups/add', data={
+        'name': '%s %s' % (label, random()), 'releasability': 'regression',
+        'description': 'regression'})
+    group_id = int(made['SharingGroup']['id'])
+    send(admin, 'POST', 'sharingGroups/addOrg/%d/%s' % (group_id, org.id),
+         data={'extend': 0})
+    return send(admin, 'GET', 'sharingGroups/view/%d' % group_id)['SharingGroup']
+
+
+def make_sync_role(admin: PyMISP, label: str, *extra) -> int:
+    """A non-admin sync role that may add and modify its organisation's data."""
+    wanted = ('perm_add', 'perm_modify', 'perm_modify_org', 'perm_sync') + extra
+    body = {'name': '%s %s' % (label, random()), 'permission': 3, 'perm_auth': 1}
+    body.update({perm: 1 for perm in wanted})
+    response = admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+    created = response.json() if response.status_code == 200 else {}
+    created = created.get('Role', created)
+    if created.get('id') and all(int(created.get(p, 0) or 0) for p in wanted):
+        return int(created['id'])
+    if created.get('id'):
+        admin._prepare_request('POST', 'admin/roles/delete/%s' % created['id'])
+    raise unittest.SkipTest('could not create a sync role with %s' % ', '.join(wanted))
+
+
+def require_group_visibility(connector: PyMISP, usable: dict, foreign: dict):
+    """The premise of a group test: the user sees the usable group and not the foreign one."""
+    for group, expected in ((usable, True), (foreign, False)):
+        seen = send(connector, 'GET', 'sharingGroups/view/%s' % group['id'],
+                    check_errors=False)
+        if (isinstance(seen, dict) and 'SharingGroup' in seen) != expected:
+            raise Exception('test user %s sharing group %s' % (
+                'cannot see' if expected else 'can see', group['name']))
+
+
+def drop_event_blocklist_entries(admin: PyMISP, uuids):
+    """Deleting an event blocklists its uuid; a test's own events leave no entry behind."""
+    for row in send(admin, 'GET', 'eventBlocklists/index', check_errors=False) or []:
+        row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+        if row.get('event_uuid') in uuids:
+            send(admin, 'POST', 'eventBlocklists/delete/%s' % row['id'], check_errors=False)
+
+
+class NestedObjectSharingGroupIsChecked(unittest.TestCase):
+    """Objects were stored in sharing groups their saver may not use.
+
+    Event import checked the sharing group of flat objects only, so an object wrapped in its
+    own Object block (events/add, events/add_misp_export) was stored in any group it named.
+    A sync account's objects/add and objects/edit were checked on the uuid of a SharingGroup
+    block while the sharing_group_id sent next to it was stored.
+    """
+
+    TEMPLATE = 'domain-ip'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_roles = []
+        cls.group_ids = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_modify')
+            cls.created_roles.append(make_sync_role(cls.admin, 'regression nested object sync'))
+            cls.org_x = make_org(cls.admin, 'regression nested object org X')
+            cls.org_y = make_org(cls.admin, 'regression nested object org Y')
+            cls.created_orgs = [cls.org_x, cls.org_y]
+            member = make_user(cls.admin, cls.org_x.id, role)
+            sync = make_user(cls.admin, cls.org_x.id, cls.created_roles[0])
+            cls.created_users = [member, sync]
+            cls.member = PyMISP(url, member.authkey)
+            cls.member.global_pythonify = False
+            cls.sync = PyMISP(url, sync.authkey)
+            cls.sync.global_pythonify = False
+            cls.usable = make_sharing_group(cls.admin, 'regression nested object usable',
+                                            cls.org_x)
+            cls.group_ids.append(int(cls.usable['id']))
+            cls.foreign = make_sharing_group(cls.admin, 'regression nested object foreign',
+                                             cls.org_y)
+            cls.group_ids.append(int(cls.foreign['id']))
+            for connector in (cls.member, cls.sync):
+                require_group_visibility(connector, cls.usable, cls.foreign)
+            templates = [t['ObjectTemplate'] for t in send(cls.admin, 'GET',
+                                                           'objectTemplates/index')
+                         if t['ObjectTemplate']['name'] == cls.TEMPLATE]
+            if not templates:
+                raise unittest.SkipTest('no %s object template on this instance' % cls.TEMPLATE)
+            cls.template = templates[0]
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        drop_event_blocklist_entries(cls.admin, getattr(cls, 'event_uuids', []))
+        for group_id in getattr(cls, 'group_ids', []):
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % group_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for role_id in getattr(cls, 'created_roles', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+
+    def _object(self, sharing_group_id=None, **extra):
+        obj = {'name': self.TEMPLATE,
+               'meta-category': self.template.get('meta-category', 'network'),
+               'description': self.template.get('description', 'regression'),
+               'template_uuid': self.template['uuid'],
+               'template_version': self.template['version'],
+               'uuid': str(uuidlib.uuid4()), 'distribution': 4,
+               'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                              'object_relation': 'domain', 'distribution': 5,
+                              'value': 'regression-%s.example.com' % random()}]}
+        if sharing_group_id is not None:
+            obj['sharing_group_id'] = sharing_group_id
+        obj.update(extra)
+        return obj
+
+    def _block(self, group):
+        """A SharingGroup block naming a group as it is stored, so capturing it changes nothing."""
+        return {'uuid': group['uuid'], 'name': group['name'], 'modified': group['modified']}
+
+    def _track(self, event):
+        if event.get('id'):
+            self.event_ids.append(int(event['id']))
+        if event.get('uuid'):
+            self.event_uuids.append(event['uuid'])
+        return event
+
+    def _add_event(self, connector, **extra):
+        body = {'info': 'regression nested object %s' % random(), 'distribution': 0}
+        body.update(extra)
+        response = send(connector, 'POST', 'events/add', data={'Event': body},
+                        check_errors=False)
+        event = response.get('Event', {}) if isinstance(response, dict) else {}
+        self.assertTrue(event.get('id'), str(response)[:300])
+        return self._track(event)
+
+    def _stored(self, event_id, object_uuid):
+        """(distribution, sharing_group_id, attribute values) of an object as stored."""
+        event = send(self.admin, 'GET', 'events/view/%s' % event_id)['Event']
+        for obj in event.get('Object', []):
+            if obj['uuid'] == object_uuid:
+                return (str(obj['distribution']), str(obj['sharing_group_id']),
+                        [a['value'] for a in obj.get('Attribute', [])])
+        return None
+
+    def assertOrganisationOnly(self, stored, obj):
+        self.assertIsNotNone(stored, 'the object was not stored')
+        self.assertEqual(('0', '0'), stored[:2], 'stored as distribution %s, group %s' %
+                         stored[:2])
+        self.assertEqual([obj['Attribute'][0]['value']], stored[2])
+
+    def assertNotInForeignGroup(self, stored):
+        if stored is not None:
+            self.assertFalse(stored[0] == '4' and stored[1] == str(self.foreign['id']),
+                             'stored in the foreign sharing group')
+
+    def test_event_add_wrapped_object_in_foreign_group_is_organisation_only(self):
+        obj = self._object(self.foreign['id'])
+        event = self._add_event(self.member, Object=[{'Object': obj}])
+        self.assertOrganisationOnly(self._stored(event['id'], obj['uuid']), obj)
+
+    def test_misp_export_wrapped_object_in_foreign_group_is_organisation_only(self):
+        obj = self._object(self.foreign['id'])
+        event = {'uuid': str(uuidlib.uuid4()), 'info': 'regression nested object %s' % random(),
+                 'date': '2026-01-01', 'threat_level_id': '4', 'analysis': '0',
+                 'distribution': '0', 'published': False,
+                 'Orgc': {'uuid': self.org_x.uuid, 'name': self.org_x.name},
+                 'Object': [{'Object': obj}]}
+        self.event_uuids.append(event['uuid'])
+        # The result page has no JSON view, so the answer is judged on what got stored
+        self.member._prepare_request('POST', 'events/add_misp_export', data={
+            'Event': {'filecontent': json.dumps({'Event': event})}})
+        stored = send(self.admin, 'GET', 'events/view/%s' % event['uuid'], check_errors=False)
+        stored = stored.get('Event', {}) if isinstance(stored, dict) else {}
+        self.assertTrue(stored.get('id'), 'the export was not imported')
+        self._track(stored)
+        self.assertOrganisationOnly(self._stored(stored['id'], obj['uuid']), obj)
+
+    def test_wrapped_object_in_usable_group_is_kept(self):
+        obj = self._object(self.usable['id'])
+        event = self._add_event(self.member, Object=[{'Object': obj}])
+        stored = self._stored(event['id'], obj['uuid'])
+        self.assertIsNotNone(stored, 'the object was not stored')
+        self.assertEqual(('4', str(self.usable['id'])), stored[:2])
+
+    def test_flat_object_in_foreign_group_is_organisation_only(self):
+        obj = self._object(self.foreign['id'])
+        event = self._add_event(self.member, Object=[obj])
+        self.assertOrganisationOnly(self._stored(event['id'], obj['uuid']), obj)
+
+    def test_event_edit_wrapped_object_is_not_stored_in_foreign_group(self):
+        event = self._add_event(self.member)
+        wrapped = self._object(self.foreign['id'])
+        flat = self._object(self.usable['id'])
+        send(self.member, 'POST', 'events/edit/%s' % event['id'], check_errors=False,
+             data={'Event': {'info': event['info'],
+                             'Object': [{'Object': wrapped}, flat]}})
+        self.assertIsNotNone(self._stored(event['id'], flat['uuid']),
+                             'the edit did not store its flat object, so it proves nothing')
+        self.assertNotInForeignGroup(self._stored(event['id'], wrapped['uuid']))
+
+    def _sync_objects_add(self, sharing_group_id, block):
+        event = self._add_event(self.sync)
+        obj = self._object(sharing_group_id, SharingGroup=block)
+        send(self.sync, 'POST', 'objects/add/%s/%s' % (event['id'], self.template['id']),
+             data={'Object': obj}, check_errors=False)
+        return self._stored(event['id'], obj['uuid'])
+
+    def test_sync_objects_add_does_not_store_a_foreign_group_behind_a_uuid(self):
+        blocks = {'authorised uuid': self._block(self.usable),
+                  'uuid unknown here': {'uuid': str(uuidlib.uuid4()),
+                                        'name': 'regression unknown %s' % random()}}
+        for label, block in blocks.items():
+            with self.subTest(label):
+                stored = self._sync_objects_add(self.foreign['id'], block)
+                self.assertIsNotNone(stored, 'the object was not stored')
+                self.assertNotInForeignGroup(stored)
+
+    def test_sync_objects_add_keeps_a_usable_group(self):
+        stored = self._sync_objects_add(self.usable['id'], self._block(self.usable))
+        self.assertIsNotNone(stored, 'the object was not stored')
+        self.assertEqual(('4', str(self.usable['id'])), stored[:2])
+
+    def test_sync_objects_edit_does_not_store_a_foreign_group_behind_a_uuid(self):
+        event = self._add_event(self.sync)
+        obj = self._object(distribution=0)
+        made = send(self.sync, 'POST', 'objects/add/%s/%s' % (event['id'], self.template['id']),
+                    data={'Object': obj})
+        object_id = made['Object']['id']
+        send(self.sync, 'POST', 'objects/edit/%s' % object_id, check_errors=False,
+             data={'Object': {'distribution': 4, 'sharing_group_id': self.foreign['id'],
+                              'SharingGroup': self._block(self.usable)}})
+        stored = self._stored(event['id'], obj['uuid'])
+        self.assertIsNotNone(stored, 'the object is gone')
+        self.assertNotInForeignGroup(stored)
+
+    def test_sync_event_add_flat_object_with_block_is_kept_in_the_captured_group(self):
+        obj = self._object(SharingGroup=self._block(self.usable))
+        event = self._add_event(self.sync, Object=[obj])
+        stored = self._stored(event['id'], obj['uuid'])
+        self.assertIsNotNone(stored, 'the object was not stored')
+        self.assertEqual(('4', str(self.usable['id'])), stored[:2])
+
+
+class SyncSharingGroupBlockDoesNotAuthoriseAnotherGroup(unittest.TestCase):
+    """Analyst data and collections were stored in sharing groups a sync account may not use.
+
+    For a sync account the group check accepts the uuid of a SharingGroup block (known and
+    authorised, or unknown here), while add and edit stored the sharing_group_id sent next to
+    it. An analyst data edit carries the stored group's block, so it passed for any new id.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.created_roles = []
+        cls.group_ids = []
+        cls.event_ids = []
+        cls.event_uuids = []
+        cls.note_ids = []
+        cls.collection_ids = []
+        try:
+            cls.created_roles.append(make_sync_role(
+                cls.admin, 'regression sync group uuid', 'perm_analyst_data'))
+            cls.org_x = make_org(cls.admin, 'regression sync group uuid org X')
+            cls.org_y = make_org(cls.admin, 'regression sync group uuid org Y')
+            cls.created_orgs = [cls.org_x, cls.org_y]
+            sync = make_user(cls.admin, cls.org_x.id, cls.created_roles[0])
+            cls.created_users = [sync]
+            cls.sync = PyMISP(url, sync.authkey)
+            cls.sync.global_pythonify = False
+            cls.usable = make_sharing_group(cls.admin, 'regression sync group uuid usable',
+                                            cls.org_x)
+            cls.group_ids.append(int(cls.usable['id']))
+            cls.foreign = make_sharing_group(cls.admin, 'regression sync group uuid foreign',
+                                             cls.org_y)
+            cls.group_ids.append(int(cls.foreign['id']))
+            require_group_visibility(cls.sync, cls.usable, cls.foreign)
+            event = send(cls.sync, 'POST', 'events/add', data={'Event': {
+                'info': 'regression sync group uuid %s' % random(), 'distribution': 0}})
+            cls.event_ids.append(int(event['Event']['id']))
+            cls.event_uuids.append(event['Event']['uuid'])
+            cls.event_uuid = event['Event']['uuid']
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for note_id in getattr(cls, 'note_ids', []):
+            send(cls.admin, 'POST', 'analystData/delete/Note/%d' % note_id, check_errors=False)
+        for collection_id in getattr(cls, 'collection_ids', []):
+            send(cls.admin, 'POST', 'collections/delete/%d' % collection_id, check_errors=False)
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id, check_errors=False)
+        drop_event_blocklist_entries(cls.admin, getattr(cls, 'event_uuids', []))
+        for group_id in getattr(cls, 'group_ids', []):
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % group_id, check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for role_id in getattr(cls, 'created_roles', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+
+    def _block(self, group):
+        return {'uuid': group['uuid'], 'name': group['name'], 'modified': group['modified']}
+
+    def _blocks(self):
+        return {'authorised uuid': self._block(self.usable),
+                'uuid unknown here': {'uuid': str(uuidlib.uuid4()),
+                                      'name': 'regression unknown %s' % random()}}
+
+    def assertNotInForeignGroup(self, stored):
+        if stored is not None:
+            self.assertFalse(str(stored.get('distribution')) == '4' and
+                             str(stored.get('sharing_group_id')) == str(self.foreign['id']),
+                             'stored in the foreign sharing group')
+
+    # analyst data
+
+    def _add_note(self, sharing_group_id, block=None):
+        note = {'uuid': str(uuidlib.uuid4()), 'note': 'regression %s' % random(),
+                'distribution': 4, 'sharing_group_id': sharing_group_id}
+        if block is not None:
+            note['SharingGroup'] = block
+        send(self.sync, 'POST', 'analystData/add/Note/%s/Event' % self.event_uuid,
+             data={'Note': note}, check_errors=False)
+        return note['uuid']
+
+    def _note(self, note_uuid):
+        stored = send(self.admin, 'GET', 'analystData/view/Note/%s' % note_uuid,
+                      check_errors=False)
+        stored = stored.get('Note') if isinstance(stored, dict) else None
+        if stored and stored.get('id') and int(stored['id']) not in self.note_ids:
+            self.note_ids.append(int(stored['id']))
+        return stored
+
+    def test_note_add_does_not_store_a_foreign_group_behind_a_uuid(self):
+        for label, block in self._blocks().items():
+            with self.subTest(label):
+                stored = self._note(self._add_note(self.foreign['id'], block))
+                self.assertIsNotNone(stored, 'the note was not stored')
+                self.assertNotInForeignGroup(stored)
+
+    def test_note_edit_does_not_store_a_foreign_group(self):
+        note_uuid = self._add_note(self.usable['id'], self._block(self.usable))
+        stored = self._note(note_uuid)
+        self.assertIsNotNone(stored, 'the note was not stored')
+        send(self.sync, 'POST', 'analystData/edit/Note/%s' % stored['id'], check_errors=False,
+             data={'Note': {'distribution': 4, 'sharing_group_id': self.foreign['id']}})
+        self.assertNotInForeignGroup(self._note(note_uuid))
+
+    def test_note_in_a_usable_group_is_kept(self):
+        stored = self._note(self._add_note(self.usable['id'], self._block(self.usable)))
+        self.assertIsNotNone(stored, 'the note was not stored')
+        self.assertEqual(('4', str(self.usable['id'])),
+                         (str(stored['distribution']), str(stored['sharing_group_id'])))
+
+    # collections
+
+    def _add_collection(self, distribution, sharing_group_id=None, block=None):
+        collection = {'uuid': str(uuidlib.uuid4()), 'name': 'regression %s' % random(),
+                      'type': 'other', 'description': 'regression',
+                      'distribution': distribution}
+        if sharing_group_id is not None:
+            collection['sharing_group_id'] = sharing_group_id
+        if block is not None:
+            collection['SharingGroup'] = block
+        send(self.sync, 'POST', 'collections/add', data={'Collection': collection},
+             check_errors=False)
+        return collection['uuid']
+
+    def _collection(self, collection_uuid):
+        stored = send(self.admin, 'GET', 'collections/view/%s' % collection_uuid,
+                      check_errors=False)
+        stored = stored.get('Collection') if isinstance(stored, dict) else None
+        if stored and stored.get('id') and int(stored['id']) not in self.collection_ids:
+            self.collection_ids.append(int(stored['id']))
+        return stored
+
+    def test_collection_add_does_not_store_a_foreign_group_behind_a_uuid(self):
+        for label, block in self._blocks().items():
+            with self.subTest(label):
+                stored = self._collection(self._add_collection(4, self.foreign['id'], block))
+                self.assertIsNotNone(stored, 'the collection was not stored')
+                self.assertNotInForeignGroup(stored)
+
+    def test_collection_edit_does_not_store_a_foreign_group_behind_a_uuid(self):
+        collection_uuid = self._add_collection(0)
+        stored = self._collection(collection_uuid)
+        self.assertIsNotNone(stored, 'the collection was not stored')
+        send(self.sync, 'POST', 'collections/edit/%s' % stored['id'], check_errors=False,
+             data={'Collection': {'distribution': 4, 'sharing_group_id': self.foreign['id'],
+                                  'SharingGroup': self._block(self.usable)}})
+        self.assertNotInForeignGroup(self._collection(collection_uuid))
+
+    def test_collection_in_a_usable_group_is_kept(self):
+        stored = self._collection(self._add_collection(
+            4, self.usable['id'], self._block(self.usable)))
+        self.assertIsNotNone(stored, 'the collection was not stored')
+        self.assertEqual(('4', str(self.usable['id'])),
+                         (str(stored['distribution']), str(stored['sharing_group_id'])))
+
+
+
 class ModuleResultsStayInTheirEvent(unittest.TestCase):
     """Module results saved into one event must never attach to an object of another event."""
 
