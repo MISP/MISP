@@ -58,6 +58,9 @@ class FeedsController extends AppController
                 $this->redirect(array('controller' => 'Feeds', 'action' => 'index'));
             }
         }
+        $this->set('defaults', $this->Feed->defaultFeedsToLoad());
+        $this->layout = false;
+        $this->render('ajax/loadDefaultFeedsConfirmation');
     }
 
     public function index()

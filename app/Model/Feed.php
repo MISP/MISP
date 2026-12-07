@@ -2147,6 +2147,29 @@ class Feed extends AppModel
         return true;
     }
 
+    /**
+     * How many of the feeds shipped with MISP load_default_feeds() would add:
+     * those whose URL no feed here has yet, as importFeeds() matches them.
+     *
+     * @return array ['shipped' => int, 'missing' => int]
+     */
+    public function defaultFeedsToLoad()
+    {
+        $feeds = json_decode(file_get_contents(APP . 'files/feed-metadata/defaults.json'), true) ?: [];
+        $knownUrls = array_fill_keys($this->find('column', [
+            'fields' => ['Feed.url'],
+            'recursive' => -1,
+        ]), true);
+        $missing = [];
+        foreach ($feeds as $feed) {
+            $url = $feed['Feed']['url'] ?? null;
+            if (is_string($url) && trim($url) !== '' && !isset($knownUrls[trim($url)])) {
+                $missing[trim($url)] = true;
+            }
+        }
+        return ['shipped' => count($feeds), 'missing' => count($missing)];
+    }
+
     public function setEnableFeedCachingDefaults()
     {
         $feeds = $this->find('all', array(

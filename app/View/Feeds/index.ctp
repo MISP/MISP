@@ -3,87 +3,73 @@ $isSiteAdmin = $this->viewVars['isSiteAdmin'] ?? false;
 $distributionLevels = $this->viewVars['distributionLevels'] ?? [];
 
 $headerActions = [];
+
+
+
 if ($this->Acl->canAccess('feeds', 'searchCaches')) {
     $headerActions[] = [
         'type' => 'navigate',
         'label' => __('Search Feed Caches'),
         'icon' => 'magnifying-glass',
         'url' => $baseurl . '/feeds/searchCaches',
-        'primary' => true,
     ];
 }
+
 if ($this->Acl->canAccess('feeds', 'compareFeeds')) {
     $headerActions[] = [
         'type' => 'navigate',
         'label' => __('Feed overlap analysis'),
         'icon' => 'table-cells',
         'url' => $baseurl . '/feeds/compareFeeds',
-        'standalone' => true,
     ];
 }
-$headerActions[] = [
-    'type' => 'navigate',
-    'label' => __('Export Feed settings'),
-    'icon' => 'file-export',
-    'url' => $baseurl . '/feeds/index.json',
-    'download' => 'feed_index.json',
-];
+
+
 if ($isSiteAdmin) {
-    /*
-     * Instance-wide feed operations, grouped so they don't crowd the header.
-     * All of them are POSTed rather than linked: they enqueue background jobs or
-     * write feed definitions, so they have no business being reachable by GET.
-     * Fetching every feed goes through the same confirmation modal as the row
-     * and toolbar actions, with `all` standing in for the selection.
-     */
     $headerActions[] = [
-        'type' => 'dropdown',
-        'label' => __('Feed operations'),
-        'icon' => 'gears',
-        'children' => [
-            [
-                'type' => 'action',
-                'label' => __('Load default feed metadata'),
-                'icon' => 'download',
-                'url' => $baseurl . '/feeds/loadDefaultFeeds',
-                'confirm' => __('Add the feed definitions shipped with MISP? Existing feeds are left untouched.'),
-            ],
-            ['type' => 'divider'],
-            [
-                'type' => 'modal',
-                'label' => __('Enable caching for all feeds'),
-                'icon' => 'toggle-on',
-                'url' => $baseurl . '/feeds/toggleSelected/1/1/all',
-                'size' => 'md',
-            ],
-            [
-                'type' => 'action',
-                'label' => __('Cache all feeds'),
-                'icon' => 'bolt',
-                'url' => $baseurl . '/feeds/cacheFeeds/all',
-            ],
-            [
-                'type' => 'action',
-                'label' => __('Cache freetext/CSV feeds'),
-                'icon' => 'bolt',
-                'url' => $baseurl . '/feeds/cacheFeeds/freetext',
-            ],
-            [
-                'type' => 'action',
-                'label' => __('Cache MISP feeds'),
-                'icon' => 'bolt',
-                'url' => $baseurl . '/feeds/cacheFeeds/misp',
-            ],
-            ['type' => 'divider'],
-            [
-                'type' => 'modal',
-                'label' => __('Fetch and store all feed data'),
-                'icon' => 'circle-arrow-down',
-                'url' => $baseurl . '/feeds/fetchSelectedFeeds/all',
-                'size' => 'md',
-            ],
-        ],
+        'type' => 'modal',
+        'group' => 'action',
+        'label' => __('Load default feed metadata'),
+        'icon' => 'box-open',
+        'url' => $baseurl . '/feeds/loadDefaultFeeds',
+        'size' => 'md',
+        'primary' => true,
     ];
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Cache all feeds'),
+        'icon' => 'bolt',
+        'url' => $baseurl . '/feeds/cacheFeeds/all',
+    ];
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Cache freetext/CSV feeds'),
+        'icon' => 'file-csv',
+        'url' => $baseurl . '/feeds/cacheFeeds/freetext',
+    ];
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Cache MISP feeds'),
+        'icon' => 'file-code',
+        'url' => $baseurl . '/feeds/cacheFeeds/misp',
+    ];
+    $headerActions[] = [
+        'type' => 'modal',
+        'group' => 'action',
+        'label' => __('Enable caching for all feeds'),
+        'icon' => 'toggle-on',
+        'url' => $baseurl . '/feeds/toggleSelected/1/1/all',
+        'size' => 'md',
+    ];
+    $headerActions[] = [
+        'type' => 'modal',
+        'group' => 'action',
+        'label' => __('Fetch and store all feed data'),
+        'icon' => 'circle-arrow-down',
+        'url' => $baseurl . '/feeds/fetchSelectedFeeds/all',
+        'size' => 'md',
+    ];
+
     $headerActions[] = [
         'type' => 'modal',
         'label' => __('Import JSON'),
@@ -97,6 +83,15 @@ if ($isSiteAdmin) {
         'url' => $baseurl . '/feeds/add',
     ];
 }
+$headerActions[] = [
+    'type' => 'navigate',
+    'group' => 'action',
+    'label' => __('Export Feed settings'),
+    'icon' => 'file-export',
+    'url' => $baseurl . '/feeds/index.json',
+    'download' => 'feed_index.json',
+];
+
 $this->set('headerTitle', __('Feeds'));
 $this->set('headerDescription', __('Feed sources that can be pulled into this instance as events/attributes or cached for correlation.'));
 $this->set('headerActions', $headerActions);
