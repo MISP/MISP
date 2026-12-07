@@ -1,6 +1,22 @@
 <?php
 class CryptGpgExtended extends Crypt_GPG
 {
+    /**
+     * GnuPG status lines that open a signature; Crypt_GPG creates one
+     * Crypt_GPG_Signature per line, in the same order.
+     */
+    const SIGNATURE_STATUSES = [
+        'GOODSIG',
+        'EXPSIG',
+        'EXPKEYSIG',
+        'REVKEYSIG',
+        'BADSIG',
+        'ERRSIG',
+    ];
+
+    /** @var string[] */
+    private $lastSignatureStatuses = [];
+
     public function __construct(array $options = array())
     {
         if (!method_exists($this, '_prepareInput')) {
@@ -172,6 +188,75 @@ class CryptGpgExtended extends Crypt_GPG
         $this->engine->run();
 
         return $armored;
+    }
+
+    /**
+     * GnuPG status keyword of each signature from the last verification, in
+     * the order of the Crypt_GPG_Signature objects it returned.
+     *
+     * @return string[]
+     */
+    public function getLastSignatureStatuses()
+    {
+        return $this->lastSignatureStatuses;
+    }
+
+    /**
+     * Crypt_GPG marks a signature valid on VALIDSIG, which GnuPG also sends
+     * for an expired signature and for an expired or revoked key, so only a
+     * GOODSIG stays valid here.
+     *
+     * The body is Crypt_GPG::_verify() of 1.6.1 to 1.6.7 plus the status
+     * handler, which must follow Engine::reset(): reset() drops handlers.
+     *
+     * @param string $data
+     * @param bool $isFile
+     * @param string $signature
+     * @return Crypt_GPG_Signature[]
+     * @throws Crypt_GPG_Exception
+     */
+    protected function _verify($data, $isFile, $signature)
+    {
+        if ($signature == '') {
+            $operation = '--verify';
+            $arguments = array();
+        } else {
+            // Signed data goes in FD_MESSAGE, detached signature data goes in
+            // FD_INPUT.
+            $operation = '--verify - "-&' . Crypt_GPG_Engine::FD_MESSAGE . '"';
+            $arguments = array('--enable-special-filenames');
+        }
+
+        $input = $this->_prepareInput($data, $isFile, false);
+
+        $this->engine->reset();
+        $this->lastSignatureStatuses = [];
+        $this->engine->addStatusHandler(function ($line) {
+            $keyword = explode(' ', $line, 2)[0];
+            if (in_array($keyword, self::SIGNATURE_STATUSES, true)) {
+                $this->lastSignatureStatuses[] = $keyword;
+            }
+        });
+
+        if ($signature == '') {
+            // signed or clearsigned data
+            $this->engine->setInput($input);
+        } else {
+            // detached signature
+            $this->engine->setInput($signature);
+            $this->engine->setMessage($input);
+        }
+
+        $this->engine->setOperation($operation, $arguments);
+        $this->engine->run();
+
+        $signatures = $this->engine->getProcessData('Signatures');
+        foreach ($signatures as $i => $verified) {
+            if (($this->lastSignatureStatuses[$i] ?? null) !== 'GOODSIG') {
+                $verified->setValid(false);
+            }
+        }
+        return $signatures;
     }
 
     /**

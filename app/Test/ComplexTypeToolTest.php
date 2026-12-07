@@ -587,6 +587,30 @@ EOT;
         }
     }
 
+    public function testRefangValueIpv6(): void
+    {
+        foreach (['2001:db8[:]:1', '2001[:]db8[:][:]1'] as $test) {
+            foreach (['ip-src', 'ip-dst'] as $type) {
+                $this->assertEquals('2001:db8::1', ComplexTypeTool::refangValue($test, $type));
+            }
+            $this->assertEquals('2001:db8::1|443', ComplexTypeTool::refangValue("$test|443", 'ip-dst|port'));
+            $this->assertEquals('example.com|2001:db8::1', ComplexTypeTool::refangValue("example[.]com|$test", 'domain|ip'));
+        }
+    }
+
+    public function testRefangValueIpPort(): void
+    {
+        $toCheck = [
+            '1[.]2[.]3[.]4|443' => '1.2.3.4|443',
+            '1[.]2[.]3[.]4[:]443' => '1.2.3.4:443',
+        ];
+        foreach ($toCheck as $test => $expected) {
+            foreach (['ip-src|port', 'ip-dst|port'] as $type) {
+                $this->assertEquals($expected, ComplexTypeTool::refangValue($test, $type));
+            }
+        }
+    }
+
     // see #7214
     public function testRefangKeepBackslashes(): void
     {

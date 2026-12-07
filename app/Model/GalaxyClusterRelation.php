@@ -111,6 +111,23 @@ class GalaxyClusterRelation extends AppModel
         return $conditions;
     }
 
+    /**
+     * Conditions on a belongsTo contain land in the LEFT JOIN: a target the
+     * user cannot see comes back empty, the relation itself still does.
+     */
+    public function targetClusterContain(array $user, array $nested = [])
+    {
+        if (!empty($user['Role']['perm_site_admin'])) {
+            return $nested;
+        }
+        $conditions = $this->TargetCluster->buildConditions(
+            $user,
+            true,
+            'TargetCluster'
+        );
+        return ['conditions' => $conditions] + $nested;
+    }
+
     private function renameClusterTypeInArray($array, $oldName, $newName)
     {
         foreach ($array as $k => $v) {
@@ -146,6 +163,18 @@ class GalaxyClusterRelation extends AppModel
         }
         if (!in_array('SourceCluster', $params['contain'])) {
             $params['contain'][] = 'SourceCluster';
+        }
+        foreach ($params['contain'] as $key => $value) {
+            if (is_int($key) && $value === 'TargetCluster') {
+                unset($params['contain'][$key]);
+                $params['contain'] += ['TargetCluster' => []];
+            }
+        }
+        if (array_key_exists('TargetCluster', $params['contain'])) {
+            $params['contain']['TargetCluster'] = $this->targetClusterContain(
+                $user,
+                (array)$params['contain']['TargetCluster']
+            );
         }
         if (isset($options['fields'])) {
             $params['fields'] = $options['fields'];
@@ -215,7 +244,7 @@ class GalaxyClusterRelation extends AppModel
             return $errors;
         }
         unset($relation['GalaxyClusterRelation']['id']);
-        $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] = $cluster['uuid'];
+        $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] = $authorizationCheck[$this->SourceCluster->alias]['uuid'];
 
         $existingRelation = $this->find('first', [
             'conditions' => [
@@ -511,21 +540,6 @@ class GalaxyClusterRelation extends AppModel
 
         $results['success'] = $results['imported'] > 0;
         return $results;
-    }
-
-    public function removeNonAccessibleTargetCluster($user, $relations)
-    {
-        $availableTargetClusterIDs = $this->TargetCluster->cacheGalaxyClusterIDs($user);
-        $availableTargetClusterIDsKeyed = array_flip($availableTargetClusterIDs);
-        foreach ($relations as $i => $relation) {
-            if (
-                isset($relation['TargetCluster']['id']) &&
-                !isset($availableTargetClusterIDsKeyed[$relation['TargetCluster']['id']])
-            ) {
-                $relations[$i]['TargetCluster'] = null;
-            }
-        }
-        return $relations;
     }
 
     /**
