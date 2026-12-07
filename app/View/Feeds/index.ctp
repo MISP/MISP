@@ -8,7 +8,8 @@ $headerActions = [];
 
 if ($this->Acl->canAccess('feeds', 'searchCaches')) {
     $headerActions[] = [
-        'type' => 'navigate',
+        'type' => 'modal',
+        'group' => 'navigate',
         'label' => __('Search Feed Caches'),
         'icon' => 'magnifying-glass',
         'url' => $baseurl . '/feeds/searchCaches',
@@ -17,7 +18,8 @@ if ($this->Acl->canAccess('feeds', 'searchCaches')) {
 
 if ($this->Acl->canAccess('feeds', 'compareFeeds')) {
     $headerActions[] = [
-        'type' => 'navigate',
+        'type' => 'modal',
+        'group' => 'navigate',
         'label' => __('Feed overlap analysis'),
         'icon' => 'table-cells',
         'url' => $baseurl . '/feeds/compareFeeds',

@@ -31,7 +31,7 @@ $config = [
 <div class="px-4 py-4" data-server-overlap="<?= h(json_encode($config)) ?>">
     <?php if (empty($servers)): ?>
         <div class="text-center text-body-secondary py-4">
-            <i class="fas fa-server fs-3 d-block mb-2 opacity-50" aria-hidden="true"></i>
+            <i class="fas fa-server fs-3 d-block mx-auto mb-2 opacity-50" aria-hidden="true"></i>
             <?= __('No server is configured: there is nothing to compare.') ?>
         </div>
     <?php else: ?>

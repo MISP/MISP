@@ -1779,6 +1779,10 @@ class FeedsController extends AppController
         $limited = $this->__limitedToLookupVisibleFeeds();
         if (!$isRest) {
             $this->set('comparison', $this->Feed->feedOverlapSummary($limited));
+            if ($this->request->is('ajax')) {
+                $this->layout = false;
+                $this->render('ajax/compare_feeds');
+            }
             return;
         }
         $feeds = $this->Feed->compareFeeds($limited, !$isRest);
@@ -1887,6 +1891,10 @@ class FeedsController extends AppController
         $limited = $this->__limitedToLookupVisibleFeeds();
         if (!$isRest) {
             $query = $this->request->query('value') ?? $this->params['named']['value'] ?? $value;
+            if ($this->request->is('ajax')) {
+                $this->__renderCacheSearchModal($query, $limited);
+                return;
+            }
             $this->__renderCacheSearch($customPagination, $query, $limited);
             return;
         }
@@ -1905,6 +1913,30 @@ class FeedsController extends AppController
         $this->set('urlparams', $urlparams);
         $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
+    }
+
+    /**
+     * The cache search modal; with ?results=1, only the hits it fetches for a value.
+     * An empty value is not searched: it would list every cached source.
+     */
+    private function __renderCacheSearchModal($query, bool $limited): void
+    {
+        $value = is_string($query) ? trim($query) : '';
+        $cacheAvailable = $this->Feed->setupRedis() !== false;
+        $hits = [];
+        if ($cacheAvailable && $value !== '') {
+            $hits = array_column($this->Feed->searchCaches($value, $limited), 'Feed');
+            usort($hits, function ($a, $b) {
+                return [$a['type'], mb_strtolower($a['name'])] <=> [$b['type'], mb_strtolower($b['name'])];
+            });
+        }
+        $this->set([
+            'hits' => $hits,
+            'cacheValue' => $value,
+            'cacheAvailable' => $cacheAvailable,
+        ]);
+        $this->layout = false;
+        $this->render($this->request->query('results') ? 'ajax/search_caches_results' : 'ajax/search_caches');
     }
 
     private function __renderCacheSearch(CustomPaginationTool $pagination, $query, bool $limited): void
