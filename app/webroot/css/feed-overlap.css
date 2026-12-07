@@ -1,90 +1,529 @@
+/* The overlap of a set of sources (Overlap/comparison element). */
+
+.feed-overlap {
+    --fo-muted: #5a6168;
+    --fo-text: #3d4349;
+    --fo-line: #eef0f2;
+    --fo-track: #eef0f2;
+    --fo-shared: #1892B1;
+    --fo-shared-text: #13738C;
+    --fo-unique: #C9731C;
+    --fo-unique-text: #9a5413;
+    --fo-first: #8A9BAD;
+    --fo-second: #D08A3A;
+    --fo-size: #5c6b7a;
+    --fo-cross: #eef6f9;
+    --fo-current: #212529;
+    --fo-self: repeating-linear-gradient(135deg, #eceff1 0 4px, #f8f9fa 4px 8px);
+    --fo-self-border: #dee2e6;
+    --fo-tip-bg: #212529;
+    --fo-tip-fg: #fff;
+    --fo-tip-soft: #c9d3d8;
+    --fo-step-1: #EAF5F8; --fo-step-1-fg: #212529; --fo-step-1-border: #d5e6eb;
+    --fo-step-2: #C6E3EC; --fo-step-2-fg: #212529;
+    --fo-step-3: #8CC6D7; --fo-step-3-fg: #212529;
+    --fo-step-4: #4FA3BC; --fo-step-4-fg: #10242b;
+    --fo-step-5: #1B7F99; --fo-step-5-fg: #fff;
+    --fo-step-6: #0E5F74; --fo-step-6-fg: #fff;
+    --fo-on: #e3f2ea; --fo-on-fg: #1c6b3f;
+    --fo-off: #eceff1; --fo-off-fg: #4b5560;
+    --fo-here: #e3f1f5; --fo-here-fg: #0E5F74;
+}
+[data-misp-mode="dark"] .feed-overlap {
+    --fo-muted: #9aa4ae;
+    --fo-text: #c3cad1;
+    --fo-line: rgba(255, 255, 255, .08);
+    --fo-track: rgba(255, 255, 255, .1);
+    --fo-shared: #2BA3C2;
+    --fo-shared-text: #6cc1d8;
+    --fo-unique: #D99A50;
+    --fo-unique-text: #e9b277;
+    --fo-first: #8A9BAD;
+    --fo-second: #D99A50;
+    --fo-size: #9aa8b6;
+    --fo-cross: #1d3640;
+    --fo-current: #e9ecef;
+    --fo-self: repeating-linear-gradient(135deg, rgba(255, 255, 255, .07) 0 4px, transparent 4px 8px);
+    --fo-self-border: rgba(255, 255, 255, .14);
+    --fo-tip-bg: #e9ecef;
+    --fo-tip-fg: #212529;
+    --fo-tip-soft: #4b5560;
+    --fo-step-1: #173139; --fo-step-1-fg: #cfe3ea; --fo-step-1-border: #23434d;
+    --fo-step-2: #1b4350; --fo-step-2-fg: #dcecf1;
+    --fo-step-3: #1f5868; --fo-step-3-fg: #fff;
+    --fo-step-4: #236f85; --fo-step-4-fg: #fff;
+    --fo-step-5: #2a8ba6; --fo-step-5-fg: #fff;
+    --fo-step-6: #48b2cf; --fo-step-6-fg: #06222a;
+    --fo-on: rgba(46, 160, 98, .18); --fo-on-fg: #8bd7ac;
+    --fo-off: rgba(255, 255, 255, .08); --fo-off-fg: #b5bec7;
+    --fo-here: rgba(24, 146, 177, .22); --fo-here-fg: #8fd3e6;
+}
+
+.feed-overlap-hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--fo-muted);
+}
+
+.feed-overlap .tab-pane.active {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* A tab's sentence, with its legend on the right. */
+
+.feed-overlap-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px 24px;
+}
+
+.feed-overlap-head p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--fo-text);
+}
+
+.feed-overlap-legend,
+.feed-overlap-scale {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    color: var(--fo-muted);
+}
+
+.feed-overlap-legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.feed-overlap-legend i {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+}
+
+.feed-overlap-scale {
+    gap: 6px;
+}
+
+.feed-overlap-scale i {
+    width: 22px;
+    height: 12px;
+    border-radius: 3px;
+}
+
+.feed-overlap-scale i.is-self {
+    margin-inline-start: 14px;
+    border: 1px solid var(--fo-self-border);
+    background: var(--fo-self);
+}
+
+.feed-overlap-legend .is-shared { background: var(--fo-shared); }
+.feed-overlap-legend .is-unique { background: var(--fo-unique); }
+.feed-overlap-legend .is-first { background: var(--fo-first); }
+.feed-overlap-legend .is-second { background: var(--fo-second); }
+
+.feed-overlap-scale .is-step-1 { background: var(--fo-step-1); border: 1px solid var(--fo-step-1-border); }
+.feed-overlap-scale .is-step-2 { background: var(--fo-step-2); }
+.feed-overlap-scale .is-step-3 { background: var(--fo-step-3); }
+.feed-overlap-scale .is-step-4 { background: var(--fo-step-4); }
+.feed-overlap-scale .is-step-5 { background: var(--fo-step-5); }
+.feed-overlap-scale .is-step-6 { background: var(--fo-step-6); }
+
+/* Matrix */
+
+.feed-overlap-stage {
+    position: relative;
+}
+
+/* The scroll region reaches past the cells' outer spacing, so their edges
+   line up with the tab's content. */
 .feed-overlap-scroll {
-    --feed-overlap-row-width: clamp(7.5rem, 27vw, 13rem);
     max-height: 65vh;
     max-height: 65dvh;
+    margin: -6px;
     overflow: auto;
 }
 
-.feed-overlap-scroll .table {
-    width: max-content;
-    min-width: 100%;
+.feed-overlap-table {
+    width: 100%;
     border-collapse: separate;
-    border-spacing: 0;
+    border-spacing: 6px;
+    font-size: 14px;
 }
 
-.feed-overlap-scroll thead th,
-.feed-overlap-scroll tbody th {
+.feed-overlap-table th {
     position: sticky;
     background-color: var(--bs-body-bg);
 }
 
-.feed-overlap-scroll thead th {
+.feed-overlap-table thead th {
     top: 0;
     z-index: 2;
 }
 
-.feed-overlap-scroll th:first-child {
+.feed-overlap-table th:first-child {
     inset-inline-start: 0;
-    width: var(--feed-overlap-row-width);
-    min-width: var(--feed-overlap-row-width);
-    max-width: var(--feed-overlap-row-width);
-    overflow-wrap: anywhere;
 }
 
-.feed-overlap-scroll thead th:first-child {
+.feed-overlap-table thead th:first-child {
     z-index: 3;
 }
 
-.feed-overlap-scroll tbody th {
+.feed-overlap-table tbody th {
     z-index: 1;
 }
 
-.feed-overlap-column-name {
-    min-width: 5rem;
-    max-width: 8rem;
-    margin-inline: auto;
+.feed-overlap-corner {
+    width: 230px;
+    padding: 0 6px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fo-muted);
+    text-align: start;
+    vertical-align: bottom;
 }
 
-.feed-overlap-column-name,
-.feed-overlap-row-name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
+.feed-overlap-heading {
+    padding: 8px 6px;
+    border-radius: 6px;
+    font-weight: 400;
+    text-align: start;
+}
+
+thead .feed-overlap-heading {
+    vertical-align: bottom;
+}
+
+.feed-overlap-table .feed-overlap-heading.is-crossed {
+    background-color: var(--fo-cross);
+}
+
+.feed-overlap-heading-name {
+    font-weight: 700;
+    color: var(--bs-emphasis-color);
+    text-decoration: none;
+    overflow-wrap: break-word;
+}
+
+/* The row headings keep the corner's width; the columns share the rest. */
+tbody .feed-overlap-heading > .feed-overlap-who {
+    min-width: 218px;
+}
+
+thead .feed-overlap-heading-name {
+    font-size: 13.5px;
+    line-height: 1.25;
+}
+
+a.feed-overlap-heading-name:hover {
+    color: var(--fo-shared);
+    text-decoration: underline;
+}
+
+.feed-overlap-size-line {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--fo-muted);
+}
+
+tbody .feed-overlap-size-line {
+    padding-inline-start: 30px;
+}
+
+.feed-overlap-table td {
+    padding: 0;
+}
+
+.feed-overlap-heat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 96px;
+    height: 62px;
+    border-radius: 6px;
+    background: var(--fo-step-1);
+    color: var(--fo-step-1-fg);
+}
+
+.feed-overlap-heat strong {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.feed-overlap-heat span {
+    font-size: 12px;
+    opacity: .9;
+}
+
+.feed-overlap-heat:focus {
+    outline: none;
+}
+
+.feed-overlap-heat.is-current {
+    outline: 2px dashed var(--fo-current);
+    outline-offset: 2px;
+}
+
+.feed-overlap-heat.is-step-1 { border: 1px solid var(--fo-step-1-border); }
+.feed-overlap-heat.is-step-2 { background: var(--fo-step-2); color: var(--fo-step-2-fg); }
+.feed-overlap-heat.is-step-3 { background: var(--fo-step-3); color: var(--fo-step-3-fg); }
+.feed-overlap-heat.is-step-4 { background: var(--fo-step-4); color: var(--fo-step-4-fg); }
+.feed-overlap-heat.is-step-5 { background: var(--fo-step-5); color: var(--fo-step-5-fg); }
+.feed-overlap-heat.is-step-6 { background: var(--fo-step-6); color: var(--fo-step-6-fg); }
+
+.feed-overlap-heat.is-self,
+.feed-overlap-heat.is-none {
+    border: 1px solid var(--fo-self-border);
+    background: var(--fo-self);
+    color: var(--fo-muted);
+}
+
+.feed-overlap-heat.is-self strong {
+    font-size: 14px;
+    color: var(--fo-text);
+}
+
+.feed-overlap-heat.is-self span {
+    opacity: 1;
+}
+
+.feed-overlap-tip {
+    position: absolute;
+    z-index: 5;
+    width: 300px;
+    max-width: 100%;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--fo-tip-bg);
+    color: var(--fo-tip-fg);
+    font-size: 12.5px;
+    line-height: 1.45;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .2);
+    pointer-events: none;
+}
+
+.feed-overlap-tip-title {
+    margin-bottom: 2px;
+    font-weight: 700;
+}
+
+.feed-overlap-tip-detail {
+    margin-top: 4px;
+    color: var(--fo-tip-soft);
+}
+
+/* By source and Top pairs */
+
+.feed-overlap-list {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.feed-overlap-list thead tr {
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.feed-overlap-list th {
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fo-muted);
+    text-align: start;
+    white-space: nowrap;
+}
+
+.feed-overlap-list tbody tr {
+    border-bottom: 1px solid var(--fo-line);
+}
+
+.feed-overlap-list td {
+    padding: 12px 8px;
+    vertical-align: top;
+}
+
+.feed-overlap-list .is-size { width: 150px; }
+.feed-overlap-list .is-split { width: 220px; }
+.feed-overlap-list .is-peers { width: 230px; }
+.feed-overlap-list.is-pairs .is-rank { width: 28px; color: var(--fo-muted); font-weight: 600; }
+.feed-overlap-list.is-pairs .is-split { width: 330px; }
+.feed-overlap-list.is-pairs .is-shared { width: 90px; text-align: end; }
+.feed-overlap-list.is-pairs .is-similarity { width: 170px; text-align: end; }
+
+.feed-overlap-who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.feed-overlap-who + .feed-overlap-who {
+    margin-top: 6px;
+}
+
+.feed-overlap-who a,
+.feed-overlap-who strong {
+    font-weight: 700;
+    color: var(--bs-emphasis-color);
+    text-decoration: none;
+}
+
+.feed-overlap-who a:hover {
+    color: var(--fo-shared);
+    text-decoration: underline;
+}
+
+.feed-overlap-key {
+    flex: none;
+    font-size: 12px;
+    color: var(--fo-muted);
+}
+
+.feed-overlap-who-sub {
+    margin: 4px 0 6px 30px;
+    font-size: 12.5px;
+    color: var(--fo-muted);
     overflow-wrap: anywhere;
 }
 
-.feed-overlap-row-name:focus-within {
-    overflow: visible;
-    -webkit-line-clamp: unset;
+.feed-overlap-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-inline-start: 30px;
 }
 
-.feed-overlap-cell {
-    position: relative;
-    isolation: isolate;
-    min-width: 4.25rem;
-    padding: .25rem;
+.feed-overlap-chip,
+.feed-overlap-verdict {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.feed-overlap-cell svg {
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    color: var(--bs-primary-text-emphasis);
+.feed-overlap-chip.is-on { background: var(--fo-on); color: var(--fo-on-fg); }
+.feed-overlap-chip.is-off { background: var(--fo-off); color: var(--fo-off-fg); }
+.feed-overlap-chip.is-local,
+.feed-overlap-verdict { background: var(--fo-here); color: var(--fo-here-fg); }
+
+.feed-overlap-verdict {
+    display: inline-block;
+    margin-top: 4px;
 }
 
-.feed-overlap-bar-cell {
-    min-width: 9rem;
+.feed-overlap-size,
+.feed-overlap-figure {
+    font-size: 16px;
+    font-weight: 700;
 }
 
-.feed-overlap-bar {
+.feed-overlap-meter {
     display: block;
-    width: 100%;
-    max-width: 24rem;
-    height: .45rem;
-    margin-top: .25rem;
-    border-radius: .25rem;
-    color: var(--bs-primary-text-emphasis);
+    height: 6px;
+    margin-top: 6px;
+    border-radius: 3px;
+    background: var(--fo-track);
+}
+
+.feed-overlap-meter > span {
+    display: block;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--fo-size);
+}
+
+.feed-overlap-meter.is-peer {
+    margin-top: 0;
+}
+
+.feed-overlap-meter.is-peer > span {
+    background: var(--fo-shared);
+}
+
+.feed-overlap-peer {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+}
+
+.feed-overlap-peer-key {
+    overflow: hidden;
+    font-weight: 600;
+    color: var(--fo-text);
+    text-overflow: ellipsis;
+}
+
+.feed-overlap-peer-share {
+    text-align: end;
+}
+
+/* A split of what one or two sources hold. */
+
+.feed-overlap-split {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    margin-top: 6px;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.feed-overlap-split.is-thin {
+    gap: 0;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--fo-track);
+}
+
+.feed-overlap-split > span {
+    flex: none;
+}
+
+.feed-overlap-split > span.is-some {
+    min-width: 4px;
+}
+
+.feed-overlap-split > .is-shared { background: var(--fo-shared); }
+.feed-overlap-split > .is-unique { background: var(--fo-unique); }
+.feed-overlap-split > .is-first { background: var(--fo-first); }
+.feed-overlap-split > .is-second { background: var(--fo-second); }
+
+.feed-overlap-split-text {
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--fo-text);
+}
+
+.feed-overlap-split-legend {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--fo-muted);
+}
+
+.is-shared-text {
+    font-weight: 600;
+    color: var(--fo-shared-text);
+}
+
+.is-unique-text {
+    color: var(--fo-unique-text);
+}
+
+.feed-overlap-soft {
+    color: var(--fo-muted);
 }

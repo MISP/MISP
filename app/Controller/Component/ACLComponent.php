@@ -822,6 +822,7 @@ class ACLComponent extends Component
             'previewEventObjects' => ['host_org_user'],
             'previewIndex' => ['host_org_user'],
             'previewIndexCounts' => ['host_org_user'],
+            'compareServers' => [],
             'pull' => array(),
             'pullSelectedEvents' => ['perm_site_admin'],
             'purgeSessions' => array(),

@@ -9,6 +9,7 @@ App::uses('SystemSetting', 'Model');
 App::uses('EncryptedValue', 'Tools');
 App::uses('GitTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
+App::uses('FeedOverlap', 'Tools');
 
 /**
  * @property-read array $serverSettings
@@ -18,6 +19,8 @@ App::uses('ProcessTool', 'Tools');
  */
 class Server extends AppModel
 {
+    const OVERLAP_CACHE = 'misp:server_overlap:';
+
     const SETTING_CRITICAL = 0,
         SETTING_RECOMMENDED = 1,
         SETTING_OPTIONAL = 2;
@@ -1030,6 +1033,145 @@ class Server extends AppModel
         }
 
         return $eventIndex;
+    }
+
+    /**
+     * Fetch the published event index of a server, its pull rules ignored, and
+     * keep for an hour its event UUIDs and those of them this instance holds
+     * published (`:here`), for overlapSummary().
+     *
+     * @param array $server
+     * @return array ['events' => index size, 'local' => how many of them this
+     *               instance holds published]
+     * @throws Exception when the remote cannot be reached or refuses
+     */
+    public function cacheOverlapIndex(array $server)
+    {
+        $serverSync = new ServerSyncTool($server, $this->setupSyncRequest($server));
+        $uuids = array_column($this->getEventIndexFromServer($serverSync, true), 'uuid');
+        $uuids = array_values(array_unique(array_filter($uuids, 'is_string')));
+
+        $key = self::OVERLAP_CACHE . (int)$server['Server']['id'];
+        $hereKey = $key . ':here';
+        $redis = RedisTool::init();
+        $Event = ClassRegistry::init('Event');
+        $local = 0;
+        $redis->del($key . ':new', $hereKey . ':new');
+        foreach (array_chunk($uuids, 1000) as $chunk) {
+            $redis->sAdd($key . ':new', ...$chunk);
+            $here = $Event->find('column', [
+                'fields' => ['Event.uuid'],
+                'conditions' => ['Event.uuid' => $chunk, 'Event.published' => 1],
+            ]);
+            if (!empty($here)) {
+                $redis->sAdd($hereKey . ':new', ...$here);
+                $local += count($here);
+            }
+        }
+        foreach ([$key => !empty($uuids), $hereKey => $local > 0] as $name => $filled) {
+            if ($filled) {
+                $redis->rename($name . ':new', $name);
+                $redis->expire($name, 3600);
+            } else {
+                $redis->del($name);
+            }
+        }
+
+        return ['events' => count($uuids), 'local' => $local];
+    }
+
+    /**
+     * How much the event indexes kept by cacheOverlapIndex() and this
+     * instance's published events have in common, as FeedOverlap::summarise()
+     * lays it out. This instance comes first, under the key `local`.
+     *
+     * @param int[] $serverIds
+     * @return array
+     */
+    public function overlapSummary(array $serverIds)
+    {
+        $servers = empty($serverIds) ? [] : $this->find('all', [
+            'recursive' => -1,
+            'fields' => ['Server.id', 'Server.name', 'Server.url', 'Server.pull', 'Server.push'],
+            'contain' => ['RemoteOrg' => ['fields' => ['RemoteOrg.id', 'RemoteOrg.name', 'RemoteOrg.uuid']]],
+            'conditions' => ['Server.id' => $serverIds],
+            'order' => ['Server.id ASC'],
+        ]);
+        $redis = RedisTool::init();
+        $sources = $keys = $hereKeys = $sizes = $shared = [];
+        foreach ($servers as $server) {
+            $key = self::OVERLAP_CACHE . (int)$server['Server']['id'];
+            $size = (int)$redis->sCard($key);
+            if ($size === 0) {
+                continue;
+            }
+            $here = min((int)$redis->sCard($key . ':here'), $size);
+            $sources[] = [
+                'id' => (int)$server['Server']['id'],
+                'name' => $server['Server']['name'],
+                'provider' => $server['RemoteOrg']['name'] ?? '',
+                'org' => empty($server['RemoteOrg']['id']) ? null : $server['RemoteOrg'],
+                'url' => $server['Server']['url'],
+                'values' => $size,
+                'sync' => [
+                    'pull' => !empty($server['Server']['pull']),
+                    'push' => !empty($server['Server']['push']),
+                ],
+                'is_misp_server' => true,
+            ];
+            $keys[] = $key;
+            $hereKeys[] = [$key . ':here'];
+            $sizes[] = $size;
+            $shared[] = $here;
+        }
+        // Found on no other server and not here either.
+        foreach (FeedOverlap::uniqueCounts($redis, $keys, $hereKeys) as $index => $unique) {
+            $sources[$index]['unique'] = $unique;
+        }
+
+        $localSize = ClassRegistry::init('Event')->find('count', [
+            'recursive' => -1,
+            'conditions' => ['Event.published' => 1],
+        ]);
+        $offset = 0;
+        if ($localSize > 0) {
+            $onServers = 0;
+            if (!empty($hereKeys)) {
+                $scratch = 'misp:overlap_scratch:' . bin2hex(random_bytes(8));
+                $onServers = (int)$redis->sUnionStore($scratch, ...array_merge(...$hereKeys));
+                $redis->del($scratch);
+            }
+            $hostOrg = ClassRegistry::init('Organisation')->find('first', [
+                'recursive' => -1,
+                'fields' => ['Organisation.id', 'Organisation.name', 'Organisation.uuid'],
+                'conditions' => ['Organisation.id' => Configure::read('MISP.host_org_id')],
+            ]);
+            array_unshift($sources, [
+                'key' => 'local',
+                'id' => 0,
+                'name' => __('This instance'),
+                'provider' => $hostOrg['Organisation']['name'] ?? '',
+                'org' => $hostOrg['Organisation'] ?? null,
+                'url' => (string)Configure::read('MISP.baseurl'),
+                'values' => $localSize,
+                'unique' => max($localSize - $onServers, 0),
+                'is_local' => true,
+            ]);
+            $offset = 1;
+        }
+
+        $pairs = function () use ($redis, $keys, $sizes, $shared, $offset, $localSize) {
+            if ($offset) {
+                foreach ($shared as $index => $count) {
+                    yield [0, $index + 1, min($count, $localSize)];
+                }
+            }
+            foreach (FeedOverlap::intersections($redis, $keys, $sizes) as [$left, $right, $count]) {
+                yield [$left + $offset, $right + $offset, $count];
+            }
+        };
+
+        return FeedOverlap::summarise($sources, $pairs());
     }
 
     /**
