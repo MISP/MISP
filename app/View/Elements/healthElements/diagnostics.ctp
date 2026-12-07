@@ -566,7 +566,15 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
         if($sessionStatus['handler'] === 'database'){
             echo sprintf('<br><span style="color:%s;">%s: %s</span>',$colour, __('Expired sessions'), $sessionStatus['expired_count']);
             if ($sessionStatus['error_code'] === 1){
-                echo sprintf('<br><a href="<?php echo $baseurl;?>/servers/purgeSessions"><span class="btn btn-inverse" style="padding-top:1px;padding-bottom:1px;">%s</span></a>', __('Purge sessions'));
+                echo '<br>' . $this->Form->postLink(
+                    sprintf(
+                        '<span class="btn btn-inverse" style="%s">%s</span>',
+                        'padding-top:1px;padding-bottom:1px;',
+                        __('Purge sessions')
+                    ),
+                    $baseurl . '/servers/purgeSessions',
+                    array('escape' => false)
+                );
             }
         }
     ?>

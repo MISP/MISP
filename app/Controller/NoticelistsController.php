@@ -19,8 +19,8 @@ class NoticelistsController extends AppController
             'quickFilters' => ['name', 'expanded_name'],
             'afterFind' => function (array $noticelists) {
                 foreach ($noticelists as &$noticelist) {
-                    $noticelist['Noticelist']['ref'] = json_decode($noticelist['Noticelist']['ref']);
-                    $noticelist['Noticelist']['geographical_area'] = json_decode($noticelist['Noticelist']['geographical_area']);
+                    $noticelist['Noticelist']['ref'] = json_decode($noticelist['Noticelist']['ref'], true);
+                    $noticelist['Noticelist']['geographical_area'] = json_decode($noticelist['Noticelist']['geographical_area'], true);
                 }
                 return $noticelists;
             }
@@ -182,8 +182,8 @@ class NoticelistsController extends AppController
             [
                 'contain' => ['NoticelistEntry'],
                 'afterFind' => function (array $noticelist) {
-                    $noticelist['Noticelist']['ref'] = json_decode($noticelist['Noticelist']['ref']);
-                    $noticelist['Noticelist']['geographical_area'] = json_decode($noticelist['Noticelist']['geographical_area']);
+                    $noticelist['Noticelist']['ref'] = json_decode($noticelist['Noticelist']['ref'], true);
+                    $noticelist['Noticelist']['geographical_area'] = json_decode($noticelist['Noticelist']['geographical_area'], true);
                     $noticelist['Noticelist']['NoticelistEntry'] = $noticelist['NoticelistEntry'] ? $noticelist['NoticelistEntry'] : [];
                     unset($noticelist['NoticelistEntry']);
 

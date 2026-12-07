@@ -96,6 +96,9 @@ class Module extends AppModel
 
     private $moduleTimeoutDefaults = [];
 
+    /** @var array Last /modules answer (or failure) per module server */
+    private $listingByServer = [];
+
     /**
      * Only account credentials may be overridden; endpoints, module controls
      * and the instance's proxy account stay instance-wide.
@@ -213,9 +216,25 @@ class Module extends AppModel
      */
     public function getModules($moduleFamily = 'Enrichment', $throwException = false)
     {
+        return $this->__listModules($moduleFamily, $throwException, false);
+    }
+
+    /**
+     * getModules() for callers that do not need a fresh answer, such as workflow modules
+     * listing their options: reuses the listing any family already got from the same server.
+     *
+     * @param string $moduleFamily
+     * @return array[]|string
+     */
+    public function getModulesReusingListing($moduleFamily = 'Enrichment')
+    {
+        return $this->__listModules($moduleFamily, false, true);
+    }
+
+    private function __listModules($moduleFamily, $throwException, $reuseListing)
+    {
         try {
-            // Wait just one second to not block loading pages when modules are not reachable
-            $modules = $this->sendRequest('/modules', 1, null, $moduleFamily);
+            $modules = $this->__fetchModuleListing($moduleFamily, $reuseListing);
             $this->moduleTimeoutDefaults[$moduleFamily] = [];
             if (is_array($modules)) {
                 foreach ($modules as $module) {
@@ -232,6 +251,48 @@ class Module extends AppModel
             }
             return 'Module service not reachable.';
         }
+    }
+
+    /**
+     * /modules lists every module type, whatever the family: the family only picks the server.
+     *
+     * @param string $moduleFamily
+     * @param bool $reuseListing
+     * @return array
+     * @throws Exception
+     */
+    private function __fetchModuleListing($moduleFamily, $reuseListing)
+    {
+        $key = $reuseListing ? $this->listingKey($moduleFamily) : false;
+        if ($key === false) {
+            // Wait just one second to not block loading pages when modules are not reachable
+            return $this->sendRequest('/modules', 1, null, $moduleFamily);
+        }
+        if (!array_key_exists($key, $this->listingByServer)) {
+            try {
+                $this->listingByServer[$key] = $this->sendRequest('/modules', 1, null, $moduleFamily);
+            } catch (Exception $e) {
+                $this->listingByServer[$key] = $e;
+            }
+        }
+        if ($this->listingByServer[$key] instanceof Exception) {
+            throw $this->listingByServer[$key];
+        }
+        return $this->listingByServer[$key];
+    }
+
+    /**
+     * @param string $moduleFamily
+     * @return string|false False when the family's service is disabled
+     */
+    protected function listingKey($moduleFamily)
+    {
+        $serverUrl = $this->__getModuleServer($moduleFamily);
+        if ($serverUrl === false) {
+            return false;
+        }
+        // Cortex sends its own auth header
+        return $moduleFamily === 'Cortex' ? 'Cortex ' . $serverUrl : $serverUrl;
     }
 
     public function getEnabledModules($user, $type = false, $moduleFamily = 'Enrichment')
@@ -379,6 +440,28 @@ class Module extends AppModel
         if (!$server) { return; }
         $response = $this->initHttpSocket('Gathering', 10)->delete($server . $path);
         if (!in_array((int)$response->code, [204, 404], true)) { throw new RuntimeException('Could not release gathering job.'); }
+    }
+
+    /**
+     * Every module service's URL and port, configured or default, whether or
+     * not its family is enabled.
+     * @return array[] [['url' => string, 'port' => int], ...]
+     */
+    public function serviceEndpoints()
+    {
+        $defaults = ClassRegistry::init('Server')->serverSettings['Plugin'];
+        $endpoints = [];
+        foreach (array_keys(self::VALID_TYPES) as $moduleFamily) {
+            if (!isset($defaults[$moduleFamily . '_services_url'])) {
+                continue;
+            }
+            $url = Configure::read('Plugin.' . $moduleFamily . '_services_url') ?: $defaults[$moduleFamily . '_services_url']['value'];
+            $port = Configure::read('Plugin.' . $moduleFamily . '_services_port') ?: ($defaults[$moduleFamily . '_services_port']['value'] ?? null);
+            if (!empty($url) && !empty($port)) {
+                $endpoints["$url:$port"] = ['url' => $url, 'port' => (int)$port];
+            }
+        }
+        return array_values($endpoints);
     }
 
     private function __getModuleServer($moduleFamily = 'Enrichment')

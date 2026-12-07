@@ -39,7 +39,7 @@ class ClientIpTool
      * @param string|array|null $list
      * @return string[]
      */
-    private static function parseList($list)
+    public static function parseList($list)
     {
         if (is_string($list)) {
             $list = explode(',', $list);

@@ -175,7 +175,7 @@ class GalaxyCluster extends AppModel
             $cluster = $this->data[$this->alias];
             $cluster = $this->fetchAndSetUUID($cluster);
             $this->GalaxyClusterRelation->updateAll(
-                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => $cluster['id']),
+                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => (int)$cluster['id']),
                 array('GalaxyClusterRelation.referenced_galaxy_cluster_uuid' => $cluster['uuid'])
             );
         }
@@ -394,8 +394,11 @@ class GalaxyCluster extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($cluster['GalaxyCluster']['uuid'])) {
-            $existingCluster = $this->find('first', array('conditions' => array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid'])));
+        if (isset($cluster['GalaxyCluster']['uuid']) && is_string($cluster['GalaxyCluster']['uuid'])) {
+            $existingCluster = $this->find('first', array('conditions' => array_merge(
+                array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid']),
+                $this->buildConditions($user)
+            )));
         } else {
             $errors[] = __('UUID not provided');
         }
@@ -529,11 +532,13 @@ class GalaxyCluster extends AppModel
 
     public function unpublish($cluster)
     {
-        if (is_numeric($cluster)) {
-            $this->id = $cluster;
-        } elseif (isset($cluster['GalaxyCluster'])) {
-            $this->id = $cluster['GalaxyCluster']['id'];
+        if (isset($cluster['GalaxyCluster'])) {
+            $cluster = $cluster['GalaxyCluster']['id'];
         }
+        if (!is_numeric($cluster)) {
+            return false;
+        }
+        $this->id = (int)$cluster;
         return $this->saveField('published', False);
     }
 
@@ -588,7 +593,7 @@ class GalaxyCluster extends AppModel
     {
         $version = (new DateTime())->getTimestamp();
         return $this->save(array(
-            'id' => $id,
+            'id' => (int)$id,
             'version' => $version,
         ), array('fieldList' => array('version')));
     }
@@ -1205,6 +1210,15 @@ class GalaxyCluster extends AppModel
             // we'll build a lookup table for faster processing
             $gCRLookupTable = [];
             $gCR = ClassRegistry::init('GalaxyClusterRelation');
+            $relationContain = [
+                'GalaxyClusterRelationTag',
+                'SharingGroup',
+                'SourceCluster'
+            ];
+            if (!empty($includeFullClusterRelationship)) {
+                $relationContain['TargetCluster'] =
+                    $gCR->targetClusterContain($user);
+            }
             foreach ($clusters as $k => $cluster) {
                 if (isset($gCRLookupTable[$cluster['GalaxyCluster']['id']])) {
                     $clusters[$k]['GalaxyClusterRelation'] = $gCRLookupTable[$cluster['GalaxyCluster']['id']];
@@ -1215,19 +1229,11 @@ class GalaxyCluster extends AppModel
                         'GalaxyClusterRelation.galaxy_cluster_id' => $cluster['GalaxyCluster']['id']
                     ],
                     'recursive' => -1,
-                    'contain' => [
-                        'GalaxyClusterRelationTag',
-                        'SharingGroup',
-                        'SourceCluster'
-                    ]
+                    'contain' => $relationContain,
                 ];
                 $temp = $this->GalaxyClusterRelation->buildConditions($user, false, 'SourceCluster');
                 if ($temp) {
                     $galaxyClusterRelationParams['conditions'][] = $temp;
-                }
-        
-                if (!empty($includeFullClusterRelationship)) {
-                    $galaxyClusterRelationParams['contain'][] = 'TargetCluster';
                 }
                 $gCRData = $gCR->find('all', $galaxyClusterRelationParams);
                 $gCRData = array_map(function ($element) {
@@ -1613,20 +1619,20 @@ class GalaxyCluster extends AppModel
         if (!empty(array_diff($authorizations, $possibleAuthorizations))) {
             throw new NotFoundException(__('Invalid authorization requested'));
         }
-        if (isset($cluster['uuid'])) {
-            $cluster[$this->alias] = $cluster;
+        if (is_array($cluster)) {
+            // A record passed in only names the cluster: authorise the stored row, not the caller's copy.
+            $record = isset($cluster[$this->alias]) ? $cluster[$this->alias] : $cluster;
+            $cluster = $record['uuid'] ?? $record['id'] ?? null;
         }
-        if (!isset($cluster[$this->alias]['uuid'])) {
-            $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
-            if (empty($cluster)) {
-                $message = __('Invalid galaxy cluster');
-                if ($throwErrors) {
-                    throw new NotFoundException($message);
-                }
-                return array('authorized' => false, 'error' => $message);
+        $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
+        if (empty($cluster)) {
+            $message = __('Invalid galaxy cluster');
+            if ($throwErrors) {
+                throw new NotFoundException($message);
             }
-            $cluster = $cluster[0];
+            return array('authorized' => false, 'error' => $message);
         }
+        $cluster = $cluster[0];
         $tag_id = $this->Tag->find(
             'first',
             array(
@@ -2234,7 +2240,7 @@ class GalaxyCluster extends AppModel
         if ($response->code === '200') {
             $response = $this->HttpSocket->get($cycatUrl . '/relationships/' . $cluster['GalaxyCluster']['uuid'], array(), $request);
             if ($response->code === '200') {
-                $relationUUIDs = json_decode($response->body);
+                $relationUUIDs = json_decode($response->body, true);
                 if (!empty($relationUUIDs)) {
                     foreach ($relationUUIDs as $relationUUID) {
                         $response = $this->HttpSocket->get($cycatUrl . '/lookup/' . $relationUUID, array(), $request);

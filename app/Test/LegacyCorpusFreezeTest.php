@@ -54,17 +54,37 @@ class LegacyCorpusFreezeTest extends TestCase
 
     public function testFindUpgradesStillEnforcesTheFreezeAtRuntime()
     {
-        $this->assertStringContainsString(
-            'assertLegacyCorpusFrozen()',
-            self::$source,
-            'the runtime guard has gone missing from AppModel'
+        $this->assertRegExp(
+            '/^\s*\$this->assertLegacyCorpusFrozen\(\);/m',
+            $this->body('findUpgrades'),
+            'findUpgrades() no longer calls the runtime guard'
         );
     }
 
+    public function testTheRuntimeGuardRefusesACaseAboveTheFreeze()
+    {
+        $guard = $this->body('assertLegacyCorpusFrozen');
+        $probe = function ($highest) use ($guard) {
+            $class = 'LegacyCorpusFreezeProbe' . bin2hex(random_bytes(6));
+            eval(sprintf(
+                'class %s { const DB_CHANGES_FREEZE = 159; const DB_CHANGES = [158 => false, %d => false]; public function guard() { %s } }',
+                $class,
+                $highest,
+                $guard
+            ));
+            (new $class())->guard();
+        };
+
+        $probe(159);
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('DB_CHANGES is frozen at 159 but carries 160.');
+        $probe(160);
+    }
+
     /**
-     * The property §6.7's single loop rests on: findUpgrades() unions the legacy
-     * map with the pending migrations, and the union is only safe because no
-     * legacy key can ever look like a migration id.
+     * The property the single upgrade loop rests on: findUpgrades() unions the
+     * legacy map with the pending migrations, and the union is only safe
+     * because no legacy key can ever look like a migration id.
      */
     public function testNoLegacyKeyCanBeMistakenForAMigrationId()
     {
@@ -83,6 +103,44 @@ class LegacyCorpusFreezeTest extends TestCase
     }
 
     // ----------------------------------------------------------------- guts
+
+    /**
+     * @param string $method An AppModel method
+     * @return string Its body, without the outer braces.
+     */
+    private function body($method)
+    {
+        $tokens = token_get_all(self::$source);
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token) || $token[0] !== T_FUNCTION) {
+                continue;
+            }
+            $name = $i + 1;
+            while (is_array($tokens[$name]) && $tokens[$name][0] === T_WHITESPACE) {
+                ++$name;
+            }
+            if (!is_array($tokens[$name]) || $tokens[$name][1] !== $method) {
+                continue;
+            }
+            $depth = 0;
+            $body = null;
+            for ($k = $name + 1; $k < count($tokens); ++$k) {
+                $text = is_array($tokens[$k]) ? $tokens[$k][1] : $tokens[$k];
+                $opens = $text === '{' || (is_array($tokens[$k]) && in_array($tokens[$k][0], [T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES], true));
+                if ($opens && $depth++ === 0) {
+                    $body = '';
+                    continue;
+                }
+                if ($text === '}' && --$depth === 0) {
+                    return $body;
+                }
+                if ($body !== null) {
+                    $body .= $text;
+                }
+            }
+        }
+        $this->fail("AppModel no longer declares $method()");
+    }
 
     private function freeze()
     {
