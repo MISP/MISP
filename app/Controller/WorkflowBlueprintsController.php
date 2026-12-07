@@ -141,8 +141,7 @@ class WorkflowBlueprintsController extends AppController
                 $workflowBlueprintData = $this->_jsonDecode($this->request->data['WorkflowBlueprint']['json']);
             }
             $this->request->data = $workflowBlueprintData;
-            $this->add();
-            return;
+            return $this->add();
         }
         if (!$this->_isRest()) {
             $this->layout = false;
