@@ -61,7 +61,7 @@ class CryptographicKeysController extends AppController
         $instanceKey = file_exists(APP . 'webroot/gpg.asc') ? FileAccessTool::readFromFile(APP . 'webroot/gpg.asc') : '';
         $this->set('instanceKey', $instanceKey);
         $this->set('menuData', array('menuList' => 'cryptographic_keys', 'menuItem' => 'add_cryptographic_key'));
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
             $this->render('add');
         }
@@ -71,7 +71,6 @@ class CryptographicKeysController extends AppController
     {
         $user = $this->Auth->user();
         if (
-            $this->theme === 'Overmind' &&
             !$this->IndexFilter->isRest() &&
             !$this->request->is('post') &&
             !$this->request->is('delete')
@@ -157,7 +156,7 @@ class CryptographicKeysController extends AppController
             )
         );
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->render('view');
         } else {
             $this->render('/genericTemplates/display');

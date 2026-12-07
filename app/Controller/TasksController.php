@@ -99,9 +99,9 @@ class TasksController extends AppController
         if ($this->request->is('post')) {
             $task['Task']['enabled'] = !$task['Task']['enabled'];
             $result = $this->Task->save($task);
-            if ($this->theme === 'Overmind' && !$this->IndexFilter->isRest()) {
-                // The themed confirm fragment submits natively, so redirect back
-                // to the (themed) index with a flash instead of raw JSON.
+            if (!$this->IndexFilter->isRest()) {
+                // The confirm fragment submits natively, so redirect back
+                // to the index with a flash instead of raw JSON.
                 if ($result) {
                     $this->Flash->success($task['Task']['enabled'] ? __('Task enabled.') : __('Task disabled.'));
                 } else {
@@ -120,7 +120,7 @@ class TasksController extends AppController
         $this->set('enabled', !$task['Task']['enabled']);
         $this->set('id', $id);
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->render('ajax/toggleEnabledConfirmationForm');
         } else {
             $this->autoRender = false;
@@ -155,7 +155,7 @@ class TasksController extends AppController
             'menuItem' => 'tasks',
         ]);
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
             $this->render('add');
         }
@@ -251,7 +251,7 @@ class TasksController extends AppController
                 'menuList' => 'admin',
                 'menuItem' => 'tasks',
             ]);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
             }
             $this->render('add');
@@ -400,7 +400,7 @@ class TasksController extends AppController
             $this->set('task', $task);
             $this->set('id', $id);
             $this->layout = false;
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->render('ajax/forceRunConfirmationForm');
             } else {
                 $this->render('ajax/force_run');
@@ -460,11 +460,7 @@ class TasksController extends AppController
         $this->set('task', $task);
         $this->set('logs', $this->__getFailedJobLog($task['Job']['process_id']));
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
-            $this->render('ajax/viewLogs');
-        } else {
-            $this->render('ajax/view_logs');
-        }
+        $this->render('ajax/viewLogs');
     }
 
     private function __getFailedJobLog(string $id): array

@@ -163,8 +163,7 @@ class DashboardsController extends AppController
 
         // DD-51 — light/dark appearance preference (a stopgap
         // dashboard-local toggle until a global MISP dark theme ships).
-        // Read the per-user setting and hand it to the view so
-        // theme_boot.ctp can seed data-theme before first paint (no FOUC).
+        // Read the per-user setting and hand it to the view.
         // Values: 'auto' (follow the browser's prefers-color-scheme),
         // 'light', 'dark'. No row / a legacy or empty value normalises to
         // 'auto'. Resolved here (after the REST early-return) so REST
@@ -1081,15 +1080,14 @@ class DashboardsController extends AppController
     }
 
     /**
-     * Render the widget wrapper element (PRD §8.3) for a new tile
+     * Render the widget wrapper element for a new tile
      * just placed by the Add Widget flow. The wrapper carries every
-     * §8.5 hook attribute (data-misp-widget, data-widget-*, data-
+     * hook attribute (data-misp-widget, data-widget-*, data-
      * position-*, data-drag-handle, data-misp-widget-content, data-
-     * misp-widget-action, data-resize-handle) and resolves through
-     * Cake's themed view path, so an Overmind dashboard gets the
-     * Overmind-shaped card and a default dashboard gets the default
-     * <article>. The widget body stays a "Loading…" placeholder
-     * until the client kicks off the usual renderWidget POST.
+     * misp-widget-action, data-resize-handle) and renders the card
+     * (Elements/dashboard/widget/wrapper.ctp). The widget body stays a
+     * "Loading…" placeholder until the client kicks off the usual
+     * renderWidget POST.
      *
      * Wire contract:
      *   POST /dashboards/renderWrapper/<instance_id>
@@ -1097,7 +1095,7 @@ class DashboardsController extends AppController
      *     config   JSON-encoded user config (post-form-save)
      *     w, h     grid footprint (cell count); x, y placement
      *
-     * ACL posture (per user direction during the placement design):
+     * ACL posture:
      *   `loadWidget` enforces `checkPermissions($user)` and throws
      *   `NotFoundException` on failure with the same error shape as
      *   an unknown widget class, so the endpoint cannot be probed
@@ -1202,16 +1200,6 @@ class DashboardsController extends AppController
             'position'         => array('x' => $x, 'y' => $y, 'w' => $w, 'h' => $h),
         );
 
-        // Cake's themed view resolver picks Themed/<Theme>/Elements/
-        // dashboard/widget/wrapper.ctp when a theme is active, falls
-        // back to the default Elements/dashboard/widget/wrapper.ctp
-        // otherwise. AppController::beforeFilter sets $this->theme
-        // off UserSetting:ui_theme for non-REST requests; our XHR is
-        // not REST (sends Accept: text/html, no auth-key) so the
-        // active theme propagates here without extra wiring. The
-        // render_wrapper.ctp view file just dispatches to the
-        // themed-resolved element — mirrors render_widget.ctp's
-        // structure.
         $this->layout = false;
         $this->set('widget', $widgetData);
         $this->render('render_wrapper');

@@ -25,9 +25,8 @@ class JsonDecodeAssocTest extends TestCase
         'Model/SharingGroupBlueprint.php::beforeSave' => 1,
         'Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php::_linotp_verify' => 1,
         'View/Elements/genericElements/SingleViews/Fields/jsonField.ctp' => 1,
-        'View/Feeds/view.ctp' => 1,
-        'View/Themed/Overmind/Elements/Api/View/response.ctp' => 1,
-        'View/Themed/Overmind/Elements/genericElementsBS5/Forms/json_field.ctp' => 2,
+        'View/Elements/Api/View/response.ctp' => 1,
+        'View/Elements/genericElementsBS5/Forms/json_field.ctp' => 2,
     ];
 
     /** Third-party code, data, configuration and the tests themselves. */

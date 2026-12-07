@@ -269,7 +269,7 @@ class TagsController extends AppController
             $this->set('users', $users);
         }
 
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
 
@@ -312,7 +312,7 @@ class TagsController extends AppController
             'fields' => ['id', 'email'],
             'order' => 'email',
         ]);
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
         $users = [0 => 'Unrestricted'] + $users;
@@ -377,39 +377,6 @@ class TagsController extends AppController
         unset($tag['AttributeTag']);
 
         return $this->RestResponse->viewData($tag['Tag'], $this->response->type());
-    }
-
-    public function showEventTag($id)
-    {
-        $user = $this->_closeSession();
-        $this->loadModel('Taxonomy');
-
-        $event = $this->Tag->EventTag->Event->fetchSimpleEvent($user, $id, [
-            'fields' => ['Event.id', 'Event.orgc_id', 'Event.org_id', 'Event.user_id'],
-            'contain' => [
-                'EventTag' => array(
-                    'Tag' => array('order' => false),
-                    'order' => false
-                )
-            ],
-        ]);
-        if (!$event) {
-            throw new NotFoundException(__('Invalid event.'));
-        }
-        // Remove galaxy tags
-        $event = $this->Tag->removeGalaxyClusterTags($user, $event);
-
-        $highlightedTags = $this->Taxonomy->getHighlightedTags($this->Taxonomy->getHighlightedTaxonomies(), $event['EventTag']);
-        $this->set('highlightedTaxonomies', $highlightedTags);
-
-        $this->set('tags', $event['EventTag']);
-        $this->set('missingTaxonomies', $this->Tag->EventTag->Event->missingTaxonomies($event));
-        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($event['EventTag']);
-        $this->set('tagConflicts', $tagConflicts);
-        $this->set('event', $event);
-        $this->set('mayModify', $this->__canModifyEvent($event, $user));
-        $this->layout = false;
-        $this->render('/Events/ajax/ajaxTags');
     }
 
     public function showAttributeTag($id)

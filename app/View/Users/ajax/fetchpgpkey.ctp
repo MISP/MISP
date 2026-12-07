@@ -1,41 +1,58 @@
-<div class="popover_choice">
-    <legend><?php echo __('Choose the key that you would like to use'); ?></legend>
-    <p style="padding:0.3em 10px">
-        <?php echo __("Do not blindly trust fetched keys and check the fingerprint from other source.") ?>
-        <a href="https://evil32.com" rel="noreferrer noopener" target="_blank"><?php echo __("And do not check just Key ID, but whole fingerprint.") ?></a>
-    </p>
-    <div class="popover_choice_main" id="popover_choice_main">
-        <table style="width:100%;">
-            <tr>
-                <th style="padding-left:10px; text-align:left;"><?php echo __('Key ID');?></th>
-                <th style="text-align:left;"><?php echo __('Creation date');?></th>
-                <th style="padding-right:10px; text-align:left;"><?php echo __('Associated E-mail addresses');?></th>
-            </tr>
-        <?php foreach ($keys as $key): ?>
-            <tr style="border-bottom:1px solid black;cursor:pointer;" class="templateChoiceButton" data-fingerprint="<?php echo h($key['fingerprint']); ?>">
-                <td role="button" tabindex="0" aria-label="<?php echo __('Select PGP key');?>" style="padding-left:10px; text-align:left;width:20%;" title="<?php echo h($key['fingerprint']); ?>"><?php echo h($key['key_id']); ?></td>
-                <td style="text-align:left;width:20%;" title="<?php echo h($key['fingerprint']); ?>"><?php echo h($key['date']); ?></td>
-                <td style="padding-right:10px; text-align:left;width:60%;" title="<?php echo h($key['fingerprint']); ?>">
-                    <b><?php echo h(chunk_split($key['fingerprint'], 4, ' ')); ?></b><br>
-                    <?= isset($key['address']) ? nl2br(h($key['address']), false) : ''; ?>
-                </td>
-            </tr>
-        <?php endforeach; ?>
-        </table>
+<?php
+/*
+ * The key-server result list for the user forms.
+ *
+ * UsersController::searchGpgKey renders this with the layout off, and
+ * initPgpKeyLookup() in mispOvermind.js drops it straight under the PGP field
+ * of the form that asked for it. It is therefore a fragment and not a modal —
+ * no chrome elements — and it carries no script of its own: injected HTML never
+ * runs its own <script>, so the form delegates the row clicks instead. Each row
+ * only has to hand back a fingerprint through `data-pgp-fingerprint`.
+ * A popular address can answer with dozens of keys, so the list itself is
+ * marked `data-pgp-list`: initPgpKeyLookup() caps it at four rows and lets the
+ * rest scroll, rather than growing the modal past the screen.
+ *
+ * $keys  array  each ['fingerprint' =>, 'key_id' =>, 'date' =>, 'address' =>],
+ *                'address' being every identity the key carries, one per line.
+ */
+?>
+<div class="border rounded-3 overflow-hidden">
+    <div class="d-flex align-items-start gap-2 px-3 py-2 border-bottom"
+         style="background:rgba(255,193,7,.08); font-size:.75rem;">
+        <i class="fas fa-triangle-exclamation text-warning mt-1"></i>
+        <div class="flex-grow-1">
+            <?= __('Anyone can upload a key to a key server. Check the whole fingerprint against another source before keeping it — the key ID alone proves nothing.') ?>
+            <a href="https://evil32.com" rel="noreferrer noopener" target="_blank" class="text-decoration-none text-nowrap">
+                <?= __('Why') ?> <i class="fas fa-up-right-from-square" style="font-size:.6rem;"></i>
+            </a>
+        </div>
+        <button type="button" class="btn-close flex-shrink-0" style="font-size:.6rem;"
+                data-pgp-dismiss aria-label="<?= __('Close') ?>"></button>
     </div>
-    <div role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" class="templateChoiceButton templateChoiceButtonLast" onclick="cancelPopoverForm();"><?php echo __('Cancel');?></div>
+    <div class="list-group list-group-flush" data-pgp-list>
+        <?php foreach ($keys as $key): ?>
+            <?php
+            $meta = array_filter([
+                $key['key_id'] ?? '',
+                $key['date'] ?? '',
+            ]);
+            // A key usually answers to several addresses, so list them all
+            $addresses = empty($key['address']) ? [] : explode("\n", trim($key['address']));
+            ?>
+            <button type="button"
+                    class="list-group-item list-group-item-action d-flex align-items-center gap-3 text-start"
+                    data-pgp-fingerprint="<?= h($key['fingerprint']) ?>"
+                    title="<?= h(__('Use this key')) ?>">
+                <i class="fas fa-key text-accent flex-shrink-0"></i>
+                <span class="flex-grow-1" style="min-width:0;">
+                    <code class="text-body d-block" style="font-size:.75rem;"><?= h(chunk_split($key['fingerprint'], 4, ' ')) ?></code>
+                    <span class="text-muted d-block text-truncate" style="font-size:.7rem;"><?= h(implode(' · ', $meta)) ?></span>
+                    <?php foreach ($addresses as $address): ?>
+                        <span class="text-muted d-block text-break" style="font-size:.7rem;"><?= h($address) ?></span>
+                    <?php endforeach; ?>
+                </span>
+                <i class="fas fa-arrow-right text-muted flex-shrink-0" style="font-size:.7rem;"></i>
+            </button>
+        <?php endforeach; ?>
+    </div>
 </div>
-<script type="text/javascript">
-    $(function() {
-        resizePopoverBody();
-
-        $('tr[data-fingerprint]').click(function () {
-            var fingerprint = $(this).data('fingerprint');
-            gpgSelect(fingerprint);
-        });
-    });
-
-    $(window).resize(function() {
-        resizePopoverBody();
-    });
-</script>

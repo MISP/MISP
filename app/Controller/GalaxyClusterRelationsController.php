@@ -209,7 +209,7 @@ class GalaxyClusterRelationsController extends AppController
         $this->set('initialDistribution', $initialDistribution);
         $this->set('sharingGroups', $sgs);
         $this->set('action', 'add');
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -309,7 +309,7 @@ class GalaxyClusterRelationsController extends AppController
         $this->set('initialDistribution', $initialDistribution);
         $this->set('sharingGroups', $sgs);
         $this->set('action', 'edit');
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('add');
@@ -345,9 +345,6 @@ class GalaxyClusterRelationsController extends AppController
      */
     private function __setTagPicker(array $selectedNames)
     {
-        if ($this->theme !== 'Overmind') {
-            return;
-        }
         $this->loadModel('Tag');
         $user = $this->Auth->user();
         $selected = [];
@@ -384,10 +381,10 @@ class GalaxyClusterRelationsController extends AppController
 
     public function delete($id)
     {
-        // Overmind non-POST request: render the themed BS5 confirmation fragment
+        // Non-POST request: render the BS5 confirmation fragment
         // (injected into #mainModalBody by openModal()) instead of the legacy
         // /genericTemplates/delete confirm.
-        if ($this->theme === 'Overmind' && !$this->_isRest()
+        if (!$this->_isRest()
             && !$this->request->is('post') && !$this->request->is('delete')
         ) {
             $relation = $this->GalaxyClusterRelation->fetchRelations($this->Auth->user(), array(

@@ -16,7 +16,7 @@ class OvermindHeaderDescriptionEscapingTest extends TestCase
 
     private function render(array $vars)
     {
-        return (new ViewTemplateHarness())->render('Themed/Overmind/Elements/headerSection.ctp', $vars + [
+        return (new ViewTemplateHarness())->render('Elements/headerSection.ctp', $vars + [
             'currentController' => 'decayingModel',
             'currentAction' => 'view',
             'headerActions' => [],

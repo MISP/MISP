@@ -1,70 +1,128 @@
 <?php
 if (!$isSiteAdmin) exit();
-$disabledBtnText = $updateLocked ? 'title="' . __('An action is already in progress...') . '"' : 'title="' . __('Action') .'"';
+
+$title = __('On-demand actions');
+$this->set('headerTitle', $title);
+$this->set('headerDescription', __('One-off administrative routines. An action that has completed cannot be run again.'));
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Server Settings'), 'url' => '/servers/serverSettings'),
+    array('label' => __('Maintenance'), 'url' => '/servers/serverSettings/maintenance'),
+    $title,
+));
+$this->set('headerActions', array(
+    array(
+        'type' => 'navigate',
+        'url' => $baseurl . '/servers/updateProgress/',
+        'icon' => 'list-check',
+        'label' => __('Show Update Progress Page'),
+    ),
+));
+
+$backupWarning = __('Running this script may take a very long time depending of the size of your database. It is advised that you <b>back your database up</b> before running it.');
+$liveOffWarning = __('Running this script will make this instance unusable for all users (not site-admin) during the time of upgrade.');
+$lockedTitle = __('An action is already in progress...');
+$confirmations = array();
 ?>
-
-<div class="index">
-    <h2><?php echo __('Administrator On-demand Action'); ?></h2>
-
+<div class="container-fluid ss-scope dg-scope od-scope">
     <?php if ($updateLocked): ?>
-        <div class='alert alert-danger'>
-            <?php echo __('An action is already in progress. Starting new actions is not possible until completion of the current action process.'); ?>
+        <div class="alert alert-danger d-flex align-items-center gap-2" role="alert">
+            <i class="fas fa-lock" aria-hidden="true"></i>
+            <?= __('An action is already in progress. Starting new actions is not possible until completion of the current action process.') ?>
         </div>
     <?php endif; ?>
 
-    <div style="margin-bottom: 10px;">
-        <a id="btnShowProgress" class="btn btn-inverse" href="<?php echo $baseurl; ?>/servers/updateProgress/"><?php echo __('Show Update Progress Page'); ?></a>
-    </div>
-
     <?php $i = 0; ?>
-    <?php foreach($actions as $id => $action): ?>
-        <?php $btnDisabled = $updateLocked && (!isset($action['ignore_disabled']) || !$action['ignore_disabled']) ? 'disabled' : ''; ?>
-        <div class="headerUpdateBlock">
-            <h4><?php echo ($i+1) . '. ' . h($action['title']); ?></h4>
-        </div>
-        <div class="bodyUpdateBlock">
-            <h5><?php echo h($action['description']); ?></h5>
-
+    <?php foreach ($actions as $id => $action): ?>
+        <?php
+        $i++;
+        $formId = 'odAction' . $i;
+        $disabled = $updateLocked && empty($action['ignore_disabled']);
+        $urlParam = ($action['liveOff'] ? '1' : '') . ($action['exitOnError'] ? '/1' : '');
+        $findings = array();
+        if (!$action['done']) {
+            if ($action['requirements'] !== '') {
+                $findings[] = array(1, 'fa-triangle-exclamation', h($action['requirements']));
+            }
+            if ($action['recommendBackup']) {
+                $findings[] = array(1, 'fa-database', $backupWarning);
+            }
+            if ($action['liveOff']) {
+                $findings[] = array(3, 'fa-circle-info', h($liveOffWarning));
+            }
+        }
+        $findingsHtml = '';
+        foreach ($findings as $finding) {
+            $findingsHtml .= sprintf(
+                '<div class="dg-finding dg-lvl-%d small align-items-start gap-2"><i class="fas %s mt-1" aria-hidden="true"></i><span>%s</span></div>',
+                $finding[0], $finding[1], $finding[2]
+            );
+        }
+        if (!$action['done']) {
+            $confirmations[$formId] = array(
+                'title' => __('Run "%s"?', $action['title']),
+                'body' => '<p class="text-muted small">' . h($action['description']) . '</p>' . $findingsHtml,
+                'label' => __('Run'),
+            );
+        }
+        ?>
+        <div class="card shadow-sm mb-3 ss-section dg-card" style="--ss-accent: <?= $action['done'] ? 'var(--bs-success)' : '#495057' ?>;">
+            <div class="card-header ss-section-header" style="cursor: default;">
+                <span class="ss-section-icon fw-bold"><?= $i ?></span>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="fw-semibold"><?= h($action['title']) ?></div>
+                    <div class="text-muted" style="font-size:.78rem;"><?= h($action['description']) ?></div>
+                </div>
+                <?php if ($action['done']): ?>
+                    <span class="badge rounded-pill text-bg-success" title="<?= h(__('This action has been done and cannot be run again.')) ?>">
+                        <i class="fas fa-check me-1" aria-hidden="true"></i><?= __('Done') ?>
+                    </span>
+                <?php else: ?>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-od-run="<?= h($formId) ?>"
+                            title="<?= h($disabled ? $lockedTitle : __('Action')) ?>"
+                            aria-label="<?= h(__('Action: ') . $action['title']) ?>"<?= $disabled ? ' disabled' : '' ?>>
+                        <i class="fas fa-play me-1" aria-hidden="true"></i><?= __('Run') ?>
+                    </button>
+                <?php endif; ?>
+            </div>
+            <?php if ($action['done']): ?>
+                <div class="card-body py-2 small text-muted">
+                    <i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i><?= __('This action has been done and cannot be run again.') ?>
+                </div>
+            <?php elseif ($findingsHtml !== ''): ?>
+                <div class="card-body pb-2"><?= $findingsHtml ?></div>
+            <?php endif; ?>
             <?php if (!$action['done']): ?>
-
-                <?php if ($action['requirements'] !== ''): ?>
-                <div class="alert alert-warning">
-                    <i class="icon-warning-sign"></i> <?php echo h($action['requirements']); ?>
-                </div>
-                <?php endif; ?>
-
-                <?php if ($action['recommendBackup']): ?>
-                <div class="alert alert-block">
-                    <i class="icon-warning-sign"></i> <?php echo __('Running this script may take a very long time depending of the size of your database. It is advised that you <b>back your database up</b> before running it.'); ?>
-                </div>
-                <?php endif; ?>
-
-                <?php if ($action['liveOff']): ?>
-                <div class="alert alert-info">
-                    <i class="icon-question-sign"></i> <?php echo __('Running this script will make this instance unusable for all users (not site-admin) during the time of upgrade.'); ?>
-                </div>
-                <?php endif; ?>
-
-                <?php
-                    $url_param = $action['liveOff'] ? '1' : '';
-                    $url_param .= $action['exitOnError'] ? '/1' : '';
-                    echo $this->Form->create(false, array( 'url' => $baseurl . $action['url'] . $url_param ));
-                ?>
-
-                    <button class="btn btn-warning <?php echo isset($action['redirectToUpdateProgress']) && $action['redirectToUpdateProgress'] ? 'submitButton' : 'submitButtonToUpdateProgress'; ?>" <?php echo $disabledBtnText; ?> <?php echo $btnDisabled; ?> role="button" tabindex="0" aria-label="<?php echo __('Submit'); ?>"><?php echo __('Action: ') . h($action['title']); ?></button>
-
-                <?php
-                    echo $this->Form->end();
-                ?>
-            <?php else: ?>
-                <div class="alert alert-success">
-                    <i class="fa fa-check-square"></i> <?php echo __('This action has been done and cannot be run again.'); ?>
-                </div>
+                <?= $this->Form->create(false, array(
+                    'url' => $baseurl . $action['url'] . $urlParam,
+                    'id' => $formId,
+                    'class' => 'd-none',
+                )) ?>
+                <?= $this->Form->end() ?>
             <?php endif; ?>
         </div>
-        <?php $i++; ?>
     <?php endforeach; ?>
 </div>
-<?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'admin', 'menuItem' => 'adminTools'));
-?>
+
+<script type="application/json" id="odConfirmations"><?= json_encode($confirmations, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script>
+    (function () {
+        var confirmations = JSON.parse(document.getElementById('odConfirmations').textContent);
+        document.querySelectorAll('.od-scope [data-od-run]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var form = document.getElementById(button.dataset.odRun);
+                var confirmation = confirmations[button.dataset.odRun];
+                if (!form || !confirmation) {
+                    return;
+                }
+                showConfirmModal({
+                    title: confirmation.title,
+                    body: confirmation.body,
+                    confirmLabel: confirmation.label,
+                    confirmClass: 'btn-warning',
+                    cancelLabel: <?= json_encode(__('Cancel'), JSON_HEX_TAG | JSON_HEX_AMP) ?>,
+                    onConfirm: function () { form.submit(); },
+                });
+            });
+        });
+    })();
+</script>

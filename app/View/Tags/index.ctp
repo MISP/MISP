@@ -1,171 +1,157 @@
 <?php
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', [
-        'data' => [
-            'data' => $list,
-            'top_bar' => [
-                'children' => [
-                    [
-                        'type' => 'simple',
-                        'children' => [
-                            [
-                                'active' => !empty($exclude_statistics),
-                                'url' => $baseurl . '/tags/index/exclude_statistics:1',
-                                'text' => __('Simple'),
-                            ],
-                            [
-                                'active' => empty($exclude_statistics),
-                                'url' => $baseurl . '/tags/index',
-                                'text' => __('Advanced'),
-                            ]
-                        ]
-                    ],
-                    [
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'searchall'
-                    ]
-                ]
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('');
+
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
+
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('tags', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add Tag'),
+        'url' => $baseurl . '/tags/add',
+        'icon' => 'plus'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Tag.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'Tag.id',
+        'data_path' => 'Tag.id',
+        'element' => 'id',
+        'url' => $baseurl . '/tags/viewGraph/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'Tag.name',
+        'data_path' => 'Tag',
+        'element' => 'tag_name',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Local only'),
+        'sort' => 'Tag.local_only',
+        'data_path' => 'Tag.local_only',
+        'element' => 'local',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Hidden'),
+        'sort' => 'Tag.hide_tag',
+        'data_path' => 'Tag.hide_tag',
+        'element' => 'hide',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Exportable'),
+        'sort' => 'Tag.exportable',
+        'data_path' => 'Tag.exportable',
+        'element' => 'exportable',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Relations'),
+        'data_path' => 'Tag',
+        'element' => 'tag_relations',
+        'card_section' => 'meta',
+        'display_in' => ['table','card']
+    ],
+    [
+        'name' => __('Restrictions'),
+        'data_path' => '',
+        'element' => 'tag_restriction',
+        'card_section' => 'meta',
+        'display_in' => ['table','card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Tag.id',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('View graph'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/tags/viewGraph/%id%'
             ],
-            'fields' => [
-                [
-                    'name' => __('ID'),
-                    'sort' => 'Tag.id',
-                    'class' => 'short',
-                    'data_path' => 'Tag.id',
-                ],
-                [
-                    'name' => __('Exportable'),
-                    'element' => 'boolean',
-                    'sort' => 'Tag.exportable',
-                    'class' => 'short',
-                    'data_path' => 'Tag.exportable',
-                ],
-                [
-                    'name' => __('Hidden'),
-                    'sort' => 'Tag.hide_tag',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Tag.hide_tag',
-                ],
-                [
-                    'name' => __('Local Only'),
-                    'sort' => 'Tag.local_only',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Tag.local_only',
-                ],
-                [
-                    'name' => __('Name'),
-                    'sort' => 'Tag.name',
-                    'class' => 'short',
-                    'element' => 'tags',
-                    'data_path' => 'Tag',
-                    'skip_modifications' => true,
-                    'scope' => 'tags',
-                    'hide_global_scope' => true
-                ],
-                [
-                    'name' => __('Restricted to org'),
-                    'sort' => 'Tag.org_id',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Tag.org_id'
-                ],
-                [
-                    'name' => __('Restricted to user'),
-                    'sort' => 'Tag.user_id',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Tag.user_id'
-                ],
-                [
-                    'name' => __('Taxonomy'),
-                    'class' => 'short',
-                    'element' => 'links',
-                    'data_path' => 'Tag.Taxonomy.namespace',
-                    'url' => $baseurl . '/taxonomies/view',
-                    'url_params_data_paths' => ['Tag.Taxonomy.id']
-                ],
-                [
-                    'name' => __('Tagged events'),
-                    'class' => 'short',
-                    'element' => 'count',
-                    'data_path' => 'Tag.count',
-                    'requirement' => empty($exclude_statistics)
-                ],
-                [
-                    'name' => __('Tagged attributes'),
-                    'class' => 'short',
-                    'element' => 'count',
-                    'data_path' => 'Tag.attribute_count',
-                    'url' => $baseurl . '/attributes/index/tags:%d',
-                    'url_params_data_path' => ['Tag.id'],
-                    'requirement' => empty($exclude_statistics)
-                ],
-                [
-                    'name' => __('Favourite'),
-                    'data_path' => 'Tag.favourite',
-                    'element' => 'checkbox_action',
-                    'onclick' => "toggleSetting(event, 'favourite_tag', %s)",
-                    'onclick_params_data_path' => ['Tag.id'],
-                    'checkbox_name' => 'GenericCheckbox'
-                ]
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/tags/edit/%id%',
+                'requirement' => 'check_edit_rights'
             ],
-            'title' => __('Tags'),
-            'actions' => [
-                [
-                    'url' => $baseurl . '/tags/viewGraph',
-                    'url_params_data_paths' => [
-                        'Tag.id'
-                    ],
-                    'icon' => 'share-alt',
-                    'title' => __('View graph')
-                ],
-                [
-                    'url' => $baseurl . '/tags/edit',
-                    'url_params_data_paths' => [
-                        'Tag.id'
-                    ],
-                    'icon' => 'edit',
-                    'title' => __('Edit'),
-                    'requirement' => $isSiteAdmin,
-                ],
-                [
-                    'url' => $baseurl . '/tags/delete',
-                    'url_params_data_paths' => [
-                        'Tag.id'
-                    ],
-                    'postLink' => '',
-                    'postLinkConfirm' => __('Are you sure you want to delete the Tag?'),
-                    'icon' => 'trash',
-                    'title' => __('Delete tag'),
-                    'requirement' => $isSiteAdmin,
-                ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/tags/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'requirement' => 'check_edit_rights'
             ]
         ]
-    ]);
-    echo sprintf(
-        '<div id="hiddenFormDiv">%s%s%s</div>',
-        $this->Form->create('FavouriteTag', array('url' => $baseurl . '/favourite_tags/toggle')),
-        $this->Form->input('data', array('label' => false, 'style' => 'display:none;')),
-        $this->Form->end()
-    );
-    echo '</div>';
-    echo $this->element(
-        '/genericElements/SideMenu/side_menu', [
-            'menuList' => 'tags',
-            'menuItem' => $favouritesOnly ? 'indexfav' : 'index'
+    ]
+];
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'cards_per_row' => 4,
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => __('Search'),
+                        'placeholder' => __('Search by tag name'),
+                        'name'          => 'searchall',
+                        'mode'      => 'legacy',
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => [
+                            [
+                                'type' => 'dropdown',
+                                'label' => __('Favourite'),
+                                'name' => 'favouritesOnly',
+                                'options' => [
+                                    '' => '',
+                                    '1' => 'Favourite only',
+                                ]
+                            ],
+                        ]
+                    ]
+                ],
+                'delete' => '/deleteSelection'
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'Tag.id',
+            'row_dblclick_url' => $baseurl . '/tags/viewGraph/%id%',
         ]
-    );
+    ],
+    'item_url' => '/tags'
+]);
+
 ?>
-<script type="text/javascript">
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    $(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter();
-        });
-    });
-</script>

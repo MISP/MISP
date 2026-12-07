@@ -226,15 +226,13 @@ class FeedsController extends AppController
         $withTimestamp = $this->Feed->attachFeedCacheTimestamps([$this->viewVars['data']]);
         $this->set('cacheTimestamp', $withTimestamp[0]['Feed']['cache_timestamp'] ?? null);
 
-        if ($this->theme === 'Overmind') {
-            $railCards = new FeedRailCards();
-            $id = $this->viewVars['data']['Feed']['id'];
-            $this->set('railCards', RailCard::byId(array_filter([
-                $railCards->freshness($this->viewVars['data']),
-                $railCards->overlap($this->viewVars['data'], $otherFeeds),
-                $this->_isSiteAdmin() ? $railCards->slot('feed-fetches', $id) : null,
-            ])));
-        }
+        $railCards = new FeedRailCards();
+        $id = $this->viewVars['data']['Feed']['id'];
+        $this->set('railCards', RailCard::byId(array_filter([
+            $railCards->freshness($this->viewVars['data']),
+            $railCards->overlap($this->viewVars['data'], $otherFeeds),
+            $this->_isSiteAdmin() ? $railCards->slot('feed-fetches', $id) : null,
+        ])));
 
         $this->loadModel('Event');
         $distributionLevels = $this->Event->distributionLevels;
@@ -289,9 +287,9 @@ class FeedsController extends AppController
     {
         $isPost = $this->request->is('post');
         $isRest = $this->_isRest();
-        $isOvermind = $this->theme === 'Overmind';
+        $isUi = !$isRest;
         $data = $this->request->data['Feed']['json'] ?? $this->request->data;
-        $importError = $isPost && $isOvermind && !$isRest
+        $importError = $isPost && $isUi
             ? $this->__feedImportError($data)
             : null;
         if ($isPost && $importError === null) {
@@ -316,7 +314,7 @@ class FeedsController extends AppController
             return $this->redirect(['controller' => 'feeds', 'action' => 'index', 'all']);
         }
 
-        if ($isOvermind) {
+        if ($isUi) {
             $isModal = !$isPost && $this->request->is('ajax');
             if ($isModal) {
                 $this->layout = false;
@@ -495,10 +493,8 @@ class FeedsController extends AppController
         $this->set('defaultPullRules', json_encode(Feed::DEFAULT_FEED_PULL_RULES));
         $this->set('menuData', array('menuList' => 'feeds', 'menuItem' => 'add'));
         $this->set('pull_scope', 'feed');
-        if ($this->theme === "Overmind") {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     /** Discover gathering producers, including future modules, using normal enablement and restrictions. */
@@ -681,9 +677,7 @@ class FeedsController extends AppController
             $this->request->data['Feed']['pull_rules'] = $this->request->data['Feed']['rules'];
         }
         $this->set('pull_scope', 'feed');
-        if ($this->theme === "Overmind") {
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->render('add');
     }
 
@@ -1478,12 +1472,10 @@ class FeedsController extends AppController
 
             $this->loadModel('Event');
 
-            if ($this->theme === 'Overmind') {
-                $all = true;
-                // Read before rearrangeEventForView() folds the body into `objects`.
-                App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
-                $this->set('previewOverview', (new RemoteEventOverviewTool())->overview($this->Auth->user(), $event));
-            }
+            $all = true;
+            // Read before rearrangeEventForView() folds the body into `objects`.
+            App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+            $this->set('previewOverview', (new RemoteEventOverviewTool())->overview($this->Auth->user(), $event));
             $params = $this->Event->rearrangeEventForView($event, $this->passedArgs, $all);
             // Galaxy clusters are also carried as event tags; drop them so the
             // tags card does not repeat what the galaxy card already shows.
@@ -1550,7 +1542,7 @@ class FeedsController extends AppController
      *
      * @param int $feedId
      * @param string $eventUuid
-     * @param string $view themed view under Feeds/ajax/
+     * @param string $view view under Feeds/ajax/
      * @return void
      */
     private function __previewEventFragment($feedId, $eventUuid, $view, $all = false)
@@ -1725,7 +1717,7 @@ class FeedsController extends AppController
         } catch (Exception $e) {
             $this->Flash->error(__('Could not pull the selected data. Reason: %s', $e->getMessage()));
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             // Back to the preview the selection was made in, where the pulled
             // values now show up as correlations.
             $this->redirect(array('controller' => 'feeds', 'action' => 'previewIndex', $id));
@@ -1782,7 +1774,7 @@ class FeedsController extends AppController
     {
         $isRest = $this->_isRest();
         $limited = $this->__limitedToLookupVisibleFeeds();
-        if (!$isRest && $this->theme === 'Overmind') {
+        if (!$isRest) {
             $this->set('comparison', $this->Feed->feedOverlapSummary($limited));
             return;
         }
@@ -1857,7 +1849,7 @@ class FeedsController extends AppController
             $this->set('isAll', $isAll);
             $this->set('enable', $enable);
             $this->set('cache', $cache);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
             }
             $this->render('ajax/feedToggleConfirmation');
@@ -1890,7 +1882,7 @@ class FeedsController extends AppController
         }
         $isRest = $this->_isRest();
         $limited = $this->__limitedToLookupVisibleFeeds();
-        if (!$isRest && $this->theme === 'Overmind') {
+        if (!$isRest) {
             $query = $this->request->query('value') ?? $this->params['named']['value'] ?? $value;
             $this->__renderCacheSearch($customPagination, $query, $limited);
             return;

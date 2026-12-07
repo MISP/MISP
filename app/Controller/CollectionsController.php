@@ -560,7 +560,7 @@ class CollectionsController extends AppController
         $this->set(compact('dropdownData', 'attachElementType', 'attachElementUuid', 'attachElementUuids', 'attachElementLabels', 'attachElementDescription'));
         // The modal fetches the form bare; a refused save comes back as a page,
         // where the layout shows its error.
-        if ($this->theme === "Overmind" && $this->request->is('get')) {
+        if (!$this->_isRest() && $this->request->is('get')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -811,7 +811,7 @@ class CollectionsController extends AppController
         $this->set(compact('dropdownData'));
         // The modal fetches the form bare; a refused save comes back as a page,
         // where the layout shows its error.
-        if ($this->theme === "Overmind" && $this->request->is('get')) {
+        if ($this->request->is('get')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -911,10 +911,8 @@ class CollectionsController extends AppController
             'paramType' => 'named',
         ];
 
-        if ($this->theme === 'Overmind') {
-            $inventory = new CollectionInventory();
-            $this->set('collectionContents', $inventory->contents($elements));
-        }
+        $inventory = new CollectionInventory();
+        $this->set('collectionContents', $inventory->contents($elements));
 
         $this->set('id', $id);
         $this->set('publishState', $this->__publishState($user, $id));
@@ -934,7 +932,7 @@ class CollectionsController extends AppController
         $this->request->allowMethod(['get']);
         $user = $this->Auth->user();
         $id = $this->Toolbox->findIdByUuid($this->Collection, $id);
-        if ($this->theme !== 'Overmind' || !$this->Collection->mayView($user['id'], $id)) {
+        if ($this->_isRest() || !$this->Collection->mayView($user['id'], $id)) {
             throw new NotFoundException(__('Invalid %s.', $this->Collection->alias));
         }
         $collection = $this->Collection->find('first', [
@@ -1180,7 +1178,7 @@ class CollectionsController extends AppController
 
     /**
      * Returns the collections that contain a given element (by type + uuid).
-     * Read-only, JSON only. Used by the beta UI event view widget.
+     * Read-only, JSON only.
      *
      * GET /collections/getCollectionsForElement/Event/<uuid>.json
      */

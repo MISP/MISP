@@ -46,7 +46,7 @@ class NavbarHelper extends AppHelper {
         'cerebrates'             => 'sync',
         'taxiiservers'           => 'sync',
         'sightingdb'             => 'sync',
-        'servers'                => ['default' => 'sync', 'serversettings' => 'administration', 'eventblockrule' => 'administration'],
+        'servers'                => ['default' => 'sync', 'serversettings' => 'administration', 'eventblockrule' => 'administration', 'ondemandaction' => 'administration', 'updateprogress' => 'administration'],
         // Administration
         'organisations'      => 'administration',
         'roles'              => 'administration',
@@ -68,6 +68,8 @@ class NavbarHelper extends AppHelper {
             'statistics'    => 'datapoints',
             'terms'         => 'resources',
             'registrations' => 'administration',
+            'verifygpg' => 'administration',
+            'verifycertificate' => 'administration',
         ],
         // Logs
         'logs'        => 'logs',
@@ -904,14 +906,6 @@ class NavbarHelper extends AppHelper {
                     && is_file($smimeCertificate)
                     && is_readable($smimeCertificate),
             ],
-            ['divider' => true],
-            [
-                'type' => 'group',
-                'label' => __('Themes'),
-                'icon' => 'fas fa-palette',
-                'requirement' => !empty($context['themesEnabled']),
-                'children' => $this->buildThemesMenu($context)
-            ]
         ];
         return [
                 'type' => 'root',
@@ -920,29 +914,6 @@ class NavbarHelper extends AppHelper {
                 'icon' => 'fas fa-circle-info',
                 'children' => $resourcesChildren
         ];
-    }
-
-    private function buildThemesMenu(array $context)
-    {
-        extract($context);
-
-        $themes = $context['themes'] ?? [];
-        $theme = $context['theme'] ?? null;
-
-        $items = [];
-
-        foreach ($themes as $tObj) {
-
-            $items[] = [
-                'type' => 'theme',
-                'label' => $tObj->label,
-                'theme' => $tObj->name,
-                'description' => $tObj->description ?? '',
-                'on' => $theme === $tObj->name
-            ];
-        }
-
-        return $items;
     }
 
     /**

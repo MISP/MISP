@@ -1,347 +1,248 @@
 <?php
-    if (!$this->request->is('ajax')) {
-        // Allow reset Keys, filtering and searching if viewing the /users/index page
-        echo '<div class="index">';
-        $description = __(
-            'Click %s to reset the API keys of all sync and org admin users in one shot. This will also automatically inform them of their new API keys.',
-            $this->Form->postLink(
-                __('here'),
-                $baseurl . '/users/resetAllSyncAuthKeys',
-                array(
-                    'title' => __('Reset all sync user API keys'),
-                    'aria-label' => __('Reset all sync user API keys'),
-                    'class' => 'bold'
-                ),
-                __('Are you sure you wish to reset the API keys of all users with sync privileges?')
-            )
-        );
-        $topBar = array(
-            'children' => array(
-                array(
-                    'children' => array(
-                        array(
-                            'class' => 'hidden mass-select',
-                            'text' => __('Disable selected users'),
-                            'onClick' => "multiSelectToggleField",
-                            'onClickParams' => array('admin/users', 'massToggleField', 'disabled', '1', '#UserUserIds')
-                        ),
-                        array(
-                            'class' => 'hidden mass-select',
-                            'text' => __('Enable selected users'),
-                            'onClick' => "multiSelectToggleField",
-                            'onClickParams' => array('admin/users', 'massToggleField', 'disabled', '0', '#UserUserIds')
-                        ),
-                        array(
-                            'class' => 'hidden mass-select',
-                            'text' => __('Disable publish emailing'),
-                            'onClick' => "multiSelectToggleField",
-                            'onClickParams' => array('admin/users', 'massToggleField', 'autoalert', '0', '#UserUserIds')
-                        ),
-                        array(
-                            'class' => 'hidden mass-select',
-                            'text' => __('Enable publish emailing'),
-                            'onClick' => "multiSelectToggleField",
-                            'onClickParams' => array('admin/users', 'massToggleField', 'autoalert', '1', '#UserUserIds')
-                        ),
-                    )
-                ),
-                array(
-                    'type' => 'simple',
-                    'children' => array(
-                        array(
-                            'id' => 'create-button',
-                            'title' => __('Modify filters'),
-                            'fa-icon' => 'search',
-                            'onClick' => 'getPopup',
-                            'onClickParams' => array(h($urlparams), 'admin/users', 'filterUserIndex')
-                        )
-                    )
-                ),
-                array(
-                    'type' => 'simple',
-                    'children' => array(
-                        array(
-                            'url' => $baseurl . '/admin/users/index',
-                            'text' => __('All'),
-                            'active' => !isset($passedArgsArray['disabled']) && !isset($passedArgsArray['inactive']),
-                        ),
-                        array(
-                            'url' => $baseurl . '/admin/users/index/searchdisabled:0',
-                            'text' => __('Enabled'),
-                            'active' => isset($passedArgsArray['disabled']) && $passedArgsArray['disabled'] === "0",
-                        ),
-                        array(
-                            'url' => $baseurl . '/admin/users/index/searchdisabled:1',
-                            'text' => __('Disabled'),
-                            'active' => isset($passedArgsArray['disabled']) && $passedArgsArray['disabled'] === "1",
-                        ),
-                        array(
-                            'url' => $baseurl . '/admin/users/index/searchinactive:1',
-                            'text' => __('Inactive'),
-                            'active' => isset($passedArgsArray['inactive']) && $passedArgsArray['inactive'] === "1",
-                        )
-                    )
-                ),
-                array(
-                    'type' => 'search',
-                    'button' => __('Filter'),
-                    'placeholder' => __('Enter value to search'),
-                    'searchKey' => 'value',
-                )
-            )
-        );
-        $multiSelectField = array(array(
-            'element' => 'selector',
-            'class' => 'short',
-            'data' => array(
-                'id' => array(
-                    'value_path' => 'User.id'
-                )
-            )
-        ));
-    } else {
-        $description = '';
-        $topBar = [];
-        $multiSelectField = array();
-    }
-    echo $this->element('/genericElements/IndexTable/index_table', array(
-        'data' => array(
+$this->set('headerTitle', __('Users'));
+
+$canAdmin = !empty($isSiteAdmin) || !empty($me['Role']['perm_admin']);
+
+$headerActions = [];
+
+$headerActions[] = [
+    'type'  => 'navigate',
+    'label' => __('View registrations'),
+    'icon'  => 'person-circle-plus',
+    'url'   => $baseurl . '/users/registrations',
+];
+
+
+if ($canAdmin) {
+    $headerActions[] = [
+        'type'  => 'modal',
+        'label' => __('Contact users'),
+        'icon'  => 'envelope',
+        'url'   => $baseurl . '/admin/users/email',
+        'class' => 'btn btn-outline-primary',
+    ];
+}
+
+$headerActions[] = [
+    'type'  => 'modal',
+    'label' => __('Add user'),
+    'icon'  => 'plus',
+    'url'   => $baseurl . '/admin/users/add',
+];
+
+$this->set('headerActions', $headerActions);
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'User.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'User.id',
+        'data_path' => 'User.id',
+        'element' => 'id',
+        'url' => $baseurl . '/admin/users/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Email'),
+        'sort' => 'User.email',
+        'data_path' => 'User.email',
+        'id_path' => 'User.id',
+        'element' => 'user_email',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Organisation'),
+        'sort' => 'User.org_id',
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Role'),
+        'sort' => 'User.role_id',
+        'data_path' => 'Role',
+        'element' => 'role',
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('TOTP'),
+        'sort' => 'User.totp',
+        'data_path' => 'User.totp',
+        'element' => 'flag',
+        'requirement' => empty(Configure::read('Security.otp_disabled')),
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('PGP'),
+        'sort' => 'User.gpgkey',
+        'data_path' => 'User.gpgkey',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Last login'),
+        'sort' => 'User.current_login',
+        'data_path' => 'User.current_login',
+        'element' => 'datetime',
+        'empty' => __('Never'),
+        'card_section' => 'meta',
+        'display_in' => ['card'],
+    ],
+    [
+        'name' => __('Created'),
+        'sort' => 'User.date_created',
+        'data_path' => 'User.date_created',
+        'element' => 'datetime',
+        'card_section' => 'meta',
+        'display_in' => ['card'],
+    ],
+    [
+        'name' => __('Status'),
+        'sort' => 'User.disabled',
+        'data_path' => 'User.disabled',
+        'element' => 'user_status',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'User.id',
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card'],
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/admin/users/view/%id%',
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/admin/users/edit/%id%',
+                'requirement' => $canAdmin,
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Send email'),
+                'icon' => 'envelope',
+                'url' => $baseurl . '/admin/users/quickEmail/%id%',
+                'requirement' => $canAdmin,
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Create new credentials'),
+                'icon' => 'key',
+                'size' => 'lg',
+                'url' => $baseurl . '/users/initiatePasswordReset/%id%',
+                // perm_admin over a user in the same org, or any site admin.
+                'requirement' => function ($row) use ($me, $isSiteAdmin) {
+                    return !empty($isSiteAdmin)
+                        || (!empty($me['Role']['perm_admin'])
+                            && isset($row['User']['org_id'])
+                            && $row['User']['org_id'] == $me['org_id']);
+                },
+            ],
+            [
+                'type' => 'divider',
+                'requirement' => !empty($isSiteAdmin),
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Destroy sessions'),
+                'icon' => 'bomb',
+                'class' => 'text-danger',
+                'size' => 'md',
+                'url' => $baseurl . '/admin/users/destroy/%id%',
+                'requirement' => !empty($isSiteAdmin),
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'class' => 'text-danger',
+                'size' => 'md',
+                'url' => $baseurl . '/admin/users/delete/%id%',
+                'requirement' => !empty($isSiteAdmin),
+            ],
+        ],
+    ],
+];
+
+$moreFilters = [];
+
+// `org` is only a filterable field for a site admin
+if (!empty($isSiteAdmin)) {
+    $moreFilters[] = [
+        'type' => 'dropdown',
+        'name' => 'org',
+        'label' => __('Organisation'),
+        'options' => $orgOptions ?? [],
+        'separator' => '|',
+        'exclude' => true,
+    ];
+}
+
+$moreFilters[] = [
+    'type' => 'dropdown',
+    'name' => 'role',
+    'label' => __('Role'),
+    'options' => $roleOptions ?? [],
+    'separator' => '|',
+    'exclude' => true,
+];
+
+
+$moreFilters[] = [
+    'type' => 'dropdown',
+    'name' => 'status',
+    'label' => __('Status'),
+    'options' => [
+        ''         => __('Any status'),
+        'enabled'  => __('Enabled'),
+        'disabled' => __('Disabled'),
+        'inactive' => __('Inactive'),
+    ],
+];
+
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
             'data' => $users,
-            'top_bar' => $topBar,
-            'fields' => array_merge(
-                $multiSelectField,
-                array(
-                    array(
-                        'name' => __('ID'),
-                        'sort' => 'id',
-                        'class' => 'short',
-                        'data_path' => 'User.id'
-                    ),
-                    array(
-                        'name' => __('Org'),
-                        'sort' => 'User.org_id',
-                        'element' => 'org',
-                        'data_path' => 'Organisation'
-                    ),
-                    array(
-                        'name' => __('Role'),
-                        'sort' => 'User.role_id',
-                        'class' => 'short',
-                        'element' => 'role',
-                        'data_path' => 'Role'
-                    ),
-                    array(
-                        'name' => __('Email'),
-                        'sort' => 'User.email',
-                        'data_path' => 'User.email'
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('TOTP'),
-                        'icon' => 'mobile',
-                        'element' => 'boolean',
-                        'sort' => 'User.totp',
-                        'class' => 'short',
-                        'data_path' => 'User.totp',
-                        'colors' => true,
-                        'requirement' => empty(Configure::read('Security.otp_disabled')),
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('Contact alert'),
-                        'icon' => 'handshake',
-                        'element' => 'boolean',
-                        'sort' => 'User.contactalert',
-                        'class' => 'short',
-                        'data_path' => 'User.contactalert',
-                        'colors' => true,
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('Notification'),
-                        'icon' => 'clock',
-                        'element' => 'custom',
-                        'class' => 'short',
-                        'function' => function (array $user) use ($periodic_notifications) {
-                            $subscriptions = [];
-                            if ($user['User']['autoalert']) {
-                                $subscriptions[] = 'e';
-                            }
-                            foreach ($periodic_notifications as $period) {
-                                if (!empty($user['User'][$period])) {
-                                    $subscriptions[] = substr($period, 13, 1);
-                                }
-                            }
-                            return implode('/', $subscriptions);
-                        }
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('PGP public key'),
-                        'icon' => 'key',
-                        'element' => 'boolean',
-                        'sort' => 'User.gpgkey',
-                        'class' => 'short',
-                        'data_path' => 'User.gpgkey',
-                        'colors' => true,
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('S/MIME public key'),
-                        'icon' => 'lock',
-                        'element' => 'boolean',
-                        'sort' => 'User.certif_public',
-                        'class' => 'short',
-                        'data_path' => 'User.certif_public',
-                        'requirement' => Configure::read('SMIME.enabled')
-                    ),
-                    array(
-                        'name' => __('NIDS SID'),
-                        'sort' => 'User.nids_sid',
-                        'class' => 'short',
-                        'data_path' => 'User.nids_sid'
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('Terms accepted'),
-                        'icon' => 'gavel',
-                        'element' => 'boolean',
-                        'sort' => 'User.termsaccepted',
-                        'class' => 'short',
-                        'data_path' => 'User.termsaccepted',
-                        'colors' => true,
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('Server Bound'),
-                        'icon' => 'server',
-                        'element' => 'boolean',
-                        'sort' => 'User.termsaccepted',
-                        'element' => 'custom',
-                        'class' => 'short',
-                        'function' => function (array $user) {
-                            if (!empty($user['Server'])) {
-                                return $this->Html->link($user['Server']['name'], ['controller' => 'servers', 'action' => 'view', $user['Server']['id']]);
-                            }
-                            return '';
-                        }
-                    ),
-                    array(
-                        'name' => __('Last Login'),
-                        'sort' => 'User.current_login',
-                        'element' => 'datetime',
-                        'empty' => __('Never'),
-                        'class' => 'short',
-                        'data_path' => 'User.current_login'
-                    ),
-                    array(
-                        'name' => __('Created'),
-                        'sort' => 'User.date_created',
-                        'element' => 'datetime',
-                        'class' => 'short',
-                        'data_path' => 'User.date_created'
-                    ),
-                    array(
-                        'name' => __('Last API Access'),
-                        'sort' => 'User.last_api_access',
-                        'element' => 'datetime',
-                        'class' => 'short',
-                        'data_path' => 'User.last_api_access',
-                    ),
-                    array(
-                        'name' => (Configure::read('Plugin.CustomAuth_name') ? Configure::read('Plugin.CustomAuth_name') : __('External Auth')),
-                        'sort' => 'User.external_auth_required',
-                        'element' => 'boolean',
-                        'class' => 'short',
-                        'data_path' => 'User.external_auth_required',
-                        'requirement' => Configure::read('Plugin.CustomAuth_enable') && empty(Configure::read('Plugin.CustomAuth_required'))
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('Monitored'),
-                        'icon' => 'desktop',
-                        'element' => 'toggle',
-                        'url' => $baseurl . '/admin/users/monitor',
-                        'url_params_data_paths' => array(
-                            'User.id'
-                        ),
-                        'sort' => 'User.monitored',
-                        'class' => 'short',
-                        'data_path' => 'User.monitored',
-                        'requirement' => $isSiteAdmin && Configure::read('Security.user_monitoring_enabled')
-                    ),
-                    array(
-                        'name' => '',
-                        'header_title' => __('User disabled'),
-                        'icon' => 'times',
-                        'element' => 'boolean',
-                        'sort' => 'User.disabled',
-                        'class' => 'short',
-                        'data_path' => 'User.disabled',
-                        'colors' => true,
-                    )
-                )
-            ),
-            'title' => __('Users index'),
-            'html' => $description,
-            'actions' => array(
-                array(
-                    'icon' => 'sync',
-                    'onclick' => 'initiatePasswordReset(\'[onclick_params_data_path]\');',
-                    'onclick_params_data_path' => 'User.id',
-                    'title' => __('Create new credentials and inform user'),
-                    'complex_requirement' => array(
-                        'function' => function($row) use ($me, $isSiteAdmin)
-                        {
-                            return (
-                                (
-                                    $me['Role']['perm_admin'] &&
-                                    ($row['User']['org_id'] == $me['org_id'])
-                                ) ||
-                                $isSiteAdmin
-                            );
-                        }
-                    )
-                ),
-                array(
-                    'url' => $baseurl . '/admin/users/edit',
-                    'url_params_data_paths' => array(
-                        'User.id'
-                    ),
-                    'icon' => 'edit',
-                    'title' => __('Edit')
-                ),
-                [
-                    'onclick' => sprintf(
-                        'openGenericModal(\'%s/admin/users/destroy/[onclick_params_data_path]\');',
-                        $baseurl
-                    ),
-                    'onclick_params_data_path' => 'User.id',
-                    'icon' => 'bomb',
-                    'title' => __('Destroy sessions')
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'primary_id_path' => 'User.id',
+            'row_dblclick_url' => $baseurl . '/admin/users/view/%id%',
+            'filter_bar' => [
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'mode' => 'event',
+                        'name' => 'all',
+                        'placeholder' => __('Search by email, org or role'),
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => $moreFilters,
+                    ],
                 ],
-                [
-                    'onclick' => sprintf(
-                        'openGenericModal(\'%s/admin/users/delete/[onclick_params_data_path]\');',
-                        $baseurl
-                    ),
-                    'onclick_params_data_path' => 'User.id',
-                    'icon' => 'trash',
-                    'title' => __('Delete')
-                ],
-                array(
-                    'url' => $baseurl . '/admin/users/view',
-                    'url_params_data_paths' => array(
-                        'User.id'
-                    ),
-                    'icon' => 'eye',
-                    'title' => __('View'),
-                    'dbclickAction' => true,
-                )
-            )
-        )
-    ));
-    if (!$this->request->is('ajax')) {
-        echo '</div>';
-        echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'admin', 'menuItem' => 'indexUser'));
-    }
+            ],
+            'fields' => $fields,
+        ],
+    ],
+    'item_url' => '/admin/users',
+]);
+?>

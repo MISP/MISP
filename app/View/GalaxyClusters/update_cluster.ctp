@@ -1,119 +1,115 @@
-<div class='form'>
-    <h2><?= __('Merge updates from parent cluster') ?></h2>
-    <?php if(!$newVersionAvailable): ?>
-        <div class="alert alert-warning"><?= __('No new version available') ?></div>
-    <?php else: ?>
-        <p><?= __('This interface allows you to update the selected cluster to the latest version of its parent.') ?></p>
-        <p><?= __('You can pick galaxy cluster\'s elements to import from the parent to the selected cluster.') ?></p>
+<?php
+$clusterUrl = $baseurl . '/galaxy_clusters/view/' . $id;
+$updateUrl = $baseurl . '/galaxy_clusters/updateCluster/' . $id;
+$this->set('headerTitle', __('Merge updates from parent cluster'));
+$this->set('headerDescription', $cluster['GalaxyCluster']['value']);
+$this->set('headerBreadcrumb', [
+    ['label' => __('Galaxies'), 'url' => '/galaxies'],
+    ['label' => __('Clusters'), 'url' => '/galaxies/view/' . (int)$galaxy_id . '#tab-clusters'],
+    ['label' => $cluster['GalaxyCluster']['value'], 'url' => '/galaxy_clusters/view/' . (int)$id],
+    __('Merge from parent'),
+]);
 
-        <div class="row" style="max-height: 500px;">
-            <div class="span6">
-                <h4><?= __('Parent fork elements') ?></h4>
-                <div class="alert alert-success" style="margin-bottom: 0px">
-                    <div><?= sprintf(__('Version: %s (newer)'), h($parentVersion)) ?></div>
-                </div>
-                <table class="table table-striped table-hover table-condensed">
-                    <thead>
-                        <tr>
-                            <th><?= __('Key'); ?></th>
-                            <th><?= __('Value'); ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($parentElements)): ?>
-                            <tr>
-                                <td colspan="2"><?= __('No cluster element') ?></td>
-                            </tr>
+$elementGroups = [
+    [
+        'title' => __('Parent cluster elements'),
+        'version' => __('Available parent version: %s', $parentVersion),
+        'elements' => $parentElements,
+    ],
+    [
+        'title' => __('Current cluster elements'),
+        'version' => __('Current parent version: %s', $forkVersion),
+        'elements' => $clusterElements,
+    ],
+];
+?>
+<div class="container-fluid pb-4">
+    <?php if (!$newVersionAvailable): ?>
+        <div class="alert alert-warning" role="status"><?= h(__('No new version available')) ?></div>
+        <a class="btn btn-outline-secondary" href="<?= h($clusterUrl) ?>"><?= h(__('Back to cluster')) ?></a>
+    <?php else: ?>
+        <div class="row g-3 mb-3">
+            <?php foreach ($elementGroups as $group): ?>
+                <section class="col-12 col-lg-6">
+                    <div class="card h-100 shadow-sm">
+                        <div class="card-header">
+                            <h2 class="h6 mb-1"><?= h($group['title']) ?></h2>
+                            <div class="small text-body-secondary"><?= h($group['version']) ?></div>
+                        </div>
+                        <?php if (empty($group['elements'])): ?>
+                            <div class="card-body text-body-secondary"><?= h(__('No cluster element')) ?></div>
                         <?php else: ?>
-                            <?php foreach ($parentElements as $k => $element): ?>
-                                <tr>
-                                    <td><?= h($element['key']) ?></td>
-                                    <td><?= h($element['value']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col"><?= h(__('Key')) ?></th>
+                                            <th scope="col"><?= h(__('Value')) ?></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($group['elements'] as $element): ?>
+                                            <tr>
+                                                <td class="text-break"><?= h($element['key']) ?></td>
+                                                <td class="text-break"><?= h($element['value']) ?></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
                         <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-            <div class="span6">
-                <h4><?= __('Current elements') ?></h4>
-                <div class="alert alert-warning" style="margin-bottom: 0px">
-                    <div><?= sprintf(__('Parent version: %s (older)'), h($forkVersion)) ?></div>
-                </div>
-                <table class="table table-striped table-hover table-condensed">
-                    <thead>
-                        <tr>
-                            <th><?= __('Key'); ?></th>
-                            <th><?= __('Value'); ?></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($clusterElements)): ?>
-                            <tr>
-                                <td colspan="2"><?= __('No cluster element') ?></td>
-                            </tr>
-                        <?php else: ?>
-                            <?php foreach ($clusterElements as $k => $element): ?>
-                                <tr>
-                                    <td><?= h($element['key']) ?></td>
-                                    <td><?= h($element['value']) ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
+                    </div>
+                </section>
+            <?php endforeach; ?>
         </div>
 
-        <?php echo $this->Form->create('GalaxyCluster');?>
+        <?= $this->Form->create('GalaxyCluster', ['url' => $updateUrl]) ?>
         <?php if (empty($missingElements)): ?>
-            <div class="row">
-                <div class="span12">
-                    <div class="alert alert-success">
-                        <strong><?= __('You are all set!') ?></strong> <span><?= sprintf(__('There are no new elements to be added from the parent cluster'), h($forkVersion)) ?></span>
-                    </div>
-                </div>
+            <div class="alert alert-info" role="status">
+                <?= h(__('There are no new elements to be added from the parent cluster')) ?>
             </div>
         <?php else: ?>
-            <h4><?= __('Elements in parent fork but not in this cluster') ?></h4>
-            <div class="row">
-                <div class="span8">
-                    <table class="table table-striped table-hover table-condensed">
+            <section class="card shadow-sm mb-3">
+                <div class="card-header">
+                    <h2 class="h6 mb-0"><?= h(__('Select parent elements to import')) ?></h2>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle mb-0">
                         <thead>
                             <tr>
-                                <th><?= __('Key'); ?></th>
-                                <th><?= __('Value'); ?></th>
-                                <th><?= __('Import element into the cluster') ?></th>
+                                <th scope="col"><?= h(__('Key')) ?></th>
+                                <th scope="col"><?= h(__('Value')) ?></th>
+                                <th scope="col"><?= h(__('Import')) ?></th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($missingElements as $k => $element): ?>
+                            <?php foreach ($missingElements as $index => $element): ?>
+                                <?php $checkboxId = 'GalaxyClusterMergeElement-' . $index; ?>
                                 <tr>
-                                    <td><?= h($element['key']) ?></td>
-                                    <td><?= h($element['value']) ?></td>
+                                    <td class="text-break"><?= h($element['key']) ?></td>
+                                    <td class="text-break"><?= h($element['value']) ?></td>
                                     <td>
-                                        <?php
-                                            echo $this->Form->input('element-'.$k, array(
-                                                'label' => __('Import'),
-                                                'type' => 'checkbox',
-                                                'value' => json_encode($element),
-                                                'checked' => true
-                                            ));
-                                        ?>
+                                        <?= $this->Form->checkbox('element-' . $index, [
+                                            'id' => $checkboxId,
+                                            'class' => 'form-check-input m-0',
+                                            'value' => json_encode($element),
+                                            'checked' => true,
+                                        ]) ?>
+                                        <label class="visually-hidden" for="<?= h($checkboxId) ?>">
+                                            <?= h(__('Import %s: %s', $element['key'], $element['value'])) ?>
+                                        </label>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
         <?php endif; ?>
-        <?php
-            echo $this->Form->button(__('Update'), array('class' => 'btn btn-primary'));
-            echo $this->Form->end();
-        ?>
+        <div class="d-flex flex-wrap gap-2">
+            <?= $this->Form->button(__('Update'), ['class' => 'btn btn-primary', 'type' => 'submit']) ?>
+            <a class="btn btn-outline-secondary" href="<?= h($clusterUrl) ?>"><?= h(__('Cancel')) ?></a>
+        </div>
+        <?= $this->Form->end() ?>
     <?php endif; ?>
-</div>
-
-<?php echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'galaxies', 'menuItem' => 'update_cluster')); ?>
 </div>

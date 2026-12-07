@@ -1933,12 +1933,6 @@ class Server extends AppModel
         return $languages;
     }
 
-    public function loadAvailableThemes()
-    {
-        $this->UserSetting = ClassRegistry::init('UserSetting');
-        return array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
-    }
-
     public function loadAvailableBootstrapThemes()
     {
         App::uses('MispTheme', 'Lib/MispTheme');
@@ -2056,15 +2050,6 @@ class Server extends AppModel
             }
             return true;
         };
-    }
-
-    public function testTheme($value)
-    {
-        $themes = $this->loadAvailableThemes();
-        if (!isset($themes[$value])) {
-            return __('Invalid theme.');
-        }
-        return true;
     }
 
     public function testBootstrapTheme($value)
@@ -5468,27 +5453,6 @@ class Server extends AppModel
                     },
                     'afterHook' => 'cleanCacheFiles'
                 ),
-                'enable_themes' => array(
-                    'level' => 0,
-                    'description' => __('Let users choose a theme other than Overmind, and MISP.default_theme set one for the instance. The classic interface (Default) is only reachable this way, and is deprecated. Overmind is always available, whatever this setting says.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true,
-                    'cli_only' => 1
-                ),
-                'default_theme' => array(
-                    'level' => 2,
-                    'description' => __('The theme pages render with for users who have not chosen one. Only applies when MISP.enable_themes is on; Overmind otherwise, or when unset. Default, the classic interface, is deprecated and will be removed in a future release.'),
-                    'value' => 'Overmind',
-                    'test' => 'testTheme',
-                    'type' => 'string',
-                    'optionsSource' => function () {
-                        return $this->loadAvailableThemes();
-                    },
-                    'null' => true,
-                    'cli_only' => 1
-                ),
                 'default_bootstrap_theme' => array(
                     'level' => 2,
                     'description' => __('The Bootstrap theme pages render with under the Overmind UI, for users who have not chosen one themselves.'),
@@ -5577,14 +5541,6 @@ class Server extends AppModel
                     'description' => __('If an instance has an extremely high number of sightings, including the sightings in the search algorithms can bring an instance to a grinding halt. Enable this setting to temporarily disable the search until the issue is remedied. This setting will also disable sightings from being attached via /events/view API calls.'),
                     'value' => false,
                     'test' => 'testBoolFalse',
-                    'type' => 'boolean',
-                    'null' => true
-                ],
-                'disable_event_locks' => [
-                    'level' => 1,
-                    'description' => __('Disable the event locks that are executed periodically when a user browses an event view. It can be useful to leave event locks enabled to warn users that someone else is editing the same event, but generally it\'s extremely verbose and can cause issues in certain setups, so it\'s recommended to disable this.'),
-                    'value' => false,
-                    'test' => 'testBoolTrue',
                     'type' => 'boolean',
                     'null' => true
                 ],
@@ -6035,14 +5991,6 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ),
-                'full_tags_on_event_index' => array(
-                    'level' => 2,
-                    'description' => __('Show the full tag names on the event index.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                    'options' => array(0 => 'Minimal tags', 1 => 'Full tags', 2 => 'Shortened tags'),
-                ),
                 'disable_taxonomy_consistency_checks' => array(
                     'level' => 0,
                     'description' => __('*WARNING* This will disable taxonomy tags conflict checks when browsing attributes and objects, does not impact checks when adding tags. It can dramatically increase the performance when loading events with lots of tagged attributes or objects.'),
@@ -6371,14 +6319,6 @@ class Server extends AppModel
                 'enableEventReportImageParsingRule' => array(
                     'level' => 1,
                     'description' => __('When enabled, Image parsing rule will be enabled and picture will be displayed in the rendered markdown. Even though the Content Security Policy directive might block pictures from outside, be carefull with that setting.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true
-                ),
-                'collapse_attribute_in_object' => array(
-                    'level' => 1,
-                    'description' => __('When enabled, all Attributes contained inside an object will be automatically collapsed when viewing an Event.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',

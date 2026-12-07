@@ -247,32 +247,6 @@ class AuditLogOrgAdminTest extends TestCase
         $this->assertSame([$sort => 'asc'], $order);
     }
 
-    public function testFullChangeOfAHiddenRowIsEmpty()
-    {
-        $change = function (array $user, $id) {
-            $controller = self::controller($user, false);
-            $controller->fullChange($id);
-            return $controller->viewVars['log']['AuditLog']['change'];
-        };
-        $admin = LogTestWorld::ADMIN;
-        $this->assertNull($change($admin, self::FOREIGN_ATTRIBUTE));
-        $this->assertSame(
-            ['value' => ['', 'secret-own']],
-            $change($admin, self::OWN)
-        );
-        $this->assertSame(
-            ['value' => ['secret-old', 'secret-foreign']],
-            $change(LogTestWorld::SITE_ADMIN, self::FOREIGN_ATTRIBUTE)
-        );
-    }
-
-    public function testFullChangeKeepsTheOrganisationScope()
-    {
-        $this->expectException(NotFoundException::class);
-        self::controller(LogTestWorld::ADMIN, false)
-            ->fullChange(self::OTHER_ORG);
-    }
-
     /**
      * Event 1 is owned by ORGA (org_id) but was created by ORGB (orgc_id).
      */

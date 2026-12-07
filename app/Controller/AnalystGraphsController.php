@@ -4,7 +4,6 @@ App::uses('ActiveWorkspaceTool', 'Tools');
 App::uses('AnalystGraphDocumentTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
-App::uses('MispTheme', 'MispTheme');
 App::uses('Graph', 'Model');
 App::uses('CollectionElement', 'Model');
 
@@ -17,9 +16,6 @@ class AnalystGraphsController extends AppController
     public $components = ['Session', 'RequestHandler'];
 
     public $uses = ['Graph', 'AnalystGraphData'];
-
-    /** The only theme that carries the graph page. */
-    const THEME = 'Overmind';
 
     /** Collections offered as a fork's other target. */
     const FORK_COLLECTIONS = 50;
@@ -39,15 +35,6 @@ class AnalystGraphsController extends AppController
         // Posted as hand-built JSON by the graph host, with the CSRF token
         // in the X-CSRF-Token header.
         $this->_csrfTokenHeaderOnly(['save', 'addNodes', 'removeNodes', 'hideNodes', 'fork', 'edges']);
-    }
-
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'AnalystGraphs')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**

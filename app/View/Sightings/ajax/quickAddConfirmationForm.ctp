@@ -1,26 +1,43 @@
-<div class="confirmation">
-    <?php
-        echo $this->Form->create('Sighting', array('style' => 'margin:0px;', 'id' => 'PromptForm', 'url' => $baseurl . '/sightings/add/' . $id));
-    ?>
-    <legend><?php echo __('Add Sighting');?></legend>
-    <div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
-    <p><?php echo __('Add%s sighting (%s)?', $sighting_type ? ' <strong>' . __('false-positive') . '</strong>' : '' , h($tosight));?></p>
-        <table>
-            <tr>
-                <td style="vertical-align:top">
-                    <?php
-                        echo $this->Form->input('value', array('type' => 'text', 'style' => 'display:none;', 'label' => false, 'value' => $value));
-                        echo $this->Form->input('type', array('type' => 'text', 'style' => 'display:none;', 'label' => false, 'value' => $sighting_type));
-                        echo $this->Form->button(__('Yes'), array('type' => 'submit', 'class' => 'btn btn-primary', 'title' => __('Add sighting')));
-                    ?>
-                </td>
-                <td style="vertical-align:top;">
-                    <span role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" title="<?php echo __('Cancel');?>" class="btn btn-inverse" id="PromptNoButton" onClick="cancelPrompt();"><?php echo __('No');?></span>
-                </td>
-            </tr>
-        </table>
+<?php
+$isFalsePositive = (int)$sighting_type === 1;
+$typeLabel = $isFalsePositive ? __('false positive') : __('sighting');
+
+echo $this->Form->create('Sighting', [
+    'id' => 'PromptForm',
+    'url' => $baseurl . '/sightings/add/' . h($id),
+]);
+?>
+<div style="border-radius: var(--bs-modal-border-radius, var(--bs-border-radius-lg)); overflow: hidden;">
+    <?= $this->element('genericElementsBS5/Forms/modal_header', [
+        'accent' => 'sighting',
+        'eyebrow' => __('Sightings'),
+        'title' => $isFalsePositive ? __('Mark value as false positive') : __('Add sighting on value'),
+        'description' => __('Applies to every attribute you can see that holds this value.'),
+        'titleIcon' => $isFalsePositive ? 'far fa-thumbs-down' : 'far fa-thumbs-up',
+        'icon' => 'misp-icon misp-icon-sighting misp-simple',
+    ]) ?>
+
+    <div class="px-4 py-4">
+        <?= $this->element('genericElementsBS5/Forms/section_label', [
+            'accent' => 'sighting',
+            'label' => __('Value'),
+        ]) ?>
+        <code class="d-block p-2 rounded bg-body-tertiary text-break"><?= h($tosight) ?></code>
+        <?= $this->element('genericElementsBS5/Forms/field_hint', [
+            'text' => __('One %s will be recorded for your organisation on each match.', $typeLabel),
+        ]) ?>
+        <?= $this->Form->text('value', ['value' => $value, 'class' => 'd-none']) ?>
+        <?= $this->Form->text('type', ['value' => (int)$sighting_type, 'class' => 'd-none']) ?>
+
+        <?= $this->element('genericElementsBS5/Forms/modal_footer', [
+            'accent' => 'sighting',
+            'cancel' => ['label' => __('Cancel')],
+            'submit' => [
+                'label' => $isFalsePositive ? __('Mark as false positive') : __('Add sighting'),
+                'icon' => $isFalsePositive ? 'far fa-thumbs-down' : 'far fa-thumbs-up',
+                'type' => 'submit',
+            ],
+        ]) ?>
     </div>
-    <?php
-        echo $this->Form->end();
-    ?>
 </div>
+<?= $this->Form->end() ?>

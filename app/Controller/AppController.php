@@ -313,46 +313,9 @@ class AppController extends Controller
         }
         $this->__waiveFormSecurityForApiCaller($action, $userLoggedIn);
 
-        $themeLabels = [];
-        $themesEnabled = (bool)Configure::read('MISP.enable_themes');
-        $currentTheme = 'Default';
-        $this->set('theme', $currentTheme);
         if (!$this->_isRest()) {
-            // MISP.enable_themes only unlocks choosing another theme.
-            $currentTheme = null;
-            if ($themesEnabled) {
-                if ($this->Auth->user()) {
-                    $currentTheme = $this->User->UserSetting->getUserTheme($this->Auth->user('id'));
-                }
-                $currentTheme = $currentTheme ?: Configure::read('MISP.default_theme');
-                $knownThemes = $this->User->UserSetting::VALID_SETTINGS['ui_theme']['options'];
-                if (!in_array($currentTheme, $knownThemes, true)) {
-                    $currentTheme = null;
-                }
-            }
-            $currentTheme = $currentTheme ?: MispTheme::DEFAULT_THEME;
-            $this->theme = $currentTheme;
-            $this->viewClass = 'Theme';
-            $this->set('theme', $currentTheme);
-            if ($currentTheme === 'Overmind') {
-                $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
-            }
-            if ($themesEnabled) {
-                $availableThemes = MispTheme::getAvailableThemes($currentTheme, (bool)Configure::read('debug'));
-                $this->set('themes', $availableThemes);
-
-                foreach ($availableThemes as $availableTheme) {
-                    if ($availableTheme->name === 'Default') {
-                        continue;
-                    }
-                    $themeLabels[$availableTheme->name] = $availableTheme->label;
-                }
-            } else {
-                $this->set('themes', []);
-            }
+            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
         }
-        $this->set('themeLabels', $themeLabels);
-        $this->set('themesEnabled', $themesEnabled);
 
 
 
@@ -559,9 +522,6 @@ class AppController extends Controller
      */
     private function __showsAnalystGraphSlot(array $user)
     {
-        if (($this->theme ?? null) !== 'Overmind') {
-            return false;
-        }
         App::uses('OvermindPages', 'Tools');
         $controller = $this->request->params['controller'];
         $action = $this->request->params['action'];
@@ -613,9 +573,6 @@ class AppController extends Controller
      */
     private function __showsSidePanels()
     {
-        if (($this->theme ?? null) !== 'Overmind') {
-            return false;
-        }
         App::uses('OvermindPages', 'Tools');
         $controller = $this->request->params['controller'];
         $action = $this->request->params['action'];
@@ -1010,11 +967,8 @@ class AppController extends Controller
         }
 
         // Check if user must read news; a page with the news panel shows them there instead
-        $newsExempt = ['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp']];
-        if (($this->theme ?? null) === 'Overmind') {
-            // On its way to the homepage, which has the panel
-            $newsExempt['users'][] = 'routeafterlogin';
-        }
+        // routeafterlogin is on its way to the homepage, which has the panel
+        $newsExempt = ['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp', 'routeafterlogin']];
         if (!$this->_isControllerAction($newsExempt) && !$this->__showsSidePanels()) {
             $this->loadModel('News');
             $latestNewsCreated = $this->News->latestNewsTimestamp();
@@ -1197,7 +1151,7 @@ class AppController extends Controller
 
     private function __allowSameOriginFramesForEventView(array &$policy)
     {
-        $eventViews = ['view', 'view1', 'view2', 'viewLegacy'];
+        $eventViews = ['view', 'view1', 'view2'];
         if ($this->_isControllerAction(['events' => $eventViews])) {
             // Beta event view embeds the rendered event report preview in a same-origin iframe.
             $policy['frame-src'] = "'self'";
@@ -2386,12 +2340,12 @@ class AppController extends Controller
     /**
      * Write one relationship type onto a selection of tag-connector rows.
      *
-     * The Overmind relationship modals - an event's tags, an event's clusters,
+     * The relationship modals - an event's tags, an event's clusters,
      * an attribute's tags, an attribute's clusters - differ only in which rows
      * they offer and how the permission is judged. The write itself, and the
-     * JSON dialect the modal speaks, is this method. The stock theme's
-     * counterpart is TagsController::modifyTagRelationship(), which does one
-     * row at a time from a pencil on every chip.
+     * JSON dialect the modal speaks, is this method.
+     * TagsController::modifyTagRelationship() is the single-row counterpart,
+     * from a pencil on every chip.
      *
      * @param Model    $connector EventTag or AttributeTag
      * @param array    $rowsById  The rows this request may write, keyed by
@@ -2673,8 +2627,8 @@ class AppController extends Controller
      */
     protected function _renderRailCard(array $card)
     {
-        if ($this->theme !== 'Overmind') {
-            throw new NotFoundException(__('Rail cards are only drawn by the Overmind theme.'));
+        if ($this->_isRest()) {
+            throw new NotFoundException(__('Rail cards are only drawn in the web interface.'));
         }
         $this->layout = false;
         $this->set('card', $card);

@@ -10,9 +10,9 @@ import assert from 'node:assert/strict';
 
 import { lines, run } from './browserScript.mjs';
 
-const { partialEscapeHtml } = run(lines(
-    'markdownEditor/markdownEditor.js',
-    '    function partialEscapeHtml(',
+const { escapeMermaid } = run(lines(
+    'event-report-reader.js',
+    '    function escapeMermaid(',
     '    }',
 ));
 
@@ -23,14 +23,14 @@ test('diagram arrows pass unchanged', () => {
     ];
     for (const arrow of arrows) {
         const source = `A${arrow}B: label`;
-        assert.equal(partialEscapeHtml(source), source, arrow);
+        assert.equal(escapeMermaid(source), source, arrow);
     }
 });
 
 test('<br> passes unchanged in its three spellings, in any case', () => {
     for (const br of ['<br>', '<br/>', '<br />', '<BR>', '<Br />']) {
         const source = `A["one${br}two"]`;
-        assert.equal(partialEscapeHtml(source), source, br);
+        assert.equal(escapeMermaid(source), source, br);
     }
 });
 
@@ -42,7 +42,7 @@ test('a < that can open markup is escaped', () => {
     for (const opener of openers) {
         const source = `A["${opener}"]`;
         assert.equal(
-            partialEscapeHtml(source),
+            escapeMermaid(source),
             `A["&lt;${opener.slice(1)}"]`,
             opener,
         );
@@ -50,11 +50,11 @@ test('a < that can open markup is escaped', () => {
 });
 
 test('& is left alone: mermaid uses it to chain nodes', () => {
-    assert.equal(partialEscapeHtml('A & B --> C'), 'A & B --> C');
-    assert.equal(partialEscapeHtml('&lt;img'), '&lt;img');
+    assert.equal(escapeMermaid('A & B --> C'), 'A & B --> C');
+    assert.equal(escapeMermaid('&lt;img'), '&lt;img');
 });
 
 test('> and quotes are left alone', () => {
     const source = `A["it's > \\"this\\""] --> B['x']`;
-    assert.equal(partialEscapeHtml(source), source);
+    assert.equal(escapeMermaid(source), source);
 });

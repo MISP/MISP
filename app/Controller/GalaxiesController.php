@@ -54,12 +54,10 @@ class GalaxiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('galaxyList', $this->viewVars['data']);
-        if ($this->theme === 'Overmind') {
-            $this->set('galaxyFacts', $this->Galaxy->indexFacts(
-                $this->Auth->user(),
-                Hash::extract($this->viewVars['data'], '{n}.Galaxy.id')
-            ));
-        }
+        $this->set('galaxyFacts', $this->Galaxy->indexFacts(
+            $this->Auth->user(),
+            Hash::extract($this->viewVars['data'], '{n}.Galaxy.id')
+        ));
         $this->set('passedArgsArray', $this->passedArgs);
         $filters = $this->IndexFilter->harvestParameters(['value']);
         $this->set('searchall', $filters['value'] ?? '');
@@ -132,14 +130,12 @@ class GalaxiesController extends AppController
                 ],
             ]);
             $this->set('clusterCount', $clusterCount);
-            if ($this->theme === 'Overmind') {
-                $railCards = new GalaxyRailCards();
-                $this->set('railCards', RailCard::byId([
-                    $railCards->slot('galaxy-composition', $id),
-                    $railCards->slot('galaxy-usage', $id),
-                ]));
-                $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
-            }
+            $railCards = new GalaxyRailCards();
+            $this->set('railCards', RailCard::byId([
+                $railCards->slot('galaxy-composition', $id),
+                $railCards->slot('galaxy-usage', $id),
+            ]));
+            $this->set('isMatrixGalaxy', EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy']));
         }
     }
 
@@ -231,7 +227,7 @@ class GalaxiesController extends AppController
         $this->__setCategories();
         $this->set('action', 'add');
 
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -285,7 +281,7 @@ class GalaxiesController extends AppController
         $this->set('action', 'edit');
         $this->__setDistribution();
         $this->__setCategories();
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -555,7 +551,7 @@ class GalaxiesController extends AppController
             }
         }
         $this->set('action', 'import');
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -646,7 +642,7 @@ class GalaxiesController extends AppController
             $distributionLevels[4] = __('All sharing groups');
             $this->set('distributionLevels', $distributionLevels);
             $this->set('action', 'export');
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }

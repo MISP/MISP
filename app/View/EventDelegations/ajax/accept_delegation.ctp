@@ -1,22 +1,19 @@
-<div class="confirmation">
-<div class="legend"><?php echo __('Accept Delegation Request');?></div>
-<div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
-<p><?php echo __('Are you sure you would like to accept the request by %s to take ownership of Event #%s', h($delegationRequest['RequesterOrg']['name']), h($delegationRequest['Event']['id']));?>?</p>
-        <table>
-            <tr>
-                <td style="vertical-align:top">
-                    <?php
-                        echo $this->Form->create('EventDelegation', array('style' => 'margin:0px;', 'id' => 'PromptForm'));
-                        echo $this->Form->submit(__('Yes'), array('div' => false, 'class' => 'btn btn-primary'));
-                        echo $this->Form->end();
-                    ?>
-                </td>
-                <td style="width:540px;">
-                </td>
-                <td style="vertical-align:top;">
-                    <span title="<?php echo __('Cancel');?>" role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" class="btn btn-inverse" id="PromptNoButton" onClick="cancelPrompt();"><?php echo __('No');?></span>
-                </td>
-            </tr>
-        </table>
-    </div>
-</div>
+<?php
+
+$requester = $delegationRequest['RequesterOrg']['name'] ?? __('another organisation');
+$eventId = $delegationRequest['Event']['id'] ?? ($delegationRequest['EventDelegation']['event_id'] ?? null);
+
+echo $this->element('genericElementsBS5/Modals/confirmation_form', [
+    'model' => 'EventDelegation',
+    'url' => $this->request->here(false),
+    'hiddenField' => false,
+    'eyebrow' => __('Delegation'),
+    'accent' => 'event',
+    'title' => __('Accept delegation'),
+    'description' => __('Transfers the event to your organisation.'),
+    'message' => __('Accept the request by %s to take ownership of this event?', $requester),
+    'warning' => __('Your organisation becomes the owner and is credited as the creator from then on.'),
+    'submitLabel' => __('Accept'),
+    'submitIcon' => 'handshake',
+    'meta' => $eventId === null ? [] : [['label' => __('Event'), 'id' => $eventId]],
+]);

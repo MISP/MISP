@@ -1,78 +1,97 @@
-<?= $this->element('genericElements/assetLoader', [
-    'css' => ['cal-heatmap'],
-    'js' => ['d3', 'cal-heatmap'],
-]);
-?>
-<div class = "index">
-    <h2><?php echo __('Statistics');?></h2>
-    <?php
-        echo $this->element('Users/statisticsMenu');
-        $types = array(
-                'local' => array('selected' => false, 'text' => __('Local organisations')),
-                'external' => array('selected' => false, 'text' => __('Known remote organisations')),
-                'all' => array('selected' => false, 'text' => __('All organisations'))
-        );
-        if (isset($types[$scope])) {
-            $types[$scope]['selected'] = true;
-        }
-    ?>
-    <h4><?php echo __('Organisation list');?></h4>
-    <p><?php echo __('Quick overview over the organisations residing on or known by this instance.');?></p>
-    <div class="tabMenuFixedContainer" style="display:inline-block;">
-            <?php
-                foreach ($types as $key => $value):
-            ?>
-                <span class="tabMenuFixed tabMenuFixedCenter tabMenuSides useCursorPointer <?php if ($value['selected']) echo 'tabMenuActive'; ?>" onclick="window.location='<?php echo $baseurl; ?>/users/statistics/orgs/scope:<?php echo h($key);?>'"><?php echo h($value['text']); ?></span>
-            <?php
-                endforeach;
-            ?>
-    </div>
-    <table class="table table-striped table-hover table-condensed" style="width:50%;">
-    <tr>
-            <th><?php echo __('Logo');?></th>
-            <th><?php echo __('Name');?></th>
-            <th><?php echo __('Users');?></th>
-            <th><?php echo __('Events');?></th>
-            <th><?php echo __('Attributes');?></th>
-            <th><?php echo __('Nationality');?></th>
-            <th><?php echo __('Type');?></th>
-            <th><?php echo __('Sector');?></th>
-            <th><?php echo __('Activity (1 year)');?></th>
-    </tr>
-    <?php
-        foreach ($orgs as $data):
-    ?>
-        <tr class="org_row" data-orgid="<?php echo h($data['id']); ?>">
-            <td class="short">
-                <?php
-                    echo $this->OrgImg->getOrgImg(array('name' => $data['name'], 'id' => $data['id'], 'size' => 24));
-                ?>
-            </td>
-            <td class="short"><?php echo h($data['name']); ?></td>
-            <td class="short"><span class="<?php echo isset($data['userCount']) ? 'blue bold' : 'grey'; ?>"><?php echo isset($data['userCount']) ? h($data['userCount']) : '0';?></span></td>
-            <td class="short"><span class="<?php echo isset($data['eventCount']) ? 'blue bold' : 'grey'; ?>"><?php echo isset($data['eventCount']) ? h($data['eventCount']) : '0';?></span></td>
-            <td class="short"><span class="<?php echo isset($data['attributeCount']) ? 'blue bold' : 'grey'; ?>"><?php echo isset($data['attributeCount']) ? h($data['attributeCount']) : '0';?></span></td>
-            <td class="shortish"><?php echo isset($data['nationality']) && $data['nationality'] !== 'Not specified' ? h($data['nationality']) : '&nbsp;'; ?></td>
-            <td class="shortish"><?php echo isset($data['type']) ? h($data['type']) : '&nbsp;'; ?></td>
-            <td class="shortish"><?php echo isset($data['sector']) ? h($data['sector']) : '&nbsp;'; ?></td>
-            <td class="shortish">
-                <?php
-                    if (isset($data['orgActivity'])) {
-                        echo $this->element('sparkline', array('scope' => 'organisation', 'id' => $data['id'], 'csv' => $data['orgActivity']['csv']));
-                    }
-                ?>
-            </td>
-        </tr>
-    <?php
-        endforeach;
-    ?>
-    </table>
-</div>
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'globalActions', 'menuItem' => 'statistics'));
+/**
+ * Statistics organisations tab.
+ *
+ * $orgs  name => organisation with userCount, eventCount, attributeCount and
+ *        orgActivity (User::getOrgActivity() over a year), the counts absent at 0
+ * $scope local, external or all
+ */
+$scopes = [
+    'local' => __('Local'),
+    'external' => __('Known remote'),
+    'all' => __('All'),
+];
+$sparkline = function (array $activity) {
+    $start = strtotime('-364 days');
+    $weeks = array_fill(0, 53, 0);
+    foreach ($activity as $date => $count) {
+        $week = intdiv(strtotime($date) - $start, 7 * 86400);
+        if ($week >= 0 && $week < 53) {
+            $weeks[$week] += (int)$count;
+        }
+    }
+    $max = max($weeks);
+    if ($max === 0) {
+        return '<span class="text-body-secondary">—</span>';
+    }
+    $points = [];
+    foreach ($weeks as $i => $count) {
+        $points[] = sprintf('%.1f,%.1f', $i * 120 / 52, 22 - 20 * $count / $max);
+    }
+    return sprintf(
+        '<svg width="120" height="24" viewBox="0 0 120 24" class="text-info" role="img" aria-label="%s"><polyline points="%s" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+        h(__('Attributes in the events created per week')),
+        implode(' ', $points)
+    );
+};
+$cardId = 'stats-orgs-' . mt_rand();
 ?>
-<script type="text/javascript">
-    $('.org_row').click(function() {
-        window.location = "<?php echo $baseurl; ?>/organisations/view/" + $(this).data('orgid');
+<div class="card shadow-sm mb-3" id="<?= h($cardId) ?>">
+    <div class="card-header d-flex align-items-center gap-3">
+        <span class="fw-semibold"><?= __('Organisations') ?></span>
+        <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="<?= h(__('Organisations shown')) ?>">
+            <?php foreach ($scopes as $key => $label): ?>
+            <button type="button" class="btn <?= $key === $scope ? 'btn-primary' : 'btn-outline-secondary' ?>"
+                    data-stats-url="<?= h($baseurl . '/users/statistics/orgs/scope:' . $key) ?>"><?= h($label) ?></button>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th><?= __('Organisation') ?></th>
+                    <th class="text-end"><?= __('Users') ?></th>
+                    <th class="text-end"><?= __('Events') ?></th>
+                    <th class="text-end"><?= __('Attributes') ?></th>
+                    <th><?= __('Nationality') ?></th>
+                    <th><?= __('Type') ?></th>
+                    <th><?= __('Sector') ?></th>
+                    <th title="<?= h(__('Attributes in the events the organisation created, per week')) ?>"><?= __('Activity (1 year)') ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($orgs)): ?>
+                <tr><td colspan="8" class="text-center text-body-secondary py-4"><?= __('No organisations') ?></td></tr>
+                <?php endif; ?>
+                <?php foreach ($orgs as $org): ?>
+                <tr>
+                    <td>
+                        <a class="d-inline-flex align-items-center gap-2 text-decoration-none" href="<?= h($baseurl . '/organisations/view/' . (int)$org['id']) ?>">
+                            <span class="d-inline-flex justify-content-center flex-shrink-0" style="width: 24px;"><?= $this->OrgImg->getOrgLogoV2($org, 24, false) ?></span>
+                            <span><?= h($org['name']) ?></span>
+                        </a>
+                    </td>
+                    <?php foreach (['userCount', 'eventCount', 'attributeCount'] as $field): ?>
+                    <td class="text-end <?= empty($org[$field]) ? 'text-body-secondary' : 'fw-semibold' ?>"><?= number_format((int)($org[$field] ?? 0)) ?></td>
+                    <?php endforeach; ?>
+                    <td><?= isset($org['nationality']) && $org['nationality'] !== 'Not specified' ? h($org['nationality']) : '' ?></td>
+                    <td><?= h($org['type'] ?? '') ?></td>
+                    <td><?= h($org['sector'] ?? '') ?></td>
+                    <td><?= $sparkline($org['orgActivity']['data'] ?? []) ?></td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+(function () {
+    var card = document.getElementById(<?= json_encode($cardId) ?>);
+    card.querySelectorAll('[data-stats-url]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            reloadAjaxTabIndex(card.closest('.ajax-tab-content'), button.dataset.statsUrl);
+        });
     });
+})();
 </script>

@@ -49,7 +49,7 @@ class DecayingModelMappingController extends AppController
             }
 
             $response = $this->DecayingModelMapping->resetMappingForModel($this->request->data['DecayingModelMapping'], $this->Auth->user());
-            if ($this->theme === 'Overmind' && !$this->_isRest() && !$this->request->is('ajax')) {
+            if (!$this->_isRest() && !$this->request->is('ajax')) {
                 if (empty($response)) {
                     $this->Flash->error(__('The attribute type mapping could not be saved.'));
                 } else {
@@ -61,7 +61,7 @@ class DecayingModelMappingController extends AppController
         } else {
             $this->set('model_id', $model_id);
             $this->set('model', $model['DecayingModel']);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if (!$this->_isRest() && $this->request->is('ajax')) {
                 $this->layout = false;
             }
         }

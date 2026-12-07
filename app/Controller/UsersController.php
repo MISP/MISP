@@ -382,7 +382,7 @@ class UsersController extends AppController
         $this->set('canChangeLogin', $this->__canChangeLogin());
         $this->set('canFetchPgpKey', $this->__canFetchPgpKey());
         // Body-only render for the Overmind edit modal (opened via openModal).
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -487,7 +487,7 @@ class UsersController extends AppController
 
     public function admin_index()
     {
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->User->virtualFields['org_ci'] = 'UPPER(Organisation.name)';
@@ -634,23 +634,21 @@ class UsersController extends AppController
         $this->set('urlparams', $urlParams);
         $this->set('passedArgsArray', $passedArgsArray);
         $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
-        if ($this->theme === 'Overmind') {
-            // Option lists for the index filter bar
-            $roles = $this->User->Role->find('list', array(
+        // Option lists for the index filter bar
+        $roles = $this->User->Role->find('list', array(
+            'recursive' => -1,
+            'fields' => array('Role.id', 'Role.name'),
+            'order' => array('LOWER(Role.name) ASC')
+        ));
+        $this->set('roleOptions', array('' => __('Any role')) + $roles);
+        if ($this->_isSiteAdmin()) {
+            $orgs = $this->User->Organisation->find('list', array(
+                'conditions' => array('local' => 1),
                 'recursive' => -1,
-                'fields' => array('Role.id', 'Role.name'),
-                'order' => array('LOWER(Role.name) ASC')
+                'fields' => array('Organisation.id', 'Organisation.name'),
+                'order' => array('LOWER(Organisation.name) ASC')
             ));
-            $this->set('roleOptions', array('' => __('Any role')) + $roles);
-            if ($this->_isSiteAdmin()) {
-                $orgs = $this->User->Organisation->find('list', array(
-                    'conditions' => array('local' => 1),
-                    'recursive' => -1,
-                    'fields' => array('Organisation.id', 'Organisation.name'),
-                    'order' => array('LOWER(Organisation.name) ASC')
-                ));
-                $this->set('orgOptions', array('' => __('Any organisation')) + $orgs);
-            }
+            $this->set('orgOptions', array('' => __('Any organisation')) + $orgs);
         }
         if ($this->_isSiteAdmin()) {
             $users = $this->paginate();
@@ -774,7 +772,7 @@ class UsersController extends AppController
 
     public function admin_add()
     {
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             // Body-only fragment for the Overmind "Add user" modal.
             $this->layout = false;
         }
@@ -933,7 +931,7 @@ class UsersController extends AppController
                             $user['User']['authkey'] = $newKey;
                             $user = $this->__maskExternalAuthKey($user);
                             return $this->RestResponse->viewData($user, $this->response->type());
-                        } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
+                        } elseif ($this->request->is('ajax')) {
                             // Overmind add modal: signal success so the JS closes the
                             // modal and navigates, instead of a redirect the fetch would follow.
                             // Queue the flash now — it renders when the JS lands on the index.
@@ -1044,7 +1042,7 @@ class UsersController extends AppController
                 $this->request->data = array('User' => $this->request->data);
             }
             $abortPost = false;
-            $isOvermindAjax = !$this->_isRest() && $this->request->is('ajax') && $this->theme === 'Overmind';
+            $isOvermindAjax = !$this->_isRest() && $this->request->is('ajax');
             $jsonResponse = function (array $payload) {
                 return new CakeResponse(array(
                     'body' => json_encode($payload),
@@ -1241,10 +1239,7 @@ class UsersController extends AppController
                         return $jsonResponse(array('success' => true, 'message' => __('The user has been saved')));
                     } else {
                         $this->Flash->success(__('The user has been saved'));
-                        if ($this->theme === 'Overmind') {
-                            $this->redirect(array('action' => 'view', $this->User->id));
-                        }
-                        $this->redirect(array('action' => 'index'));
+                        $this->redirect(array('action' => 'view', $this->User->id));
                     }
                 } else {
                     if ($this->_isRest()) {
@@ -1271,7 +1266,7 @@ class UsersController extends AppController
             if (!$mayReadExternalAuthKey) {
                 $this->request->data['User']['external_auth_key'] = '';
             }
-            if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+            if ($this->request->is('ajax')) {
                 // Body-only fragment for the Overmind "Edit user" modal.
                 $this->layout = false;
             }
@@ -1333,7 +1328,7 @@ class UsersController extends AppController
             $this->Flash->error(__('User was not deleted'));
             $this->redirect(array('action' => 'index'));
         } else {
-            if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+            if ($this->request->is('ajax') && !$this->_isRest()) {
                 $user = $this->User->find('first', array(
                     'conditions' => $this->__adminFetchConditions($id),
                     'recursive' => -1,
@@ -1843,7 +1838,7 @@ class UsersController extends AppController
             $encryption = 'SMIME';
         }
         $this->set('encryption', $encryption);
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             // Body-only fragment for the Overmind "Send email" modal.
             $this->layout = false;
         }
@@ -1916,7 +1911,7 @@ class UsersController extends AppController
             $orgName[$user['Organisation']['id']] = $user['Organisation']['name'];
         }
 
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
         }
 
@@ -1994,7 +1989,7 @@ class UsersController extends AppController
                 } else {
                     $this->Flash->success(__('E-mails sent.'));
                 }
-                if (!$this->_isRest() && $this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->redirect('/admin/users/index');
                 }
             }
@@ -2029,7 +2024,7 @@ class UsersController extends AppController
             if (isset($this->request->data['User']['firstTime'])) {
                 $firstTime = $this->request->data['User']['firstTime'];
             }
-            if (!$this->_isRest() && $this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 // Redirect back with a flash message instead of the raw JSON
                 $success = $this->User->initiatePasswordReset($user, $firstTime, true);
                 if ($success) {
@@ -2278,7 +2273,7 @@ class UsersController extends AppController
         $this->set('qrcode', $qrcode);
         $this->set('secret', $secret);
         // Body-only render for the Overmind modal (opened via openModal).
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -2432,15 +2427,13 @@ class UsersController extends AppController
             $this->set('pages', $pages);
 
             // Overmind: the page is a frame whose tabs fetch each page as a fragment
-            if ($this->theme === 'Overmind') {
-                if (!$this->request->is('ajax')) {
-                    if (!isset($pages[$page])) {
-                        throw new NotFoundException(__('Invalid page'));
-                    }
-                    return $this->render('statistics');
+            if (!$this->request->is('ajax')) {
+                if (!isset($pages[$page])) {
+                    throw new NotFoundException(__('Invalid page'));
                 }
-                $this->layout = false;
+                return $this->render('statistics');
             }
+            $this->layout = false;
         }
 
         if ($page === 'data') {
@@ -2558,9 +2551,7 @@ class UsersController extends AppController
         $range = '[5, 10, 50, 100]';
         $this->set('range', $range);
         $this->set('activityUrl', $this->baseurl . (Configure::read('MISP.log_new_audit') ? '/audit_logs' : '/logs') . '/returnDates');
-        if ($this->theme === 'Overmind') {
-            $this->set('userStatistics', $this->__userStatistics());
-        }
+        $this->set('userStatistics', $this->__userStatistics());
         $this->render('statistics_data');
     }
 
@@ -2838,7 +2829,7 @@ class UsersController extends AppController
             $this->set('picked_organisation_id', -1);
         }
 
-        if ($this->theme === 'Overmind' && !$this->_isRest()) {
+        if (!$this->_isRest()) {
             return $this->__statisticsGalaxyMatrixUsage($user, $galaxy_id, $params);
         }
 
@@ -3780,7 +3771,7 @@ class UsersController extends AppController
             $this->redirect($this->referer());
         }
 
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
             $this->set('targetLabel', implode(', ', array_keys($userIds)));
             $this->set('userId', $id);

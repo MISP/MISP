@@ -141,38 +141,36 @@ class SharingGroupsController extends AppController
         } elseif ($this->_isRest()) {
             return $this->RestResponse->describe('SharingGroup', 'add', false, $this->response->type());
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
+        $this->layout = false;
 
-            $currentOrgId = $this->Auth->user('org_id');
+        $currentOrgId = $this->Auth->user('org_id');
 
-            $localOrgs = $this->SharingGroup->Organisation->find('all', [
-                'conditions' => [
-                    'local' => 1,
-                    'id !=' => $currentOrgId,
-                ],
-                'recursive' => -1,
-                'fields'    => ['id', 'name', 'uuid'],
-                'order'     => ['lower(name) ASC'],
-            ]);
+        $localOrgs = $this->SharingGroup->Organisation->find('all', [
+            'conditions' => [
+                'local' => 1,
+                'id !=' => $currentOrgId,
+            ],
+            'recursive' => -1,
+            'fields'    => ['id', 'name', 'uuid'],
+            'order'     => ['lower(name) ASC'],
+        ]);
 
-            $externalOrgs = $this->SharingGroup->Organisation->find('all', [
-                'conditions' => ['local' => 0],
-                'recursive'  => -1,
-                'fields'     => ['id', 'name', 'uuid'],
-                'order'      => ['lower(name) ASC'],
-            ]);
+        $externalOrgs = $this->SharingGroup->Organisation->find('all', [
+            'conditions' => ['local' => 0],
+            'recursive'  => -1,
+            'fields'     => ['id', 'name', 'uuid'],
+            'order'      => ['lower(name) ASC'],
+        ]);
 
-            $availableServers = $this->SharingGroup->SharingGroupServer->Server->find('all', [
-                'recursive' => -1,
-                'fields'    => ['id', 'name', 'url'],
-                'order'     => ['lower(name) ASC'],
-            ]);
+        $availableServers = $this->SharingGroup->SharingGroupServer->Server->find('all', [
+            'recursive' => -1,
+            'fields'    => ['id', 'name', 'url'],
+            'order'     => ['lower(name) ASC'],
+        ]);
 
-            $this->set('localOrgs',       $localOrgs);
-            $this->set('externalOrgs',    $externalOrgs);
-            $this->set('availableServers', $availableServers);
-        }
+        $this->set('localOrgs',       $localOrgs);
+        $this->set('externalOrgs',    $externalOrgs);
+        $this->set('availableServers', $availableServers);
         $this->set('localInstance', empty(Configure::read('MISP.external_baseurl')) ? Configure::read('MISP.baseurl') : Configure::read('MISP.external_baseurl'));
         // We just pass true and allow the user to edit, since he/she is just about to create the SG. This is needed to reuse the view for the edit
         $this->set('user', $this->Auth->user());
@@ -269,45 +267,43 @@ class SharingGroupsController extends AppController
         $this->set('localInstance', empty(Configure::read('MISP.external_baseurl')) ? Configure::read('MISP.baseurl') : Configure::read('MISP.external_baseurl'));
         // We just pass true and allow the user to edit, since he/she is just about to create the SG. This is needed to reuse the view for the edit
         $this->set('user', $this->Auth->user());
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
+        $this->layout = false;
 
-            $existingOrgIds    = array_column(array_column($sharingGroup['SharingGroupOrg'],    'Organisation'), 'id');
-            $existingServerIds = array_column(array_column($sharingGroup['SharingGroupServer'], 'Server'),       'id');
+        $existingOrgIds    = array_column(array_column($sharingGroup['SharingGroupOrg'],    'Organisation'), 'id');
+        $existingServerIds = array_column(array_column($sharingGroup['SharingGroupServer'], 'Server'),       'id');
 
-            $localOrgs = $this->SharingGroup->Organisation->find('all', [
-                'conditions' => [
-                    'local'  => 1,
-                    'id !='  => $existingOrgIds,
-                ],
-                'recursive' => -1,
-                'fields'    => ['id', 'name', 'uuid'],
-                'order'     => ['lower(name) ASC'],
-            ]);
+        $localOrgs = $this->SharingGroup->Organisation->find('all', [
+            'conditions' => [
+                'local'  => 1,
+                'id !='  => $existingOrgIds,
+            ],
+            'recursive' => -1,
+            'fields'    => ['id', 'name', 'uuid'],
+            'order'     => ['lower(name) ASC'],
+        ]);
 
-            $externalOrgs = $this->SharingGroup->Organisation->find('all', [
-                'conditions' => [
-                    'local' => 0,
-                    'id !=' => $existingOrgIds,
-                ],
-                'recursive'  => -1,
-                'fields'     => ['id', 'name', 'uuid'],
-                'order'      => ['lower(name) ASC'],
-            ]);
+        $externalOrgs = $this->SharingGroup->Organisation->find('all', [
+            'conditions' => [
+                'local' => 0,
+                'id !=' => $existingOrgIds,
+            ],
+            'recursive'  => -1,
+            'fields'     => ['id', 'name', 'uuid'],
+            'order'      => ['lower(name) ASC'],
+        ]);
 
-            $availableServers = $this->SharingGroup->SharingGroupServer->Server->find('all', [
-                'conditions' => ['id !=' => $existingServerIds],
-                'recursive'  => -1,
-                'fields'     => ['id', 'name', 'url'],
-                'order'      => ['lower(name) ASC'],
-            ]);
+        $availableServers = $this->SharingGroup->SharingGroupServer->Server->find('all', [
+            'conditions' => ['id !=' => $existingServerIds],
+            'recursive'  => -1,
+            'fields'     => ['id', 'name', 'url'],
+            'order'      => ['lower(name) ASC'],
+        ]);
 
-            $this->set('localOrgs',        $localOrgs);
-            $this->set('externalOrgs',     $externalOrgs);
-            $this->set('availableServers', $availableServers);
+        $this->set('localOrgs',        $localOrgs);
+        $this->set('externalOrgs',     $externalOrgs);
+        $this->set('availableServers', $availableServers);
 
-            $this->render('add');
-        }
+        $this->render('add');
     }
 
     public function delete($id)
@@ -366,15 +362,12 @@ class SharingGroupsController extends AppController
 
     public function index($passive = false)
     {
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $passive = $passive === 'true';
         $authorizedSgIds = $this->SharingGroup->authorizedIds($this->Auth->user());
         $this->paginate['conditions'][] = array('SharingGroup.id' => $authorizedSgIds);
-        if (isset($this->theme) && $this->theme !== "Overmind"){
-            $this->paginate['conditions'][] = array('SharingGroup.active' => $passive === true ? 0 : 1);
-        }
 
         if (isset($this->params['named']['value'])) {
             $term = '%' . strtolower($this->params['named']['value']) . '%';
@@ -539,17 +532,6 @@ class SharingGroupsController extends AppController
             return $this->RestResponse->viewData($sg, $this->response->type());
         }
 
-        if ($this->theme !== 'Overmind') {
-            $this->loadModel('Event');
-            $conditions = $this->Event->createEventConditions($this->Auth->user());
-            $conditions['AND']['sharing_group_id'] = $sg['SharingGroup']['id'];
-            $sg['SharingGroup']['event_count'] = $this->Event->find('count', [
-                'conditions' => $conditions,
-                'recursive' => -1,
-                'callbacks' => false,
-            ]);
-        }
-
         // check if the current user can modify or delete the SG
         $userOrganisationUuid = $this->Auth->user()['Organisation']['uuid'];
         $editable = false;
@@ -571,25 +553,23 @@ class SharingGroupsController extends AppController
         $this->set('deletable', $deletable);
 
         $mayModify = $this->SharingGroup->checkIfAuthorisedExtend($this->Auth->user(), $sg['SharingGroup']['id']);
-        if ($this->theme === 'Overmind') {
-            $user = $this->Auth->user();
-            $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
-            $memberFacts = $instances = [];
-            if (isset($sg['SharingGroupOrg'])) {
-                $memberFacts = $this->__memberFacts($user, $sg);
-                $instances = $this->__instances($user, $sg);
-            }
-            $this->set('memberFacts', $memberFacts);
-            $this->set('instances', $instances);
-            $railCards = new SharingGroupRailCards();
-            $this->set('railCards', RailCard::byId(array_filter([
-                $railCards->slot('sg-inventory', $sg['SharingGroup']['id']),
-                $railCards->reach($sg, $memberFacts, $instances, $user['org_id']),
-                $editable || $mayModify
-                    ? $railCards->blueprint($user, $sg, $this->ACL->canUserAccess($user, 'sharingGroupBlueprints', 'view'))
-                    : null,
-            ])));
+        $user = $this->Auth->user();
+        $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
+        $memberFacts = $instances = [];
+        if (isset($sg['SharingGroupOrg'])) {
+            $memberFacts = $this->__memberFacts($user, $sg);
+            $instances = $this->__instances($user, $sg);
         }
+        $this->set('memberFacts', $memberFacts);
+        $this->set('instances', $instances);
+        $railCards = new SharingGroupRailCards();
+        $this->set('railCards', RailCard::byId(array_filter([
+            $railCards->slot('sg-inventory', $sg['SharingGroup']['id']),
+            $railCards->reach($sg, $memberFacts, $instances, $user['org_id']),
+            $editable || $mayModify
+                ? $railCards->blueprint($user, $sg, $this->ACL->canUserAccess($user, 'sharingGroupBlueprints', 'view'))
+                : null,
+        ])));
         $this->set('mayModify', $mayModify);
         $this->set('id', $sg['SharingGroup']['id']);
         $this->set('sg', $sg);
@@ -634,7 +614,7 @@ class SharingGroupsController extends AppController
     {
         $this->request->allowMethod(['get']);
         $user = $this->Auth->user();
-        if ($this->theme !== 'Overmind' || !$this->SharingGroup->checkIfAuthorised($user, $id)) {
+        if ($this->_isRest() || !$this->SharingGroup->checkIfAuthorised($user, $id)) {
             throw new NotFoundException(__('Invalid sharing group.'));
         }
         $sg = $this->SharingGroup->find('first', [
