@@ -7,8 +7,20 @@
  */
 
 if (!function_exists('h')) {
+    // Shapes as Cake's h(): arrays keep their keys, booleans pass through, null is ''.
     function h($text, $double = true, $charset = null)
     {
+        if (is_array($text)) {
+            return array_map(function ($t) use ($double) {
+                return h($t, $double);
+            }, $text);
+        }
+        if (is_bool($text)) {
+            return $text;
+        }
+        if ($text === null) {
+            return '';
+        }
         return htmlspecialchars((string)$text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $double);
     }
 }
@@ -19,6 +31,12 @@ if (!function_exists('__')) {
         if ($args === null) {
             return $singular;
         }
+        // As in Cake's I18n::insertArgs(), a % starting no conversion is text.
+        $singular = preg_replace(
+            '/(?<!%)%(?![%\'\-+bcdeEfFgGosuxX\d\.])/',
+            '%%',
+            $singular
+        );
         return vsprintf($singular, is_array($args) ? $args : array_slice(func_get_args(), 1));
     }
 }

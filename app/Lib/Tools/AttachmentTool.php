@@ -376,12 +376,12 @@ class AttachmentTool
      */
     public function encrypt($originalFilename, $content, $md5)
     {
-        $tempDir = $this->tempDir();
-
-        FileAccessTool::writeToFile($tempDir . DS . $md5, $content);
-        FileAccessTool::writeToFile($tempDir . DS . $md5 . '.filename.txt', $originalFilename);
-
-        $zipFile = $tempDir . DS . $md5 . '.zip';
+        // The entry names are fixed by the archive format (<md5>, <md5>.filename.txt),
+        // so concurrent samples with the same MD5 each need their own directory.
+        $workDir = $this->createPrivateTempDir();
+        $sampleFile = $workDir . DS . $md5;
+        $filenameFile = $sampleFile . '.filename.txt';
+        $zipFile = $sampleFile . '.zip';
 
         $exec = [
             'zip',
@@ -389,11 +389,13 @@ class AttachmentTool
             '-P', // use standard encryption
             self::ZIP_PASSWORD,
             $zipFile,
-            $tempDir . DS . $md5,
-            $tempDir . DS . $md5 . '.filename.txt',
+            $sampleFile,
+            $filenameFile,
         ];
 
         try {
+            FileAccessTool::writeToFile($sampleFile, $content);
+            FileAccessTool::writeToFile($filenameFile, $originalFilename);
             ProcessTool::execute($exec);
             return FileAccessTool::readFromFile($zipFile);
 
@@ -401,10 +403,27 @@ class AttachmentTool
             throw new Exception("Could not create encrypted ZIP file '$zipFile'.", 0, $e);
 
         } finally {
-            FileAccessTool::deleteFile($tempDir . DS . $md5);
-            FileAccessTool::deleteFile($tempDir . DS . $md5 . '.filename.txt');
-            FileAccessTool::deleteFile($zipFile);
+            FileAccessTool::deleteFileIfExists($sampleFile);
+            FileAccessTool::deleteFileIfExists($filenameFile);
+            FileAccessTool::deleteFileIfExists($zipFile);
+            @rmdir($workDir);
         }
+    }
+
+    /**
+     * @return string Path of a new directory only this process can use
+     * @throws Exception
+     */
+    private function createPrivateTempDir()
+    {
+        $tempDir = $this->tempDir();
+        for ($i = 0; $i < 5; $i++) {
+            $dir = $tempDir . DS . 'MISP_sample_' . bin2hex(random_bytes(16));
+            if (@mkdir($dir, 0700)) {
+                return $dir;
+            }
+        }
+        throw new Exception("Could not create a temporary directory in `$tempDir`.");
     }
 
     /**

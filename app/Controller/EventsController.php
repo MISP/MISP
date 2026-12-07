@@ -87,10 +87,6 @@ class EventsController extends AppController
         if (in_array($this->request->action, ['checkLocks', 'getDistributionGraph'], true)) {
             $this->Security->doNotGenerateToken = true;
         }
-
-        if (Configure::read('Plugin.CustomAuth_enable') && in_array($this->request->action, ['saveFreeText'], true)) {
-            $this->Security->csrfCheck = false;
-        }
     }
 
     /**
@@ -2021,6 +2017,9 @@ class EventsController extends AppController
         if ($this->_isRest()) {
             if ($event['Event']['protected']) {
                 $this->RestResponse->signContents = true;
+                // Signed along: a receiver that knows it then refuses this
+                // body without its exact-byte signature
+                $event['Event']['signature_version'] = 2;
             }
             return $this->__restResponse($event);
         }
@@ -4381,7 +4380,8 @@ class EventsController extends AppController
                 !$this->Auth->user('Role')['perm_sync_internal']
             ) {
                 $pgp_signature = $this->request->header('x-pgp-signature');
-                if (empty($pgp_signature)) {
+                $exact_signature = $this->request->header('x-pgp-signature-v2');
+                if (empty($pgp_signature) && empty($exact_signature)) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
                 }
                 $raw_data = $this->request->input();
@@ -4389,7 +4389,8 @@ class EventsController extends AppController
                     $raw_data,
                     $this->Auth->user(),
                     $pgp_signature,
-                    $this->request->data
+                    $this->request->data,
+                    $exact_signature
                 );
                 if (!$fingerprint) {
                     throw new MethodNotAllowedException(__('Protected event failed signature validation.'));
@@ -4650,7 +4651,12 @@ class EventsController extends AppController
                     if (!empty($this->request->data['Event']['signature'])) {
                         $signature = $this->request->data['Event']['signature'];
                         $this->loadModel('CryptographicKey');
-                        $fingerprint = $this->CryptographicKey->validateString($data, $signature, $this->Auth->user());
+                        $fingerprint = $this->CryptographicKey->validateString(
+                            $data,
+                            $signature,
+                            $this->Auth->user(),
+                            $isXml
+                        );
                         if (empty($fingerprint)) {
                             $this->Flash->error(__('The signature could not be validated.'));
                             $this->redirect(['controller' => 'events', 'action' => $this->theme === 'Overmind' ? 'index' : 'add_misp_export']);
@@ -5204,7 +5210,8 @@ class EventsController extends AppController
             !$this->Auth->user('Role')['perm_sync_internal']
         ) {
             $pgp_signature = $this->request->header('x-pgp-signature');
-            if (empty($pgp_signature)) {
+            $exact_signature = $this->request->header('x-pgp-signature-v2');
+            if (empty($pgp_signature) && empty($exact_signature)) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation as no key was provided.'));
             }
             $raw_data = $this->request->input();
@@ -5213,7 +5220,8 @@ class EventsController extends AppController
                     $raw_data,
                     $this->Auth->user(),
                     $pgp_signature,
-                    $event
+                    $event,
+                    $exact_signature
                 )
             ) {
                 throw new MethodNotAllowedException(__('Protected event failed signature validation.'));
@@ -5236,6 +5244,9 @@ class EventsController extends AppController
                 }
                 if (!isset($this->request->data['Event'])) {
                     $this->request->data = array('Event' => $this->request->data);
+                }
+                if ($this->__bodyNamesAnotherEvent($this->request->data, $event)) {
+                    throw new BadRequestException(__('The event UUID in the request does not match the event being edited.'));
                 }
                 $fast_update = $this->request->param('named.fast_update');
                 if (!empty($this->request->data['Event']['fast_update'])) {
@@ -5363,6 +5374,21 @@ class EventsController extends AppController
             $this->layout = false;
         }
         $this->render('add');
+    }
+
+    /**
+     * Event::_edit() saves the row named by the body's uuid whenever one is set, not the id it is given.
+     * @param array $data Request data as ['Event' => [...]]
+     * @param array $event The event the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherEvent(array $data, array $event)
+    {
+        if (!isset($data['Event']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Event']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($event['Event']['uuid']);
     }
 
     private function __saveFailMessage($validationErrors)
@@ -5752,8 +5778,13 @@ class EventsController extends AppController
                 $this->request->data = array('Event' => $this->request->data);
             }
             $message = $this->request->data['Event']['message'];
+            $error = null;
             if (empty($message)) {
                 $error = __('You must specify a message.');
+            } elseif (!is_string($message) || !mb_check_encoding($message, 'UTF-8')) {
+                $error = __('The message must be valid UTF-8 text.');
+            }
+            if ($error !== null) {
                 if ($this->_isRest()) {
                     throw new MethodNotAllowedException($error);
                 } else {
@@ -6380,10 +6411,13 @@ class EventsController extends AppController
                         $tag_id_list[] = $tagCollectionTag['tag_id'];
                     }
                 } else {
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = array();
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -6681,6 +6715,8 @@ class EventsController extends AppController
             if (empty($event)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid event.')), 'status'=>200, 'type' => 'json'));
             }
+            // A uuid was authorised: MySQL would cast a digit-led one to another event's id.
+            $id = (int)$event['Event']['id'];
             $eventTag = $this->Event->EventTag->find('first', array(
                 'conditions' => array(
                     'event_id' => $id,
@@ -6776,7 +6812,6 @@ class EventsController extends AppController
                         $resultArray,
                         $event,
                         isset($this->request->data['Attribute']['distribution']) ? $this->request->data['Attribute']['distribution'] : false,
-                        isset($this->request->data['Attribute']['sharing_group_id']) ? $this->request->data['Attribute']['sharing_group_id'] : false,
                         $adhereToWarninglists
                     );
                 }
@@ -6821,7 +6856,7 @@ class EventsController extends AppController
         }
     }
 
-    private function __pushFreetext($attributes, array $event, $distribution = false, $sg = false, $adhereToWarninglists = false)
+    private function __pushFreetext($attributes, array $event, $distribution = false, $adhereToWarninglists = false)
     {
         if ($distribution === false) {
             if (Configure::read('MISP.default_attribute_distribution') != null) {
@@ -6863,6 +6898,7 @@ class EventsController extends AppController
         if (!$event) {
             throw new NotFoundException(__('Invalid event.'));
         }
+        $id = (int)$event['Event']['id'];
 
         $this->Event->insertLock($this->Auth->user(), $id);
         $attributes = $this->_jsonDecode($this->request->data['Attribute']['JsonObject']);
@@ -8403,7 +8439,6 @@ class EventsController extends AppController
                             return $this->__pushFreetext(
                                 $resultArray,
                                 $event,
-                                false,
                                 false,
                                 'soft'
                             );

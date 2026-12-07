@@ -16,7 +16,7 @@ $formatDate = function ($value) {
     return $this->Time->time($value);
 };
 $this->set(
-    'headerDescription',
+    'headerDescriptionHtml',
     '<span class="d-inline-flex align-items-center gap-3 flex-wrap">'
     . '<span title="' . h(__('Created')) . '"><i class="fas fa-calendar-day me-1 opacity-50"></i>' . $formatDate($data['created'] ?? null) . '</span>'
     . '<span title="' . h(__('Last modified')) . '"><i class="fas fa-edit me-1 opacity-50"></i>' . $formatDate($data['modified'] ?? null) . '</span>'

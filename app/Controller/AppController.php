@@ -46,18 +46,12 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '241';
+    private $__queryVersion = '243';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.1';
     public $phprec = '8.2';
     public $phptoonew = '9.0';
     private $isApiAuthed = false;
-
-    /**
-     * Memoised result of __carriesApiKey(), which beforeFilter asks twice.
-     * @var bool|null
-     */
-    private $__carriesApiKeyCache = null;
 
     /** @var redis */
     private $redis = null;
@@ -273,14 +267,6 @@ class AppController extends Controller
 
             //  Throw exception if JSON in request is invalid. Default CakePHP behaviour would just ignore that error.
             $this->RequestHandler->addInputType('json', [$jsonDecode]);
-            // Being REST does not by itself earn an exemption from form security -
-            // see __carriesApiKey(). A request that only looks REST rides the
-            // regular SecurityComponent checks instead; that costs a GET nothing,
-            // since Cake does not validate a request with no body.
-            if ($this->__carriesApiKey()) {
-                $this->Security->unlockedActions = [$action];
-                $this->Security->doNotGenerateToken = true;
-            }
         }
 
         if (
@@ -295,12 +281,6 @@ class AppController extends Controller
         ) {
             // REST authentication
             if ($this->_isRest() || $this->_isAutomation()) {
-
-                // disable CSRF for API key access - a session-authenticated caller
-                // keeps it, whatever content type it negotiated
-                if ($this->__carriesApiKey()) {
-                    $this->Security->csrfCheck = false;
-                }
                 // A REST caller holding neither an API key nor a session is
                 // unauthenticated whatever __loginByAuthKey() is about to decide,
                 // and the failure path below writes an auth_fail entry of its own.
@@ -330,6 +310,7 @@ class AppController extends Controller
                 $this->_loadAuthenticationPlugins();
             }
         }
+        $this->__waiveFormSecurityForApiCaller($action, $userLoggedIn);
 
         $themeLabels = [];
         $themesEnabled = (bool)Configure::read('MISP.enable_themes');
@@ -568,67 +549,96 @@ class AppController extends Controller
     }
 
     /**
-     * Whether this request presents a MISP API key, as opposed to riding a
-     * browser session.
-     *
-     * `_isRest()` is established from the URL suffix or from the Accept header,
-     * and a cross-origin page controls both: `Accept: application/json` is a
-     * CORS-safelisted header, so it travels on a simple request that is never
-     * preflighted. Granting an exemption from form security on that basis let any
-     * site drive a state change on a victim's session, so the exemption is
-     * granted on the credential instead. An API key cannot be attached
-     * cross-origin without a preflight, which this instance refuses unless
-     * `Security.allow_cors` names the origin.
-     *
-     * This deliberately does not check that the key is *valid* - that is
-     * `__loginByAuthKey()`'s job, and it runs a few lines further down the same
-     * beforeFilter, rejecting the request outright when a key is present but
-     * wrong. All this decides is whether the caller is speaking API or browser.
+     * Whether a key authenticated this request, or opened the session it rides
+     * (Security.authkey_keep_session). Exemptions meant for API callers (form
+     * security, current password confirmation) go on this, never on
+     * `_isRest()` or on a header being present: a cross-origin page controls
+     * the former, and a key-shaped value proves nothing until it is checked.
      *
      * @return bool
      */
-    private function __carriesApiKey()
+    protected function _authenticatedByKey()
     {
-        if ($this->__carriesApiKeyCache !== null) {
-            return $this->__carriesApiKeyCache;
-        }
-        $this->__carriesApiKeyCache = false;
-        // A session established by an API key keeps the exemption, so
-        // Security.authkey_keep_session still works for the requests that follow.
-        $sessionUser = $this->Auth->user();
-        if (!empty($sessionUser['logged_by_authkey'])) {
-            $this->__carriesApiKeyCache = true;
-            return true;
-        }
-        $candidates = [];
+        return !empty($this->Auth->user('logged_by_authkey'));
+    }
+
+    /**
+     * The key candidates of a request, read the one way __loginByAuthKey() tries
+     * them: X-MISP-AUTH wins over Authorization, and a Basic header (a fronting
+     * web server's, attached by the browser to cross-site requests as well)
+     * presents none, named parameter included.
+     *
+     * @param bool $withNamedParam
+     * @return string[]
+     */
+    private function __presentedAuthKeys($withNamedParam = true)
+    {
+        $header = null;
         if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-            $candidates[] = $_SERVER['HTTP_AUTHORIZATION'];
+            $header = $_SERVER['HTTP_AUTHORIZATION'];
         }
         if (!empty($_SERVER['HTTP_X_MISP_AUTH'])) {
-            $candidates[] = $_SERVER['HTTP_X_MISP_AUTH'];
+            $header = $_SERVER['HTTP_X_MISP_AUTH'];
         }
-        if (Configure::read('Security.allow_unsafe_apikey_named_param') && !empty($this->request->params['named']['apikey'])) {
-            $candidates[] = $this->request->params['named']['apikey'];
+        if ($header !== null && (!is_string($header) || strcasecmp(substr($header, 0, 5), 'Basic') === 0)) {
+            return [];
         }
-        foreach ($candidates as $candidate) {
-            if (!is_string($candidate)) {
-                continue;
-            }
-            // Once a user has authenticated to a fronting web server the browser
-            // attaches Basic credentials to every request by itself, including a
-            // cross-site one, so their presence says nothing about who initiated
-            // it. __loginByAuthKey() skips them too.
-            if (strcasecmp(substr($candidate, 0, 5), 'Basic') === 0) {
-                continue;
-            }
-            foreach (explode(',', $candidate) as $authKey) {
-                if (preg_match('/^[a-zA-Z0-9]{40}$/', trim($authKey))) {
-                    $this->__carriesApiKeyCache = true;
-                    return true;
-                }
+        $keys = $header === null ? [] : explode(',', $header);
+        if (
+            $withNamedParam &&
+            Configure::read('Security.allow_unsafe_apikey_named_param') &&
+            !empty($this->request->params['named']['apikey']) &&
+            is_string($this->request->params['named']['apikey'])
+        ) {
+            $keys[] = $this->request->params['named']['apikey'];
+        }
+        return array_map('trim', $keys);
+    }
+
+    /**
+     * Whether the request presents an API key or rides a session a key opened.
+     * Grants nothing by itself: see __waiveFormSecurityForApiCaller().
+     *
+     * @param bool $withNamedParam
+     * @return bool
+     */
+    private function __carriesApiKey($withNamedParam = true)
+    {
+        if ($this->_authenticatedByKey()) {
+            return true;
+        }
+        foreach ($this->__presentedAuthKeys($withNamedParam) as $authKey) {
+            if (preg_match('/^[a-zA-Z0-9]{40}$/', $authKey)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Form security (SecurityComponent, which checks in startup, after
+     * beforeFilter) is waived for an API caller only: one a key has
+     * authenticated, or a CustomAuth request that also carries a key-shaped
+     * header, which no cross-site page can attach. A URL-borne key or a header
+     * the key login ignores grants nothing.
+     *
+     * @param string $action
+     * @param bool $customAuthenticated
+     * @return void
+     */
+    private function __waiveFormSecurityForApiCaller($action, $customAuthenticated)
+    {
+        if (!$this->_isRest() && !$this->_isAutomation()) {
+            return;
+        }
+        if (!$this->_authenticatedByKey() && !($customAuthenticated && $this->__carriesApiKey(false))) {
+            return;
+        }
+        $this->Security->csrfCheck = false;
+        if ($this->_isRest()) {
+            $this->Security->unlockedActions = [$action];
+            $this->Security->doNotGenerateToken = true;
+        }
     }
 
     /**
@@ -641,28 +651,9 @@ class AppController extends Controller
             return true;
         }
 
-        // If enabled, allow passing the API key via a named parameter (for crappy legacy systems only)
-        $namedParamAuthkey = false;
-        if (Configure::read('Security.allow_unsafe_apikey_named_param') && !empty($this->request->params['named']['apikey'])) {
-            $namedParamAuthkey = $this->request->params['named']['apikey'];
-        }
-        $apikey = null;
-        if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-            $apikey = $_SERVER['HTTP_AUTHORIZATION'];
-        }
-        if (!empty($_SERVER['HTTP_X_MISP_AUTH'])) {
-            $apikey = $_SERVER['HTTP_X_MISP_AUTH'];
-        }
-        // Authenticate user with authkey in Authorization HTTP header
-        if (!empty($apikey) && strcasecmp(substr($apikey, 0, 5), "Basic") == 0) { // Skip Basic Authorizations
-            return null;
-        }
-        if (!empty($apikey) || !empty($namedParamAuthkey)) {
+        $authentication = $this->__presentedAuthKeys();
+        if (!empty($authentication)) {
             $foundMispAuthKey = false;
-            $authentication = explode(',', $apikey);
-            if (!empty($namedParamAuthkey)) {
-                $authentication[] = $namedParamAuthkey;
-            }
             $user = false;
             foreach ($authentication as $authKey) {
                 $authKey = trim($authKey);
@@ -801,7 +792,10 @@ class AppController extends Controller
 
         // kill existing sessions for a user if the admin/instance decides so
         // exclude API authentication as it doesn't make sense
-        if (!$this->isApiAuthed && $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime)) {
+        if (
+            !$this->isApiAuthed &&
+            $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime, $this->Session->id())
+        ) {
             $this->Auth->logout();
             $this->Session->destroy();
             $this->Flash->warning(__('User deauthenticated on administrator request. Please reauthenticate.'));
@@ -1374,6 +1368,32 @@ class AppController extends Controller
         return $ids;
     }
 
+    /**
+     * Strict form of _massActionIdList() for a posted JSON id list: anything other
+     * than a list of integers or digit strings is refused, not filtered.
+     *
+     * @param mixed $json
+     * @param bool $allowEmpty Accept `[]` or an absent value as an empty list
+     * @return int[]
+     * @throws BadRequestException
+     */
+    protected function _jsonIdList($json, $allowEmpty = false)
+    {
+        if ($allowEmpty && ($json === null || $json === '')) {
+            return [];
+        }
+        $ids = is_string($json) ? json_decode($json, true) : null;
+        if (!is_array($ids) || (!$allowEmpty && empty($ids)) || !array_is_list($ids)) {
+            throw new BadRequestException(__('Invalid ID list.'));
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                throw new BadRequestException(__('Invalid ID list.'));
+            }
+        }
+        return array_map('intval', $ids);
+    }
+
     // checks if the currently logged user is an administrator (an admin that can manage the users and events of his own organisation)
     protected function _isAdmin()
     {
@@ -1630,17 +1650,22 @@ class AppController extends Controller
                 }
                 $user = $this->_checkExternalAuthUser($server[$headerNamespace . $header]);
                 if ($user) {
-                    $this->User->updateLoginTimes($user);
                     // Rotate the session id, but only when this request is a genuinely
                     // new authentication - this helper runs from beforeFilter() on every
                     // request, and renewing unconditionally destroys the old session on
                     // each one, which is what 26ad0ef60 disabled it for in 2023. Compare
-                    // the id alone: updateLoginTimes() above mutates the user array, so a
-                    // whole-array comparison would differ every time and reinstate that.
+                    // the id alone: updateLoginTimes() below mutates the user array.
                     $sessionUser = $this->Session->read(AuthComponent::$sessionKey);
                     if (empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id']) {
+                        // A browser session passes MISP's OTP when one is due; API callers rely on the front end
+                        if (!$this->_isRest() && !$this->_isAutomation() && $this->__otpActionFor($user) !== null) {
+                            $this->Session->delete(AuthComponent::$sessionKey);
+                            $this->_pluginLoginRequiresOtp($user);
+                            return false;
+                        }
                         $this->Session->renew();
                     }
+                    $this->User->updateLoginTimes($user);
                     $this->Session->write(AuthComponent::$sessionKey, $user);
                     if (Configure::read('MISP.log_auth')) {
                         $this->Log = ClassRegistry::init('Log');
@@ -1660,7 +1685,7 @@ class AppController extends Controller
                     // User not authenticated correctly
                     // reset the session information
                     $this->Log = ClassRegistry::init('Log');
-                    $change = $this->User->UserLoginProfile->_getUserProfile();
+                    $change = $this->User->UserLoginProfile->profileForLog();
                     $this->Log->createLogEntry(
                         'SYSTEM',
                         'auth_fail',
@@ -1668,7 +1693,7 @@ class AppController extends Controller
                         0,
                         'Failed authentication using external key (' . $this->__externalKeyForLog($server[$headerNamespace . $header]) . ')',
                         json_encode($change));
-                    if (Configure::read('CustomAuth_required')) {
+                    if (Configure::read('Plugin.CustomAuth_required')) {
                         $this->Session->destroy();
                         $this->__preAuthException($authName . ' authentication failed. Contact your MISP support for additional information at: ' . Configure::read('MISP.contact'));
                     }
@@ -1730,7 +1755,7 @@ class AppController extends Controller
                 // this point too, otherwise the OTP step shown at /users/otp could be
                 // bypassed by simply browsing to another URL with the already
                 // authenticated session.
-                if ($this->__pluginLoginRequiresOtp($user)) {
+                if ($this->_pluginLoginRequiresOtp($user)) {
                     return;
                 }
                 $this->User->updateLoginTimes($user);
@@ -1742,37 +1767,38 @@ class AppController extends Controller
     }
 
     /**
-     * Enforce the OTP challenge for a user that was authenticated by an
-     * authentication plugin (e.g. LDAP) during beforeFilter.
+     * @param array $user
+     * @return string|null The OTP action the user must pass before a session is opened for them
+     */
+    private function __otpActionFor(array $user)
+    {
+        if (!empty($user['disabled'])) {
+            return null;
+        }
+        if (!Configure::read('Security.otp_disabled') && !empty($user['totp']) && class_exists('\OTPHP\TOTP')) {
+            return 'otp';
+        }
+        if (Configure::read('Security.email_otp_enabled')) {
+            return 'email_otp';
+        }
+        return null;
+    }
+
+    /**
+     * Enforce the OTP challenge for a user identified by an authentication
+     * plugin (e.g. LDAP), the CustomAuth header or the Apache login.
      *
-     * @param array $user The user record returned by the authentication plugin
+     * @param array $user The user record that was identified
      * @return bool True if the user still needs to pass an OTP challenge (the
      *     caller must not establish the session); false otherwise.
      */
-    private function __pluginLoginRequiresOtp(array $user)
+    protected function _pluginLoginRequiresOtp(array $user)
     {
-        if (!empty($user['disabled'])) {
-            return false;
-        }
-
-        $otpAction = null;
-        // TOTP / HOTP
-        if (
-            !Configure::read('Security.otp_disabled') &&
-            !empty($user['totp']) &&
-            class_exists('\OTPHP\TOTP')
-        ) {
-            $this->Session->write('otp_user', $user);
-            $otpAction = 'otp';
-        // E-mail OTP
-        } elseif (Configure::read('Security.email_otp_enabled')) {
-            $this->Session->write('email_otp_user', $user);
-            $otpAction = 'email_otp';
-        }
-
+        $otpAction = $this->__otpActionFor($user);
         if ($otpAction === null) {
             return false;
         }
+        $this->Session->write($otpAction . '_user', $user);
 
         // Avoid a redirect loop for session/header based auth plugins that
         // re-authenticate on every request: when we are already on an OTP

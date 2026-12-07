@@ -1,5 +1,6 @@
 <?php
 App::uses('AuditLog', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 class AuditLogBehavior extends ModelBehavior
 {
@@ -384,12 +385,9 @@ class AuditLogBehavior extends ModelBehavior
             if ($value == $old) {
                 continue;
             }
-            $sanitiseFields = ['password', 'api_key', 'authkey', 'authkey_hmac', 'headers', 'api_token', 'token', 'key'];
-            if (in_array($key, $sanitiseFields) ||
-                ($key === 'value' && $model->name === 'SystemSetting' && SystemSetting::isSensitive($model->data[$model->alias]['setting'])) ||
-                ($key === 'value' && $model->name === 'UserSetting' &&
-                    ($model->data[$model->alias]['setting'] ?? $oldData[$model->alias]['setting'] ?? null) === 'module_api_keys')) {
-                $value = '*****';
+            $setting = $model->data[$model->alias]['setting'] ?? $oldData[$model->alias]['setting'] ?? null;
+            if (LogRedactionTool::isSecret($model->name, $key, $setting)) {
+                $value = LogRedactionTool::MASK;
                 if ($old !== null) {
                     $old = $value;
                 }
