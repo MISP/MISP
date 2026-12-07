@@ -49,7 +49,10 @@ class ApiController extends AppController
 
     public function getApiInfo()
     {
-        $relative_path = $this->request->data['url'];
+        $relative_path = $this->request->data['url'] ?? '';
+        if (!is_string($relative_path)) {
+            $relative_path = '';
+        }
         $result = $this->RestResponse->getApiInfo($relative_path);
         if ($this->_isRest()) {
             if (!empty($result)) {

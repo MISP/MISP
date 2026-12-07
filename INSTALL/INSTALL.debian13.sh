@@ -275,8 +275,6 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile || echo "Continuing despite error in updating PECL channel"
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
 

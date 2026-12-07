@@ -103,7 +103,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         } else {
-            $this->set('user', $user);
+            $this->set('user', $this->__maskExternalAuthKey($user));
             $this->set('admin_view', false);
             $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
         }
@@ -124,6 +124,7 @@ class UsersController extends AppController
         }
         $user['User']['password'] = '*****';
         $user['User']['totp'] = '*****';
+        $user = $this->__maskExternalAuthKey($user);
         $temp = [];
         $objectsToInclude = array('User', 'Role', 'UserSetting', 'Organisation', 'Server');
         foreach ($objectsToInclude as $objectToInclude) {
@@ -132,6 +133,51 @@ class UsersController extends AppController
             }
         }
         return $temp;
+    }
+
+    /**
+     * external_auth_key is usually an SSO name: shown to site admins and to its
+     * user in a session, masked for org admins and for the user's own API keys.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayReadExternalAuthKey(array $user)
+    {
+        if ($this->_isSiteAdmin()) {
+            return true;
+        }
+        return isset($user['User']['id']) &&
+            (int)$user['User']['id'] === (int)$this->Auth->user('id') &&
+            !$this->_authenticatedByKey();
+    }
+
+    /**
+     * @param array $user
+     * @return array
+     */
+    private function __maskExternalAuthKey(array $user)
+    {
+        if (!empty($user['User']['external_auth_key']) && !$this->__mayReadExternalAuthKey($user)) {
+            $user['User']['external_auth_key'] = '*****';
+        }
+        return $user;
+    }
+
+    /**
+     * A masked key posted back, or the form's empty field for a masked key, keeps the stored one.
+     *
+     * @param array $data
+     * @param bool $mayRead
+     * @return array
+     */
+    private function __keepUnchangedExternalAuthKey(array $data, $mayRead)
+    {
+        $key = $data['User']['external_auth_key'] ?? null;
+        if ($key === '*****' || ($key === '' && !$mayRead && !$this->_isRest())) {
+            unset($data['User']['external_auth_key']);
+        }
+        return $data;
     }
 
     public function request_API()
@@ -249,20 +295,32 @@ class UsersController extends AppController
                     }
                 }
             }
-            if (!$abortPost && (!$this->_isRest() || empty($this->request->header('Authorization')))) {
+            if (!$abortPost && !$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     if (!empty($this->request->data['User']['current_password'])) {
                         $hashed = $this->User->verifyPassword($this->Auth->user('id'), $this->request->data['User']['current_password']);
                         if (!$hashed) {
                             $abortPost = true;
-                            $this->Flash->error('Invalid password. Please enter your current password to continue.');
+                            $message = __('Invalid password. Please enter your current password to continue.');
+                            $this->Flash->error($message);
                         }
                         unset($this->request->data['User']['current_password']);
                     } else {
                         $abortPost = true;
-                        $this->Flash->info('Please enter your current password to continue.');
+                        $message = __('Please enter your current password to continue.');
+                        $this->Flash->info($message);
                     }
                 }
+            }
+            if (
+                !$abortPost &&
+                $this->__readOnlyKeyChangesRecovery(
+                    $currentUser['User'],
+                    (array)$this->request->data['User']
+                )
+            ) {
+                $abortPost = true;
+                $message = __('A read-only API key cannot change the e-mail address or the encryption keys of its user.');
             }
             if (!$abortPost) {
                 // What fields should be saved (allowed to be saved)
@@ -354,7 +412,7 @@ class UsersController extends AppController
                     $this->Flash->error($message);
                 }
                 unset($this->request->data['User']['current_password']);
-            } else if (!$this->_isRest()) {
+            } else if (!$this->_authenticatedByKey()) {
                 $message = __('Please enter your current password to continue.');
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Users', $source, false, $message, $this->response->type());
@@ -449,7 +507,7 @@ class UsersController extends AppController
         if ($this->_isSiteAdmin()) {
             $textFields[] = 'org';
         }
-        $this->set('passedArgs', json_encode($this->passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         // check each of the passed arguments whether they're a filter (could also be a sort for example) and if yes, add it to the pagination conditions
         if (!empty($this->passedArgs['value'])) {
             $this->passedArgs['searchall'] = $this->passedArgs['value'];
@@ -731,7 +789,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         }
-        $this->set('user', $user);
+        $this->set('user', $this->__maskExternalAuthKey($user));
 
         if (!empty($user['User']['invited_by'])) {
             $invitedBy = $this->User->find('first', [
@@ -836,7 +894,7 @@ class UsersController extends AppController
             if (!isset($this->request->data['User']['disabled'])) {
                 $this->request->data['User']['disabled'] = false;
             }
-            if (Configure::read('CustomAuth_enable') && Configure::read('CustomAuth_required')) {
+            if (Configure::read('Plugin.CustomAuth_enable') && Configure::read('Plugin.CustomAuth_required')) {
                 $this->request->data['User']['change_pw'] = 0;
             }
             if (Configure::read('MISP.disable_user_password_change')) {
@@ -912,6 +970,7 @@ class UsersController extends AppController
                             if (!empty(Configure::read('Security.advanced_authkeys'))) {
                                 $user['User']['authkey'] = $newKey;
                             }
+                            $user = $this->__maskExternalAuthKey($user);
                             return $this->RestResponse->viewData($user, $this->response->type());
                         } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
                             // Overmind add modal: signal success so the JS closes the
@@ -1023,6 +1082,8 @@ class UsersController extends AppController
         $roles = $this->User->Role->find('list', $params);
         $syncRoles = $this->User->Role->find('list', array('conditions' => array('perm_sync' => 1), 'recursive' => -1));
         $this->set('currentId', $id);
+        $mayReadExternalAuthKey = $this->__mayReadExternalAuthKey($userToEdit);
+        $this->set('externalAuthKeyMasked', !$mayReadExternalAuthKey && !empty($userToEdit['User']['external_auth_key']));
         if ($this->request->is('post') || $this->request->is('put')) {
             if (!isset($this->request->data['User'])) {
                 $this->request->data = array('User' => $this->request->data);
@@ -1036,7 +1097,7 @@ class UsersController extends AppController
                     'type' => 'json',
                 ));
             };
-            if (!$this->_isRest() || empty($this->request->header('Authorization'))) {
+            if (!$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     $currentPasswordError = false;
                     if (!empty($this->request->data['User']['current_password'])) {
@@ -1062,6 +1123,9 @@ class UsersController extends AppController
                             'errors' => array('current_password' => $currentPasswordError),
                         ));
                     }
+                    if ($abortPost && $this->_isRest()) {
+                        return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('current_password' => $currentPasswordError), $this->response->type());
+                    }
                 }
             }
             if (!$this->_isSiteAdmin() && !$abortPost) {
@@ -1071,11 +1135,12 @@ class UsersController extends AppController
                 ));
                 if (!empty($organisation['Organisation']['restricted_to_domain'])) {
                     $abortPost = true;
+                    $email = (string)($this->request->data['User']['email'] ?? $userToEdit['User']['email']);
                     foreach ($organisation['Organisation']['restricted_to_domain'] as $restriction) {
                         if (
-                            strlen($this->request->data['User']['email']) > strlen($restriction) &&
-                            substr($this->request->data['User']['email'], (-1 * strlen($restriction))) === $restriction &&
-                            in_array($this->request->data['User']['email'][strlen($this->request->data['User']['email']) - strlen($restriction) -1], array('@', '.'))
+                            strlen($email) > strlen($restriction) &&
+                            substr($email, (-1 * strlen($restriction))) === $restriction &&
+                            in_array($email[strlen($email) - strlen($restriction) -1], array('@', '.'))
                         ) {
                             $abortPost = false;
                         }
@@ -1088,12 +1153,16 @@ class UsersController extends AppController
                                 'errors' => array('email' => $domainError),
                             ));
                         }
+                        if ($this->_isRest()) {
+                            return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('email' => $domainError), $this->response->type());
+                        }
                         $this->Flash->error($domainError);
                     }
                 }
             }
             if (!$abortPost) {
                 $this->request->data['User']['id'] = $id;
+                $this->request->data = $this->__keepUnchangedExternalAuthKey($this->request->data, $mayReadExternalAuthKey);
                 if (!isset($this->request->data['User']['email'])) {
                     $this->request->data['User']['email'] = $userToEdit['User']['email'];
                 }
@@ -1213,12 +1282,16 @@ class UsersController extends AppController
                         if (!empty(Configure::read('Security.advanced_authkeys'))) {
                             unset($user['User']['authkey']);
                         }
+                        $user = $this->__maskExternalAuthKey($user);
                         return $this->RestResponse->viewData($user, $this->response->type());
                     } elseif ($isOvermindAjax) {
                         $this->Flash->success(__('The user has been saved'));
                         return $jsonResponse(array('success' => true, 'message' => __('The user has been saved')));
                     } else {
                         $this->Flash->success(__('The user has been saved'));
+                        if ($this->theme === 'Overmind') {
+                            $this->redirect(array('action' => 'view', $this->User->id));
+                        }
                         $this->redirect(array('action' => 'index'));
                     }
                 } else {
@@ -1243,6 +1316,9 @@ class UsersController extends AppController
                 $this->redirect(array('controller' => 'users', 'action' => 'index', 'admin' => true));
             }
             $this->request->data = $userToEdit;
+            if (!$mayReadExternalAuthKey) {
+                $this->request->data['User']['external_auth_key'] = '';
+            }
             if ($this->request->is('ajax') && $this->theme === 'Overmind') {
                 // Body-only fragment for the Overmind "Edit user" modal.
                 $this->layout = false;
@@ -1384,20 +1460,47 @@ class UsersController extends AppController
 
     public function login()
     {
+        // A header-authenticated user still reaches _postlogin() below
+        if (Configure::read('Plugin.CustomAuth_enable') && Configure::read('Plugin.CustomAuth_required') && !$this->Auth->user()) {
+            $authName = Configure::read('Plugin.CustomAuth_name') ?: __('External authentication');
+            throw new ForbiddenException(__('%s is the only way to log in to this instance. Contact your MISP support for additional information at: %s', $authName, Configure::read('MISP.contact')));
+        }
         $oldHash = false;
         if (!$this->request->is(['get'])) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
+            if (
+                isset($this->request->data['User']['email']) &&
+                !$this->Bruteforce->acceptsUsername($this->request->data['User']['email'])
+            ) {
+                throw new BadRequestException(__('Invalid username or password, try again'));
+            }
             if (!empty($this->request->data['User']['email'])) {
                 if ($this->Bruteforce->isBlocklisted($this->request->data['User']['email'])) {
                     $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
                     throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
                 }
             }
+            // bcrypt throws on a NUL byte, and Cake hashes only for unknown accounts
+            $password = $this->request->data['User']['password'] ?? null;
+            if (is_string($password) && strpos($password, "\0") !== false) {
+                $this->request->data['User']['password'] = '';
+            }
             $unauth_user = $this->User->find('first', [
                 'conditions' => ['User.email' => $this->request->data['User']['email']],
-                'fields' => ['User.password', 'User.totp', 'User.hotp_counter', 'User.disabled'],
+                'fields' => ['User.email', 'User.password', 'User.totp', 'User.hotp_counter', 'User.disabled'],
                 'recursive' => -1,
             ]);
+            // The collation also matches accent and width variants, each counted
+            // apart by the lockout: those fail as an unknown account would.
+            if (
+                $unauth_user &&
+                isset($this->Auth->authenticate['Form']) &&
+                $this->Bruteforce->usernameKey($this->request->data['User']['email']) !==
+                $this->Bruteforce->usernameKey($unauth_user['User']['email'])
+            ) {
+                $this->Auth->authenticate['Form']['scope'] = ['User.id' => 0];
+                $this->Auth->constructAuthenticate();
+            }
             if ($unauth_user) {
                 // Check the length of the user's authkey match old format. This can be removed in future.
                 $userPass = $unauth_user['User']['password'];
@@ -1429,7 +1532,15 @@ class UsersController extends AppController
         $formLoginEnabled = isset($this->Auth->authenticate['Form']);
         $this->set('formLoginEnabled', $formLoginEnabled);
 
-        if ($this->Auth->login()) {
+        // The Apache login identifies the user from the environment on any request, GET included
+        $identified = null;
+        if (isset($this->Auth->authenticate['Apache'])) {
+            $identified = $this->Auth->identify($this->request, $this->response);
+            if ($identified && $this->_pluginLoginRequiresOtp($identified)) {
+                return;
+            }
+        }
+        if ($this->Auth->login($identified ?: null)) {
             if ($oldHash) {
                 // Convert old style password hash to blowfish
                 $passwordToSave = $this->request->data['User']['password'];
@@ -1578,6 +1689,9 @@ class UsersController extends AppController
         $user['User']['action'] = 'logout';
         $this->User->save($user['User'], true, array('id'));
         $this->Session->write('otp_secret', null);
+        if ($this->Auth->user('id')) {
+            $this->User->revokeSession($this->Session->id());
+        }
         $this->redirect($this->Auth->logout());
     }
 
@@ -1647,39 +1761,45 @@ class UsersController extends AppController
             'conditions' => array('Organisation.id' => $org_ids)
         ));
         $orgs = array(0 => 'All organisations') + $orgs_temp;
-        $data = array();
-        $max = 1;
-        foreach ($orgs as $org_id => $org_name) {
-            $conditions = array('Attribute.deleted' => 0);
-            if ($selected) {
-                $conditions['Attribute.type'] = $selectedTypes;
-            }
-            if ($org_id != 0) {
-                $conditions['Event.orgc_id'] = $org_id;
-            }
-            $params = array(
+        $conditions = array('Attribute.deleted' => 0);
+        if ($selected) {
+            $conditions['Attribute.type'] = $selectedTypes;
+        }
+        $allTypes = $this->User->Event->Attribute->find('all', array(
+            'recursive' => -1,
+            'fields' => array('Attribute.type', 'COUNT(*) as num_types'),
+            'group' => array('Attribute.type'),
+            'conditions' => $conditions,
+            'order' => false
+        ));
+        $counts = array(0 => Hash::combine($allTypes, '{n}.Attribute.type', '{n}.0.num_types'));
+        if (!empty($orgs_temp)) {
+            $conditions['Event.orgc_id'] = array_keys($orgs_temp);
+            $orgTypes = $this->User->Event->Attribute->find('all', array(
                 'recursive' => -1,
-                'fields' => array('Attribute.type', 'COUNT(*) as num_types'),
-                'group' => array('Attribute.type'),
+                'fields' => array('Event.orgc_id', 'Attribute.type', 'COUNT(*) as num_types'),
+                'group' => array('Event.orgc_id', 'Attribute.type'),
                 'joins' => array(
                     array(
                         'table' => 'events',
                         'alias' => 'Event',
-                        'type' => 'LEFT',
+                        'type' => 'INNER',
                         'conditions' => array(
                             'Attribute.event_id = Event.id'
                         )
                     )
                 ),
-                //'order' => array('num_types DESC'),
                 'conditions' => $conditions,
                 'order' => false
-            );
-            if ($org_id == 0) {
-                unset($params['joins']);
+            ));
+            foreach ($orgTypes as $row) {
+                $counts[$row['Event']['orgc_id']][$row['Attribute']['type']] = $row[0]['num_types'];
             }
-            $temp = $this->User->Event->Attribute->find('all', $params);
-            $temp = Hash::combine($temp, '{n}.Attribute.type', '{n}.0.num_types');
+        }
+        $data = array();
+        $max = 1;
+        foreach ($orgs as $org_id => $org_name) {
+            $temp = $counts[$org_id] ?? array();
             $total = 0;
             foreach ($temp as $v) {
                 $v = (int) $v;
@@ -1840,19 +1960,13 @@ class UsersController extends AppController
 
     public function admin_email($isPreview=false)
     {
-        // An org admin must not be able to target a site admin (e.g. to reset
-        // their password) even one within their own organisation, so exclude
-        // site admin roles from every recipient query below.
-        $siteAdminRoleIds = $this->_isSiteAdmin() ? array() : $this->User->getSiteAdminRoleIds();
-        $conditionsAllowedOrgs = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditionsAllowedOrgs = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditionsAllowedOrgs['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
-        $conditionsAllowedOrgs['User.disabled'] = 0;
-        $temp = $this->User->find('all', array('recursive' => -1, 'fields' => array('id', 'email', 'Organisation.name'), 'order' => array('email ASC'), 'conditions' => $conditionsAllowedOrgs, 'contain' => array('Organisation')));
+        $temp = $this->User->find('all', array(
+            'recursive' => -1,
+            'fields' => array('id', 'email', 'Organisation.name'),
+            'order' => array('email ASC'),
+            'conditions' => $this->__emailRecipientScope(),
+            'contain' => array('Organisation'),
+        ));
         $emails = array();
         $orgName = array();
         // save all the emails of the users and set it for the dropdown list in the form
@@ -1866,37 +1980,23 @@ class UsersController extends AppController
         }
 
         $isPostOrPut = $this->request->is('post') || $this->request->is('put');
-        $conditions = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditions = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditions['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
 
         // harvest parameters
         if ($isPostOrPut) {
-            $recipient = $this->request->data['User']['recipient'];
-            $recipientEmailList = $this->request->data['User']['recipientEmailList'];
-            $orgNameList = $this->request->data['User']['orgNameList'];
+            $posted = $this->request->data['User'];
+            $recipient = $posted['recipient'] ?? null;
+            $recipientEmailList = $posted['recipientEmailList'] ?? null;
+            $orgNameList = $posted['orgNameList'] ?? null;
         } else {
             $recipient = isset($this->params['named']['recipient']) ? $this->params['named']['recipient'] : null;
             $recipientEmailList = isset($this->params['named']['recipientEmailList']) ? $this->params['named']['recipientEmailList'] : null;
             $orgNameList = isset($this->params['named']['orgNameList']) ? $this->params['named']['orgNameList'] : null;
         }
-
-        if (!is_null($recipient) && $recipient == 0) {
-            if (is_null($recipientEmailList)) {
-                throw new NotFoundException(__('Recipient email not provided'));
-            }
-            $conditions['id'] = $recipientEmailList;
-        } elseif (!is_null($recipient) && $recipient == 2) {
-            if (is_null($orgNameList)) {
-                throw new NotFoundException(__('Recipient organisation not provided'));
-            }
-            $conditions['org_id'] = $orgNameList;
-        }
-        $conditions['AND'][] = array('User.disabled' => 0);
+        $conditions = $this->__emailRecipientConditions(
+            $recipient,
+            $recipientEmailList,
+            $orgNameList
+        );
 
         // Allow to mimic real form post
         if ($isPreview) {
@@ -1908,12 +2008,9 @@ class UsersController extends AppController
             $users = $this->User->find('all', array('recursive' => -1, 'order' => array('email ASC'), 'conditions' => $conditions));
             // User has filled in his contact form, send out the email.
             if ($isPostOrPut) {
-
-                // Make sure we're sending a mail to an eligible org
-                if (!in_array($orgNameList, array_keys($orgName))) {
-                    throw new NotFoundException(__('Recipient org not provided'));
-                }
-
+                $action = $this->request->data['User']['action'] ?? null;
+                $replacePassword = (is_int($action) || is_string($action)) &&
+                    in_array((string)$action, array('1', '2'), true);
                 $this->request->data['User']['message'] = $this->__replaceEmailVariables($this->request->data['User']['message']);
                 $failures = '';
                 foreach ($users as $user) {
@@ -1922,7 +2019,7 @@ class UsersController extends AppController
                     $body = str_replace('$username', $user['User']['email'], $body);
                     $result = $this->User->sendEmail($user, $body, false, $this->request->data['User']['subject']);
                     // if sending successful and action was a password change, update the user's password.
-                    if ($result && $this->request->data['User']['action'] != '0') {
+                    if ($result && $replacePassword) {
                         $this->User->id = $user['User']['id'];
                         $this->User->saveField('password', $password);
                         $this->User->saveField('change_pw', '1');
@@ -2018,7 +2115,7 @@ class UsersController extends AppController
                 throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
             }
             $secret = $user['totp'];
-            $totp = \OTPHP\TOTP::create($secret);
+            $totp = $this->__createTotp($secret);
             $now = time();
             if ($totp->verify(trim($this->request->data['User']['otp']), $now) && $this->__claimTotpStep($user['id'], $totp, $now)) {
                 // OTP is correct, we login the user with CakePHP
@@ -2051,6 +2148,28 @@ class UsersController extends AppController
         $step = intdiv($timestamp - $totp->getEpoch(), $totp->getPeriod());
         $key = 'misp:otp:totp_used:' . $userId . ':' . $step;
         return (bool)RedisTool::init()->set($key, 1, ['nx', 'ex' => 3 * $totp->getPeriod()]);
+    }
+
+    /**
+     * @param string|null $secret null generates a new secret
+     * @return \OTPHP\TOTP
+     */
+    private function __createTotp($secret = null)
+    {
+        // Instances that have not re-run composer may still be on otphp 10,
+        // which has neither createFromSecret() nor a clock parameter.
+        if (
+            !method_exists('\OTPHP\TOTP', 'createFromSecret') ||
+            !interface_exists('\Psr\Clock\ClockInterface')
+        ) {
+            return \OTPHP\TOTP::create($secret);
+        }
+        App::uses('SystemClock', 'Tools');
+        $clock = new SystemClock();
+        if ($secret === null) {
+            return \OTPHP\TOTP::generate($clock);
+        }
+        return \OTPHP\TOTP::createFromSecret($secret, $clock);
     }
 
     /**
@@ -2088,6 +2207,9 @@ class UsersController extends AppController
 
     public function hotp()
     {
+        if ($this->_isRest()) {
+            throw new MethodNotAllowedException(__('Paper tokens are only shown in the web interface.'));
+        }
         if (!class_exists('\OTPHP\HOTP')) {
             $this->Flash->error(__("The required PHP libraries to support OTP are not installed. Please contact your administrator to address this."));
             $this->redirect($this->referer());
@@ -2100,7 +2222,18 @@ class UsersController extends AppController
                 'totp', 'email', 'id', 'hotp_counter'
             )
         ));
-        $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+        $hotp = null;
+        if (!empty($user['User']['totp'])) {
+            try {
+                $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+            } catch (Exception $e) {
+                $hotp = null;
+            }
+        }
+        if ($hotp === null) {
+            $this->Flash->error(__('Two-factor authentication is not set up for your account.'));
+            $this->redirect(['action' => 'view', 'me']);
+        }
         $hotp_codes = [];
         for ($i=$user['User']['hotp_counter']; $i < $user['User']['hotp_counter']+50 ; $i++) {
             $hotp_codes[$i] = $hotp->at($i);
@@ -2138,15 +2271,15 @@ class UsersController extends AppController
         }
 
         if ($this->request->is('get')) {
-            $totp = \OTPHP\TOTP::create();
+            $totp = $this->__createTotp();
             $secret = $totp->getSecret();
             $this->Session->write('otp_secret', $secret);  // Store in session, we want to create a new secret each time the totp_new() function is queried via a GET (this will not impede incorrect confirmation attempt)
         } else {
             $secret = $this->Session->read('otp_secret');  // Reload secret from session.
             if ($secret) {
-                $totp = \OTPHP\TOTP::create($secret);
+                $totp = $this->__createTotp($secret);
             } else {
-                $totp = \OTPHP\TOTP::create();
+                $totp = $this->__createTotp();
                 $secret = $totp->getSecret();
                 $this->Session->write('otp_secret', $secret); // Store in session, we want to keep reusing the same QR code until the user correctly enters the generated key on their authenticator
             }
@@ -2379,7 +2512,8 @@ class UsersController extends AppController
             'recursive' => -1,
             'order' => ['name'],
         );
-        if (!$user['Role']['perm_site_admin'] && !empty(Configure::read('Security.hide_organisation_index_from_users'))) {
+        $hideOrgs = !$user['Role']['perm_site_admin'] && !empty(Configure::read('Security.hide_organisation_index_from_users'));
+        if ($hideOrgs) {
             $params['conditions'] = array('Organisation.id' => $user['org_id']);
         }
         $orgs = $this->User->Organisation->find('list', $params);
@@ -2433,12 +2567,6 @@ class UsersController extends AppController
         $stats['contributing_org_count'] = $this->User->Event->find('count', array('recursive' => -1, 'group' => array('Event.orgc_id')));
         $stats['average_user_per_org'] = $stats['local_org_count'] != 0 ?  round($stats['user_count'] / $stats['local_org_count'], 1) : 0;
 
-        $this->loadModel('Thread');
-        $stats['thread_count'] = $this->Thread->find('count', array('conditions' => array('Thread.post_count >' => 0), 'recursive' => -1));
-        $stats['thread_count_month'] = $this->Thread->find('count', array('conditions' => array('Thread.date_created >' => date("Y-m-d H:i:s", $this_month), 'Thread.post_count >' => 0), 'recursive' => -1));
-
-        $stats['post_count'] = $this->Thread->Post->find('count', array('recursive' => -1));
-        $stats['post_count_month'] = $this->Thread->Post->find('count', array('conditions' => array('Post.date_created >' => date("Y-m-d H:i:s", $this_month)), 'recursive' => -1));
         foreach ($stats as &$value) {
             $value = strval($value);
         }
@@ -2452,6 +2580,7 @@ class UsersController extends AppController
 
         $this->set('stats', $stats);
         $this->set('orgs', $orgs);
+        $this->set('showActivity', !$hideOrgs);
         $this->set('start', strtotime(date('Y-m-d H:i:s') . ' -5 months'));
         $this->set('end', strtotime(date('Y-m-d H:i:s')));
         $this->set('startDateCal', $year . ', ' . $month . ', 01');
@@ -2960,7 +3089,7 @@ class UsersController extends AppController
         };
         return $this->RestResponse->viewData(
             array(
-                'sections' => OnboardingTour::sections($canAccess),
+                'sections' => OnboardingTour::sections($canAccess, $user['org_id']),
                 'strings' => OnboardingTour::uiStrings(),
             ),
             'json'
@@ -3030,10 +3159,16 @@ class UsersController extends AppController
                 'perm_publish',
                 'perm_admin'
             );
+            $fieldError = $this->__registrationFieldError($this->request->data);
+            if ($fieldError !== null) {
+                throw new BadRequestException($fieldError);
+            }
+            $flags = array('custom_perms', 'perm_sync', 'perm_publish', 'perm_admin');
             $requestObject = array();
             foreach ($validKeys as $key) {
                 if (isset($this->request->data[$key])) {
-                    $requestObject[$key] = trim($this->request->data[$key]);
+                    $value = is_string($this->request->data[$key]) ? trim($this->request->data[$key]) : $this->request->data[$key];
+                    $requestObject[$key] = in_array($key, $flags, true) ? !empty($value) : (string)$value;
                 }
             }
             if (!isset($requestObject['message'])) {
@@ -3085,6 +3220,39 @@ class UsersController extends AppController
         }
     }
 
+    /**
+     * Self-registration is anonymous: every field it stores is bounded first.
+     *
+     * @param mixed $data
+     * @return string|null Why the request is refused
+     */
+    private function __registrationFieldError($data)
+    {
+        if (!is_array($data)) {
+            return __('Invalid registration request.');
+        }
+        $limits = array('email' => 255, 'org_name' => 255, 'message' => 10000, 'pgp' => 65536);
+        foreach (array('email', 'org_name', 'org_uuid', 'message', 'pgp', 'custom_perms', 'perm_sync', 'perm_publish', 'perm_admin') as $key) {
+            if (isset($data[$key]) && !is_scalar($data[$key])) {
+                return __('Invalid value for %s.', $key);
+            }
+        }
+        foreach ($limits as $key => $limit) {
+            if (!isset($data[$key])) {
+                continue;
+            }
+            $value = trim((string)$data[$key]);
+            $length = $key === 'pgp' ? strlen($value) : mb_strlen($value, 'UTF-8');
+            if ($length > $limit) {
+                return __('The %s field is too long.', $key);
+            }
+        }
+        if (isset($data['org_uuid']) && trim((string)$data['org_uuid']) !== '' && !Validation::uuid(trim((string)$data['org_uuid']))) {
+            return __('Invalid organisation UUID.');
+        }
+        return null;
+    }
+
     public function registrations()
     {
         $this->loadModel('Inbox');
@@ -3106,7 +3274,7 @@ class UsersController extends AppController
                 $params['conditions']['AND']['OR'][] = array('LOWER(Inbox.' . $field . ') LIKE' => '%' . $lookup . '%');
             }
         }
-        $this->set('passedArgs', json_encode($passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         if ($this->_isRest()) {
             $data = $this->Inbox->find('all', array(
                 'recursive' => -1,
@@ -3428,6 +3596,30 @@ class UsersController extends AppController
         $this->set('title_for_layout', __('Periodic summary'));
     }
 
+    /**
+     * Read-only keys keep self-management; only the fields that steer a
+     * password reset (the address and the keys it is encrypted with) are refused.
+     */
+    private function __readOnlyKeyChangesRecovery(array $stored, array $requested)
+    {
+        if (empty($this->Auth->user('authkey_read_only'))) {
+            return false;
+        }
+        foreach (['email', 'gpgkey', 'certif_public'] as $field) {
+            if (!array_key_exists($field, $requested)) {
+                continue;
+            }
+            $value = $requested[$field];
+            if (!is_scalar($value) && $value !== null) {
+                return true;
+            }
+            if ((string)$value !== (string)($stored[$field] ?? '')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function __canChangePassword()
     {
         return $this->_isSiteAdmin() || $this->ACL->canUserAccess($this->Auth->user(), 'users', 'change_pw');
@@ -3438,7 +3630,102 @@ class UsersController extends AppController
         if ($this->_isSiteAdmin()) {
             return true;
         }
-        return !Configure::read('MISP.disable_user_login_change');
+        if (Configure::read('MISP.disable_user_login_change')) {
+            return false;
+        }
+        // External backends find accounts by e-mail: a self-chosen address
+        // would capture a directory identity on its first login.
+        return empty(Configure::read('Security.auth')) &&
+            !Configure::read('ApacheSecureAuth.apacheEnv') &&
+            !Configure::read('Plugin.CustomAuth_enable');
+    }
+
+    /**
+     * The users the current admin may contact: enabled users, for an org admin
+     * only those of their own organisation and never a site admin (an org
+     * admin could otherwise reset a site admin's password).
+     * @return array
+     */
+    private function __emailRecipientScope()
+    {
+        $scope = array('User.disabled' => 0);
+        if (!$this->_isSiteAdmin()) {
+            $scope['User.org_id'] = $this->Auth->user('org_id');
+            $siteAdminRoleIds = $this->User->getSiteAdminRoleIds();
+            if (!empty($siteAdminRoleIds)) {
+                $scope['NOT'] = array('User.role_id' => $siteAdminRoleIds);
+            }
+        }
+        return $scope;
+    }
+
+    /**
+     * Recipient query of admin_email() for the requested mode: 0 the listed
+     * users, 1 (default) everyone in scope, 2 the listed organisations.
+     * @param mixed $recipient
+     * @param mixed $emailList User ids
+     * @param mixed $orgList Organisation ids
+     * @return array
+     * @throws NotFoundException
+     */
+    private function __emailRecipientConditions(
+        $recipient,
+        $emailList,
+        $orgList
+    ) {
+        if ($recipient === null) {
+            $recipient = '1';
+        }
+        if (!is_int($recipient) && !is_string($recipient)) {
+            throw new NotFoundException(__('Invalid recipient.'));
+        }
+        // The scope stays the first AND term: the mode can only narrow it.
+        $conditions = array('AND' => array($this->__emailRecipientScope()));
+        switch ((string)$recipient) {
+            case '0':
+                $userIds = $this->__emailRecipientIds($emailList);
+                if ($userIds === false) {
+                    throw new NotFoundException(__('Invalid recipient user.'));
+                }
+                $conditions['AND'][] = array('User.id' => $userIds);
+                break;
+            case '1':
+                break;
+            case '2':
+                $orgIds = $this->__emailRecipientIds($orgList);
+                $ownOrg = array((int)$this->Auth->user('org_id'));
+                if (
+                    $orgIds === false ||
+                    (!$this->_isSiteAdmin() && array_diff($orgIds, $ownOrg))
+                ) {
+                    throw new NotFoundException(
+                        __('Invalid recipient organisation.')
+                    );
+                }
+                $conditions['AND'][] = array('User.org_id' => $orgIds);
+                break;
+            default:
+                throw new NotFoundException(__('Invalid recipient.'));
+        }
+        return $conditions;
+    }
+
+    /**
+     * @param mixed $ids An id or a list of ids
+     * @return int[]|false False unless every id is an integer or digits
+     */
+    private function __emailRecipientIds($ids)
+    {
+        $ids = is_array($ids) ? $ids : array($ids);
+        if (empty($ids)) {
+            return false;
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                return false;
+            }
+        }
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /**
@@ -3507,10 +3794,9 @@ class UsersController extends AppController
             $userIds = [__('Every user') => 'all'];
         }
         if ($this->request->is('post')) {
-            $redis = RedisTool::init();
             $killBefore = time();
             foreach ($userIds as $userId) {
-                $redis->set('misp:session_destroy:' . $userId, $killBefore);
+                $this->User->setSessionDestroyCutoff($userId, $killBefore);
             }
             $message = __(
                 'Session destruction cutoff set to the current timestamp for the given selection (%s). Session(s) will be destroyed on the next user interaction.',
@@ -3738,15 +4024,23 @@ class UsersController extends AppController
         return $this->RestResponse->viewData($payload, 'json');
     }
 
-    public function userIp($user)
+    public function userIp($user = null)
     {
-        $result = $this->User->userIP($user);
-        return $this->RestResponse->viewData($result['User'], 'json');
+        if (empty($user)) {
+            throw new BadRequestException(__('No user ID or e-mail address given.'));
+        }
+        return $this->RestResponse->viewData($this->User->userIP($user), 'json');
     }
 
-    public function ipUser($ip)
+    public function ipUser($ip = null)
     {
-        $result = $this->User->ipUser($ip);
-        return $this->RestResponse->viewData($result, 'json');
+        // An IPv6 address can't be passed in the URL path (Cake reads it as a named parameter)
+        $exception = null;
+        $params = $this->IndexFilter->harvestParameters(['ip'], $exception, ['fromQuery' => true]);
+        $ip = $params['ip'] ?? $ip;
+        if (!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
+            throw new BadRequestException(__('Invalid IP address.'));
+        }
+        return $this->RestResponse->viewData($this->User->IPUser($ip), 'json');
     }
 }

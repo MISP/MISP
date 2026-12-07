@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Server', 'Model');
 
 /**
  * @property SharingGroupOrg $SharingGroupOrg
@@ -7,7 +8,6 @@ App::uses('AppModel', 'Model');
  * @property Organisation $Organisation
  * @property Event $Event
  * @property MispAttribute $Attribute
- * @property Thread $Thread
  */
 class SharingGroup extends AppModel
 {
@@ -61,7 +61,6 @@ class SharingGroup extends AppModel
             'foreignKey' => 'sharing_group_id',
             'dependent' => false,
         ],
-        'Thread'
     );
 
     public $belongsTo = array(
@@ -77,6 +76,9 @@ class SharingGroup extends AppModel
     );
 
     private $authorizedIds = [];
+
+    /** @var array|null While a pull or a feed captures data: whether the link is internal, and the remote's org id */
+    private static $remoteCapture = null;
 
     public function beforeValidate($options = array())
     {
@@ -102,9 +104,6 @@ class SharingGroup extends AppModel
     public function beforeDelete($cascade = false)
     {
         if ($this->Event->hasAny(['sharing_group_id' => $this->id])) {
-            return false;
-        }
-        if ($this->Thread->hasAny(['sharing_group_id' => $this->id])) {
             return false;
         }
         if ($this->Attribute->hasAny(['sharing_group_id' => $this->id])) {
@@ -326,7 +325,7 @@ class SharingGroup extends AppModel
             return false;
         }
         // First let us find out if we already have the SG
-        $local = $this->find('first', array(
+        $local = empty($sg['uuid']) ? null : $this->find('first', array(
             'recursive' => -1,
             'conditions' => array('uuid' => $sg['uuid']),
             'fields' => ['id'],
@@ -352,10 +351,7 @@ class SharingGroup extends AppModel
                     if (isset($server['Server'][0])) {
                         $server['Server'] = $server['Server'][0];
                     }
-                    if (
-                        $server['Server']['url'] == Configure::read('MISP.baseurl') ||
-                        (!empty(Configure::read('MISP.external_baseurl')) && Configure::read('MISP.external_baseurl') === $server['Server']['url'])
-                    ) {
+                    if (Server::isLocalInstanceUrl($server['Server']['url'] ?? null)) {
                         $serverCheck = true;
                         if ($user['Role']['perm_sync'] && $server['all_orgs']) {
                             $orgCheck = true;
@@ -379,7 +375,7 @@ class SharingGroup extends AppModel
     // 2. Sharing group permission enabled users that:
     //    a. Belong to the organisation that created the SG
     //    b. Have an organisation entry in the SG with the extend flag set
-    // 3. Sync users that have synced the SG to the local instance
+    // 3. Sync users that can see an SG received through sync (not local)
     public function checkIfAuthorisedExtend(array $user, $id)
     {
         if ($user['Role']['perm_site_admin']) {
@@ -391,11 +387,15 @@ class SharingGroup extends AppModel
         if ($this->checkIfOwner($user, $id)) {
             return true;
         }
-        $this->id = $id;
-        if (!$this->exists()) {
+        $sg = $this->find('first', [
+            'recursive' => -1,
+            'conditions' => ['SharingGroup.id' => $id],
+            'fields' => ['local'],
+        ]);
+        if (empty($sg)) {
             return false;
         }
-        if ($user['Role']['perm_sync']) {
+        if ($user['Role']['perm_sync'] && empty($sg['SharingGroup']['local'])) {
             if ($this->checkIfAuthorised($user, $id)) {
                 return true;
             }
@@ -423,10 +423,18 @@ class SharingGroup extends AppModel
     public function checkIfAuthorised($user, $id, $adminCheck = true)
     {
         $adminCheck = (bool)$adminCheck;
+        $isUuid = is_string($id) && Validation::uuid($id);
+        if (!$isUuid) {
+            // A float would read a truncated cache key and be rounded by the database
+            $id = self::idFromInput($id);
+            if ($id === false) {
+                return false;
+            }
+        }
         if (isset($this->__sgAuthorisationCache['access'][$adminCheck][$id])) {
             return $this->__sgAuthorisationCache['access'][$adminCheck][$id];
         }
-        if (Validation::uuid($id)) {
+        if ($isUuid) {
             $sgid = $this->find('first', array(
                 'conditions' => array('SharingGroup.uuid' => $id),
                 'recursive' => -1,
@@ -460,6 +468,56 @@ class SharingGroup extends AppModel
             $this->__sgAuthorisationCache['access'][$adminCheck][$uuid] = $authorized;
         }
         return $authorized;
+    }
+
+    /**
+     * A sharing group id from request data as a positive integer, or false
+     *
+     * @param mixed $id
+     * @return int|false
+     */
+    public static function idFromInput($id)
+    {
+        if (is_string($id) && ctype_digit($id)) {
+            $id = (int)$id;
+        }
+        return is_int($id) && $id > 0 ? $id : false;
+    }
+
+    /**
+     * The id under which data from request may be stored in the sharing group it names, or false
+     *
+     * @param array $user
+     * @param mixed $id
+     * @return int|false
+     */
+    public function authorisedIdFromInput(array $user, $id)
+    {
+        $id = self::idFromInput($id);
+        return $id !== false && $this->checkIfAuthorised($user, $id) ? $id : false;
+    }
+
+    /**
+     * An element shared with a sharing group the user may not use falls back to distribution 0,
+     * as Event::captureSGForElement() does for imports
+     *
+     * @param array $user
+     * @param array $element
+     * @return array
+     */
+    public function restrictElementToUsableGroup(array $user, array $element)
+    {
+        if (!isset($element['distribution']) || $element['distribution'] != 4) {
+            return $element;
+        }
+        $id = $this->authorisedIdFromInput($user, $element['sharing_group_id'] ?? null);
+        if ($id === false) {
+            $element['distribution'] = 0;
+            $element['sharing_group_id'] = 0;
+        } else {
+            $element['sharing_group_id'] = $id;
+        }
+        return $element;
     }
 
     /**
@@ -647,9 +705,10 @@ class SharingGroup extends AppModel
      * @param array $sg
      * @param array $user
      * @param array $server
+     * @param bool $createLocal Create a new SG as local: not updatable by sync
      * @return int || false
      */
-    public function captureSG($sg, $user, $server = false)
+    public function captureSG($sg, $user, $server = false, $createLocal = false)
     {
         $syncLocal = false;
         if (!empty($server) && !empty($server['Server']['local'])) {
@@ -669,7 +728,7 @@ class SharingGroup extends AppModel
             if (!$user['Role']['perm_sharing_group']) {
                 return false;
             }
-            $sg_id = $this->captureSGNew($user, $sg, $syncLocal);
+            $sg_id = $this->captureSGNew($user, $sg, $syncLocal, $createLocal);
             if ($sg_id === false) {
                 return false;
             }
@@ -682,15 +741,89 @@ class SharingGroup extends AppModel
             $forceUpdate = true;
         }
         unset($sg['Organisation']);
-        $creatorOrgFound = $this->captureSGOrgs($user, $sg, $sg_id, $forceUpdate);
+        $updateOrgDetails = $forceUpdate && $this->__mayUpdateOrgDetails($user);
+        $creatorOrgFound = $this->captureSGOrgs($user, $sg, $sg_id, $forceUpdate, $updateOrgDetails);
         $creatorOrgFound = $this->captureSGServers($user, $sg, $sg_id, $forceUpdate) || $creatorOrgFound;
-        if (!$creatorOrgFound && !empty($server)) {
+        // A non-admin who creates a group must be in it, or they could not see or manage it
+        $createdHere = $createLocal && empty($existingSG) && !$user['Role']['perm_site_admin'];
+        if (!$creatorOrgFound && (!empty($server) || $createdHere)) {
             $this->captureCreatorOrg($user, $sg_id);
         }
         if (!empty($existingSG)) {
             return $existingSG[$this->alias]['id'];
         }
         return $this->id;
+    }
+
+    /**
+     * Pulls and feeds run as the admin who started them, so the role cannot tell their data from the
+     * admin's own: they capture through here.
+     *
+     * @param array|null $server The server pulled from, null for a feed
+     * @param callable $capture
+     * @return mixed What $capture returns
+     */
+    public static function captureRemote($server, callable $capture)
+    {
+        $previous = self::$remoteCapture;
+        self::$remoteCapture = [
+            'internal' => !empty($server['Server']['internal']),
+            'remote_org_id' => empty($server['Server']['remote_org_id']) ? null : (int)$server['Server']['remote_org_id'],
+        ];
+        try {
+            return $capture();
+        } finally {
+            self::$remoteCapture = $previous;
+        }
+    }
+
+    /**
+     * Organisation details in a sharing group (sector, nationality, contacts, ...) update existing
+     * organisations only for internal sync and site admins; regular sync, other pulls and feeds only
+     * reference them.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayUpdateOrgDetails(array $user)
+    {
+        if (self::$remoteCapture !== null) {
+            return self::$remoteCapture['internal'];
+        }
+        return !empty($user['Role']['perm_site_admin']) || !empty($user['Role']['perm_sync_internal']);
+    }
+
+    /**
+     * A pull over a link that is not internal updates an existing sharing group only when the group is
+     * not local and the pulled-from server's organisation belongs to it, as for a push by its sync
+     * user; a feed only attaches to existing groups.
+     *
+     * @param array $existingSG
+     * @return bool
+     */
+    private function __remoteMayUpdate(array $existingSG)
+    {
+        if (self::$remoteCapture['internal']) {
+            return true;
+        }
+        $remoteOrgId = self::$remoteCapture['remote_org_id'];
+        if ($remoteOrgId === null || !empty($existingSG['SharingGroup']['local'])) {
+            return false;
+        }
+        if ((int)$existingSG['SharingGroup']['org_id'] === $remoteOrgId) {
+            return true;
+        }
+        foreach ($existingSG['SharingGroupOrg'] as $sgOrg) {
+            if ((int)$sgOrg['org_id'] === $remoteOrgId) {
+                return true;
+            }
+        }
+        foreach ($existingSG['SharingGroupServer'] as $sgServer) {
+            if ((int)$sgServer['server_id'] === 0 && $sgServer['all_orgs']) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /*
@@ -706,16 +839,14 @@ class SharingGroup extends AppModel
      */
     private function captureSGExisting($user, $existingSG, $sg)
     {
-        if (!$this->checkIfAuthorised($user, $existingSG['SharingGroup']['id']) && !$user['Role']['perm_sync']) {
+        if (!$this->checkIfAuthorised($user, $existingSG['SharingGroup']['id'])) {
             return false;
         }
         if (empty($sg['modified']) || $sg['modified'] > $existingSG['SharingGroup']['modified']) {
-            // consider the local field being set to be equivalent to an event's locked == 0 state
-            $isUpdatableBySync = $user['Role']['perm_sync'] && empty($existingSG['SharingGroup']['local']);
-            // TODO: reconsider this, org admins will be blocked from legitimate edits if they have sync permissions.
-            // We need a mechanism to check whether we're in sync context.
-            $isSGOwner = !$user['Role']['perm_sync'] && $existingSG['SharingGroup']['org_id'] == $user['org_id'];
-            if ($isUpdatableBySync || $isSGOwner || $user['Role']['perm_site_admin']) {
+            if (self::$remoteCapture !== null && !$this->__remoteMayUpdate($existingSG)) {
+                return $existingSG['SharingGroup']['id'];
+            }
+            if ($this->checkIfAuthorisedToUpdate($user, $existingSG)) {
                 $editedSG = $existingSG['SharingGroup'];
                 $attributes = ['name', 'releasability', 'description', 'created', 'modified', 'roaming', 'active'];
                 foreach ($attributes as $a) {
@@ -734,16 +865,44 @@ class SharingGroup extends AppModel
     }
 
     /**
+     * Who may change an existing sharing group's own fields (name, releasability, ...)
+     *
+     * @param array $user
+     * @param array $sharingGroup with the SharingGroup row
+     * @return bool
+     */
+    public function checkIfAuthorisedToUpdate(array $user, array $sharingGroup)
+    {
+        if ($user['Role']['perm_site_admin']) {
+            return true;
+        }
+        // consider the local field being set to be equivalent to an event's locked == 0 state
+        if ($user['Role']['perm_sync']) {
+            return empty($sharingGroup['SharingGroup']['local']);
+        }
+        // TODO: reconsider this, org admins will be blocked from legitimate edits if they have sync permissions.
+        // We need a mechanism to check whether we're in sync context.
+        // Event import reaches here too: using a group in data is not managing it
+        return !empty($user['Role']['perm_sharing_group'])
+            && $sharingGroup['SharingGroup']['org_id'] == $user['org_id'];
+    }
+
+    /**
      * Capture a new sharing group, rather than update an existing one
      *
      * @param array $user
      * @param array $sg
      * @param boolean $syncLocal
+     * @param bool $createLocal
      * @return int|false
      * @throws Exception
      */
-    private function captureSGNew(array $user, array $sg, $syncLocal)
-    {
+    private function captureSGNew(
+        array $user,
+        array $sg,
+        $syncLocal,
+        $createLocal
+    ) {
         // check if current user is contained in the SG and we are in a local sync setup
         if (!empty($sg['uuid'])) {
             if (isset($this->__sgAuthorisationCache['save'][boolval($syncLocal)][$sg['uuid']])) {
@@ -752,6 +911,9 @@ class SharingGroup extends AppModel
                 $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
                 $this->__sgAuthorisationCache['save'][boolval($syncLocal)][$sg['uuid']] = $authorisedToSave;
             }
+        } elseif ($createLocal && !$user['Role']['perm_sync']) {
+            // A new local group captures nothing, and below it is owned by the creator's org
+            $authorisedToSave = true;
         } else {
             $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
         }
@@ -759,7 +921,8 @@ class SharingGroup extends AppModel
             !($user['Role']['perm_sync'] && $syncLocal) &&
             !$authorisedToSave
         ) {
-            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '{$sg['uuid']}' but the user does not belong to it.");
+            $uuid = $sg['uuid'] ?? '';
+            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '$uuid' but the user does not belong to it.");
             return false;
         }
         if (empty($sg['name'])) {
@@ -782,8 +945,8 @@ class SharingGroup extends AppModel
             'modified' => !isset($sg['modified']) ? $date : $sg['modified'],
             'active' => !isset($sg['active']) ? 1 : $sg['active'],
             'roaming' => !isset($sg['roaming']) ? false : $sg['roaming'],
-            'local' => 0,
-            'sync_user_id' => $user['id'],
+            'local' => $createLocal ? 1 : 0,
+            'sync_user_id' => $createLocal ? 0 : $user['id'],
             'org_id' => $user['Role']['perm_sync'] ? $this->__retrieveOrgIdFromCapturedSG($user, $sg) : $user['org_id']
         ];
         if (empty($newSG['org_id'])) {
@@ -865,9 +1028,10 @@ class SharingGroup extends AppModel
      * @param array $sg
      * @param int $sg_id
      * @param bool $force
+     * @param bool $updateOrgDetails
      * @return void
      */
-    public function captureSGOrgs(array $user, array $sg, int $sg_id, bool $force)
+    public function captureSGOrgs(array $user, array $sg, int $sg_id, bool $force, bool $updateOrgDetails = false)
     {
         $creatorOrgFound = false;
         if (!empty($sg['SharingGroupOrg'])) {
@@ -883,7 +1047,7 @@ class SharingGroup extends AppModel
                 if (isset($org['Organisation'][0])) {
                     $org['Organisation'] = $org['Organisation'][0];
                 }
-                $sg['SharingGroupOrg'][$k]['org_id'] = $this->Organisation->captureOrg($org['Organisation'], $user, $force);
+                $sg['SharingGroupOrg'][$k]['org_id'] = $this->Organisation->captureOrg($org['Organisation'], $user, $updateOrgDetails);
                 if ($sg['SharingGroupOrg'][$k]['org_id'] == $user['org_id']) {
                     $creatorOrgFound = true;
                 }
@@ -925,17 +1089,18 @@ class SharingGroup extends AppModel
                 $sg['SharingGroupServer'][0] = $temp;
             }
             foreach ($sg['SharingGroupServer'] as $k => $server) {
+                // Sync payloads carry all_orgs next to Server, not inside it
+                $allOrgs = !empty($server['all_orgs']);
                 if (isset($server['Server'])) {
                     $server = $server['Server'];
                 }
                 if (isset($server[0])) {
                     $server = $server[0];
                 }
-                if (!isset($server['all_orgs'])) {
-                    $sg['SharingGroupServer'][$k]['all_orgs'] = 0;
-                }
+                $allOrgs = $allOrgs || !empty($server['all_orgs']);
+                $sg['SharingGroupServer'][$k]['all_orgs'] = $allOrgs ? 1 : 0;
                 $sg['SharingGroupServer'][$k]['server_id'] = $this->SharingGroupServer->Server->captureServer($server, $user, $force);
-                if ($sg['SharingGroupServer'][$k]['server_id'] == 0 && !empty($sg['SharingGroupServer'][$k]['all_orgs'])) {
+                if ($sg['SharingGroupServer'][$k]['server_id'] === 0 && $allOrgs) {
                     $creatorOrgFound = true;
                 }
                 if ($sg['SharingGroupServer'][$k]['server_id'] === false) {
@@ -952,16 +1117,16 @@ class SharingGroup extends AppModel
                         ));
                         if (empty($temp)) {
                             $this->SharingGroupServer->create();
-                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                         } else {
-                            if ($temp['SharingGroupServer']['all_orgs'] != $sg['SharingGroupServer'][$k]['all_orgs']) {
+                            if ((int)$temp['SharingGroupServer']['all_orgs'] !== $sg['SharingGroupServer'][$k]['all_orgs']) {
                                 $temp['SharingGroupServer']['all_orgs'] = $sg['SharingGroupServer'][$k]['all_orgs'];
                                 $this->SharingGroupServer->save($temp['SharingGroupServer']);
                             }
                         }
                     } else {
                         $this->SharingGroupServer->create();
-                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                     }
                 }
             }

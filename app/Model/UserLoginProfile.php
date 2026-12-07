@@ -36,6 +36,8 @@ class UserLoginProfile extends AppModel
         ]
     ];
 
+    const LOG_VALUE_MAX_LENGTH = 512;
+
     const BROWSER_CACHE_DIR = APP . DS . 'tmp' . DS . 'browscap';
     const BROWSER_INI_FILE = APP . DS . 'files' . DS . 'browscap'. DS . 'browscap.ini.gz';       // Browscap file managed by MISP - https://browscap.org/stream?q=Lite_PHP_BrowsCapINI
     const GEOIP_DB_FILE = APP . DS . 'files' . DS . 'geo-open' . DS . 'GeoOpen-Country.mmdb';  // GeoIP file managed by MISP - https://data.public.lu/en/datasets/geo-open-ip-address-geolocation-per-country-in-mmdb-format/
@@ -49,15 +51,18 @@ class UserLoginProfile extends AppModel
         $logger = new \Monolog\Logger('name');
         $streamHandler = new \Monolog\Handler\StreamHandler('php://stderr', \Monolog\Level::Info);
         $logger->pushHandler($streamHandler);
-        try {
-            $redis = RedisTool::init();
-        } catch (Exception $e) {
-            $redis = false;
+        $redis = false;
+        if (!function_exists('apcu_fetch') && class_exists('\MatthiasMullie\Scrapbook\Adapters\Redis')) {
+            try {
+                // Scrapbook switches its connection to the PHP serializer
+                $redis = RedisTool::connect();
+            } catch (Exception $e) {
+            }
         }
         if (function_exists('apcu_fetch')) {
             App::uses('ApcuCacheTool', 'Tools');
             $cache = new ApcuCacheTool('misp:browscap');
-        } else if (class_exists('\MatthiasMullie\Scrapbook\Adapters\Redis') && $redis) {
+        } else if ($redis) {
             $redis_cache = new \MatthiasMullie\Scrapbook\Adapters\Redis($redis);
             $cache = new \MatthiasMullie\Scrapbook\Psr16\SimpleCache($redis_cache);
         } else if (class_exists('\League\Flysystem\Local\LocalFilesystemAdapter') && class_exists('\MatthiasMullie\Scrapbook\Adapters\Flysystem')) {
@@ -112,6 +117,17 @@ class UserLoginProfile extends AppModel
         unset($data['hash']);
         unset($data['created_at']);
         return md5(serialize($data));
+    }
+
+    /**
+     * The profile as a log entry written for an unauthenticated request keeps it: header values capped.
+     * @return array
+     */
+    public function profileForLog()
+    {
+        return array_map(function ($value) {
+            return is_string($value) ? mb_substr($value, 0, self::LOG_VALUE_MAX_LENGTH, 'UTF-8') : $value;
+        }, $this->_getUserProfile());
     }
 
     /**

@@ -1,4 +1,11 @@
 <?php
+// Filters come from the query string: keep scalars or lists of scalars, so no request key reaches the page.
+$scalarList = function ($value, callable $cast) {
+    if (!is_array($value)) {
+        return $cast(is_scalar($value) ? $value : '');
+    }
+    return array_values(array_map($cast, array_filter($value, 'is_scalar')));
+};
 $warninglistsValues = [];
 if (!empty($event['warnings']['false_positive'])) {
     foreach ($event['warnings']['false_positive'] as $id => $name) {
@@ -10,18 +17,18 @@ if (!empty($event['warnings']['known'])) {
         $warninglistsValues[] = [(int)$id => h($name)];
     }
 }
-$warninglistsValues = JsonTool::encode($warninglistsValues);
+$warninglistsValues = JsonTool::encodeForScript($warninglistsValues);
 
 $relatedEventsValues = [];
 foreach ($event['RelatedEvent'] as $relatedEvent) {
     $relatedEventsValues[] = [(int)$relatedEvent["Event"]["id"] => "#{$relatedEvent["Event"]["id"]} " . h($relatedEvent["Event"]["info"])];
 }
-$relatedEventsValues = JsonTool::encode($relatedEventsValues);
+$relatedEventsValues = JsonTool::encodeForScript($relatedEventsValues);
 
 // Rules for query builder
 $rules = [];
 if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules['searchFor'])) {
-    $rules['searchFor'] = isset($filters['searchFor']) ? h($filters['searchFor']) : '';
+    $rules['searchFor'] = isset($filters['searchFor']) && is_scalar($filters['searchFor']) ? h($filters['searchFor']) : '';
 }
 if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules['attributeFilter'])) {
     $rules['attributeFilter'] = isset($filters['attributeFilter']) && in_array($filters['attributeFilter'], ['all', 'network', 'financial', 'file'], true) ? $filters['attributeFilter'] : 'all';
@@ -34,7 +41,7 @@ if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules[
 }
 if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules['correlationId'])) {
     if (isset($filters['correlationId'])) {
-        $value = is_array($filters['correlationId']) ? array_map("intval", $filters['correlationId']) : intval($filters['correlationId']);
+        $value = $scalarList($filters['correlationId'], 'intval');
     } else {
         $value = "";
     }
@@ -45,7 +52,7 @@ if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules[
 }
 if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules['warninglistId'])) {
     if (isset($filters['warninglistId'])) {
-        $value = is_array($filters['warninglistId']) ? array_map("intval", $filters['warninglistId']) : intval($filters['warninglistId']);
+        $value = $scalarList($filters['warninglistId'], 'intval');
     } else {
         $value = "";
     }
@@ -58,7 +65,7 @@ foreach (['deleted', 'includeRelatedTags', 'includeDecayScore', 'toIDS', 'feed',
 }
 if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules['distribution'])) {
     if (isset($filters['distribution'])) {
-        $value = is_array($filters['distribution']) ? array_map("intval", $filters['distribution']) : intval($filters['distribution']);
+        $value = $scalarList($filters['distribution'], 'intval');
     } else {
         $value = [0, 1, 2, 3, 4, 5];
     }
@@ -67,7 +74,7 @@ if (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules[
 foreach (['taggedAttributes', 'galaxyAttachedAttributes'] as $field) {
     if (!empty($filters[$field]) && (empty($advancedFilteringActiveRules) || isset($advancedFilteringActiveRules[$field]))) {
         // additional h() because values are directly inserted into the DOM
-        $rules[$field] = is_array($filters[$field]) ? array_map('h', $filters[$field]) : h($filters[$field]);
+        $rules[$field] = $scalarList($filters[$field], 'h');
     }
 }
 $jsonRules = [];
@@ -87,7 +94,7 @@ foreach ($rules as $field => $value) {
         ];
     }
 }
-$jsonRules = JsonTool::encode($jsonRules);
+$jsonRules = JsonTool::encodeForScript($jsonRules);
 ?>
 <div id="eventFilteringQBWrapper">
     <div id="eventFilteringQB"></div>
@@ -99,7 +106,7 @@ $jsonRules = JsonTool::encode($jsonRules);
     </div>
 </div>
 <script>
-var defaultFilteringRules = <?= JsonTool::encode($defaultFilteringRules); ?>;
+var defaultFilteringRules = <?= JsonTool::encodeForScript($defaultFilteringRules); ?>;
 var querybuilderTool = undefined;
 function triggerEventFilteringTool(hide) {
     var qbOptions = {
@@ -326,7 +333,7 @@ function triggerEventFilteringTool(hide) {
             },
             <?php
             if (empty($attributeTags) && isset($filters['taggedAttributes'])) {
-                $attributeTags = array($filters['taggedAttributes']);
+                $attributeTags = (array)$scalarList($filters['taggedAttributes'], 'strval');
             }
             if (!empty($attributeTags)):
             ?>
@@ -339,12 +346,12 @@ function triggerEventFilteringTool(hide) {
                 "unique": true,
                 "id": "taggedAttributes",
                 "label": "Tags",
-                "values": <?= JsonTool::encode(array_map("h", $attributeTags)); // additional `h` because values are directly inserted into the DOM by QB.?>
+                "values": <?= JsonTool::encodeForScript(array_map("h", $attributeTags)); // additional `h` because values are directly inserted into the DOM by QB.?>
             },
             <?php endif; ?>
             <?php
             if (empty($attributeClusters) && isset($filters['galaxyAttachedAttributes'])) {
-                $attributeClusters = array($filters['galaxyAttachedAttributes']);
+                $attributeClusters = (array)$scalarList($filters['galaxyAttachedAttributes'], 'strval');
             }
             if (!empty($attributeClusters)):
             ?>
@@ -357,7 +364,7 @@ function triggerEventFilteringTool(hide) {
                 "unique": true,
                 "id": "galaxyAttachedAttributes",
                 "label": "Galaxies",
-                "values": <?= JsonTool::encode(array_map("h", $attributeClusters)); // additional `h` because values are directly inserted into the DOM by QB.?>
+                "values": <?= JsonTool::encodeForScript(array_map("h", $attributeClusters)); // additional `h` because values are directly inserted into the DOM by QB.?>
             },
             <?php endif; ?>
             {
