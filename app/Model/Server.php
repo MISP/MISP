@@ -3552,7 +3552,10 @@ class Server extends AppModel
         if (isset($server[0])) {
             $server = $server[0];
         }
-        if ($server['url'] == Configure::read('MISP.baseurl')) {
+        if (empty($server['url']) || !is_string($server['url'])) {
+            return false;
+        }
+        if (self::isLocalInstanceUrl($server['url'])) {
             return 0;
         }
         $existingServer = $this->find('first', array(
@@ -3565,6 +3568,32 @@ class Server extends AppModel
             return false;
         }
         return $existingServer[$this->alias]['id'];
+    }
+
+    /**
+     * Whether a sharing group's server URL names this instance: MISP.baseurl,
+     * or MISP.external_baseurl, which other instances know it by. Case and
+     * trailing slashes are ignored.
+     *
+     * @param mixed $url
+     * @return bool
+     */
+    public static function isLocalInstanceUrl($url)
+    {
+        $url = is_string($url) ? rtrim($url, '/') : '';
+        if ($url === '') {
+            return false;
+        }
+        foreach (['MISP.baseurl', 'MISP.external_baseurl'] as $setting) {
+            $instanceUrl = Configure::read($setting);
+            if (
+                is_string($instanceUrl) &&
+                strcasecmp($url, rtrim($instanceUrl, '/')) === 0
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
