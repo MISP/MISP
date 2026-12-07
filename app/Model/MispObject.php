@@ -2519,64 +2519,6 @@ class MispObject extends AppModel
         return $toReturn;
     }
 
-    public function reviseObject($revised_object, $object, $template)
-    {
-        $revised_object_both = array('mergeable' => array(), 'notMergeable' => array());
-
-        // Loop through attributes to inject and perform the correct action
-        // (inject, duplicate, add warnings, ...) when applicable
-        foreach ($revised_object['Attribute'] as $attribute_to_inject) {
-            $flag_no_collision = true;
-            foreach ($object['Attribute'] as $attribute) {
-                if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                    && $attribute['type'] == $attribute_to_inject['type']
-                    && $attribute['value'] !== $attribute_to_inject['value']
-                ) { // Collision on value
-                    $multiple = !empty(Hash::extract($template['ObjectTemplateElement'], sprintf('{n}[object_relation=%s][type=%s][multiple=true]', $attribute['object_relation'], $attribute['type'])));
-                    if ($multiple) { // if multiple is set, check if an entry exists already
-                        $flag_entry_exists = false;
-                        foreach ($object['Attribute'] as $attr) {
-                            if (
-                                $attr['object_relation'] == $attribute_to_inject['object_relation']
-                                && $attr['type'] == $attribute_to_inject['type']
-                                && $attr['value'] === $attribute_to_inject['value']
-                            ) {
-                                $flag_entry_exists = true;
-                                break;
-                            }
-                        }
-                        if (!$flag_entry_exists) { // entry does no exists, can be duplicated
-                            $attribute_to_inject['is_multiple'] = true;
-                            $revised_object_both['mergeable'][] = $attribute_to_inject;
-                            $object['Attribute'][] = $attribute_to_inject;
-                        }
-                    } else { // Collision on value, multiple not set => propose overwrite
-                        $attribute_to_inject['current_value'] = $attribute['value'];
-                        $attribute_to_inject['merge-possible'] = true; // the user can still swap value
-                        $revised_object_both['notMergeable'][] = $attribute_to_inject;
-                    }
-                    $flag_no_collision = false;
-                } else if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                     && $attribute['type'] == $attribute_to_inject['type']
-                     && $attribute['value'] === $attribute_to_inject['value']
-                ) { // all good, they are basically the same, do nothing
-                    $revised_object_both['mergeable'][] = $attribute_to_inject;
-                    $flag_no_collision = false;
-                }
-            }
-            if ($flag_no_collision) { // no collision, nor equalities => inject it straight away
-                $revised_object_both['mergeable'][] = $attribute_to_inject;
-                $object['Attribute'][] = $attribute_to_inject;
-            }
-        }
-        return array(
-            'object' => $object,
-            'revised_object_both' => $revised_object_both
-        );
-    }
-
     /**
      * @param array|null $complexQuery the `query` tree, checked and passed only by AppController::restSearch()
      */

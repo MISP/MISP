@@ -836,27 +836,11 @@ class ObjectsController extends AppController
             $this->set('updateable_attribute', $templateData['updateable_attribute']);
             $this->set('not_updateable_attribute', $templateData['not_updateable_attribute']);
             $this->set('original_template_unknown', $templateData['original_template_unknown']);
-            // The revision only pre-fills the form: a save must diff against the stored object alone
-            if (!$this->request->is('post') && !$this->request->is('put') && !empty($this->Session->read('object_being_created')) && !empty($this->params['named']['cur_object_tmp_uuid'])) {
-                $revisedObjectData = $this->Session->read('object_being_created');
-                if ($this->params['named']['cur_object_tmp_uuid'] == $revisedObjectData['cur_object_tmp_uuid']) { // ensure that the passed session data is for the correct object
-                    $revisedObjectData = $revisedObjectData['data'];
-                } else {
-                    $this->Session->delete('object_being_created');
-                    $revisedObjectData = array();
-                }
-            }
-            if (!empty($revisedObjectData)) {
-                $revisedData = $this->MispObject->reviseObject($revisedObjectData, $object, $template);
-                $this->set('revised_object', $revisedData['revised_object_both']);
-                $object = $revisedData['object'];
-            }
             if (!empty($templateData['template'])) {
                 $template = $this->MispObject->prepareTemplate($templateData['template'], $object);
             }
         }
         if ($this->request->is('post') || $this->request->is('put')) {
-            $this->Session->delete('object_being_created');
             if (isset($this->request->data['request'])) {
                 $this->request->data = $this->request->data['request'];
             }
