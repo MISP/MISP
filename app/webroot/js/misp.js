@@ -2513,22 +2513,6 @@ function serverSettingSubmitForm(name, setting, id) {
     return false;
 }
 
-function updateOrgCreateImageField(string) {
-    string = encodeURIComponent(string);
-    $.ajax({
-        url: baseurl + '/img/orgs/' + string + '.png',
-        type:'HEAD',
-        error:
-            function(){
-                $('#logoDiv').html('No image uploaded for this identifier');
-            },
-        success:
-            function(){
-                $('#logoDiv').html('<img src="' + baseurl + '/img/orgs/' + string + '.png" style="width:24px;height:24px;"></img>');
-            }
-    });
-}
-
 function generateOrgUUID() {
     $.ajax({
         url: baseurl + '/admin/organisations/generateuuid.json',

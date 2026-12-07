@@ -23,7 +23,6 @@ $config = array (
 		'default_event_distribution' => '1',
 		'default_attribute_distribution' => 'event',
 		'tagging' => true,
-		'full_tags_on_event_index' => true,
 		'footer_logo' => '',
 		'take_ownership_xml_import' => false,
 		'unpublishedprivate' => false,

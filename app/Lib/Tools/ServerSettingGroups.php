@@ -200,8 +200,6 @@ class ServerSettingGroups
                 'icon' => 'eye',
                 'accent' => '#d63384',
                 'settings' => array(
-                    'MISP.full_tags_on_event_index',
-                    'MISP.collapse_attribute_in_object',
                     'MISP.showCorrelationsOnIndex',
                     'MISP.showProposalsCountOnIndex',
                     'MISP.showSightingsCountOnIndex',
@@ -366,7 +364,6 @@ class ServerSettingGroups
                     'MISP.event_index_pull_chunk_size',
                     'MISP.curl_request_timeout',
                     'MISP.disable_sighting_loading',
-                    'MISP.disable_event_locks',
                     'MISP.enable_automatic_garbage_collection',
                     'MISP.deadlock_avoidance',
                     'MISP.updateTimeThreshold',
