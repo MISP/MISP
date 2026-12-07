@@ -311,6 +311,9 @@ class CRUDComponent extends Component
         if (empty($id)) {
             throw new NotFoundException(__('Invalid %s.', $modelName));
         }
+        if ($this->Controller->IndexFilter->isRest() && !$this->Controller->request->is(['post', 'delete'])) {
+            throw new MethodNotAllowedException(__('This action is only accessible via POST or DELETE requests.'));
+        }
         $conditions = [];
         $conditions['AND'][] = [$modelName . '.id' => $id];
         if (!empty($params['conditions'])) {
@@ -332,6 +335,7 @@ class CRUDComponent extends Component
                 $validationError = $e->getMessage();
                 if ($this->Controller->IndexFilter->isRest()) {
                     $this->Controller->restResponsePayload = $this->Controller->RestResponse->saveFailResponse($modelName, 'delete', $id, $validationError);
+                    return;
                 }
             }
         }
