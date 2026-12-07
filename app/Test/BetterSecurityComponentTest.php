@@ -188,7 +188,11 @@ class BetterSecurityComponentTest extends TestCase
     protected function setUp(): void
     {
         $_POST = [];
-        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'], $_SERVER['CONTENT_LENGTH']);
+        unset(
+            $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'],
+            $_SERVER['CONTENT_LENGTH'],
+            $_SERVER['CONTENT_TYPE']
+        );
         $this->component = new BetterSecurityComponent();
         $this->controller = new Controller();
     }
@@ -196,29 +200,72 @@ class BetterSecurityComponentTest extends TestCase
     protected function tearDown(): void
     {
         $_POST = [];
-        unset($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'], $_SERVER['CONTENT_LENGTH']);
+        unset(
+            $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'],
+            $_SERVER['CONTENT_LENGTH'],
+            $_SERVER['CONTENT_TYPE']
+        );
+    }
+
+    public function formContentTypes(): array
+    {
+        return [
+            'multipart' => ['multipart/form-data; boundary=----x'],
+            'urlencoded' => ['application/x-www-form-urlencoded'],
+            'urlencoded, charset' => ['Application/X-WWW-Form-Urlencoded; charset=UTF-8'],
+        ];
     }
 
     /**
-     * PHP drops a body over post_max_size, token included, so the request must
-     * be refused as too large before form security reports it as a CSRF error.
+     * PHP drops a form body over post_max_size, token included, so the request
+     * must be refused as too large before form security reports a CSRF error.
+     *
+     * @dataProvider formContentTypes
      */
-    public function testBodyOverPostMaxSizeIsRefusedAsTooLarge(): void
+    public function testFormBodyOverPostMaxSizeIsRefusedAsTooLarge(string $type): void
     {
         $component = new SizedBetterSecurityComponent();
+        $_SERVER['CONTENT_TYPE'] = $type;
         $_SERVER['CONTENT_LENGTH'] = '1025';
         try {
             $component->startup($this->controller);
-            $this->fail('an oversized body must be refused');
+            $this->fail('an oversized form body must be refused');
         } catch (HttpException $e) {
             $this->assertSame(413, $e->getCode());
         }
         $this->assertFalse($component->startupReached);
     }
 
+    public function otherContentTypes(): array
+    {
+        return [
+            'json' => ['application/json'],
+            'xml' => ['application/xml; charset=UTF-8'],
+            'none' => [null],
+        ];
+    }
+
+    /**
+     * Any other body still reaches php://input whole, so an API request over
+     * post_max_size goes through as it always has.
+     *
+     * @dataProvider otherContentTypes
+     */
+    public function testOtherBodyOverPostMaxSizeIsPassedThrough(?string $type): void
+    {
+        $component = new SizedBetterSecurityComponent();
+        if ($type !== null) {
+            $_SERVER['CONTENT_TYPE'] = $type;
+        }
+        $_SERVER['CONTENT_LENGTH'] = '1025';
+        $component->startup($this->controller);
+        $this->assertTrue($component->startupReached);
+    }
+
     public function testBodyAtPostMaxSizeIsPassedThrough(): void
     {
         $component = new SizedBetterSecurityComponent();
+        $_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=----x';
         $_SERVER['CONTENT_LENGTH'] = '1024';
         $component->startup($this->controller);
         $this->assertTrue($component->startupReached);
