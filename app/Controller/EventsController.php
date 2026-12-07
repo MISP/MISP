@@ -4796,42 +4796,6 @@ class EventsController extends AppController
         $this->set('event', $event);
     }
 
-    private function __arrangePivotVertical(&$pivot)
-    {
-        if (empty($pivot)) {
-            return null;
-        }
-        $max = count($pivot['children']) - 1;
-        if ($max < 0) {
-            $max = 0;
-        }
-        $temp = 0;
-        $pivot['children'] = array_values($pivot['children']);
-        foreach ($pivot['children'] as $k => $v) {
-            $pivot['children'][$k]['height'] = ($temp+$k)*50;
-            $temp += $this->__arrangePivotVertical($pivot['children'][$k]);
-            if ($k == $max) {
-                $temp = $pivot['children'][$k]['height'] / 50;
-            }
-        }
-        return $temp;
-    }
-
-    public function removePivot($id, $eventId, $self = false)
-    {
-        $pivot = $this->Session->read('pivot_thread');
-        if ($pivot['id'] == $id) {
-            $pivot = null;
-            $this->Session->write('pivot_thread', null);
-            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-        } else {
-            $pivot = $this->__doRemove($pivot, $id);
-        }
-        $this->Session->write('pivot_thread', $pivot);
-        $pivot = $this->__arrangePivotVertical($pivot);
-        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId, true, $eventId));
-    }
-
     /**
      * @param array $event
      * @param string $searchFor
@@ -4929,19 +4893,6 @@ class EventsController extends AppController
             }
         }
         return false;
-    }
-
-    private function __doRemove(&$pivot, $id)
-    {
-        foreach ($pivot['children'] as $k => $v) {
-            if ($v['id'] == $id) {
-                unset($pivot['children'][$k]);
-                return $pivot;
-            } else {
-                $pivot['children'][$k] = $this->__doRemove($pivot['children'][$k], $id);
-            }
-        }
-        return $pivot;
     }
 
     public function add()

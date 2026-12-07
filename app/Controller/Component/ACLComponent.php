@@ -473,7 +473,6 @@ class ACLComponent extends Component
             'queryDescribe' => array('perm_complex_query'),
             'queryEnrichment' => array('perm_add'),
             'recorrelateEvent' => [],
-            'removePivot' => array('*'),
             'removeTag' => array('perm_tagger'),
             'restSearch' => array('*'),
             'restSearchExport' => array('*'),
