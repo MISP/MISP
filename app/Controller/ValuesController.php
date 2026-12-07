@@ -1,6 +1,5 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('ValueLean', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -38,13 +37,6 @@ class ValuesController extends AppController
     // The dictionary API's model; the panels load their own as they land.
     public $uses = array('AttributeValue');
 
-    /**
-     * Where every element this controller renders lives, and the only
-     * place any of them lives: `View/Themed/Overmind/Elements/Values`.
-     * There is no unthemed fallback to fall back to.
-     */
-    const THEME = 'Overmind';
-
     const LIMIT = 60;
 
     const MAX_LIMIT = 1000;
@@ -58,16 +50,11 @@ class ValuesController extends AppController
      *
      * `Router::parseExtensions` accepts `json`, `xml` and `csv` on every
      * route, so any of them could be appended to a panel URL — and
-     * `RequestHandler` also infers one from an `Accept` header. What
-     * came back was a 500: the extension makes `AppController` treat
-     * the request as REST, REST skips the block that sets the theme,
-     * and a themeless render cannot find an element that exists only
-     * under a theme. Every panel threw `MissingViewException`.
+     * `RequestHandler` also infers one from an `Accept` header.
      *
-     * Refusing is the honest answer rather than serving something. A
-     * panel is markup built for one page to inject; there is no JSON
-     * shape of it to define, and `live/00-contract.md` §14.11 puts an
-     * API for this page out of scope.
+     * Refusing is the honest answer rather than serving something: a
+     * panel is markup built for one page to inject, and there is no JSON
+     * shape of it to define.
      *
      * @return void
      * @throws NotFoundException
@@ -190,33 +177,6 @@ class ValuesController extends AppController
             . ' %s representation.',
             strtoupper($extension)
         ));
-    }
-
-    /**
-     * Render under the theme the panels live in, whoever is asking.
-     *
-     * `AppController` sets a theme only for a non-REST request, so a
-     * REST call reaches `render()` with none, and every panel would
-     * throw `MissingViewException`. This page has one implementation
-     * and it is under `Overmind`, so naming it here is a statement of
-     * where the files are rather than a preference overriding the
-     * reader's.
-     *
-     * A theme the user did choose is left alone **only if it carries
-     * these views**. It is a floor, not a ceiling — but the first
-     * version tested for *no theme at all*, and an analyst whose
-     * `ui_theme` is `Default` has a theme, so the floor never fired
-     * and every one of them got a 500 instead of a value page.
-     *
-     * @return void
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'Values')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**
@@ -1556,6 +1516,109 @@ class ValuesController extends AppController
     }
 
     /**
+     * One finding of the Enrichment tab, drawn as the module panes draw
+     * its objects. Reads the stored answers; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFinding($b64value = null)
+    {
+        $row = $this->request->query('row');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFinding',
+            'value_enrichment_finding',
+            array('row' => is_string($row) ? $row : '')
+        );
+    }
+
+    /**
+     * The Findings rows and the module states again, after a run changed
+     * the stored answers. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentFindings($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->__renderLivePanel(
+            $b64value,
+            'forEnrichmentFindings',
+            'value_enrichment_refresh',
+            is_string($as) && $as !== '' ? array('as' => $as) : array()
+        );
+    }
+
+    /**
+     * Picked findings as a collection takes them, by fingerprint
+     * (`?fp[]=`). Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentItems($b64value = null)
+    {
+        $fps = $this->request->query('fp');
+        $as = $this->request->query('as');
+        $options = array('fps' => is_array($fps) ? array_values($fps) : array());
+        if (is_string($as) && $as !== '') {
+            $options['as'] = $as;
+        }
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('items' => (object)$this->ValueIntelligence->forEnrichmentItems(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                $options
+            )),
+            'json'
+        );
+    }
+
+    /**
+     * Which of the values the Findings list shows are already in MISP for
+     * this reader, on a warninglist, and what the known ones share. Asked
+     * by the page once the tab is drawn. Reads the store; asks no module.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnown($b64value = null)
+    {
+        $as = $this->request->query('as');
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            array('known' => $this->ValueIntelligence->forEnrichmentKnown(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value),
+                is_string($as) && $as !== '' ? array('as' => $as) : array()
+            )),
+            'json'
+        );
+    }
+
+    /**
+     * The events holding one value the Enrichment tab marks as known, as
+     * this reader sees them, newest first. The value comes as its address.
+     *
+     * @param string $b64value
+     * @return CakeResponse
+     */
+    public function viewEnrichmentKnownEvents($b64value = null)
+    {
+        $this->loadModel('ValueIntelligence');
+        return $this->RestResponse->viewData(
+            $this->ValueIntelligence->forEnrichmentKnownEvents(
+                $this->Auth->user(),
+                $this->__decodeValue($b64value)
+            ),
+            'json'
+        );
+    }
+
+    /**
      * Run one module against this value and render what came back.
      *
      * **The only action on this page that causes anything to leave the
@@ -1631,6 +1694,7 @@ class ValuesController extends AppController
                 'mode' => $this->__runParam('mode'),
                 // Every element kept rather than the first 200.
                 'all' => $this->__runParam('all') === '1',
+                'shapes' => true,
             )
         );
     }

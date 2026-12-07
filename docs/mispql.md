@@ -123,7 +123,6 @@ it, and a side list with two tabs, **History** and **Tables**.
   shows it; an event's peek and a sharing group's, as the indexes show
   them; a value's hover card, where the instance has it on; a report in the
   event page's reader; a collection's members, as its page lists them. The
-  event, sharing group and collection views need the Overmind theme. The
   cell's funnel offers the same first, for the keyboard.
 - **Acting on rows.** On attributes, events, objects and galaxy clusters,
   ticking rows shows a bar that adds them to your workspace, to another

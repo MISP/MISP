@@ -39,6 +39,7 @@ class CryptographicKeysController extends AppController
         if (empty($existingEvent)) {
             throw new MethodNotAllowedException(__('Invalid Event.'));
         }
+        $parent_id = (int)$existingEvent['Event']['id'];
         // A sync user's own key on a protected event would let it sign edits.
         $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
         $params = [
@@ -60,7 +61,7 @@ class CryptographicKeysController extends AppController
         $instanceKey = file_exists(APP . 'webroot/gpg.asc') ? FileAccessTool::readFromFile(APP . 'webroot/gpg.asc') : '';
         $this->set('instanceKey', $instanceKey);
         $this->set('menuData', array('menuList' => 'cryptographic_keys', 'menuItem' => 'add_cryptographic_key'));
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
             $this->render('add');
         }
@@ -70,7 +71,6 @@ class CryptographicKeysController extends AppController
     {
         $user = $this->Auth->user();
         if (
-            $this->theme === 'Overmind' &&
             !$this->IndexFilter->isRest() &&
             !$this->request->is('post') &&
             !$this->request->is('delete')
@@ -156,7 +156,7 @@ class CryptographicKeysController extends AppController
             )
         );
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->render('view');
         } else {
             $this->render('/genericTemplates/display');
@@ -167,7 +167,12 @@ class CryptographicKeysController extends AppController
     {
         if ($this->request->is('post')) {
             $data = file_get_contents('php://input');
-            $signature = $this->CryptographicKey->signWithInstanceKey($data);
+            $exact = !empty($this->params['named']['exact']) ||
+                !empty($this->request->query['exact']);
+            $signature = $this->CryptographicKey->signWithInstanceKey(
+                $data,
+                $exact
+            );
             if (!$signature) {
                 throw new Exception('Could not sign data.');
             }

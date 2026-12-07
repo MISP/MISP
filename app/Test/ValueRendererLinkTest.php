@@ -8,10 +8,11 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ViewTemplateHarness.php';
+require_once __DIR__ . '/../Model/ValueRenderers/ValueRendererBase.php';
 
 class ValueRendererLinkTest extends TestCase
 {
-    const DIR = 'Themed/Overmind/Elements/Values/Renderers/';
+    const DIR = 'Elements/Values/Renderers/';
     const INERT = 'ftp://example.org/x';
     const HTTPS = 'https://example.org/x';
 

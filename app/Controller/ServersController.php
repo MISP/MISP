@@ -36,11 +36,20 @@ class ServersController extends AppController
 
     public $uses = array('Server', 'Event');
 
+    private const CSP_REPORT_MAX_SIZE = 65536;
+
     public function beforeFilter()
     {
         $this->Auth->allow(['cspReport']); // cspReport must work without authentication
 
         parent::beforeFilter();
+        // Before RequestHandler decodes a JSON body. Auth matches action
+        // names case-insensitively, so this has to as well.
+        if (strtolower($this->request->params['action']) === 'cspreport' &&
+            strlen($this->request->input()) > self::CSP_REPORT_MAX_SIZE
+        ) {
+            throw new HttpException('CSP report is larger than the allowed maximum.', 413);
+        }
         $this->Security->unlockedActions[] = 'cspReport';
         // Only reached by hand-built AJAX, which has no rendered form behind it
         // to produce the field hash _validatePost() compares against. They send
@@ -49,6 +58,9 @@ class ServersController extends AppController
             'updateJSON',
             'aiDryRun',
             'queryAvailableSyncFilteringRules',
+            'startZeroMQServer',
+            'stopZeroMQServer',
+            'changePriority',
         ]);
         // permit reuse of CSRF tokens on some pages.
         switch ($this->request->params['action']) {
@@ -336,15 +348,13 @@ class ServersController extends AppController
         }
 
         $this->loadModel('Event');
-        if ($this->theme === 'Overmind') {
-            // The Overmind preview loads the attribute/object tabs over ajax, so
-            // the page itself needs the complete set
-            $all = true;
-            // Read before rearrangeEventForView() folds the body into `objects`.
-            App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
-            $this->set('previewOverview', (new RemoteEventOverviewTool())->overview($this->Auth->user(), $event));
-            $this->set('previewContext', $this->__serverPreviewContext($server, $eventId));
-        }
+        // The preview loads the attribute/object tabs over ajax, so
+        // the page itself needs the complete set
+        $all = true;
+        // Read before rearrangeEventForView() folds the body into `objects`.
+        App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+        $this->set('previewOverview', (new RemoteEventOverviewTool())->overview($this->Auth->user(), $event));
+        $this->set('previewContext', $this->__serverPreviewContext($server, $eventId));
         $params = $this->Event->rearrangeEventForView($event, $this->passedArgs, $all);
         $this->__removeGalaxyClusterTags($event);
         $this->params->params['paging'] = array('Server' => $params);
@@ -576,26 +586,6 @@ class ServersController extends AppController
         }
     }
 
-    public function filterEventIndex($id)
-    {
-        if (!$this->_isSiteAdmin()) {
-            throw new MethodNotAllowedException('You are not authorised to do that.');
-        }
-        $validFilters = $this->Server->validEventIndexFilters;
-        $validatedFilterString = '';
-        foreach ($this->passedArgs as $k => $v) {
-            if (in_array('' . $k, $validFilters)) {
-                if ($validatedFilterString != '') {
-                    $validatedFilterString .= '/';
-                }
-                $validatedFilterString .= $k . ':' . $v;
-            }
-        }
-        $this->set('id', $id);
-        $this->set('validFilters', $validFilters);
-        $this->set('filter', $validatedFilterString);
-    }
-
     public function add()
     {
         if ($this->request->is('post')) {
@@ -623,9 +613,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'add', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
 
@@ -636,9 +624,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'add', false, array('push_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail) {
@@ -679,9 +665,7 @@ class ServersController extends AppController
                     if ($this->request->data['Server']['organisation_type'] === ""){
                         $fail = true;
                         $this->Flash->error(__('No organisation type provided'));
-                        if($this->theme === "Overmind"){
-                            $this->redirect(['action' => 'index']);
-                        }
+                        $this->redirect(['action' => 'index']);
                     }
                     elseif ($this->request->data['Server']['organisation_type'] < 2) {
                         $this->request->data['Server']['remote_org_id'] = $json['id'];
@@ -694,9 +678,7 @@ class ServersController extends AppController
                          if (!empty($existingOrgs)) {
                             $fail = true;
                             $this->Flash->error(__('That organisation could not be created as the uuid is in use already.'));
-                            if($this->theme === "Overmind"){
-                                $this->redirect(['action' => 'index']);
-                            }
+                            $this->redirect(['action' => 'index']);
                         }
                         if (!$fail) {
                             $this->Server->Organisation->create();
@@ -710,9 +692,7 @@ class ServersController extends AppController
                             if (!$orgSave) {
                                 $this->Flash->error(__('Couldn\'t save the new organisation, are you sure that the uuid is in the correct format? Also, make sure the organisation\'s name doesn\'t clash with an existing one.'));
                                 $fail = true;
-                                if($this->theme === "Overmind"){
-                                    $this->redirect(['action' => 'index']);
-                                }
+                                $this->redirect(['action' => 'index']);
                                 $this->request->data['Server']['external_name'] = $json['name'];
                                 $this->request->data['Server']['external_uuid'] = $json['uuid'];
                             } else {
@@ -761,9 +741,7 @@ class ServersController extends AppController
                             return $this->RestResponse->saveFailResponse('Servers', 'add', false, $this->Server->validationErrors, $this->response->type());
                         } else {
                             $this->Flash->error(__('The server could not be saved. Please, try again.'));
-                            if($this->theme === "Overmind"){
-                                $this->redirect(['action' => 'index']);
-                            }
+                            $this->redirect(['action' => 'index']);
                         }
                     }
                 }
@@ -789,9 +767,7 @@ class ServersController extends AppController
                 }
                 $allOrgs[] = array('id' => $o['Organisation']['id'], 'name' => $o['Organisation']['name']);
             }
-            if($this->theme === "Overmind"){
-                $this->layout = false;
-            }
+            $this->layout = false;
             $allTypes = $this->Server->getAllTypes();
 
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
@@ -840,9 +816,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail && !empty($this->request->data['Server']['push_rules']) && !JsonTool::isValid($this->request->data['Server']['push_rules'])) {
@@ -852,9 +826,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('push_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail && !empty($this->request->data['Server']['push_rules'])) {
@@ -903,9 +875,7 @@ class ServersController extends AppController
                                 return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('Organisation' => 'Remote Organisation\'s uuid already used'), $this->response->type());
                             } else {
                                 $this->Flash->error(__('That organisation could not be created as the uuid is in use already.'));
-                                if($this->theme === "Overmind"){
-                                    $this->redirect(['action' => 'index']);
-                                }
+                                $this->redirect(['action' => 'index']);
                             }
                         }
 
@@ -923,9 +893,7 @@ class ServersController extends AppController
                                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, $this->Server->Organisation->validationErrors, $this->response->type());
                                 } else {
                                     $this->Flash->error(__('Couldn\'t save the new organisation, are you sure that the uuid is in the correct format?.'));
-                                    if($this->theme === "Overmind"){
-                                        $this->redirect(['action' => 'index']);
-                                    }
+                                    $this->redirect(['action' => 'index']);
                                 }
                                 $fail = true;
                                 $this->request->data['Server']['external_name'] = $json['name'];
@@ -972,9 +940,7 @@ class ServersController extends AppController
                         return $this->RestResponse->saveFailResponse('Servers', 'edit', false, $this->Server->validationErrors, $this->response->type());
                     } else {
                         $this->Flash->error(__('The server could not be saved. Please, try again.'));
-                        if($this->theme === "Overmind"){
-                            $this->redirect(['action' => 'index']);
-                        }
+                        $this->redirect(['action' => 'index']);
                     }
                 }
             }
@@ -1010,9 +976,7 @@ class ServersController extends AppController
             if (!$this->Server->data['RemoteOrg']['local']) {
                 $oldRemoteSetting = 1;
             }
-            if($this->theme === "Overmind"){
-                $this->layout = false;
-            }
+            $this->layout = false;
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
             $this->set('oldRemoteSetting', $oldRemoteSetting);
             $this->set('oldRemoteOrg', $this->Server->data['RemoteOrg']['id']);
@@ -1441,7 +1405,7 @@ class ServersController extends AppController
         }
         $this->set('subGroup', $subGroup);
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->set('variant', $this->request->query('variant') === 'essential' ? 'essential' : 'standard');
             $this->set('rowDestination', (string)$this->request->query('dest'));
             $this->set('rowDestinationTitle', (string)$this->request->query('destTitle'));
@@ -1460,7 +1424,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException('Just GET method is allowed.');
         }
 
-        if ($this->theme === 'Overmind' && $tab !== 'download' && !$this->_isRest()) {
+        if ($tab !== 'download' && !$this->_isRest()) {
             return $this->__overmindServerSettings($tab);
         }
 
@@ -1855,7 +1819,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException(__('Just GET method is allowed.'));
         }
         App::uses('ServerHealthProbes', 'Tools');
-        if ($this->theme !== 'Overmind' || !ServerHealthProbes::isKnown($probe)) {
+        if ($this->_isRest() || !ServerHealthProbes::isKnown($probe)) {
             throw new NotFoundException(__('Unknown diagnostic.'));
         }
         // The probes of a page run in parallel; a locked session would queue them.
@@ -2322,9 +2286,7 @@ class ServersController extends AppController
             } else {
                 $this->set('subGroup', $subGroup);
                 $this->set('setting', $setting);
-                $this->render($this->theme === 'Overmind'
-                    ? '/Servers/ajax/server_settings_edit_bs5'
-                    : 'ajax/server_settings_edit');
+                $this->render('/Servers/ajax/server_settings_edit_bs5');
             }
         } else if ($this->request->is('post')) {
             if (!isset($this->request->data['Server'])) {
@@ -2634,6 +2596,7 @@ class ServersController extends AppController
 
     public function startZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->restartServer();
         if ($result === true) {
@@ -2645,6 +2608,7 @@ class ServersController extends AppController
 
     public function stopZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->killService();
         if ($result === true) {
@@ -2669,6 +2633,7 @@ class ServersController extends AppController
 
     public function purgeSessions()
     {
+        $this->request->allowMethod(['post']);
         if ($this->Server->updateDatabase('cleanSessionTable') == false) {
             $this->Flash->error('Could not purge the session table.');
         }
@@ -2705,6 +2670,8 @@ class ServersController extends AppController
             'analyst_graph' => true, // analyst data sync carries the Graph type
             'analyst_data_batch_push' => true, // analyst_data/pushAnalystDataBatch takes a list of records
             'standalone_objects' => true, // collections carry objects MISP does not hold, with their records
+            // protected events verified over their exact bytes
+            'signature_v2' => true,
         ];
         return $this->RestResponse->viewData($response, 'json');
     }
@@ -2970,12 +2937,15 @@ public function updateJSON()
 
     public function changePriority($id = false, $direction = 'down')
     {
+        $this->request->allowMethod(['post']);
         $this->Server->id = $id;
         if (!$this->Server->exists()) {
-            throw new InvalidArgumentException(__('ID has to be a valid server connection'));
+            throw new NotFoundException(__('Invalid server.'));
         }
         if ($direction !== 'up' && $direction !== 'down') {
-            throw new InvalidArgumentException(__('Invalid direction. Valid options: ', 'up', 'down'));
+            throw new BadRequestException(
+                __('Invalid direction. Valid options: %s', 'up, down')
+            );
         }
         $success = $this->Server->reprioritise($id, $direction);
         if ($success) {
@@ -3047,7 +3017,8 @@ public function updateJSON()
         if ($remoteIp) {
             $message .= ' from IP ' . $remoteIp;
         }
-        $report = JsonTool::encode($report['csp-report'], true);
+        // Not pretty-printed: indentation multiplies nested input before the cut
+        $report = JsonTool::encode($report['csp-report']);
         if (strlen($report) > 1024) { // limit report to 1 kB
             $report = substr($report, 0, 1024) . '...';
         }

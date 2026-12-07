@@ -61,14 +61,7 @@ if (!class_exists('ClassRegistry', false)) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 if (!class_exists('AppModel', false)) {
     class AppModel

@@ -107,16 +107,6 @@ class User extends AppModel
                         //'on' => 'create', // Limit validation to 'create' or 'update' operations
                 ),
         ),
-        'authkey' => array(
-            'minlength' => array(
-                'rule' => array('minlength', 40),
-                'message' => 'A authkey of a minimum length of 40 is required.',
-                'required' => true,
-            ),
-            'valueNotEmpty' => array(
-                'rule' => array('valueNotEmpty'),
-            ),
-        ),
         'invited_by' => array(
             'numeric' => array(
                 'rule' => array('numeric'),
@@ -300,9 +290,6 @@ class User extends AppModel
         }
         if (empty($user['certif_public'])) {
             $user['certif_public'] = '';
-        }
-        if (empty($user['authkey'])) {
-            $user['authkey'] = $this->generateAuthKey();
         }
         if (empty($user['nids_sid'])) {
             $user['nids_sid'] = mt_rand(1000000, 9999999);
@@ -642,7 +629,7 @@ class User extends AppModel
             return true;
         } catch (Exception $e) {
             if ($e->getPrevious()) {
-                return $e->getMessage() . ": " . $e->getPrevious()->getMessage();
+                return $e->getMessage() . " " . $e->getPrevious()->getMessage();
             }
 
             return $e->getMessage();
@@ -660,7 +647,7 @@ class User extends AppModel
         foreach ($users as $k => $user) {
             $result = $this->testSmimeCertificate($user['User']['certif_public']);
             if ($result !== true) {
-                $results[$user['User']['id']] = array(0 => true, 1 => $user['User']['email']);
+                $results[$user['User']['id']] = array(0 => true, 1 => $user['User']['email'], 2 => $result);
             }
         }
         return $results;
@@ -726,20 +713,6 @@ class User extends AppModel
         }
         $conditions = ['User.id' => $id];
         return $this->getAuthUserByConditions($conditions, $full);
-    }
-
-    /**
-     * Get the current user and rearrange it to be in the same format as in the auth component.
-     * @param string $authkey
-     * @return array|null
-     */
-    public function getAuthUserByAuthkey($authkey)
-    {
-        if (empty($authkey)) {
-            throw new InvalidArgumentException('Invalid user auth key.');
-        }
-        $conditions = array('User.authkey' => $authkey);
-        return $this->getAuthUserByConditions($conditions);
     }
 
     /**
@@ -989,8 +962,6 @@ class User extends AppModel
         unset($fields['certif_public']);
         // Do not fetch password from db, it is automatically fetched by BaseAuthenticate::_findUser
         unset($fields['password']);
-        // Do not fetch authkey from db, it is sensitive and not need
-        unset($fields['authkey']);
         $fields = array_keys($fields);
 
         foreach ($this->belongsTo as $relatedModel => $foo) {
@@ -1197,15 +1168,13 @@ class User extends AppModel
      */
     public function createInitialUser($orgId)
     {
-        $authKeyOld = $this->generateAuthKey();
-        $authKeyNew = $this->generateAuthKey();
+        $authKey = $this->generateAuthKey();
         $admin = array('User' => array(
             'id' => 1,
             'email' => 'admin@admin.test',
             'org_id' => $orgId,
             'password' => 'admin',
             'confirm_password' => 'admin',
-            'authkey' => $authKeyOld,
             'nids_sid' => 4000000,
             'newsread' => 0,
             'role_id' => 1,
@@ -1213,17 +1182,14 @@ class User extends AppModel
         ));
         $this->validator()->remove('password'); // password is too simple, remove validation
         $this->save($admin);
-        if (!empty(Configure::read("Security.advanced_authkeys"))) {
-            $newKey = [
-                'authkey' => $authKeyNew,
-                'user_id' => 1,
-                'comment' => 'Initial auto-generated key',
-                'allowed_ips' => null,
-            ];
-            $this->AuthKey->create();
-            $this->AuthKey->save($newKey);
-        }
-        return empty(Configure::read("Security.advanced_authkeys")) ? $authKeyOld : $authKeyNew;
+        $this->AuthKey->create();
+        $this->AuthKey->save([
+            'authkey' => $authKey,
+            'user_id' => 1,
+            'comment' => 'Initial auto-generated key',
+            'allowed_ips' => null,
+        ]);
+        return $authKey;
     }
 
     public function resetAllSyncAuthKeysRouter($user, $jobId = false)
@@ -1327,24 +1293,8 @@ class User extends AppModel
         if (empty($user['Role']['perm_site_admin']) && !($user['Role']['perm_admin'] && $user['org_id'] == $updatedUser['User']['org_id']) && ($user['id'] != $id)) {
             return false;
         }
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $oldKey = $updatedUser['User']['authkey'];
-            $newkey = $this->generateAuthKey();
-            $this->updateField($updatedUser['User'], 'authkey', $newkey);
-            $this->extralog(
-                    $user,
-                    'reset_auth_key',
-                    __('Authentication key for user %s (%s) updated.',
-                        $updatedUser['User']['id'],
-                        $updatedUser['User']['email']
-                    ),
-                    $fieldsResult = ['authkey' =>  [$oldKey, $newkey]],
-                    $updatedUser
-            );
-        } else {
-            $this->AuthKey = ClassRegistry::init('AuthKey');
-            $newkey = $this->AuthKey->resetAuthKey($id, $keyId);
-        }
+        $this->AuthKey = ClassRegistry::init('AuthKey');
+        $newkey = $this->AuthKey->resetAuthKey($id, $keyId);
         if ($alert) {
             $baseurl = Configure::read('MISP.external_baseurl');
             if (empty($baseurl)) {
@@ -1524,7 +1474,6 @@ class User extends AppModel
             'disabled' => 0,
             'newsread' => 0,
             'change_pw' => 1,
-            'authkey' => $this->generateAuthKey(),
             'termsaccepted' => 0,
             'org_id' => $org_id,
             'role_id' => $role_id,
@@ -1692,35 +1641,6 @@ class User extends AppModel
             $this->gpg = false;
             return null;
         }
-    }
-
-    public function updateToAdvancedAuthKeys()
-    {
-        $users = $this->find('all', [
-            'recursive' => -1,
-            'contain' => ['AuthKey'],
-            'fields' => ['id', 'authkey']
-        ]);
-        $updated = 0;
-        foreach ($users as $user) {
-            if (!empty($user['AuthKey'])) {
-                $currentKeyStart = substr($user['User']['authkey'], 0, 4);
-                $currentKeyEnd = substr($user['User']['authkey'], -4);
-                foreach ($user['AuthKey'] as $authkey) {
-                    if ($authkey['authkey_start'] === $currentKeyStart && $authkey['authkey_end'] === $currentKeyEnd) {
-                        continue 2;
-                    }
-                }
-            }
-            $this->AuthKey->create();
-            $this->AuthKey->save([
-                'authkey' => $user['User']['authkey'],
-                'expiration' => 0,
-                'user_id' => $user['User']['id']
-            ]);
-            $updated += 1;
-        }
-        return $updated;
     }
 
     public function checkNotificationBanStatus(array $user)
@@ -2151,14 +2071,6 @@ class User extends AppModel
     }
 
     /**
-     * @return bool
-     */
-    public function advancedAuthkeysEnabled()
-    {
-        return !empty(Configure::read("Security.advanced_authkeys"));
-    }
-
-    /**
      * @param array $users
      * @return array
      * @throws RedisException
@@ -2186,7 +2098,7 @@ class User extends AppModel
      * @return bool
      * @throws RedisException
      */
-    public function checkForSessionDestruction($id, $sessionCreationTimestamp)
+    public function checkForSessionDestruction($id, $sessionCreationTimestamp, $sessionId = null)
     {
         try {
             $redis = RedisTool::init();
@@ -2194,7 +2106,14 @@ class User extends AppModel
             return false;
         }
 
-        list($cutoff, $allcutoff) = $redis->mGet(['misp:session_destroy:' . $id, 'misp:session_destroy:all']);
+        list($cutoff, $allcutoff, $revoked) = $redis->mGet([
+            'misp:session_destroy:' . $id,
+            'misp:session_destroy:all',
+            'misp:session_revoked:' . $sessionId,
+        ]);
+        if (!empty($sessionId) && !empty($revoked)) {
+            return true;
+        }
         if (empty($cutoff) || (!empty($allcutoff) && $allcutoff > $cutoff)) {
             $cutoff = $allcutoff;
         }
@@ -2203,6 +2122,37 @@ class User extends AppModel
         }
 
         return false;
+    }
+
+    /**
+     * Web sessions of $userId ('all': every user) created before $timestamp
+     * end at their next request.
+     *
+     * @param int|string $userId
+     * @param int $timestamp
+     * @throws Exception when Redis is unavailable
+     */
+    public function setSessionDestroyCutoff($userId, $timestamp)
+    {
+        RedisTool::init()->set('misp:session_destroy:' . $userId, $timestamp);
+    }
+
+    /**
+     * Without session locking, a request still running at logout writes the
+     * old session back; the marker ends it at its next request.
+     */
+    public function revokeSession($sessionId)
+    {
+        if (empty($sessionId)) {
+            return;
+        }
+        try {
+            $redis = RedisTool::init();
+        } catch (Exception $e) {
+            return;
+        }
+        $ttl = (int)ini_get('session.gc_maxlifetime') + 3600;
+        $redis->set('misp:session_revoked:' . $sessionId, 1, ['ex' => $ttl]);
     }
 
     public function forgotRouter($email, $ip)

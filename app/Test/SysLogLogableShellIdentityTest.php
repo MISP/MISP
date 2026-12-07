@@ -188,14 +188,7 @@ if (!class_exists('LogableBehavior', false)) {
     }
 }
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 /**
  * @runTestsInSeparateProcesses
@@ -219,6 +212,7 @@ class SysLogLogableShellIdentityTest extends TestCase
     protected function setUp(): void
     {
         require_once __DIR__ . '/AttributeValueClassSupport.php';
+        require_once __DIR__ . '/../Lib/Tools/LogRedactionTool.php';
         require_once __DIR__ . '/../Plugin/SysLogLogable/Model/Behavior/SysLogLogableBehavior.php';
         Configure::reset();
         ClassRegistry::reset();

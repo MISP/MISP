@@ -13,12 +13,7 @@ if (!class_exists('App', false)) {
 if (!class_exists('AppModel', false)) {
     class AppModel {}
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Model/Module.php';
 
 class ListingReuseTestModule extends Module

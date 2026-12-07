@@ -1,4 +1,4 @@
-/* Overmind theme JS namespace — shared mutable handle for the event-view tabs. */
+/* Shared mutable handle for the event-view tabs. */
 window.mispView = window.mispView || {};
 
 /*******************************
@@ -152,6 +152,32 @@ function setModalSize(size, dialog) {
     }
 }
 
+/*
+ * Bootstrap ignores show() while a modal fades out, and a show() during the
+ * backdrop's fade-out loses the backdrop both share; wait for `hidden` instead.
+ */
+function isModalClosing(modal) {
+    return !!modal && !modal._isShown
+        && (!!modal._isTransitioning || !!(modal._backdrop && modal._backdrop._isAppended));
+}
+
+function afterModalClosed(el, fn) {
+    const modal = el && window.bootstrap ? bootstrap.Modal.getInstance(el) : null;
+    if (isModalClosing(modal)) {
+        el.addEventListener('hidden.bs.modal', function () { fn(); }, { once: true });
+    } else {
+        fn();
+    }
+}
+
+if (window.bootstrap && !bootstrap.Modal.prototype._showAfterClose) {
+    const bootstrapShow = bootstrap.Modal.prototype.show;
+    bootstrap.Modal.prototype.show = function (relatedTarget) {
+        afterModalClosed(this._element, () => bootstrapShow.call(this, relatedTarget));
+    };
+    bootstrap.Modal.prototype._showAfterClose = true;
+}
+
 /*******************************
  * Confirmation modal (inline — no AJAX)
  *
@@ -226,33 +252,38 @@ document.addEventListener('mouseover', function (event) {
  * Index Filtering Bar
  *******************************/
 function openModal(url, size = 'xl') {
-    setModalSize(size);
-
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(response => response.text())
         .then(html => {
             if (showToastsOnly(html)) {
                 return;
             }
-            const container = document.getElementById('mainModalBody');
-            container.innerHTML = html;
-            container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
-                const newScript = document.createElement('script');
-                if (oldScript.src) {
-                    newScript.src = oldScript.src;
-                } else {
-                    // Wrap in IIFE so const/let declarations don't leak into the
-                    // global scope and cause redeclaration errors on repeated opens.
-                    newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
-                }
-                document.body.appendChild(newScript);
-                document.body.removeChild(newScript);
-            });
+            afterModalClosed(document.getElementById('mainModal'), () => renderModal(html, size));
+        });
+}
+
+function renderModal(html, size) {
+    setModalSize(size);
+    const container = document.getElementById('mainModalBody');
+    container.innerHTML = html;
+    container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
+        const newScript = document.createElement('script');
+        if (oldScript.src) {
+            newScript.src = oldScript.src;
+        } else {
+            // Wrap in IIFE so const/let declarations don't leak into the
+            // global scope and cause redeclaration errors on repeated opens.
+            newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
+        }
+        document.body.appendChild(newScript);
+        document.body.removeChild(newScript);
+    });
 
             initTomSelect(container);
             initChoiceFields(container);
             initJsonFields(container);
             initDateFields(container);
+            requestAnimationFrame(function () { initModalAbout(container); });
             keepTabOnFormReturn(container);
             initPgpKeyLookup(container);
             initCollectionForm(container);
@@ -261,11 +292,10 @@ function openModal(url, size = 'xl') {
             initObjectForm(container);
             initDeleteConfirmations(container);
 
-            // Reuse the single instance for #mainModal — calling openModal again
-            // while a modal is already open must not spawn a second Bootstrap.Modal instance
-            let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
-            modal.show();
-        });
+    // Reuse the single instance for #mainModal — calling openModal again
+    // while a modal is already open must not spawn a second Bootstrap.Modal instance
+    let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
+    modal.show();
 }
 
 /**
@@ -660,7 +690,9 @@ window.notifyAttributesChanged = notifyAttributesChanged;
     modalEl._backdropReaperBound = true;
     modalEl.addEventListener('hidden.bs.modal', function () {
         window.setTimeout(function () {
-            if (document.querySelector('.modal.show')) {
+            // A modal reopened since is still fading its backdrop in, without .show yet.
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (document.querySelector('.modal.show') || (modal && modal._isShown)) {
                 return;
             }
             document.querySelectorAll('.modal-backdrop').forEach(function (b) { b.remove(); });
@@ -1007,6 +1039,8 @@ function setView(view, save = true, scope = document) {
     const cardView  = scope.querySelector('#cardView');
     const viewList  = scope.querySelector('#viewList');
     const viewCard  = scope.querySelector('#viewCard');
+    // An index built with `card_view => false` has no card view to switch to
+    if (view === 'card' && !cardView) view = 'table';
     // Only a deliberate toggle launches the animation
     if (save) animateIndexView(view === 'card' ? cardView : tableView);
     if (view === 'card') {
@@ -1960,7 +1994,7 @@ function toggleSecret(fieldId, btn) {
  *   [data-pgp-target]   the textarea the chosen key lands in
  *   [data-pgp-results]  the panel the result list is dropped into
  *
- * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the themed
+ * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the
  * fragment), so the rows arrive ready to display and are only read back for
  * their `data-pgp-fingerprint`; `users/fetchGpgKey` then answers with the
  * armoured key itself. Both are gated server-side on
@@ -3814,171 +3848,6 @@ function initTagPickerSection(root, catData, initTags, options) {
 }
 
 /*******************************
- * initGalaxyPickerSection
- * The in-form galaxy cluster picker (Forms/galaxy_picker_field.ctp): galaxy
- * category buttons, a TomSelect searching the cluster endpoint remotely (an
- * empty query lists the scoped galaxy's clusters, "All Galaxies" needs 2
- * characters), and the picked clusters drawn below as cluster chips with a
- * remove cross.
- *
- * `root` must contain .galaxy-cat-btn buttons (the per-galaxy ones carrying
- * data-galaxy-id), a select.galaxy-picker, .galaxy-selected and
- * .galaxy-selected-empty.
- *
- * @param {Element} root          Section container
- * @param {Array}   initClusters  Pre-selected [{id,name,galaxy,hue}]
- * @param {object}  options       searchUrl: cluster search endpoint (required);
- *                                localMarker: flag the chips as local clusters;
- *                                onChange: called with the selected id array
- * @return {{ids: function}} the current selection
- *******************************/
-function initGalaxyPickerSection(root, initClusters, options) {
-    options = options || {};
-    var selEl = root.querySelector('.galaxy-selected');
-    var emptyEl = root.querySelector('.galaxy-selected-empty');
-    var pickerEl = root.querySelector('.galaxy-picker');
-    var searchUrl = options.searchUrl;
-
-    var selected = {};          /* id(string) -> {id,name,galaxy,hue} */
-    var currentGalaxyId = null; /* null = "All" (search across galaxies) */
-
-    function ids() {
-        return Object.keys(selected).map(Number);
-    }
-
-    function addCluster(c) {
-        if (!c || c.id == null) { return; }
-        selected[String(c.id)] = {
-            id: c.id, name: c.name, galaxy: c.galaxy || '', hue: c.hue
-        };
-    }
-
-    function render() {
-        var keys = Object.keys(selected);
-        emptyEl.classList.toggle('d-none', keys.length > 0);
-        keys.sort(function (a, b) {
-            return selected[a].name.localeCompare(selected[b].name);
-        });
-        selEl.innerHTML = TagChips.clusters(keys.map(function (id) {
-            var c = selected[id];
-            return { id: c.id, value: c.name, galaxy: c.galaxy, hue: c.hue, local: !!options.localMarker };
-        }), { href: noLink });
-        selEl.querySelectorAll('.hg-unit[data-cluster-id]').forEach(function (unit) {
-            var id = unit.getAttribute('data-cluster-id');
-            var x = document.createElement('button');
-            x.type = 'button';
-            x.className = 'hg-act';
-            x.setAttribute('aria-label', 'Remove');
-            x.title = 'Remove';
-            x.innerHTML = '&times;';
-            x.addEventListener('click', function () {
-                delete selected[id];
-                render();
-            });
-            unit.appendChild(x);
-        });
-        if (typeof options.onChange === 'function') { options.onChange(ids()); }
-    }
-
-    function noLink() {
-        return null;
-    }
-
-    function renderOpt(item) {
-        return '<div class="py-1">'
-            + TagChips.cluster({ value: item.name, galaxy: item.galaxy, hue: item.hue }, { href: noLink })
-            + '</div>';
-    }
-
-    var ts = new TomSelect(pickerEl, {
-        valueField:   'id',
-        labelField:   'name',
-        searchField:  ['name', 'galaxy'],
-        maxItems:     1,
-        options:      [],
-        loadThrottle: 300,
-        /* Use a different class name for the loading state to avoid a CSS collision. */
-        loadingClass: 'ts-loading',
-        /* When a galaxy is selected, even an empty query lists its clusters */
-        shouldLoad:   function (q) {
-            return currentGalaxyId ? true : q.length >= 2;
-        },
-        /* The endpoint handles matching, so TomSelect's filter is disabled to keep all server-sorted results. */
-        score:        function () {
-            return function () { return 1; };
-        },
-        load: function (query, callback) {
-            var self = this;
-            var url = searchUrl + '?q=' + encodeURIComponent(query);
-            if (currentGalaxyId) {
-                url += '&galaxy_id=' + encodeURIComponent(currentGalaxyId);
-            }
-            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                .then(function (r) { return r.json(); })
-                .then(function (json) {
-                    /* clearOptions() clears stale results and forces the endpoint to reload when the query changes. */
-                    self.clearOptions();
-                    callback(json);
-                })
-                .catch(function () { callback(); });
-        },
-        render: {
-            option: renderOpt,
-            item: renderOpt,
-            option_create: false,
-            /* Use a custom loading spinner to avoid a CSS collision */
-            loading: function () {
-                return '<div class="text-center py-2">'
-                    + '<span class="spinner-border spinner-border-sm '
-                    + 'text-galaxy" role="status" aria-hidden="true">'
-                    + '</span></div>';
-            }
-        },
-        onItemAdd: function (value) {
-            var item = this.options[value];
-            if (item) { addCluster(item); render(); }
-            var self = this;
-            setTimeout(function () { self.clear(true); self.blur(); }, 0);
-        }
-    });
-
-    /* Clear stale results when the query is too short to offer any valid options. */
-    ts.on('type', function (q) {
-        if (currentGalaxyId || q.length >= 2) { return; }
-        if (Object.keys(ts.options).length === 0) { return; }
-        ts.clearOptions();
-        ts.refreshOptions();
-    });
-
-    /* Category buttons: "All" (remote search) or one galaxy (scoped) */
-    root.querySelectorAll('.galaxy-cat-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            root.querySelectorAll('.galaxy-cat-btn').forEach(function (b) {
-                b.classList.toggle('active', b === btn);
-            });
-            var gid = btn.getAttribute('data-galaxy-id');
-            currentGalaxyId = gid ? gid : null;
-
-            /* reset cache + options so the new scope reloads cleanly */
-            ts.clearOptions();
-            ts.clearCache();
-
-            if (currentGalaxyId) {
-                /* preload this galaxy's clusters and show them */
-                ts.load('');
-                ts.focus();
-                ts.open();
-            }
-        });
-    });
-
-    (initClusters || []).forEach(addCluster);
-    render();
-
-    return { ids: ids };
-}
-
-/*******************************
  * loadIndexFilterBrowser
  * Brings the column browser of the index filters (index-filter-browser.js)
  * into a page for a modal that embeds it - modals bring no assets.
@@ -4963,6 +4832,29 @@ document.addEventListener('DOMContentLoaded', function () {
  * @param {Element|Document} [container]  defaults to the whole document
  *******************************/
 var dateSubmitGuardInstalled = false;
+
+/* A modal header's block description (modal_header's descriptionHtml): clamped
+ * by CSS, with a Show more once the text runs past the clamp. Measured when the
+ * modal is shown, since a hidden one has no height. */
+function initModalAbout(container) {
+    (container || document).querySelectorAll('[data-modal-about]').forEach(function (about) {
+        var text = about.querySelector('[data-modal-about-text]');
+        var more = about.querySelector('[data-modal-about-more]');
+        if (!text || !more || about.classList.contains('is-open') || !text.clientHeight) { return; }
+        more.classList.toggle('d-none', text.scrollHeight <= text.clientHeight + 1);
+    });
+}
+window.initModalAbout = initModalAbout;
+
+document.addEventListener('shown.bs.modal', function (e) { initModalAbout(e.target); });
+document.addEventListener('click', function (e) {
+    var more = e.target.closest('[data-modal-about-more]');
+    if (!more) { return; }
+    var about = more.closest('[data-modal-about]');
+    if (!more.dataset.more) { more.dataset.more = more.textContent; }
+    var open = about.classList.toggle('is-open');
+    more.textContent = open ? more.dataset.less : more.dataset.more;
+});
 
 function initDateFields(container) {
     var scope = container || document;

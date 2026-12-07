@@ -1,5 +1,5 @@
 /*
- * REST client (api/rest) for the Overmind theme.
+ * REST client (api/rest).
  *
  * The page is three parts: the library (templates, history, bookmarks), the
  * request form that posts to api/rest, and the response the server renders

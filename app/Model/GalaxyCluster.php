@@ -229,7 +229,7 @@ class GalaxyCluster extends AppModel
             $cluster = $this->data[$this->alias];
             $cluster = $this->fetchAndSetUUID($cluster);
             $this->GalaxyClusterRelation->updateAll(
-                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => $cluster['id']),
+                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => (int)$cluster['id']),
                 array('GalaxyClusterRelation.referenced_galaxy_cluster_uuid' => $cluster['uuid'])
             );
         }
@@ -504,8 +504,11 @@ class GalaxyCluster extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($cluster['GalaxyCluster']['uuid'])) {
-            $existingCluster = $this->find('first', array('conditions' => array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid'])));
+        if (isset($cluster['GalaxyCluster']['uuid']) && is_string($cluster['GalaxyCluster']['uuid'])) {
+            $existingCluster = $this->find('first', array('conditions' => array_merge(
+                array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid']),
+                $this->buildConditions($user)
+            )));
         } else {
             $errors[] = __('UUID not provided');
         }
@@ -639,11 +642,13 @@ class GalaxyCluster extends AppModel
 
     public function unpublish($cluster)
     {
-        if (is_numeric($cluster)) {
-            $this->id = $cluster;
-        } elseif (isset($cluster['GalaxyCluster'])) {
-            $this->id = $cluster['GalaxyCluster']['id'];
+        if (isset($cluster['GalaxyCluster'])) {
+            $cluster = $cluster['GalaxyCluster']['id'];
         }
+        if (!is_numeric($cluster)) {
+            return false;
+        }
+        $this->id = (int)$cluster;
         return $this->saveField('published', False);
     }
 
@@ -698,7 +703,7 @@ class GalaxyCluster extends AppModel
     {
         $version = (new DateTime())->getTimestamp();
         return $this->save(array(
-            'id' => $id,
+            'id' => (int)$id,
             'version' => $version,
         ), array('fieldList' => array('version')));
     }
@@ -1040,6 +1045,294 @@ class GalaxyCluster extends AppModel
         }
     }
 
+    /**
+     * What the clusters index's cards show beyond the row: each cluster's
+     * external ids and kill chain phases, the relations it holds to clusters
+     * the user can see and how many such clusters point to it.
+     *
+     * @param array $user
+     * @param array $clusterIds
+     * @param int $sample relations kept per cluster
+     * @return array cluster id => ['external_id' => [], 'kill_chain' => [],
+     *               'out' => [[type, id, value]], 'out_count' => int, 'in_count' => int]
+     */
+    public function indexCardFacts(array $user, array $clusterIds, $sample = 6)
+    {
+        $clusterIds = array_values(array_unique(array_map('intval', $clusterIds)));
+        if (empty($clusterIds)) {
+            return [];
+        }
+        $facts = array_fill_keys($clusterIds, [
+            'external_id' => [],
+            'kill_chain' => [],
+            'out' => [],
+            'out_count' => 0,
+            'in_count' => 0,
+        ]);
+        $elements = $this->GalaxyElement->find('all', [
+            'recursive' => -1,
+            'fields' => ['GalaxyElement.galaxy_cluster_id', 'GalaxyElement.key', 'GalaxyElement.value'],
+            'conditions' => [
+                'GalaxyElement.galaxy_cluster_id' => $clusterIds,
+                'GalaxyElement.key' => ['external_id', 'kill_chain'],
+            ],
+            'order' => ['GalaxyElement.id'],
+        ]);
+        foreach ($elements as $element) {
+            $e = $element['GalaxyElement'];
+            $facts[(int)$e['galaxy_cluster_id']][$e['key']][] = (string)$e['value'];
+        }
+
+        $Relation = ClassRegistry::init('GalaxyClusterRelation');
+        $out = $Relation->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'GalaxyClusterRelation.galaxy_cluster_id',
+                'GalaxyClusterRelation.referenced_galaxy_cluster_type',
+                'TargetCluster.id',
+                'TargetCluster.value',
+            ],
+            'joins' => [[
+                'table' => 'galaxy_clusters',
+                'alias' => 'TargetCluster',
+                'type' => 'INNER',
+                'conditions' => ['TargetCluster.id = GalaxyClusterRelation.referenced_galaxy_cluster_id'],
+            ]],
+            // The source clusters are the page's own, already allowed
+            'conditions' => ['AND' => [
+                $Relation->buildConditions($user, false),
+                $this->buildConditions($user, true, 'TargetCluster'),
+                'GalaxyClusterRelation.galaxy_cluster_id' => $clusterIds,
+                'TargetCluster.deleted' => 0,
+            ]],
+            'order' => ['GalaxyClusterRelation.id'],
+            'callbacks' => false,
+        ]);
+        foreach ($out as $row) {
+            $id = (int)$row['GalaxyClusterRelation']['galaxy_cluster_id'];
+            $facts[$id]['out_count']++;
+            if (count($facts[$id]['out']) < $sample) {
+                $facts[$id]['out'][] = [
+                    'type' => (string)$row['GalaxyClusterRelation']['referenced_galaxy_cluster_type'],
+                    'id' => (int)$row['TargetCluster']['id'],
+                    'value' => (string)$row['TargetCluster']['value'],
+                ];
+            }
+        }
+
+        $in = $Relation->find('all', [
+            'recursive' => -1,
+            'fields' => ['GalaxyClusterRelation.referenced_galaxy_cluster_id', 'COUNT(GalaxyClusterRelation.id) AS n'],
+            'joins' => [[
+                'table' => 'galaxy_clusters',
+                'alias' => 'SourceCluster',
+                'type' => 'INNER',
+                'conditions' => ['SourceCluster.id = GalaxyClusterRelation.galaxy_cluster_id'],
+            ]],
+            // The relation's conditions cover its source cluster
+            'conditions' => ['AND' => [
+                $Relation->buildConditions($user),
+                'GalaxyClusterRelation.referenced_galaxy_cluster_id' => $clusterIds,
+                'SourceCluster.deleted' => 0,
+            ]],
+            'group' => ['GalaxyClusterRelation.referenced_galaxy_cluster_id'],
+            'callbacks' => false,
+        ]);
+        foreach ($in as $row) {
+            $facts[(int)$row['GalaxyClusterRelation']['referenced_galaxy_cluster_id']]['in_count'] = (int)$row[0]['n'];
+        }
+        return $facts;
+    }
+
+    /**
+     * What the Filters panel of a galaxy's clusters index filters and counts
+     * on (GalaxyClusterIndexFilters), for every cluster the other conditions
+     * keep: where it comes from, who made it, its relations to and from
+     * clusters the user can see, and whether events the user can see carry it.
+     *
+     * @param array $user
+     * @param int $galaxyId
+     * @param array $conditions on GalaxyCluster: ACL, context, search
+     * @return array ['rows' => cluster id => facet => string[],
+     *                'labels' => ['orgc' => id => name, 'relatedgalaxy' => id => Galaxy]]
+     */
+    public function indexFilterRows(array $user, $galaxyId, array $conditions)
+    {
+        $galaxyId = (int)$galaxyId;
+        $clusters = $this->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'GalaxyCluster.id',
+                'GalaxyCluster.default',
+                'GalaxyCluster.published',
+                'GalaxyCluster.orgc_id',
+                'GalaxyCluster.distribution',
+                'GalaxyCluster.tag_name',
+            ],
+            'conditions' => $conditions,
+            'callbacks' => false,
+        ]);
+        $rows = [];
+        $byTag = [];
+        foreach ($clusters as $cluster) {
+            $c = $cluster['GalaxyCluster'];
+            $id = (int)$c['id'];
+            $rows[$id] = [
+                'origin' => [$c['default'] ? 'library' : 'local'],
+                // Only what is made here is published or not
+                'published' => $c['default'] ? [] : [$c['published'] ? '1' : '0'],
+                'orgc' => [(string)(int)$c['orgc_id']],
+                'distribution' => [(string)(int)$c['distribution']],
+                'relations' => [],
+                'relationtype' => [],
+                'relatedgalaxy' => [],
+                'usage' => [],
+            ];
+            $byTag[mb_strtolower((string)$c['tag_name'])][] = $id;
+        }
+        $labels = ['orgc' => [], 'relatedgalaxy' => []];
+        if (empty($rows)) {
+            return ['rows' => [], 'labels' => $labels];
+        }
+
+        $Relation = ClassRegistry::init('GalaxyClusterRelation');
+        $join = function ($alias, $field) {
+            return [
+                'table' => 'galaxy_clusters',
+                'alias' => $alias,
+                'type' => 'INNER',
+                'conditions' => [$alias . '.id = GalaxyClusterRelation.' . $field],
+            ];
+        };
+        $out = $Relation->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'GalaxyClusterRelation.galaxy_cluster_id',
+                'GalaxyClusterRelation.referenced_galaxy_cluster_type',
+                'TargetCluster.galaxy_id',
+            ],
+            'joins' => [
+                $join('SourceCluster', 'galaxy_cluster_id'),
+                $join('TargetCluster', 'referenced_galaxy_cluster_id'),
+            ],
+            'conditions' => ['AND' => [
+                $Relation->buildConditions($user),
+                $this->buildConditions($user, true, 'TargetCluster'),
+                'SourceCluster.galaxy_id' => $galaxyId,
+                'TargetCluster.deleted' => 0,
+            ]],
+            'group' => [
+                'GalaxyClusterRelation.galaxy_cluster_id',
+                'GalaxyClusterRelation.referenced_galaxy_cluster_type',
+                'TargetCluster.galaxy_id',
+            ],
+            'callbacks' => false,
+        ]);
+        foreach ($out as $relation) {
+            $id = (int)$relation['GalaxyClusterRelation']['galaxy_cluster_id'];
+            if (!isset($rows[$id])) {
+                continue;
+            }
+            $type = (string)$relation['GalaxyClusterRelation']['referenced_galaxy_cluster_type'];
+            $target = (string)(int)$relation['TargetCluster']['galaxy_id'];
+            $rows[$id]['relations']['out'] = 'out';
+            $rows[$id]['relationtype'][$type] = $type;
+            $rows[$id]['relatedgalaxy'][$target] = $target;
+        }
+        // EXISTS stops at a cluster's first relation: a library cluster can
+        // be pointed to by dozens, and each would cost a look at its source.
+        $db = $Relation->getDataSource();
+        $fromVisibleCluster = $db->buildStatement([
+            'fields' => ['1'],
+            'table' => $db->fullTableName($Relation),
+            'alias' => 'GalaxyClusterRelation',
+            'joins' => [$join('SourceCluster', 'galaxy_cluster_id')],
+            // The relation's conditions cover its source cluster
+            'conditions' => ['AND' => [
+                'GalaxyClusterRelation.referenced_galaxy_cluster_id = GalaxyCluster.id',
+                ['SourceCluster.deleted' => 0],
+                $Relation->buildConditions($user),
+            ]],
+            'limit' => null,
+            'offset' => null,
+            'order' => null,
+            'group' => null,
+        ], $Relation);
+        $pointedTo = $this->find('column', [
+            'recursive' => -1,
+            'fields' => ['GalaxyCluster.id'],
+            'conditions' => [
+                'GalaxyCluster.galaxy_id' => $galaxyId,
+                'EXISTS (' . $fromVisibleCluster . ')',
+            ],
+            'callbacks' => false,
+        ]);
+        foreach ($pointedTo as $id) {
+            if (isset($rows[(int)$id])) {
+                $rows[(int)$id]['relations']['in'] = 'in';
+            }
+        }
+
+        // Tag names match whatever their case, as the database compares them
+        $Tag = ClassRegistry::init('Tag');
+        $tags = $Tag->find('list', [
+            'recursive' => -1,
+            'conditions' => $Tag->nameCondition(array_keys($byTag)),
+            'fields' => ['Tag.id', 'Tag.name'],
+        ]);
+        $eventCounts = $Tag->EventTag->countForTags(array_keys($tags), $user);
+        foreach ($tags as $tagId => $name) {
+            if (empty($eventCounts[$tagId])) {
+                continue;
+            }
+            foreach ($byTag[mb_strtolower($name)] ?? [] as $id) {
+                $rows[$id]['usage']['events'] = 'events';
+            }
+        }
+
+        $orgIds = [];
+        $galaxyIds = [];
+        foreach ($rows as $id => &$row) {
+            if (empty($row['relations'])) {
+                $row['relations'] = ['none'];
+            }
+            if (empty($row['usage'])) {
+                $row['usage'] = ['none'];
+            }
+            foreach (['relations', 'relationtype', 'relatedgalaxy', 'usage'] as $facet) {
+                $row[$facet] = array_values($row[$facet]);
+            }
+            $orgIds[$row['orgc'][0]] = true;
+            foreach ($row['relatedgalaxy'] as $target) {
+                $galaxyIds[$target] = true;
+            }
+        }
+        unset($row);
+
+        $labels['orgc'] = ClassRegistry::init('Organisation')->find('list', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.name'],
+            'conditions' => ['Organisation.id' => array_keys($orgIds)],
+        ]);
+        // The library's clusters are made by no organisation of this instance
+        if (isset($orgIds['0'])) {
+            $labels['orgc'][0] = Organisation::GENERIC_MISP_ORGANISATION['name'];
+        }
+        if (!empty($galaxyIds)) {
+            foreach ($this->Galaxy->find('all', [
+                'recursive' => -1,
+                'fields' => ['Galaxy.id', 'Galaxy.name', 'Galaxy.icon'],
+                'conditions' => ['AND' => [
+                    $this->Galaxy->buildConditions($user),
+                    'Galaxy.id' => array_keys($galaxyIds),
+                ]],
+            ]) as $galaxy) {
+                $labels['relatedgalaxy'][(int)$galaxy['Galaxy']['id']] = $galaxy['Galaxy'];
+            }
+        }
+        return ['rows' => $rows, 'labels' => $labels];
+    }
+
     public function attachExtendFromInfo($user, $cluster)
     {
         if (!empty($cluster['GalaxyCluster']['extends_uuid'])) {
@@ -1293,6 +1586,15 @@ class GalaxyCluster extends AppModel
             // we'll build a lookup table for faster processing
             $gCRLookupTable = [];
             $gCR = ClassRegistry::init('GalaxyClusterRelation');
+            $relationContain = [
+                'GalaxyClusterRelationTag',
+                'SharingGroup',
+                'SourceCluster'
+            ];
+            if (!empty($includeFullClusterRelationship)) {
+                $relationContain['TargetCluster'] =
+                    $gCR->targetClusterContain($user);
+            }
             foreach ($clusters as $k => $cluster) {
                 if (isset($gCRLookupTable[$cluster['GalaxyCluster']['id']])) {
                     $clusters[$k]['GalaxyClusterRelation'] = $gCRLookupTable[$cluster['GalaxyCluster']['id']];
@@ -1303,19 +1605,11 @@ class GalaxyCluster extends AppModel
                         'GalaxyClusterRelation.galaxy_cluster_id' => $cluster['GalaxyCluster']['id']
                     ],
                     'recursive' => -1,
-                    'contain' => [
-                        'GalaxyClusterRelationTag',
-                        'SharingGroup',
-                        'SourceCluster'
-                    ]
+                    'contain' => $relationContain,
                 ];
                 $temp = $this->GalaxyClusterRelation->buildConditions($user, false, 'SourceCluster');
                 if ($temp) {
                     $galaxyClusterRelationParams['conditions'][] = $temp;
-                }
-        
-                if (!empty($includeFullClusterRelationship)) {
-                    $galaxyClusterRelationParams['contain'][] = 'TargetCluster';
                 }
                 $gCRData = $gCR->find('all', $galaxyClusterRelationParams);
                 $gCRData = array_map(function ($element) {
@@ -1725,20 +2019,20 @@ class GalaxyCluster extends AppModel
         if (!empty(array_diff($authorizations, $possibleAuthorizations))) {
             throw new NotFoundException(__('Invalid authorization requested'));
         }
-        if (isset($cluster['uuid'])) {
-            $cluster[$this->alias] = $cluster;
+        if (is_array($cluster)) {
+            // A record passed in only names the cluster: authorise the stored row, not the caller's copy.
+            $record = isset($cluster[$this->alias]) ? $cluster[$this->alias] : $cluster;
+            $cluster = $record['uuid'] ?? $record['id'] ?? null;
         }
-        if (!isset($cluster[$this->alias]['uuid'])) {
-            $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
-            if (empty($cluster)) {
-                $message = __('Invalid galaxy cluster');
-                if ($throwErrors) {
-                    throw new NotFoundException($message);
-                }
-                return array('authorized' => false, 'error' => $message);
+        $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
+        if (empty($cluster)) {
+            $message = __('Invalid galaxy cluster');
+            if ($throwErrors) {
+                throw new NotFoundException($message);
             }
-            $cluster = $cluster[0];
+            return array('authorized' => false, 'error' => $message);
         }
+        $cluster = $cluster[0];
         $tag_id = $this->Tag->find(
             'first',
             array(

@@ -135,7 +135,7 @@ class AttributesController extends AppController
         // Kept out of $filters: they are not restSearch parameters, and the
         // search token and the export links are built from $filters.
         $yesNoFilters = [];
-        foreach (['toIDS', 'analystData'] as $yesNoKey) {
+        foreach (['toIDS', 'analystData', 'inObject'] as $yesNoKey) {
             $yesNoValue = (int)($this->request->params['named'][$yesNoKey]
                 ?? ($this->request->query[$yesNoKey] ?? 0));
             if ($yesNoValue === 1 || $yesNoValue === 2) {
@@ -219,6 +219,11 @@ class AttributesController extends AppController
         if (isset($yesNoFilters['analystData'])) {
             $conditions['AND'][] = $this->MispAttribute->analystDataCondition($user, $yesNoFilters['analystData']);
         }
+        if (isset($yesNoFilters['inObject'])) {
+            $conditions['AND'][] = $yesNoFilters['inObject']
+                ? ['Attribute.object_id !=' => 0]
+                : ['Attribute.object_id' => 0];
+        }
         $params = !empty($params['enforceWarninglist']) ? ['enforceWarninglist' => 1] : [];
         if (!empty($filters['direction'])) {
             $params['direction'] = $filters['direction'];
@@ -244,6 +249,8 @@ class AttributesController extends AppController
             }
             $attributes = $this->MispAttribute->fetchAttributes($user, $params);
         } else {
+            // An object attribute's value is led by the name of its object.
+            $params['fields'] = ['Object.name', 'Object.meta-category'];
             $params['page'] = !empty($filters['page']) ? $filters['page'] : 1;
             $params['limit'] = !empty($filters['limit']) ? $filters['limit'] : 60;
             $this->paginate['conditions'] = $conditions;
@@ -611,25 +618,17 @@ class AttributesController extends AppController
                 }
                 if (empty($fails)) {
                     $this->Flash->success($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 } else {
                     $this->Flash->error($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
                 }
                 if ($successes > 0) {
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 }
             }
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         // combobox for types
@@ -749,6 +748,9 @@ class AttributesController extends AppController
                     // Invalid or not-yet-implemented template — the same choice applies to every
                     // file in the batch, so fail the whole request with a 400 rather than looping.
                     throw new BadRequestException($e->getMessage());
+                } catch (RuntimeException $e) {
+                    $fails[] = $filename;
+                    continue;
                 }
 
                 $fileSucceeded = false;
@@ -845,7 +847,7 @@ class AttributesController extends AppController
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('isMalwareSampleCategory', $isMalwareSampleCategory);
         // Seconds of Python: Overmind's form asks advancedExtractionStatus later.
-        if (($this->theme ?? null) !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('advancedExtractionAvailable', $this->MispAttribute->isAdvancedExtractionAvailable());
         }
         $this->set('attachmentObjectTemplates', MispAttribute::ATTACHMENT_OBJECT_TEMPLATES);
@@ -900,6 +902,7 @@ class AttributesController extends AppController
             throw new NotFoundException(__('Invalid attribute'));
         }
         $this->MispAttribute->id = $attribute['Attribute']['id'];
+        $id = $attribute['Attribute']['id'];
         if (!$this->__canModifyEvent($attribute)) {
             $message = __('You do not have permission to do that.');
             if ($this->_isRest()) {
@@ -1017,9 +1020,7 @@ class AttributesController extends AppController
                 } else {
                     if (!CakeSession::read('Message.flash')) {
                         $this->Flash->error(__('The attribute could not be saved. Please, try again.'));
-                        if($this->theme === "Overmind") {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-                        }
+                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
                     } else {
                         $this->request->data = $this->MispAttribute->read(null, $id);
                     }
@@ -1072,7 +1073,7 @@ class AttributesController extends AppController
         $this->set('categories', $categories);
         $this->set('categoryDefinitions', $categoryDefinitions);
         $this->set('action', $this->action);
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('add');
@@ -1153,11 +1154,9 @@ class AttributesController extends AppController
             unset($attribute['Attribute']['value2']);
             $this->set('Attribute', $attribute['Attribute']);
             $this->set('_serialize', array('Attribute'));
-        } else if (($this->theme ?? null) === 'Overmind') {
+        } else {
             $tab = empty($attribute['Attribute']['object_id']) ? 'attributes' : 'objects';
             $this->redirect('/events/view/' . $attribute['Attribute']['event_id'] . '#tab-' . $tab);
-        } else {
-            $this->redirect('/events/view/' . $attribute['Attribute']['event_id']);
         }
     }
 
@@ -1240,7 +1239,7 @@ class AttributesController extends AppController
         }
         $this->__assertCanModifyEvents([$attribute['Attribute']['event_id']]);
         $this->set('id', $attribute['Attribute']['id']);
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 if ($this->MispAttribute->deleteAttribute($attribute['Attribute']['id'], $this->Auth->user(), $hard)) {
                     return new CakeResponse(array('body'=> json_encode(array('saved' => true, 'success' => 'Attribute deleted.')), 'status'=>200, 'type' => 'json'));
@@ -1254,7 +1253,7 @@ class AttributesController extends AppController
                 $counted = empty($attribute['Attribute']['deleted'])
                     && empty($attribute['Attribute']['object_id']);
                 $this->set('countedIds', $counted ? [(int)$attribute['Attribute']['id']] : []);
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->layout = false;
                     $this->render('ajax/attributeDeleteConfirmationForm');
                 } else {
@@ -1409,7 +1408,7 @@ class AttributesController extends AppController
         if (!$this->_isRest()) {
             $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);
         }
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 $result = $this->MispAttribute->restore($id, $this->Auth->user());
                 if ($result === true) {
@@ -1512,7 +1511,7 @@ class AttributesController extends AppController
 
     public function getMassEditForm($eventId, $selectedIds = '[]')
     {
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')
+        if (!$this->_isRest() && $this->request->is('ajax')
             && $this->request->is('get')) {
             return $this->__overmindMassEditForm($eventId, $selectedIds);
         }
@@ -1712,14 +1711,12 @@ class AttributesController extends AppController
             'recursive' => -1,
         ));
 
-        $tags_ids_remove = json_decode($requestData['tags_ids_remove']);
-        $tags_ids_add = json_decode($requestData['tags_ids_add']);
-        $clusters_ids_remove = json_decode($requestData['clusters_ids_remove']);
-        $clusters_ids_add = json_decode($requestData['clusters_ids_add']);
-        $changeInTagOrCluster = ($tags_ids_remove !== null && count($tags_ids_remove) > 0)
-            || ($tags_ids_add !== null && count($tags_ids_add) > 0)
-            || ($clusters_ids_remove !== null && count($clusters_ids_remove) > 0)
-            || ($clusters_ids_add !== null && count($clusters_ids_add) > 0);
+        $tags_ids_remove = $this->_jsonIdList($requestData['tags_ids_remove'] ?? null, true);
+        $tags_ids_add = $this->_jsonIdList($requestData['tags_ids_add'] ?? null, true);
+        $clusters_ids_remove = $this->_jsonIdList($requestData['clusters_ids_remove'] ?? null, true);
+        $clusters_ids_add = $this->_jsonIdList($requestData['clusters_ids_add'] ?? null, true);
+        $changeInTagOrCluster = !empty($tags_ids_remove) || !empty($tags_ids_add)
+            || !empty($clusters_ids_remove) || !empty($clusters_ids_add);
 
         $changeInAttribute = ($requestData['to_ids'] != 2) || ($requestData['distribution'] != 6) || ($requestData['comment'] != null) || ($requestData['disable_correlation'] != 2);
 
@@ -1822,7 +1819,7 @@ class AttributesController extends AppController
                 $this->Galaxy->detachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
             }
             foreach ($clusters_ids_add as $cluster_id) {
-                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
+                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute + ['Event' => $event['Event']], $cluster_id);
             }
         }
 
@@ -3529,7 +3526,7 @@ class AttributesController extends AppController
      *
      * Mirrors EventsController::editEventTagRelationships(), scoped to one
      * attribute: AttributeTag.relationship_type is the same column, and the
-     * stock theme reaches it through the same
+     * chip pencil reaches it through the same
      * /tags/modifyTagRelationship/attribute/<attributeTagId>.
      *
      * @param int|string $id Attribute ID or UUID
@@ -3572,6 +3569,7 @@ class AttributesController extends AppController
             'conditions' => $this->__idToConditions($id),
             'contain' => [
                 'Event',
+                'Object',
                 'AttributeTag' => [
                     'Tag'   => ['order' => false],
                     'order' => false,
@@ -3711,10 +3709,13 @@ class AttributesController extends AppController
                     $tag_id_list = array_column($tagCollection[0]['TagCollectionTag'], 'tag_id');
                 } else {
                     // try to parse json array
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = array();
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -3904,12 +3905,14 @@ class AttributesController extends AppController
                 $tag_id = $this->request->data['tag'];
             }
             $attribute = $this->MispAttribute->fetchAttributeSimple($this->Auth->user(), [
-                'conditions' => ['Attribute.id' => $id],
+                'conditions' => $this->__idToConditions($id),
                 'fields' => ['Attribute.deleted', 'Attribute.event_id', 'Attribute.id', 'Attribute.object_id', 'Attribute.type', 'Attribute.disable_correlation', 'Attribute.value', 'Event.orgc_id', 'Event.user_id'],
             ]);
             if (empty($attribute) || $attribute['Attribute']['deleted']) {
                 throw new NotFoundException(__('Invalid attribute'));
             }
+            // Every later step acts on the authorised attribute, never on a value from the request.
+            $id = (int)$attribute['Attribute']['id'];
             if (empty($tag_id)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
             }
@@ -3919,9 +3922,6 @@ class AttributesController extends AppController
                     return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
                 }
                 $tag_id = $tag['Tag']['id'];
-            }
-            if (!is_numeric($id)) {
-                $id = $this->request->data['Attribute']['id'];
             }
             if (!$this->_isRest()) {
                 $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);

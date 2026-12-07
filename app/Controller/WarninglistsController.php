@@ -259,7 +259,7 @@ class WarninglistsController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
     }
@@ -335,7 +335,7 @@ class WarninglistsController extends AppController
             $attributes = array_column($this->request->data['WarninglistType'], 'type');
             $this->request->data['Warninglist']['matching_attributes'] = $attributes;
         }
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('add');
@@ -462,7 +462,7 @@ class WarninglistsController extends AppController
         if (!is_numeric($id)) {
             throw new NotFoundException(__('Invalid ID.'));
         }
-        $page = $this->theme === 'Overmind' && !$this->IndexFilter->isCsv() && !$this->_isRest();
+        $page = !$this->IndexFilter->isCsv() && !$this->_isRest();
         $warninglist = $this->Warninglist->find('first', array(
             'contain' => $page ? ['WarninglistType'] : ['WarninglistEntry', 'WarninglistType'],
             'conditions' => array('id' => $id))

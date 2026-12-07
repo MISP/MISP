@@ -59,7 +59,7 @@ class ExtensionReferenceTable
 
     public function hasAny($conditions = null)
     {
-        return false;
+        return !empty($this->find('first', ['conditions' => (array)$conditions]));
     }
 
     public function massageValue($type, $value)
@@ -104,13 +104,25 @@ class ExtensionReferenceTestObjectReference extends ObjectReference
     }
 }
 
+class ExtensionReferenceTestSharingGroup
+{
+    public function restrictElementToUsableGroup(array $user, array $element)
+    {
+        return $element;
+    }
+}
+
 class ExtensionReferenceTestEvent extends Event
 {
     public $Object;
     public $Attribute;
+    public $SharingGroup;
     public $row;
 
-    public function __construct() {}
+    public function __construct()
+    {
+        $this->SharingGroup = new ExtensionReferenceTestSharingGroup();
+    }
 
     public function find($type = 'first', $query = [])
     {

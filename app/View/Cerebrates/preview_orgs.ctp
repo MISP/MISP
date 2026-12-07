@@ -1,83 +1,98 @@
 <?php
-    $fields = [
-        [
-            'name' => __('Id'),
-            'sort' => 'id',
-            'data_path' => 'id'
-        ],
-        [
-            'name' => __('Status'),
-            'sort' => 'exists_locally',
-            'element' => 'remote_status',
-            'data_path' => ''
-        ],
-        [
-            'name' => __('UUID'),
-            'sort' => 'uuid',
-            'data_path' => 'uuid'
-        ],
-        [
-            'name' => __('Name'),
-            'sort' => 'name',
-            'data_path' => 'name'
-        ],
-        [
-            'name' => __('Sector'),
-            'sort' => 'sector',
-            'data_path' => 'sector'
-        ],
-        [
-            'name' => __('Nationality'),
-            'sort' => 'nationality',
-            'data_path' => 'nationality'
-        ]
-    ];
-
-    echo $this->element('genericElements/IndexTable/scaffold', [
-        'scaffold_data' => [
-            'data' => [
-                'data' => $data,
-                'top_bar' => [
-                    'pull' => 'right',
-                    'children' => [
-                        [
-                            'type' => 'search',
-                            'button' => __('Filter'),
-                            'placeholder' => __('Enter value to search'),
-                            'data' => '',
-                            'preserve_url_params' => [$cerebrate['Cerebrate']['id']],
-                            'searchKey' => 'quickFilter'
-                        ]
-                    ]
-                ],
-                'fields' => $fields,
-                'title' => empty($ajax) ? __(
-                        'Organisations list via Cerebrate %s (%s)',
-                        h($cerebrate['Cerebrate']['id']),
-                        h($cerebrate['Cerebrate']['name'])
-                    ) : false,
-                'description' => empty($ajax) ? __('Preview of the organisations known to the remote Cerebrate instance.') : false,
-                'actions' => [
-                    [
-                        'onclick' => sprintf(
-                            'openGenericModal(\'%s/cerebrates/download_org/%s/[onclick_params_data_path]\');',
-                            $baseurl,
-                            h($cerebrate['Cerebrate']['id'])
-                        ),
-                        'onclick_params_data_path' => 'id',
-                        'icon' => 'download',
-                        'title' => __('Fetch organisation object')
-                    ]
-                ],
-                'paginatorOptions' => [
-                    'url' => [$cerebrate['Cerebrate']['id']]
-                ],
-                'persistUrlParams' => [0, 'quickFilter']
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'id',
+        'data_path' => 'id',
+        'element' => 'id',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('UUID'),
+        'sort' => 'uuid',
+        'data_path' => 'uuid',
+        'element' => 'uuid',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'name',
+        'data_path' => 'name',
+        'element' => 'name_description',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Sector'),
+        'sort' => 'sector',
+        'data_path' => 'sector',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Nationality'),
+        'sort' => 'nationality',
+        'data_path' => 'nationality',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Status'),
+        'sort' => 'exists_locally',
+        'data_path' => '',
+        'element' => 'remote_status',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'id',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'modal',
+                'label' => __('Fetch organisation'),
+                'icon' => 'download',
+                'url' => $baseurl . '/cerebrates/download_org/' . h($cerebrate['Cerebrate']['id']) . '/%id%',
+                'size' => 'md',
+                'requirement' => $isSiteAdmin,
             ],
-            'containerId' => 'preview_orgs_container'
+        ],
+    ],
+];
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'filter_bar' => [
+                'pull' => 'right',
+                'base_url' => $baseurl . '/cerebrates/preview_orgs/' . h($cerebrate['Cerebrate']['id']),
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => __('Filter'),
+                        'placeholder' => __('Enter value to search'),
+                        'name' => '',
+                        'mode' => 'quickFilter',
+                    ],
+                ],
+            ],
+            'fields' => $fields,
         ]
-    ]);
+    ],
+    'item_url' => '/cerebrates/preview_orgs/' . h($cerebrate['Cerebrate']['id'])
+]);
 ?>
+
 <script type="text/javascript">
     var passedArgsArray = <?= json_encode([h($cerebrate['Cerebrate']['id'])]) ?>;
 </script>

@@ -44,9 +44,7 @@ if (!class_exists('Validation', false)) {
         public static function uuid($value) { return (bool)preg_match('/^[0-9a-f-]{36}$/i', $value); }
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args) { return $args ? vsprintf($text, $args) : $text; }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('JsonTool', false)) {
     require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 }
@@ -87,6 +85,7 @@ class GatheringTestEvents
     {
         return $this->rows[$options['conditions']['Event.uuid']] ?? [];
     }
+    public function hasAny($conditions = null) { return false; }
     private function remember($event)
     {
         $this->rows[$event['Event']['uuid']] = ['Event' => array_intersect_key($event['Event'], array_flip(['uuid', 'timestamp']))];

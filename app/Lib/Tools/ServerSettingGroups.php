@@ -5,7 +5,7 @@
  * 
  * Server::serverSettingsRead() only knows about *tabs* — and, for plugins, a
  * subGroup derived from the setting name. That leaves a tab such as Security
- * as one flat list of ~65 entries, which is what the legacy view renders.
+ * as one flat list of ~65 entries, which is what the classic view rendered.
  *
  * This class splits such a tab into sections so the UI can render one
  * accordion card per concern. A section carries:
@@ -174,12 +174,10 @@ class ServerSettingGroups
             array(
                 'id' => 'appearance',
                 'title' => 'Look & feel',
-                'description' => 'Themes, logos and the texts shown around the interface',
+                'description' => 'Custom CSS, logos and the texts shown around the interface',
                 'icon' => 'palette',
                 'accent' => '#6f42c1',
                 'settings' => array(
-                    'MISP.enable_themes',
-                    'MISP.default_theme',
                     'MISP.custom_css',
                     'MISP.title_text',
                     'MISP.footermidleft',
@@ -191,8 +189,6 @@ class ServerSettingGroups
                     'MISP.welcome_text_bottom',
                     'MISP.welcome_logo',
                     'MISP.welcome_logo2',
-                    'MISP.menu_custom_right_link',
-                    'MISP.menu_custom_right_link_html',
                     'MISP.terms_download',
                     'MISP.terms_file',
                 ),
@@ -204,8 +200,6 @@ class ServerSettingGroups
                 'icon' => 'eye',
                 'accent' => '#d63384',
                 'settings' => array(
-                    'MISP.full_tags_on_event_index',
-                    'MISP.collapse_attribute_in_object',
                     'MISP.showCorrelationsOnIndex',
                     'MISP.showProposalsCountOnIndex',
                     'MISP.showSightingsCountOnIndex',
@@ -370,7 +364,6 @@ class ServerSettingGroups
                     'MISP.event_index_pull_chunk_size',
                     'MISP.curl_request_timeout',
                     'MISP.disable_sighting_loading',
-                    'MISP.disable_event_locks',
                     'MISP.enable_automatic_garbage_collection',
                     'MISP.deadlock_avoidance',
                     'MISP.updateTimeThreshold',
@@ -455,7 +448,6 @@ class ServerSettingGroups
                 'icon' => 'key',
                 'accent' => '#198754',
                 'settings' => array(
-                    'Security.advanced_authkeys',
                     'Security.advanced_authkeys_validity',
                     'Security.mandate_ip_allowlist_advanced_authkeys',
                     'Security.api_key_quick_lookup',
@@ -561,6 +553,7 @@ class ServerSettingGroups
                 'settings' => array(
                     'Security.encryption_key',
                     'Security.min_tls_version',
+                    'Security.protected_event_require_exact_signature',
                 ),
             ),
         ),
@@ -777,7 +770,6 @@ class ServerSettingGroups
             'MISP.background_jobs' => __('Background jobs'),
             'MISP.default_event_distribution' => __('Default event distribution'),
             'MISP.language' => __('Interface language'),
-            'Security.advanced_authkeys' => __('Advanced auth keys'),
             'Security.password_policy_length' => __('Minimum password length'),
             'GnuPG.email' => __('Signing key e-mail'),
             'Plugin.Enrichment_services_enable' => __('Enrichment services'),

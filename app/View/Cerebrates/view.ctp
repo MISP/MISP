@@ -1,73 +1,42 @@
 <?php
-echo $this->element(
-    'genericElements/SingleViews/single_view',
-    [
-        'title' => 'Cerebrate view',
-        'data' => $data,
-        'fields' => [
-            [
-                'key' => __('Id'),
-                'path' => 'Cerebrate.id'
+$cerebrate = $data['Cerebrate'] ?? [];
+$cerebrateId = (int)($cerebrate['id'] ?? 0);
+
+$this->set('headerIdentity', $cerebrate);
+$this->set('headerTitle', $cerebrate['name'] ?? '');
+$this->set('headerDescription', '');
+
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $data,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'Cerebrates/View/cerebrates_general',
             ],
-            [
-                'key' => __('Name'),
-                'path' => 'Cerebrate.name'
-            ],
-            [
-                'key' => __('URL'),
-                'path' => 'Cerebrate.url',
-                'url' => '{{0}}',
-                'url_vars' => ['Cerebrate.url']
-            ],
-            [
-                'key' => __('Skip Proxy'),
-                'path' => 'Cerebrate.skip_proxy',
-                'type' => 'json'
-            ],
-            [
-                'key' => __('Owner Organisation'),
-                'path' => 'Cerebrate.org_id',
-                'pathName' => 'Organisation.name',
-                'type' => 'model',
-                'model' => 'organisations'
-            ],
-            [
-                'key' => __('Description'),
-                'path' => 'Cerebrate.description'
+            'right' => [
+                'Cerebrates/View/cerebrates_actions',
             ],
         ],
-        'side_panels' => [
-            [
-                'type' => 'logo',
-                'source' => '/img/cerebrate.png',
-                'url' => 'https://github.com/cerebrate-project/cerebrate',
-                'title' => __('The Cerebrate Project'),
-                'img' => [
-                    'css' => [
-                        'width' => '150px',
-                        'height' => '150px'
-                    ],
-                ],
-                'div' => [
-                    'css' => [
-                        'text-align' => 'right'
-                    ]
-                ]
-            ]
+        [
+            'id' => 'organisations',
+            'title' => __('Organisations'),
+            'icon' => 'fas fa-building-user',
+            'description' => __('Preview of the organisations known to the remote Cerebrate instance.'),
+            'left' => [
+                ['ajax' => sprintf('%s/cerebrates/preview_orgs/%s', $baseurl, $cerebrateId)],
+            ],
         ],
-        'children' => [
-            [
-                'url' => '/cerebrates/preview_orgs/{{0}}/',
-                'url_params' => ['Cerebrate.id'],
-                'title' => __('Organisations'),
-                'elementId' => 'preview_orgs_container'
+        [
+            'id' => 'sgs',
+            'title' => __('Sharing Groups'),
+            'icon' => 'fas fa-share-alt',
+            'description' => __('Preview of the sharing groups known to the remote Cerebrate instance.'),
+            'left' => [
+                ['ajax' => sprintf('%s/cerebrates/preview_sharing_groups/%s', $baseurl, $cerebrateId)],
             ],
-            [
-                'url' => '/cerebrates/preview_sharing_groups/{{0}}/',
-                'url_params' => ['Cerebrate.id'],
-                'title' => __('Sharing Groups'),
-                'elementId' => 'preview_sgs_container'
-            ],
-        ]
-    ]
-);
+        ],
+    ],
+]);

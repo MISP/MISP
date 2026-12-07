@@ -2,10 +2,10 @@
 /**
  * Canonical presentation of the accent a modal is dressed in.
  *
- * Every add/edit modal in the Overmind theme is the same shape — an accented
- * header strip, an accented section label per field group, an accented submit
- * button — and only the accent changes between them. Before this table each
- * template inlined its own version of it, which is how the theme ended up with
+ * Every add/edit modal is the same shape — an accented header strip, an
+ * accented section label per field group, an accented submit button — and
+ * only the accent changes between them. Before this table each template
+ * inlined its own version of it, which is how the modals ended up with
  * `var(--primary)` next to `var(--bs-primary)`, a tint written both as
  * `rgba(24,146,177,.06)` and `#97CC040f`, and a glyph at three different
  * opacities.

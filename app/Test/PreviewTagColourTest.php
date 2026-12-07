@@ -31,6 +31,17 @@ class PreviewTagColourTest extends TestCase
         Configure::write('MISP.tagging', null);
     }
 
+    private function tagChip()
+    {
+        // The chip prints a tag's own colour only for a semantic namespace
+        return new class extends TagChipHelper {
+            public function semanticNamespaces()
+            {
+                return ['tlp'];
+            }
+        };
+    }
+
     private function tag($colour)
     {
         return ['id' => 1, 'name' => 'tlp:clear', 'colour' => $colour];
@@ -71,18 +82,41 @@ class PreviewTagColourTest extends TestCase
         ];
     }
 
-    /** The Tags row's HTML, which the page hands to the meta table element. */
+    private function overview($colour)
+    {
+        $rows = array_fill_keys(['attribution', 'behaviour', 'classification', 'confidence', 'clusters', 'mitigation'], []);
+        $rows['classification'][] = [
+            'kind' => 'tag', 'level' => 'event', 'count' => 0, 'key' => 'tlp', 'tag' => ['Tag' => $this->tag($colour)],
+        ];
+        return ['context' => $rows, 'inObjects' => [], 'profileName' => null, 'profileId' => null, 'markings' => []];
+    }
+
+    /** The Context card the preview page hands its overview to, rendered as served. */
     private function tagsRow($template, $colour)
     {
-        $this->view->render($template, $this->previewVars($colour));
+        $vars = $this->previewVars($colour) + ['previewOverview' => $this->overview($colour)];
+        $this->view->render($template, $vars);
         foreach ($this->view->elements as [$name, $data]) {
-            foreach ($data['table_data'] ?? [] as $row) {
-                if ($row['key'] === 'Tags') {
-                    return $row['html'];
+            foreach ($data['tabs'] ?? [] as $tab) {
+                foreach ($tab['left'] ?? [] as $left) {
+                    if (is_array($left) && ($left['element'] ?? '') === 'Events/View/overview_facts') {
+                        $overview = $left['params']['overview'];
+                        $this->assertSame($vars['previewOverview'], $overview);
+                        return $this->view->render('Elements/Events/View/overview_context.ctp', [
+                            'baseurl' => '',
+                            'event' => $vars['event'],
+                            'rows' => $overview['context'],
+                            'inObjects' => $overview['inObjects'],
+                            'rolledUp' => true,
+                            'profileName' => null,
+                            'profileId' => null,
+                            'readOnly' => true,
+                        ]);
+                    }
                 }
             }
         }
-        $this->fail("$template: no Tags row");
+        $this->fail("$template: the overview is not handed to the Context card");
     }
 
     public function previews()
@@ -98,12 +132,14 @@ class PreviewTagColourTest extends TestCase
      */
     public function testEventTags($template)
     {
+        $this->view->helpers['TagChip'] = $this->tagChip();
         $html = $this->tagsRow($template, self::COLOUR);
+        $this->assertStringContainsString('hg-chip', $html);
         $this->assertStringNotContainsString('border:0', $html);
-        $this->assertStringContainsString('background-color:#ffffff;', $html);
+        $this->assertStringNotContainsString('--hg-c:', $html);
 
         $this->view->elements = [];
-        $this->assertStringContainsString('background-color:#3300ff;', $this->tagsRow($template, '#3300ff'));
+        $this->assertStringContainsString('--hg-c:#3300ff', $this->tagsRow($template, '#3300ff'));
     }
 
     public function sources()
@@ -119,6 +155,7 @@ class PreviewTagColourTest extends TestCase
      */
     public function testAttributeTags($key, $source)
     {
+        $this->view->helpers['TagChip'] = $this->tagChip();
         $vars = [
             'baseurl' => '',
             'attributeId' => 5,
@@ -128,25 +165,20 @@ class PreviewTagColourTest extends TestCase
         ];
         $html = $this->view->render('Elements/ajaxAttributeTags.ctp',
             $vars + ['attributeTags' => [['Tag' => $this->tag(self::COLOUR)]]]);
+        $this->assertStringContainsString('hg-chip', $html);
         $this->assertStringNotContainsString('border:0', $html);
-        $this->assertStringContainsString('background-color:#ffffff;', $html);
+        $this->assertStringNotContainsString('--hg-c:', $html);
 
         $html = $this->view->render('Elements/ajaxAttributeTags.ctp',
             $vars + ['attributeTags' => [['Tag' => $this->tag('#3300ff')]]]);
-        $this->assertStringContainsString('background-color:#3300ff;', $html);
+        $this->assertStringContainsString('--hg-c:#3300ff', $html);
     }
 
     public function testOvermindBadge()
     {
-        // The chip prints a tag's own colour only for a semantic namespace
-        $this->view->helpers['TagChip'] = new class extends TagChipHelper {
-            public function semanticNamespaces()
-            {
-                return ['tlp'];
-            }
-        };
+        $this->view->helpers['TagChip'] = $this->tagChip();
         $render = function ($colour) {
-            return $this->view->render('Themed/Overmind/Elements/genericElementsBS5/Badges/tag.ctp', [
+            return $this->view->render('Elements/genericElementsBS5/Badges/tag.ctp', [
                 'tag' => $this->tag($colour),
                 'local' => false,
                 'hiddenClass' => '',

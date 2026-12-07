@@ -9,7 +9,6 @@ App::uses('ValueTrustTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueLeanTool', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
-App::uses('ModuleLocality', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 
 /**
@@ -2891,9 +2890,7 @@ class AnalystProfileFormTool
                         . ' decides which boxes arrive ticked on the'
                         . ' Enrichment tab — nothing here runs a'
                         . ' module, and a module you leave alone is'
-                        . ' still there to tick by hand. Assume asking'
-                        . ' a module tells somebody outside this'
-                        . ' instance unless its row says otherwise.'
+                        . ' still there to tick by hand.'
                     ),
                     // Edited where it is read, its states as chips until Edit shows the choices.
                     'live' => true,
@@ -3380,10 +3377,6 @@ class AnalystProfileFormTool
      * The two things worth knowing beside a module's name while you
      * are deciding about it.
      *
-     * **Where it answers from**, because *does asking this tell
-     * somebody outside* is the question being answered at the moment
-     * of choosing.
-     *
      * **Whether it can answer at all**, for a module that is enabled
      * and missing the settings it cannot work without. That one is the
      * quietest failure the page has — the row looks healthy and the
@@ -3397,29 +3390,6 @@ class AnalystProfileFormTool
     private function moduleTags($name, $facts)
     {
         $tags = array();
-        $where = ModuleLocality::resolve($name);
-        /*
-         * **`unknown` gets no pill**, and that is the common case
-         * rather than an edge: `ModuleLocality` names the local
-         * modules and almost none of them are ones a *value* page has
-         * a type for, so every row of the shipped default resolved
-         * `unknown` and wore the same words. A badge that says the
-         * same thing on every row is wallpaper — the reader stops
-         * seeing it, including on the row where it differs.
-         *
-         * So the presumption is stated once, in the block's blurb —
-         * asking a module tells somebody outside unless it says
-         * otherwise — and the pill marks only the modules known to
-         * answer from inside.
-         */
-        if ($where['locality'] === ModuleLocality::LOCAL) {
-            $tags[] = array(
-                'label' => __('stays local'),
-                'tone' => 'plain',
-                'title' => __('Nothing about the value leaves this instance'
-                    . ' when this module is asked.'),
-            );
-        }
         if ($facts !== null && !empty($facts['unset_required'])) {
             $tags[] = array(
                 'label' => __('needs settings'),
@@ -4861,25 +4831,6 @@ class AnalystProfileFormTool
                 . ' old key.'
             );
         }
-        $enrichment = isset($parameters['enrichment'])
-            && is_array($parameters['enrichment'])
-            ? $parameters['enrichment']
-            : array();
-        foreach (array('locality_posture', 'cost_posture') as $retired) {
-            if (!isset($enrichment[$retired])) {
-                continue;
-            }
-            $notes[] = sprintf(
-                __('This profile carries `enrichment.%s`, the setting'
-                    . ' that decided whether a module leaving the'
-                    . ' instance could be offered. It has been'
-                    . ' withdrawn — nothing was ever withheld that a'
-                    . ' press could not reach, and locality is now a'
-                    . ' label rather than a gate. The key is ignored'
-                    . ' and saving any section drops it.'),
-                $retired
-            );
-        }
         foreach ($this->followedWords($parameters) as $note) {
             $notes[] = $note;
         }
@@ -5042,22 +4993,6 @@ class AnalystProfileFormTool
                     break;
                 }
             }
-        }
-        /*
-         * The withdrawn posture, under either of the two names it
-         * had. Nothing reads them, so leaving them in the document
-         * would leave a setting that looks like one and is not — the
-         * exact shape of the quiet lie `01-profile.md` §1.3 forbids.
-         * A save on any section takes them out.
-         */
-        if (isset($merged['enrichment'])
-            && is_array($merged['enrichment'])
-        ) {
-            unset(
-                $merged['enrichment']['locality_posture'],
-                $merged['enrichment']['cost_posture'],
-                $merged['enrichment']['locality']
-            );
         }
         // `max_voices` replaced `max_orgs`; a save drops the old key.
         if (isset($merged['thresholds']['thin_record_clamp']['max_voices'])) {

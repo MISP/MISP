@@ -297,6 +297,43 @@ class TestEventAddTag(unittest.TestCase):
         self.assertTrue(response['saved'], response)
         self.assertIn(self.tag_a['name'], self._event_tags(event['id']))
 
+    def test_malformed_tag_list(self):
+        # An empty tag list, or one holding anything but tag ids and names, is
+        # refused by every addTag endpoint, not answered with a server error
+        api = self.org_a['api']
+        event = self._create_event()
+        attribute = send(api, 'POST', f"attributes/add/{event['id']}",
+                         {'type': 'ip-dst', 'value': '198.51.100.7'})['Attribute']
+        report = send(api, 'POST', f"event_reports/add/{event['id']}",
+                      {'name': 'addTag regression ' + random(),
+                       'content': 'addTag regression'})['EventReport']
+        collection = send(api, 'POST', 'tagCollections/add', {
+            'name': 'addTag regression collection ' + random(),
+            'description': 'malformed tag list',
+        })['TagCollection']
+        self.collections.append(collection['id'])
+        tag_id = int(self.tag_a['id'])
+        endpoints = {
+            'events': (f"events/addTag/{event['id']}", lambda tag: {'tag': tag}),
+            'attributes': (f"attributes/addTag/{attribute['id']}",
+                           lambda tag: {'tag': tag}),
+            'event_reports': (f"event_reports/addTag/{report['id']}",
+                              lambda tag: {'EventReport': {'tag': tag}}),
+            'tag_collections': (f"tagCollections/addTag/{collection['id']}",
+                                lambda tag: {'tag': tag}),
+        }
+        for tag in (json.dumps([{'id': tag_id}]), json.dumps([[tag_id]]),
+                    json.dumps([tag_id, None]), json.dumps([])):
+            for name, (path, payload) in endpoints.items():
+                with self.subTest(endpoint=name, tag=tag):
+                    response = send(api, 'POST', path, payload(tag), check_errors=False)
+                    self.assertFalse(response.get('saved'), response)
+                    self.assertEqual('Invalid Tag.', response.get('errors'), response)
+        self.assertEqual({}, self._event_tags(event['id']))
+        collection = send(self.admin, 'GET', f"tagCollections/view/{collection['id']}")
+        self.assertIn('TagCollection', collection)
+        self.assertEqual([], collection.get('TagCollectionTag', []))
+
 
 if __name__ == '__main__':
     unittest.main()

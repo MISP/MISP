@@ -698,14 +698,6 @@ legacy step pins when a release moves the baseline.
   seeded as applied and a fresh install would otherwise keep whatever default
   its database was created with. PostgreSQL has no such statement.
 
-- Keep the literal comment `Default values for initial installation` verbatim
-  and once — `tools/misp-wipe/misp-wipe.sh` locates the seed block by matching
-  it, drops the `admin_settings` lines, and replays the rest after a wipe.
-  `admin_settings` is rendered one single-line statement per row for that
-  filter's sake; ledger rows are `INSERT IGNORE` / `ON CONFLICT DO NOTHING`,
-  so a replay is harmless. `misp-wipe.sql` does not truncate
-  `schema_migrations`, and should not start to — a wipe clears data, not
-  schema.
 - Do not edit the generated DDL by hand. A column added to a baseline by hand
   is a column PostgreSQL never gets; a migration is what carries both engines,
   and the next regeneration carries it into every baseline.
@@ -749,9 +741,9 @@ that counts the failed one *and* everything queued behind it. `actual_db_version
 and `expected_db_version` are both 159 while it does. That combination is the
 state to page on, and it is the state the version pair can no longer show.
 
-The same figures are on the diagnostics page in the UI — under *Schema status*
-in the classic theme, in the *Database status* card in Overmind, with the pending
-ids listed — and at the top of the CLI diagnostic:
+The same figures are on the diagnostics page in the UI — in the *Schema &
+migrations* card, with the pending ids listed — and at the top of the CLI
+diagnostic:
 
 ```bash
 Console/cake Admin schemaDiagnostics        # '# Migrations' block first: applied / failed / pending, with ids

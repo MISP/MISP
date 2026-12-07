@@ -44,7 +44,6 @@ class UserSetting extends AppModel
         'report_count',
         'sightings',
         'proposals',
-        'discussion',
         'creator_user',
         'timestamp',
         'publish_timestamp',
@@ -158,11 +157,6 @@ class UserSetting extends AppModel
                 'tags' => '["tlp:red"]',
             ],
             'validation' => 'validate_json',
-        ],
-        'ui_theme' => [
-            'placeholder' => 'Overmind, UiBeta, Default',
-            'options' => ['Overmind', 'UiBeta', 'Default'],
-            'validation' => 'validate_theme',
         ],
         // No static options: themes are discovered from the build output.
         'ui_bootstrap_theme' => [
@@ -349,17 +343,6 @@ class UserSetting extends AppModel
         }
         App::uses('InternalRedirectValidator', 'Tools');
         return InternalRedirectValidator::sanitize($homepage['path']);
-    }
-
-    public static function validate_theme($value, $user)
-    {
-        if (empty($value)) {
-            return true;
-        }
-        if (!in_array($value, self::VALID_SETTINGS['ui_theme']['options'])) {
-            return false;
-        }
-        return true;
     }
 
     public static function validate_bootstrap_theme($value, $user)
@@ -661,7 +644,6 @@ class UserSetting extends AppModel
             'event_index_hide_columns' => __('Columns hidden from your event index.'),
             'oidc' => __('Data stored by the OpenID Connect plugin for this account. Managed automatically.'),
             'periodic_notification_filters' => __('Filters which events make it into your periodic (daily, weekly, monthly) summary emails.'),
-            'ui_theme' => __('The interface theme used for your account.'),
             'event_template_user_form_mode' => __('How an event template form is shown to you: every step at once (all) or one step at a time (wizard).'),
             'dashboard_theme' => __('Light or dark appearance of the dashboard; auto follows your browser.'),
             'onboarding_pending' => __('Marks that the onboarding tour still has to be shown. Cleared once the tour has been displayed.'),
@@ -801,16 +783,6 @@ class UserSetting extends AppModel
      {
          return $this->getValueForUser($userId, 'tag_numerical_value_override') ?: [];
      }
-
-    /**
-     * @param int $userId
-     * @return string|null null when unset or no longer shipped, so the default applies
-     */
-    public function getUserTheme($userId)
-    {
-        $value = $this->getValueForUser($userId, 'ui_theme');
-        return in_array($value, self::VALID_SETTINGS['ui_theme']['options'], true) ? $value : null;
-    }
 
     /**
      * @param int $userId

@@ -38,6 +38,7 @@
                 }
             } catch (e) { /* storage unavailable: picks last as long as the page */ }
             paint();
+            document.dispatchEvent(new CustomEvent('vp-ne-change'));
         }
 
         function indexOf(fp) {
@@ -83,74 +84,6 @@
             return pick;
         }
 
-        function hiddenWithin(el, scope) {
-            for (; el && el !== scope; el = el.parentElement) {
-                if (el.classList.contains('d-none')) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // A Pick all covers its answer, or its pane, less the rows a filter hides.
-        function rowsFor(btn) {
-            var scope = btn.closest('[data-vp-e-result]') || btn.closest('[data-vp-e-pane]');
-            if (!scope) {
-                return [];
-            }
-            var seen = Object.create(null);
-            return Array.prototype.filter.call(scope.querySelectorAll('[data-vp-ne-fp]'), function (row) {
-                var fp = row.getAttribute('data-vp-ne-fp');
-                if (seen[fp] || hiddenWithin(row, scope)) {
-                    return false;
-                }
-                seen[fp] = true;
-                return true;
-            });
-        }
-
-        function paintPickAll(btn, set) {
-            var rows = rowsFor(btn);
-            var on = rows.length > 0 && rows.every(function (row) {
-                return set[row.getAttribute('data-vp-ne-fp')] === true;
-            });
-            btn.classList.toggle('d-none', rows.length === 0);
-            btn.classList.toggle('btn-primary', on);
-            btn.classList.toggle('btn-outline-primary', !on);
-            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            btn.title = fmt(on ? d.unpickAllTitle : d.pickAllTitle, rows.length);
-            var icon = btn.querySelector('i');
-            if (icon) {
-                icon.className = 'fas ' + (on ? 'fa-check' : 'fa-plus');
-            }
-            var label = btn.querySelector('[data-vp-ne-pick-all-label]');
-            if (label) {
-                label.textContent = on ? d.allPicked : d.pickAll;
-            }
-        }
-
-        function togglePickAll(btn) {
-            var rows = rowsFor(btn);
-            var set = pickedSet();
-            var every = rows.every(function (row) {
-                return set[row.getAttribute('data-vp-ne-fp')] === true;
-            });
-            if (every) {
-                var drop = Object.create(null);
-                rows.forEach(function (row) { drop[row.getAttribute('data-vp-ne-fp')] = true; });
-                picks = picks.filter(function (p) { return !drop[p.fp]; });
-            } else {
-                rows.forEach(function (row) {
-                    var fp = row.getAttribute('data-vp-ne-fp');
-                    if (!set[fp] && picks.length < max) {
-                        picks.push(entry(row));
-                        set[fp] = true;
-                    }
-                });
-            }
-            save();
-        }
-
         function paintRow(row, set) {
             var on = set[row.getAttribute('data-vp-ne-fp')] === true;
             row.classList.toggle('vp-ne-is-picked', on);
@@ -174,6 +107,67 @@
         function enrichmentShown() {
             var pane = document.getElementById('tab-enrichment');
             return !!(pane && pane.classList.contains('active'));
+        }
+
+        /*
+         * Findings picked from the list arrive without the item a collection
+         * takes, since the list ships rows rather than objects: read those
+         * from the stored answers, a hundred fingerprints a request.
+         */
+        var asked = Object.create(null);
+        // What the store answered, kept: a row unpicked and picked again reuses it.
+        var resolved = Object.create(null);
+        var resolving = null;
+        function fromResolved() {
+            var changed = false;
+            picks.forEach(function (p) {
+                if (!p.item && resolved[p.fp]) {
+                    p.item = resolved[p.fp];
+                    changed = true;
+                }
+            });
+            return changed;
+        }
+
+        function resolveItems() {
+            var host = document.querySelector('[data-vp-ef-items]');
+            if (resolving !== null || !host || !bar.querySelector('[data-intel-graph-split]')) {
+                return;
+            }
+            var missing = picks.filter(function (p) { return !p.item && !asked[p.fp]; })
+                .map(function (p) { return p.fp; });
+            if (!missing.length) {
+                return;
+            }
+            resolving = window.setTimeout(function () {
+                var url = host.getAttribute('data-vp-ef-items');
+                var chunks = [];
+                for (var i = 0; i < missing.length; i += 100) {
+                    chunks.push(missing.slice(i, i + 100));
+                }
+                missing.forEach(function (fp) { asked[fp] = true; });
+                Promise.all(chunks.map(function (chunk) {
+                    var query = chunk.map(function (fp) { return 'fp[]=' + encodeURIComponent(fp); }).join('&');
+                    return fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + query, {
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                    }).then(function (response) {
+                        return response.ok ? response.json() : {};
+                    }).catch(function () { return {}; });
+                })).then(function (answers) {
+                    resolving = null;
+                    answers.forEach(function (answer) {
+                        var items = answer && answer.items ? answer.items : {};
+                        Object.keys(items).forEach(function (fp) { resolved[fp] = items[fp]; });
+                    });
+                    if (fromResolved()) {
+                        save();
+                    } else {
+                        // Anything picked while the answer was out is asked now.
+                        resolveItems();
+                    }
+                });
+            }, 250);
         }
 
         // As an index's bulk bar does: the add control carries the picks, hidden while none can go.
@@ -205,8 +199,9 @@
                 }
                 paintRow(row, set);
             });
-            document.querySelectorAll('[data-vp-ne-pick-all]').forEach(function (btn) { paintPickAll(btn, set); });
+            fromResolved();
             paintCollect();
+            resolveItems();
             var modules = {};
             picks.forEach(function (p) { modules[p.module] = true; });
             var nModules = Object.keys(modules).length;
@@ -276,12 +271,6 @@
                     picks.push(entry(row));
                 }
                 save();
-                return;
-            }
-            var all = e.target.closest('[data-vp-ne-pick-all]');
-            if (all) {
-                e.preventDefault();
-                togglePickAll(all);
                 return;
             }
             if (e.target.closest('[data-vp-ne-open]')) {
@@ -435,6 +424,30 @@
             toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
             bootstrap.Toast.getOrCreateInstance(toast, { delay: 9000 }).show();
         }
+
+        window.VP = window.VP || {};
+        window.VP.newEvent = {
+            max: max,
+            count: function () { return picks.length; },
+            picked: pickedSet,
+            // [{fp, module, type}], kept up to what one event takes.
+            add: function (list) {
+                var set = pickedSet();
+                list.forEach(function (p) {
+                    if (p && p.fp && !set[p.fp] && picks.length < max) {
+                        picks.push({ fp: p.fp, module: p.module, type: p.type });
+                        set[p.fp] = true;
+                    }
+                });
+                save();
+            },
+            remove: function (fps) {
+                var drop = Object.create(null);
+                fps.forEach(function (fp) { drop[fp] = true; });
+                picks = picks.filter(function (p) { return !drop[p.fp]; });
+                save();
+            }
+        };
 
         paint();
     }

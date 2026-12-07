@@ -3,7 +3,7 @@ App::uses('GalaxyColour', 'Tools');
 
 /**
  * Canonical colour scheme for the events merged into an extended / extending
- * event view (Overmind theme).
+ * event view.
  *
  * In such a view an attribute, an object, a tag or a cluster may come from the
  * event you are looking at or from one of the events merged into it. Every one

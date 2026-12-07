@@ -1,52 +1,19 @@
 <?php
-echo $this->element(
-    'genericElements/SingleViews/single_view',
-    [
-        'title' => 'Bookmark view',
-        'data' => $data,
-        'fields' => [
-            [
-                'key' => __('Name'),
-                'path' => 'Bookmark.name',
+$railCards = $railCards ?? [];
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $data,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'Bookmarks/View/bookmarks_general',
             ],
-            [
-                'key' => __('ID'),
-                'path' => 'Bookmark.id',
-            ],
-            [
-                'key' => __('URL'),
-                'path' => 'Bookmark.url',
-            ],
-            [
-                'key' => __('Comment'),
-                'path' => 'Bookmark.comment',
-            ],
-            [
-                'key' => __('Exposed to Organisation'),
-                'path' => 'Bookmark.exposed_to_org',
-                'type' => 'boolean'
-            ],
-            [
-                'key' => __('User'),
-                'path' => 'User.email',
-            ],
-            [
-                'key' => __('Organisation'),
-                'path' => 'Organisation',
-                'pathName' => 'Bookmark.orgc_id',
-                'type' => 'org',
-                'model' => 'organisations'
-            ],
+            'right' => array_merge([
+                'Bookmarks/View/bookmarks_actions',
+            ], $this->RailCard->rail($railCards, ['bookmark-audience', 'bookmark-others'], 'general')),
         ],
     ]
-);
-
+]);
 ?>
-
-<style>
-    .restrict-height > div {
-        height: 200px;
-        overflow: auto;
-        resize: both;
-    }
-</style>

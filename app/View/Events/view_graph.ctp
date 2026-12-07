@@ -1,56 +1,114 @@
 <?= $this->element('genericElements/assetLoader', [
-    'css' => ['font-awesome', 'correlation-graph'],
-    'js' => ['d3', 'correlation-graph', 'font-awesome-helper'],
-]);
-?>
-<?php
-    if (!$ajax):
-?>
-    <div class="graph-view">
-<?php endif; ?>
-    <span id="fullscreen-btn-correlation" class="fullscreen-btn-correlation btn btn-xs btn-primary" data-toggle="tooltip" data-placement="top" data-title="<?php echo __('Toggle fullscreen');?>"><span class="fa fa-desktop"></span></span>
-    <div id="chart" style="width:100%;height:100%"></div>
-        <div id="hover-menu-container" class="menu-container">
-            <span class="bold hidden" id="hover-header"><?php echo __('Hover target');?></span><br>
-            <ul id="hover-menu" class="menu">
-            </ul>
-        </div>
-        <div id="selected-menu-container" class="menu-container">
-            <span class="bold hidden" id="selected-header"><?php echo __('Selected');?></span><br>
-            <ul id="selected-menu" class="menu">
-            </ul>
-        </div>
-        <ul id="context-menu" class="menu">
-            <li id="expand"><?php echo __('Expand');?></li>
-            <li id="context-delete"><?php echo __('Delete');?></li>
-        </ul>
-        <button class="correlation-stop-btn btn btn-inverse" onclick="togglePhysics();" title="<?php echo __('Toggle the physics engine on/off.');?>">Toggle physics</button>
-<?php
-    if (!$ajax):
-?>
-    </div>
-<?php endif; ?>
-<div id="graph_init" class="hidden" data-id="<?php echo h($id);?>" data-scope="<?php echo h($scope);?>" data-ajax="<?php echo $ajax ? 'true' : 'false'; ?>">
-</div>
-<?php
-    $scope_list = array(
-        'event' => 'event',
-        'galaxy' => 'galaxies',
-        'tag' => 'tags'
-    );
-    $params = array(
-        'menuList' => $scope_list[$scope],
-        'menuItem' => 'viewGraph'
-    );
-    if ($scope === 'event') {
-        $params['mayModify'] = $mayModify;
-        $params['mayPublish'] = $mayPublish;
-    } else if ($scope === 'tag') {
-        if (!empty($taxonomy)) {
-            $params['taxonomy'] = $taxonomy['Taxonomy']['id'];
-        }
-    }
+    'css' => ['correlation-graph'],
+    'js' => [
+        'd3', 
+        'correlation-graphOvermind',
+        'font-awesome-helper'],
+]); ?>
 
-    if (!$ajax) {
-        echo $this->element('/genericElements/SideMenu/side_menu', $params);
-    }
+<?php if (!$ajax): ?>
+<div class="container-fluid mt-4">
+    <div class="card shadow-sm">
+        <div class="card-body p-3">
+<?php endif; ?>
+
+            <!-- ACTION BAR -->
+            <div class="d-flex justify-content-between align-items-center mb-3">
+
+                <div class="d-flex gap-2">
+                    <!-- Fullscreen -->
+                    <button id="fullscreen-btn-correlation"
+                            class="btn btn-outline-primary btn-sm d-flex align-items-center gap-2"
+                            data-bs-toggle="tooltip"
+                            title="<?= __('Toggle fullscreen') ?>">
+                        <i class="fas fa-expand"></i>
+                        <?= __('Fullscreen') ?>
+                    </button>
+
+                    <!-- Physics toggle -->
+                    <button class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-2"
+                            onclick="togglePhysics();"
+                            title="<?= __('Toggle the physics engine on/off.') ?>">
+                        <i class="fas fa-atom"></i>
+                        <?= __('Physics') ?>
+                    </button>
+                </div>
+
+            </div>
+
+            <!-- GRAPH -->
+            <div id="correlationgraph_div" class="graph-container">
+                <div id="chart" class="graph-chart"></div>
+            </div>
+
+            <!-- HOVER MENU -->
+            <div id="hover-menu-container" class="card shadow-sm position-absolute d-none">
+                <div class="card-body p-2">
+                    <div class="fw-semibold small text-muted mb-1" id="hover-header">
+                        <?= __('Hover target') ?>
+                    </div>
+                    <ul id="hover-menu" class="list-unstyled small mb-0"></ul>
+                </div>
+            </div>
+
+            <!-- SELECTED MENU -->
+            <div id="selected-menu-container" class="card shadow-sm position-absolute d-none">
+                <div class="card-body p-2">
+                    <div class="fw-semibold small text-muted mb-1" id="selected-header">
+                        <?= __('Selected') ?>
+                    </div>
+                    <ul id="selected-menu" class="list-unstyled small mb-0"></ul>
+                </div>
+            </div>
+
+            <!-- CONTEXT MENU -->
+            <ul id="context-menu"
+                class="dropdown-menu shadow"
+                style="position:absolute;">
+                <li>
+                    <button class="dropdown-item" id="expand">
+                        <i class="fas fa-expand me-2"></i>
+                        <?= __('Expand') ?>
+                    </button>
+                </li>
+                <li>
+                    <button class="dropdown-item text-danger" id="context-delete">
+                        <i class="fas fa-trash me-2"></i>
+                        <?= __('Delete') ?>
+                    </button>
+                </li>
+            </ul>
+
+<?php if (!$ajax): ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- INIT DATA -->
+<div id="graph_init"
+     class="d-none"
+     data-id="<?= h($id); ?>"
+     data-scope="<?= h($scope); ?>"
+     data-ajax="<?= $ajax ? 'true' : 'false'; ?>">
+</div>
+
+<?php
+$scope_list = [
+    'event' => 'event',
+    'galaxy' => 'galaxies',
+    'tag' => 'tags'
+];
+
+$params = [
+    'menuList' => $scope_list[$scope],
+    'menuItem' => 'viewGraph'
+];
+
+if ($scope === 'event') {
+    $params['mayModify'] = $mayModify;
+    $params['mayPublish'] = $mayPublish;
+} elseif ($scope === 'tag' && !empty($taxonomy)) {
+    $params['taxonomy'] = $taxonomy['Taxonomy']['id'];
+}
+?>

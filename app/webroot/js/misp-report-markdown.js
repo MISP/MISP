@@ -1,12 +1,11 @@
 /**
- * misp-report-markdown.js — event report markdown for the Overmind theme.
+ * misp-report-markdown.js — event report markdown.
  *
  * An event report is not plain markdown: it also carries MISP's own element
- * syntax, which the stock theme resolves with jQuery + doT + CodeMirror
- * (js/markdownEditor/event-report.js). Overmind's BS5 pages load none of
- * those, so this is the vanilla equivalent, and the ONE place that knows how
- * to turn a report's content into HTML — the report's General tab preview, the
- * event view teaser and the Edit Content live preview all go through it.
+ * syntax, resolved here in vanilla JS (no jQuery, doT or CodeMirror), and the
+ * ONE place that knows how to turn a report's content into HTML — the report's
+ * General tab preview, the event view teaser and the Edit Content live preview
+ * all go through it.
  *
  *   @[attribute](uuid)       an attribute, as a type / value pill
  *   @![attribute](uuid)      the attachment behind an attribute, as a picture
@@ -25,7 +24,7 @@
  *   r.ready.then(function () { r.render(raw, document.getElementById('x')); });
  *
  * The styling lives in mainOvermind.css (.markdown-preview-body, .ov-md-*), so
- * CSS stays authoritative the way it does everywhere else in the theme.
+ * CSS stays authoritative the way it does everywhere else.
  */
 (function (window, document) {
     'use strict';
@@ -39,7 +38,7 @@
     var SCOPES = ['attribute', 'object', 'tag', 'galaxymatrix'];
 
     /* A rendering rule turned off keeps the element parsed but prints its bare
-       value — the stock theme's "Markdown rendering rules" menu. */
+       value — the "Markdown rendering rules" menu. */
     var RENDERING_RULES = [
         'attribute', 'attribute-picture', 'object',
         'object-attribute', 'tag', 'galaxymatrix'
@@ -231,7 +230,15 @@
 
         this.md = window.markdownit({html: false, linkify: true, typographer: true});
         this._installRules();
+        this.resetParsingRules();
         this.ready = this._loadProxy();
+    }
+
+    /* Links start off and images follow MISP.enableEventReportImageParsingRule,
+       as in the classic editor: a report can come from another instance. */
+    function defaultParsingRules() {
+        var meta = document.querySelector('meta[name="misp-report-images"]');
+        return {image: !!meta && meta.content === '1', link: false, misp: true};
     }
 
     Renderer.prototype._installRules = function () {
@@ -312,12 +319,19 @@
             } else {
                 this.md.inline.ruler.disable(['misp_element'], true);
             }
-        } else if (enabled) {
-            this.md.enable([name], true);
         } else {
-            this.md.disable([name], true);
+            // A bare URL is linked by linkify, not by the link rule.
+            var names = name === 'link' ? ['link', 'linkify'] : [name];
+            this.md[enabled ? 'enable' : 'disable'](names, true);
         }
         return true;
+    };
+
+    Renderer.prototype.resetParsingRules = function () {
+        var defaults = defaultParsingRules();
+        Object.keys(defaults).forEach(function (name) {
+            this.setParsingRule(name, defaults[name]);
+        }, this);
     };
 
     Renderer.prototype.getParsingRule = function (name) {
@@ -859,7 +873,7 @@
     /* ── GFM substitution ─────────────────────────────────────────────── */
 
     /**
-     * The "Download GFM simplified format" of the stock theme: every MISP
+     * The "Download GFM simplified format": every MISP
      * element becomes plain text, so the document parses anywhere.
      */
     Renderer.prototype.toGfm = function (raw) {

@@ -7,13 +7,7 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = array_slice(func_get_args(), 1);
-        return empty($arguments) ? $singular : vsprintf($singular, $arguments);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/WarninglistCategory.php';
 require_once __DIR__ . '/../Model/ValueEscalations/ValueEscalationBase.php';
 require_once __DIR__ . '/../Model/ValueEscalations/'

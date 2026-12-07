@@ -36,18 +36,7 @@ if (!class_exists('AppModel', false)) {
     {
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
-if (!function_exists('__n')) {
-    function __n($singular, $plural, $count, ...$args)
-    {
-        return vsprintf($count == 1 ? $singular : $plural, $args ?: [$count]);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Model/Module.php';
 require_once __DIR__ . '/../Model/Tag.php';

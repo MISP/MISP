@@ -2,10 +2,10 @@
 /*
  * Confirmation of an AI indicator extraction from one report (A4, report
  * scope), rendered by EventReportsController::aiExtractIndicators() on GET
- * and opened with openGenericModal(). A native POST: the controller queries
- * the module with this report only while the browser waits, then renders
- * the review screen import modules use. Nothing is saved before that screen
- * is submitted.
+ * into the main modal. The submit posts the form by fetch; the controller
+ * queries the module with this report only while the modal shows a spinner
+ * and answers the review screen, which replaces this content. Nothing is
+ * saved before that screen is submitted.
  *
  * Set by the controller:
  *   $report         array   the report (EventReport id, name, uuid; Event id)
@@ -13,25 +13,22 @@
  *   $timeout        int     Plugin.AI_timeout, seconds
  */
 $threshold = ($minConfidence === null || $minConfidence === '') ? '0.9' : $minConfidence;
-$description = __('The AI module reads the report "%s" (#%s) and lists the indicators it finds with a confidence of %s or higher, each tagged ai-computer-assisted; the event\'s other reports are not sent.', h($report['EventReport']['name']), h($report['EventReport']['id']), h($threshold));
-$description .= ' ' . __('You review the list and untick anything wrong before it is added to event #%s; the event is unpublished when you import.', h($report['Event']['id']));
-$description .= ' ' . __('The duration of the task is variable based on the model used and server utilisation, at most %s s.', (int)$timeout);
-echo $this->element('genericElements/Form/genericForm', array(
-    'form' => $this->Form,
-    'data' => array(
-        'title' => __('Extract indicators with AI'),
-        'description' => $description,
-        'model' => 'EventReport',
-        'submit' => array(
-            'action' => $this->request->params['action'],
-        ),
-    )
-));
-?>
-<script type="text/javascript">
-    // A native submit: the browser waits for the module and lands on the
-    // review page. Show that it is waiting.
-    $('.genericForm').on('submit', function () {
-        $('#submitButton').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> <?= __('Waiting for the module…') ?>');
-    });
-</script>
+echo $this->element('genericElementsBS5/Modals/confirmation_form', [
+    'model' => 'EventReport',
+    'url' => $baseurl . '/eventReports/aiExtractIndicators/' . (int)$report['EventReport']['id'],
+    'hiddenField' => false,
+    'eyebrow' => __('AI actions'),
+    'accent' => 'primary',
+    'title' => __('Extract indicators with AI'),
+    'description' => __('The module reads this report and proposes attributes and objects for the event.'),
+    'message' => __('The AI module reads the report "%s" and lists the indicators it finds with a confidence of %s or higher, each tagged ai-computer-assisted; the event\'s other reports are not sent. You review the list and remove anything wrong before it is added.', $report['EventReport']['name'], $threshold),
+    'warning' => __('The duration of the task is variable based on the model used and server utilisation, at most %s s; the event is unpublished when you import.', (int)$timeout),
+    'submitLabel' => __('Extract'),
+    'submitIcon' => 'magnifying-glass',
+    'icon' => 'fas fa-robot',
+    'meta' => [
+        ['label' => __('Report'), 'id' => $report['EventReport']['id']],
+        ['label' => __('Event'), 'id' => $report['Event']['id']],
+    ],
+]);
+echo $this->element('genericElementsBS5/Modals/ai_extract_submit_script');

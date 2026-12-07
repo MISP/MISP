@@ -2,7 +2,8 @@
 /**
  * The feed and server event previews print remote JSON that nothing has
  * validated, uuids and ids included: each must come out escaped, and one
- * inside an inline handler must reach the script as a string literal.
+ * inside an inline handler must reach the script as a string literal, or be
+ * int-cast. Each test renders an element the previews serve.
  */
 
 use PHPUnit\Framework\TestCase;
@@ -96,47 +97,62 @@ class RemoteEventPreviewEscapingTest extends TestCase
         }, $matches[1]);
     }
 
-    public function feedRowProvider()
+    public function objectRowProvider()
     {
         return [
-            'attribute' => ['Elements/Feeds/View/row_attribute.ctp', 'remoteAttribute'],
-            'object' => ['Elements/Feeds/View/row_object.ctp', 'remoteObject'],
-            'references' => ['Elements/Feeds/View/row_object_reference.ctp', 'remoteObject'],
-            'referenced by' => ['Elements/Feeds/View/row_object_referenced_by.ctp', 'remoteObject'],
+            'table cell' => ['Elements/Objects/index_object_cell.ctp', function ($object) {
+                return ['object' => $object];
+            }],
+            'card' => ['Elements/Objects/index_card_tile.ctp', function ($object) {
+                return ['row' => ['Object' => $object], 'sections' => []];
+            }],
         ];
     }
 
     /**
-     * @dataProvider feedRowProvider
+     * An object row's id is int-cast where it names the row to expand: the
+     * remote string is never printed, and no handler carries it.
+     *
+     * @dataProvider objectRowProvider
      */
-    public function testFeedPreviewRowsEscapeRemoteUuids($template, $builder)
+    public function testObjectRowsCastTheRemoteIdToAnInt($template, $vars)
     {
-        $this->assertEscaped($this->render($template, ['object' => $this->$builder('uuid')]));
+        $html = $this->render($template, $vars($this->remoteObject('id')));
+        $this->assertStringContainsString('data-oi-expand="0"', $html);
+        $this->assertStringNotContainsString(self::REMOTE, $html);
+        $this->assertStringNotContainsString(h(self::REMOTE), $html);
+        $this->assertStringNotContainsString('<i>', $html);
+        $this->assertSame([], $this->handlers($html));
     }
 
-    public function serverRowProvider()
+    /** A remote attribute's id and uuid reach no enrichment hover and no picture URL. */
+    public function testRemoteAttributeValueUsesNoRemoteId()
     {
-        $pivot = 'pivotObjectReferences("\/servers\/previewEvent\/1\/2", ' . json_encode(self::REMOTE) . ')';
-        $add = 'genericPopup(' . json_encode('/objectReferences/add/' . self::REMOTE) . ", '#popover_form');";
-        return [
-            'attribute' => ['Elements/Servers/View/row_attribute.ctp', 'remoteAttribute', []],
-            'object' => ['Elements/Servers/View/row_object.ctp', 'remoteObject', []],
-            'references' => ['Elements/Servers/View/row_object_reference.ctp', 'remoteObject', [$add, $pivot]],
-            'referenced by' => ['Elements/Servers/View/row_object_referenced_by.ctp', 'remoteObject', [$pivot]],
-        ];
-    }
-
-    /**
-     * @dataProvider serverRowProvider
-     */
-    public function testServerPreviewRowsEscapeRemoteIds($template, $builder, array $expected)
-    {
-        $html = $this->render($template, ['object' => $this->$builder('id')]);
-        $this->assertEscaped($html);
-        $handlers = $this->handlers($html);
-        $this->assertSame(count($expected), count($handlers));
-        foreach ($handlers as $handler) {
-            $this->assertContains($handler, $expected);
+        $previous = Configure::read('Plugin.Enrichment_hover_enable');
+        Configure::write('Plugin.Enrichment_hover_enable', true);
+        try {
+            $render = function ($id, $type, $remote) {
+                return $this->render('Elements/genericElementsBS5/IndexTable/Fields/attribute_value.ctp', [
+                    'row' => ['Attribute' => ['id' => $id, 'type' => $type, 'value' => 'a.png'] + $this->remoteAttribute('uuid')],
+                    'field' => ['data_path' => 'Attribute', 'remote' => $remote],
+                    'viewMode' => 'card',
+                    'me' => ['Role' => ['perm_add' => 1]],
+                    'baseurl' => '/misp',
+                ]);
+            };
+            // A numeric id is what the hover and the picture would use.
+            $this->assertStringContainsString('data-hover-enrichment-id="7"', $render('7', 'ip-src', false));
+            foreach (['7', self::REMOTE] as $id) {
+                foreach (['ip-src', 'attachment'] as $type) {
+                    $html = $render($id, $type, true);
+                    $this->assertStringNotContainsString(self::REMOTE, $html);
+                    $this->assertStringNotContainsString(h(self::REMOTE), $html);
+                    $this->assertStringNotContainsString('data-hover-enrichment-id', $html);
+                    $this->assertStringNotContainsString('viewPicture', $html);
+                }
+            }
+        } finally {
+            Configure::write('Plugin.Enrichment_hover_enable', $previous);
         }
     }
 
@@ -144,7 +160,7 @@ class RemoteEventPreviewEscapingTest extends TestCase
     public function testOvermindObjectFootCopiesTheRemoteUuidAsAString()
     {
         $html = $this->render(
-            'Themed/Overmind/Elements/Objects/object_foot.ctp',
+            'Elements/Objects/object_foot.ctp',
             ['object' => $this->remoteObject('uuid')]
         );
         $this->assertEscaped($html);
@@ -169,7 +185,7 @@ class RemoteEventPreviewEscapingTest extends TestCase
     public function testOvermindPreviewAnalystDataOpensTheRemoteUuidAsAString(array $data)
     {
         $html = $this->render(
-            'Themed/Overmind/Elements/genericElementsBS5/IndexTable/Fields/analyst_data_badges.ctp',
+            'Elements/genericElementsBS5/IndexTable/Fields/analyst_data_badges.ctp',
             [
                 'baseurl' => '/misp',
                 'row' => $this->remoteAttribute('uuid') + $data,

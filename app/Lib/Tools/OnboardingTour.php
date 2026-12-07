@@ -347,11 +347,10 @@ class OnboardingTour
                             'placement' => 'bottom',
                             'optional' => true,
                             'title' => __('Resources'),
-                            'body' => '<p>' . __('The user guide, the '
+                            'body' => '<p>' . __('The user guide and the '
                                 . 'reference for categories and attribute '
-                                . 'types, and the theme switcher. Worth a '
-                                . 'bookmark while the vocabulary is still '
-                                . 'new.') . '</p>',
+                                . 'types. Worth a bookmark while the '
+                                . 'vocabulary is still new.') . '</p>',
                         ],
                         [
                             'anchor' => '[data-tour="nav-bookmarks"]',
@@ -1809,7 +1808,7 @@ class OnboardingTour
                     . 'searchable.') . '</p>',
             ]),
             self::onPage(self::CLUSTER_VIEW, [
-                'anchor' => '[data-tour="view-tab-relations"]',
+                'anchor' => '[data-cluster-relations]',
                 'placement' => 'bottom',
                 'optional' => true,
                 'title' => __('Relations'),

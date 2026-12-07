@@ -11,8 +11,6 @@ class UsersController extends AppController
      */
     const REQUEST_API_COOLDOWN = 900;
 
-    public $newkey;
-
     public $components = array(
         'RequestHandler'
     );
@@ -92,9 +90,6 @@ class UsersController extends AppController
         if (empty($user)) {
             throw new NotFoundException(__('Invalid user'));
         }
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         if (!empty($user['User']['gpgkey'])) {
             $pgpDetails = $this->User->verifySingleGPG($user);
             $user['User']['pgp_status'] = isset($pgpDetails[2]) ? $pgpDetails[2] : 'OK';
@@ -103,7 +98,7 @@ class UsersController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         } else {
-            $this->set('user', $user);
+            $this->set('user', $this->__maskExternalAuthKey($user));
             $this->set('admin_view', false);
             $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
         }
@@ -119,11 +114,9 @@ class UsersController extends AppController
         // OIDC stores the user's access/refresh tokens in this setting - never expose it via the API
         unset($user['UserSetting']['oidc']);
         unset($user['User']['server_id']);
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         $user['User']['password'] = '*****';
         $user['User']['totp'] = '*****';
+        $user = $this->__maskExternalAuthKey($user);
         $temp = [];
         $objectsToInclude = array('User', 'Role', 'UserSetting', 'Organisation', 'Server');
         foreach ($objectsToInclude as $objectToInclude) {
@@ -132,6 +125,51 @@ class UsersController extends AppController
             }
         }
         return $temp;
+    }
+
+    /**
+     * external_auth_key is usually an SSO name: shown to site admins and to its
+     * user in a session, masked for org admins and for the user's own API keys.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __mayReadExternalAuthKey(array $user)
+    {
+        if ($this->_isSiteAdmin()) {
+            return true;
+        }
+        return isset($user['User']['id']) &&
+            (int)$user['User']['id'] === (int)$this->Auth->user('id') &&
+            !$this->_authenticatedByKey();
+    }
+
+    /**
+     * @param array $user
+     * @return array
+     */
+    private function __maskExternalAuthKey(array $user)
+    {
+        if (!empty($user['User']['external_auth_key']) && !$this->__mayReadExternalAuthKey($user)) {
+            $user['User']['external_auth_key'] = '*****';
+        }
+        return $user;
+    }
+
+    /**
+     * A masked key posted back, or the form's empty field for a masked key, keeps the stored one.
+     *
+     * @param array $data
+     * @param bool $mayRead
+     * @return array
+     */
+    private function __keepUnchangedExternalAuthKey(array $data, $mayRead)
+    {
+        $key = $data['User']['external_auth_key'] ?? null;
+        if ($key === '*****' || ($key === '' && !$mayRead && !$this->_isRest())) {
+            unset($data['User']['external_auth_key']);
+        }
+        return $data;
     }
 
     public function request_API()
@@ -249,20 +287,32 @@ class UsersController extends AppController
                     }
                 }
             }
-            if (!$abortPost && (!$this->_isRest() || empty($this->request->header('Authorization')))) {
+            if (!$abortPost && !$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     if (!empty($this->request->data['User']['current_password'])) {
                         $hashed = $this->User->verifyPassword($this->Auth->user('id'), $this->request->data['User']['current_password']);
                         if (!$hashed) {
                             $abortPost = true;
-                            $this->Flash->error('Invalid password. Please enter your current password to continue.');
+                            $message = __('Invalid password. Please enter your current password to continue.');
+                            $this->Flash->error($message);
                         }
                         unset($this->request->data['User']['current_password']);
                     } else {
                         $abortPost = true;
-                        $this->Flash->info('Please enter your current password to continue.');
+                        $message = __('Please enter your current password to continue.');
+                        $this->Flash->info($message);
                     }
                 }
+            }
+            if (
+                !$abortPost &&
+                $this->__readOnlyKeyChangesRecovery(
+                    $currentUser['User'],
+                    (array)$this->request->data['User']
+                )
+            ) {
+                $abortPost = true;
+                $message = __('A read-only API key cannot change the e-mail address or the encryption keys of its user.');
             }
             if (!$abortPost) {
                 // What fields should be saved (allowed to be saved)
@@ -332,7 +382,7 @@ class UsersController extends AppController
         $this->set('canChangeLogin', $this->__canChangeLogin());
         $this->set('canFetchPgpKey', $this->__canFetchPgpKey());
         // Body-only render for the Overmind edit modal (opened via openModal).
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -354,7 +404,7 @@ class UsersController extends AppController
                     $this->Flash->error($message);
                 }
                 unset($this->request->data['User']['current_password']);
-            } else if (!$this->_isRest()) {
+            } else if (!$this->_authenticatedByKey()) {
                 $message = __('Please enter your current password to continue.');
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Users', $source, false, $message, $this->response->type());
@@ -437,14 +487,14 @@ class UsersController extends AppController
 
     public function admin_index()
     {
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->User->virtualFields['org_ci'] = 'UPPER(Organisation.name)';
         $urlParams = "";
         $passedArgsArray = array();
         $booleanFields = array('autoalert', 'contactalert', 'termsaccepted', 'disabled');
-        $textFields = array('role', 'email', 'all', 'authkey');
+        $textFields = array('role', 'email', 'all');
         // org admins can't see users of other orgs
         if ($this->_isSiteAdmin()) {
             $textFields[] = 'org';
@@ -546,7 +596,6 @@ class UsersController extends AppController
                     'server_id',
                     'email',
                     'autoalert',
-                    'authkey',
                     'invited_by',
                     'gpgkey',
                     'certif_public',
@@ -573,20 +622,8 @@ class UsersController extends AppController
                     'Server' => ['id', 'name'],
                 )
             ));
-            if (!$this->_isSiteAdmin()) {
-                foreach ($users as $key => $value) {
-                    if ($value['Role']['perm_site_admin']) {
-                        $users[$key]['User']['authkey'] = __('Redacted');
-                    }
-                }
-            }
             foreach ($users as $key => $user) {
                 unset($users[$key]['User']['totp']);
-                if (!empty(Configure::read('Security.advanced_authkeys'))) { // There is no point to show that authkey since it doesn't work when this setting is active
-                    unset($users[$key]['User']['authkey']);
-                } else if (!$this->_isSiteAdmin() && !empty($user['Role']['perm_admin']) && $user['User']['id'] != $this->Auth->user('id')) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                }
             }
             $users = $this->User->attachIsUserMonitored($users);
             return $this->RestResponse->viewData($users, $this->response->type());
@@ -597,23 +634,21 @@ class UsersController extends AppController
         $this->set('urlparams', $urlParams);
         $this->set('passedArgsArray', $passedArgsArray);
         $this->set('periodic_notifications', $this->User::PERIODIC_NOTIFICATIONS);
-        if ($this->theme === 'Overmind') {
-            // Option lists for the index filter bar
-            $roles = $this->User->Role->find('list', array(
+        // Option lists for the index filter bar
+        $roles = $this->User->Role->find('list', array(
+            'recursive' => -1,
+            'fields' => array('Role.id', 'Role.name'),
+            'order' => array('LOWER(Role.name) ASC')
+        ));
+        $this->set('roleOptions', array('' => __('Any role')) + $roles);
+        if ($this->_isSiteAdmin()) {
+            $orgs = $this->User->Organisation->find('list', array(
+                'conditions' => array('local' => 1),
                 'recursive' => -1,
-                'fields' => array('Role.id', 'Role.name'),
-                'order' => array('LOWER(Role.name) ASC')
+                'fields' => array('Organisation.id', 'Organisation.name'),
+                'order' => array('LOWER(Organisation.name) ASC')
             ));
-            $this->set('roleOptions', array('' => __('Any role')) + $roles);
-            if ($this->_isSiteAdmin()) {
-                $orgs = $this->User->Organisation->find('list', array(
-                    'conditions' => array('local' => 1),
-                    'recursive' => -1,
-                    'fields' => array('Organisation.id', 'Organisation.name'),
-                    'order' => array('LOWER(Organisation.name) ASC')
-                ));
-                $this->set('orgOptions', array('' => __('Any organisation')) + $orgs);
-            }
+            $this->set('orgOptions', array('' => __('Any organisation')) + $orgs);
         }
         if ($this->_isSiteAdmin()) {
             $users = $this->paginate();
@@ -621,13 +656,6 @@ class UsersController extends AppController
         } else {
             $this->paginate['conditions']['AND'][] = ['User.org_id' => $this->Auth->user('org_id')];
             $users = $this->paginate();
-            foreach ($users as $key => $value) {
-                if ($value['Role']['perm_site_admin']) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                } else if (!empty($value['Role']['perm_admin']) && $value['User']['id'] != $this->Auth->user('id')) {
-                    $users[$key]['User']['authkey'] = __('Redacted');
-                }
-            }
         }
         $this->set('users', $users);
     }
@@ -637,9 +665,6 @@ class UsersController extends AppController
         $passedArgsArray = array();
         $booleanFields = array('autoalert', 'contactalert', 'termsaccepted', 'disabled', 'inactive');
         $textFields = array('role', 'email');
-        if (empty(Configure::read('Security.advanced_authkeys'))) {
-            $textFields[] = 'authkey';
-        }
         $showOrg = 0;
         // org admins can't see users of other orgs
         if ($this->_isSiteAdmin()) {
@@ -724,16 +749,10 @@ class UsersController extends AppController
             $user['User']['fingerprint'] = !empty($pgpDetails[4]) ? $pgpDetails[4] : 'N/A';
         }
         $user['User']['orgAdmins'] = $this->User->getOrgAdminsForOrg($user['User']['org_id'], $user['User']['id']);
-        if (empty($this->Auth->user('Role')['perm_site_admin']) && !(empty($user['Role']['perm_site_admin']))) {
-            $user['User']['authkey'] = __('Redacted');
-        }
-        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-            unset($user['User']['authkey']);
-        }
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($this->__massageUserObject($user), $this->response->type());
         }
-        $this->set('user', $user);
+        $this->set('user', $this->__maskExternalAuthKey($user));
 
         if (!empty($user['User']['invited_by'])) {
             $invitedBy = $this->User->find('first', [
@@ -753,7 +772,7 @@ class UsersController extends AppController
 
     public function admin_add()
     {
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             // Body-only fragment for the Overmind "Add user" modal.
             $this->layout = false;
         }
@@ -883,12 +902,10 @@ class UsersController extends AppController
                     if ($this->_isRest()) {
                         return $this->RestResponse->saveFailResponse('Users', 'admin_add', false, array('Invalid organisation'), $this->response->type());
                     } else {
-                        // reset auth key for a new user
-                        $this->set('authkey', $this->newkey);
                         $this->Flash->error(__('The user could not be saved. Invalid organisation.'));
                     }
                 } else {
-                    $fieldList = array('password', 'email', 'external_auth_required', 'external_auth_key', 'enable_password', 'confirm_password', 'org_id', 'role_id', 'authkey', 'nids_sid', 'server_id', 'gpgkey', 'certif_public', 'autoalert', 'contactalert', 'disabled', 'invited_by', 'change_pw', 'termsaccepted', 'newsread', 'date_created', 'date_modified', 'last_pw_change');
+                    $fieldList = array('password', 'email', 'external_auth_required', 'external_auth_key', 'enable_password', 'confirm_password', 'org_id', 'role_id', 'nids_sid', 'server_id', 'gpgkey', 'certif_public', 'autoalert', 'contactalert', 'disabled', 'invited_by', 'change_pw', 'termsaccepted', 'newsread', 'date_created', 'date_modified', 'last_pw_change');
                     if ($this->User->save($this->request->data, true, $fieldList)) {
                         $notification_message = '';
                         if (!empty($this->request->data['User']['notify'])) {
@@ -901,7 +918,7 @@ class UsersController extends AppController
                                 $notification_message .= ' ' . __('User notification of new credentials could not be sent.');
                             }
                         }
-                        if (!empty(Configure::read('Security.advanced_authkeys')) && $this->_isRest()) {
+                        if ($this->_isRest()) {
                             $this->loadModel('AuthKey');
                             $newKey = $this->AuthKey->createnewkey($this->User->id);
                         }
@@ -911,11 +928,10 @@ class UsersController extends AppController
                                     'recursive' => -1
                             ));
                             $user['User']['password'] = '******';
-                            if (!empty(Configure::read('Security.advanced_authkeys'))) {
-                                $user['User']['authkey'] = $newKey;
-                            }
+                            $user['User']['authkey'] = $newKey;
+                            $user = $this->__maskExternalAuthKey($user);
                             return $this->RestResponse->viewData($user, $this->response->type());
-                        } elseif ($this->request->is('ajax') && $this->theme === 'Overmind') {
+                        } elseif ($this->request->is('ajax')) {
                             // Overmind add modal: signal success so the JS closes the
                             // modal and navigates, instead of a redirect the fetch would follow.
                             // Queue the flash now — it renders when the JS lands on the index.
@@ -933,17 +949,11 @@ class UsersController extends AppController
                         if ($this->_isRest()) {
                             return $this->RestResponse->saveFailResponse('Users', 'admin_add', false, $this->User->validationErrors, $this->response->type());
                         } else {
-                            // reset auth key for a new user
-                            $this->set('authkey', $this->newkey);
                             $this->Flash->error(__('The user could not be saved. Please, try again.'));
                         }
                     }
                 }
             }
-        }
-        if (!$this->_isRest()) {
-            $this->newkey = $this->User->generateAuthKey();
-            $this->set('authkey', $this->newkey);
         }
         if ($this->_isRest()) {
             return $this->RestResponse->describe('Users', 'admin_add', false, $this->response->type());
@@ -1025,12 +1035,14 @@ class UsersController extends AppController
         $roles = $this->User->Role->find('list', $params);
         $syncRoles = $this->User->Role->find('list', array('conditions' => array('perm_sync' => 1), 'recursive' => -1));
         $this->set('currentId', $id);
+        $mayReadExternalAuthKey = $this->__mayReadExternalAuthKey($userToEdit);
+        $this->set('externalAuthKeyMasked', !$mayReadExternalAuthKey && !empty($userToEdit['User']['external_auth_key']));
         if ($this->request->is('post') || $this->request->is('put')) {
             if (!isset($this->request->data['User'])) {
                 $this->request->data = array('User' => $this->request->data);
             }
             $abortPost = false;
-            $isOvermindAjax = !$this->_isRest() && $this->request->is('ajax') && $this->theme === 'Overmind';
+            $isOvermindAjax = !$this->_isRest() && $this->request->is('ajax');
             $jsonResponse = function (array $payload) {
                 return new CakeResponse(array(
                     'body' => json_encode($payload),
@@ -1038,7 +1050,7 @@ class UsersController extends AppController
                     'type' => 'json',
                 ));
             };
-            if (!$this->_isRest() || empty($this->request->header('Authorization'))) {
+            if (!$this->_authenticatedByKey()) {
                 if (Configure::read('Security.require_password_confirmation')) {
                     $currentPasswordError = false;
                     if (!empty($this->request->data['User']['current_password'])) {
@@ -1064,6 +1076,9 @@ class UsersController extends AppController
                             'errors' => array('current_password' => $currentPasswordError),
                         ));
                     }
+                    if ($abortPost && $this->_isRest()) {
+                        return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('current_password' => $currentPasswordError), $this->response->type());
+                    }
                 }
             }
             if (!$this->_isSiteAdmin() && !$abortPost) {
@@ -1073,11 +1088,12 @@ class UsersController extends AppController
                 ));
                 if (!empty($organisation['Organisation']['restricted_to_domain'])) {
                     $abortPost = true;
+                    $email = (string)($this->request->data['User']['email'] ?? $userToEdit['User']['email']);
                     foreach ($organisation['Organisation']['restricted_to_domain'] as $restriction) {
                         if (
-                            strlen($this->request->data['User']['email']) > strlen($restriction) &&
-                            substr($this->request->data['User']['email'], (-1 * strlen($restriction))) === $restriction &&
-                            in_array($this->request->data['User']['email'][strlen($this->request->data['User']['email']) - strlen($restriction) -1], array('@', '.'))
+                            strlen($email) > strlen($restriction) &&
+                            substr($email, (-1 * strlen($restriction))) === $restriction &&
+                            in_array($email[strlen($email) - strlen($restriction) -1], array('@', '.'))
                         ) {
                             $abortPost = false;
                         }
@@ -1090,12 +1106,16 @@ class UsersController extends AppController
                                 'errors' => array('email' => $domainError),
                             ));
                         }
+                        if ($this->_isRest()) {
+                            return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('email' => $domainError), $this->response->type());
+                        }
                         $this->Flash->error($domainError);
                     }
                 }
             }
             if (!$abortPost) {
                 $this->request->data['User']['id'] = $id;
+                $this->request->data = $this->__keepUnchangedExternalAuthKey($this->request->data, $mayReadExternalAuthKey);
                 if (!isset($this->request->data['User']['email'])) {
                     $this->request->data['User']['email'] = $userToEdit['User']['email'];
                 }
@@ -1212,19 +1232,14 @@ class UsersController extends AppController
                         if (!empty($user['User']['totp'])) {
                             $user['User']['totp'] = '******';
                         }
-                        if (!empty(Configure::read('Security.advanced_authkeys'))) {
-                            unset($user['User']['authkey']);
-                        }
+                        $user = $this->__maskExternalAuthKey($user);
                         return $this->RestResponse->viewData($user, $this->response->type());
                     } elseif ($isOvermindAjax) {
                         $this->Flash->success(__('The user has been saved'));
                         return $jsonResponse(array('success' => true, 'message' => __('The user has been saved')));
                     } else {
                         $this->Flash->success(__('The user has been saved'));
-                        if ($this->theme === 'Overmind') {
-                            $this->redirect(array('action' => 'view', $this->User->id));
-                        }
-                        $this->redirect(array('action' => 'index'));
+                        $this->redirect(array('action' => 'view', $this->User->id));
                     }
                 } else {
                     if ($this->_isRest()) {
@@ -1248,7 +1263,10 @@ class UsersController extends AppController
                 $this->redirect(array('controller' => 'users', 'action' => 'index', 'admin' => true));
             }
             $this->request->data = $userToEdit;
-            if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+            if (!$mayReadExternalAuthKey) {
+                $this->request->data['User']['external_auth_key'] = '';
+            }
+            if ($this->request->is('ajax')) {
                 // Body-only fragment for the Overmind "Edit user" modal.
                 $this->layout = false;
             }
@@ -1310,7 +1328,7 @@ class UsersController extends AppController
             $this->Flash->error(__('User was not deleted'));
             $this->redirect(array('action' => 'index'));
         } else {
-            if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+            if ($this->request->is('ajax') && !$this->_isRest()) {
                 $user = $this->User->find('first', array(
                     'conditions' => $this->__adminFetchConditions($id),
                     'recursive' => -1,
@@ -1385,6 +1403,12 @@ class UsersController extends AppController
         $oldHash = false;
         if (!$this->request->is(['get'])) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
+            if (
+                isset($this->request->data['User']['email']) &&
+                !$this->Bruteforce->acceptsUsername($this->request->data['User']['email'])
+            ) {
+                throw new BadRequestException(__('Invalid username or password, try again'));
+            }
             if (!empty($this->request->data['User']['email'])) {
                 if ($this->Bruteforce->isBlocklisted($this->request->data['User']['email'])) {
                     $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
@@ -1443,7 +1467,15 @@ class UsersController extends AppController
         $formLoginEnabled = isset($this->Auth->authenticate['Form']);
         $this->set('formLoginEnabled', $formLoginEnabled);
 
-        if ($this->Auth->login()) {
+        // The Apache login identifies the user from the environment on any request, GET included
+        $identified = null;
+        if (isset($this->Auth->authenticate['Apache'])) {
+            $identified = $this->Auth->identify($this->request, $this->response);
+            if ($identified && $this->_pluginLoginRequiresOtp($identified)) {
+                return;
+            }
+        }
+        if ($this->Auth->login($identified ?: null)) {
             if ($oldHash) {
                 // Convert old style password hash to blowfish
                 $passwordToSave = $this->request->data['User']['password'];
@@ -1592,6 +1624,9 @@ class UsersController extends AppController
         $user['User']['action'] = 'logout';
         $this->User->save($user['User'], true, array('id'));
         $this->Session->write('otp_secret', null);
+        if ($this->Auth->user('id')) {
+            $this->User->revokeSession($this->Session->id());
+        }
         $this->redirect($this->Auth->logout());
     }
 
@@ -1803,7 +1838,7 @@ class UsersController extends AppController
             $encryption = 'SMIME';
         }
         $this->set('encryption', $encryption);
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax')) {
             // Body-only fragment for the Overmind "Send email" modal.
             $this->layout = false;
         }
@@ -1855,19 +1890,13 @@ class UsersController extends AppController
 
     public function admin_email($isPreview=false)
     {
-        // An org admin must not be able to target a site admin (e.g. to reset
-        // their password) even one within their own organisation, so exclude
-        // site admin roles from every recipient query below.
-        $siteAdminRoleIds = $this->_isSiteAdmin() ? array() : $this->User->getSiteAdminRoleIds();
-        $conditionsAllowedOrgs = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditionsAllowedOrgs = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditionsAllowedOrgs['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
-        $conditionsAllowedOrgs['User.disabled'] = 0;
-        $temp = $this->User->find('all', array('recursive' => -1, 'fields' => array('id', 'email', 'Organisation.name'), 'order' => array('email ASC'), 'conditions' => $conditionsAllowedOrgs, 'contain' => array('Organisation')));
+        $temp = $this->User->find('all', array(
+            'recursive' => -1,
+            'fields' => array('id', 'email', 'Organisation.name'),
+            'order' => array('email ASC'),
+            'conditions' => $this->__emailRecipientScope(),
+            'contain' => array('Organisation'),
+        ));
         $emails = array();
         $orgName = array();
         // save all the emails of the users and set it for the dropdown list in the form
@@ -1876,42 +1905,28 @@ class UsersController extends AppController
             $orgName[$user['Organisation']['id']] = $user['Organisation']['name'];
         }
 
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
         }
 
         $isPostOrPut = $this->request->is('post') || $this->request->is('put');
-        $conditions = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditions = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditions['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
 
         // harvest parameters
         if ($isPostOrPut) {
-            $recipient = $this->request->data['User']['recipient'];
-            $recipientEmailList = $this->request->data['User']['recipientEmailList'];
-            $orgNameList = $this->request->data['User']['orgNameList'];
+            $posted = $this->request->data['User'];
+            $recipient = $posted['recipient'] ?? null;
+            $recipientEmailList = $posted['recipientEmailList'] ?? null;
+            $orgNameList = $posted['orgNameList'] ?? null;
         } else {
             $recipient = isset($this->params['named']['recipient']) ? $this->params['named']['recipient'] : null;
             $recipientEmailList = isset($this->params['named']['recipientEmailList']) ? $this->params['named']['recipientEmailList'] : null;
             $orgNameList = isset($this->params['named']['orgNameList']) ? $this->params['named']['orgNameList'] : null;
         }
-
-        if (!is_null($recipient) && $recipient == 0) {
-            if (is_null($recipientEmailList)) {
-                throw new NotFoundException(__('Recipient email not provided'));
-            }
-            $conditions['id'] = $recipientEmailList;
-        } elseif (!is_null($recipient) && $recipient == 2) {
-            if (is_null($orgNameList)) {
-                throw new NotFoundException(__('Recipient organisation not provided'));
-            }
-            $conditions['org_id'] = $orgNameList;
-        }
-        $conditions['AND'][] = array('User.disabled' => 0);
+        $conditions = $this->__emailRecipientConditions(
+            $recipient,
+            $recipientEmailList,
+            $orgNameList
+        );
 
         // Allow to mimic real form post
         if ($isPreview) {
@@ -1923,12 +1938,9 @@ class UsersController extends AppController
             $users = $this->User->find('all', array('recursive' => -1, 'order' => array('email ASC'), 'conditions' => $conditions));
             // User has filled in his contact form, send out the email.
             if ($isPostOrPut) {
-
-                // Make sure we're sending a mail to an eligible org
-                if (!in_array($orgNameList, array_keys($orgName))) {
-                    throw new NotFoundException(__('Recipient org not provided'));
-                }
-
+                $action = $this->request->data['User']['action'] ?? null;
+                $replacePassword = (is_int($action) || is_string($action)) &&
+                    in_array((string)$action, array('1', '2'), true);
                 $this->request->data['User']['message'] = $this->__replaceEmailVariables($this->request->data['User']['message']);
                 $failures = '';
                 foreach ($users as $user) {
@@ -1937,7 +1949,7 @@ class UsersController extends AppController
                     $body = str_replace('$username', $user['User']['email'], $body);
                     $result = $this->User->sendEmail($user, $body, false, $this->request->data['User']['subject']);
                     // if sending successful and action was a password change, update the user's password.
-                    if ($result && $this->request->data['User']['action'] != '0') {
+                    if ($result && $replacePassword) {
                         $this->User->id = $user['User']['id'];
                         $this->User->saveField('password', $password);
                         $this->User->saveField('change_pw', '1');
@@ -1954,7 +1966,7 @@ class UsersController extends AppController
                 } else {
                     $this->Flash->success(__('E-mails sent.'));
                 }
-                if (!$this->_isRest() && $this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->redirect('/admin/users/index');
                 }
             }
@@ -1989,7 +2001,7 @@ class UsersController extends AppController
             if (isset($this->request->data['User']['firstTime'])) {
                 $firstTime = $this->request->data['User']['firstTime'];
             }
-            if (!$this->_isRest() && $this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 // Redirect back with a flash message instead of the raw JSON
                 $success = $this->User->initiatePasswordReset($user, $firstTime, true);
                 if ($success) {
@@ -2125,6 +2137,9 @@ class UsersController extends AppController
 
     public function hotp()
     {
+        if ($this->_isRest()) {
+            throw new MethodNotAllowedException(__('Paper tokens are only shown in the web interface.'));
+        }
         if (!class_exists('\OTPHP\HOTP')) {
             $this->Flash->error(__("The required PHP libraries to support OTP are not installed. Please contact your administrator to address this."));
             $this->redirect($this->referer());
@@ -2137,7 +2152,18 @@ class UsersController extends AppController
                 'totp', 'email', 'id', 'hotp_counter'
             )
         ));
-        $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+        $hotp = null;
+        if (!empty($user['User']['totp'])) {
+            try {
+                $hotp = \OTPHP\HOTP::create($user['User']['totp'], $user['User']['hotp_counter']);
+            } catch (Exception $e) {
+                $hotp = null;
+            }
+        }
+        if ($hotp === null) {
+            $this->Flash->error(__('Two-factor authentication is not set up for your account.'));
+            $this->redirect(['action' => 'view', 'me']);
+        }
         $hotp_codes = [];
         for ($i=$user['User']['hotp_counter']; $i < $user['User']['hotp_counter']+50 ; $i++) {
             $hotp_codes[$i] = $hotp->at($i);
@@ -2224,7 +2250,7 @@ class UsersController extends AppController
         $this->set('qrcode', $qrcode);
         $this->set('secret', $secret);
         // Body-only render for the Overmind modal (opened via openModal).
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -2378,15 +2404,13 @@ class UsersController extends AppController
             $this->set('pages', $pages);
 
             // Overmind: the page is a frame whose tabs fetch each page as a fragment
-            if ($this->theme === 'Overmind') {
-                if (!$this->request->is('ajax')) {
-                    if (!isset($pages[$page])) {
-                        throw new NotFoundException(__('Invalid page'));
-                    }
-                    return $this->render('statistics');
+            if (!$this->request->is('ajax')) {
+                if (!isset($pages[$page])) {
+                    throw new NotFoundException(__('Invalid page'));
                 }
-                $this->layout = false;
+                return $this->render('statistics');
             }
+            $this->layout = false;
         }
 
         if ($page === 'data') {
@@ -2504,9 +2528,7 @@ class UsersController extends AppController
         $range = '[5, 10, 50, 100]';
         $this->set('range', $range);
         $this->set('activityUrl', $this->baseurl . (Configure::read('MISP.log_new_audit') ? '/audit_logs' : '/logs') . '/returnDates');
-        if ($this->theme === 'Overmind') {
-            $this->set('userStatistics', $this->__userStatistics());
-        }
+        $this->set('userStatistics', $this->__userStatistics());
         $this->render('statistics_data');
     }
 
@@ -2784,7 +2806,7 @@ class UsersController extends AppController
             $this->set('picked_organisation_id', -1);
         }
 
-        if ($this->theme === 'Overmind' && !$this->_isRest()) {
+        if (!$this->_isRest()) {
             return $this->__statisticsGalaxyMatrixUsage($user, $galaxy_id, $params);
         }
 
@@ -3179,10 +3201,16 @@ class UsersController extends AppController
                 'perm_publish',
                 'perm_admin'
             );
+            $fieldError = $this->__registrationFieldError($this->request->data);
+            if ($fieldError !== null) {
+                throw new BadRequestException($fieldError);
+            }
+            $flags = array('custom_perms', 'perm_sync', 'perm_publish', 'perm_admin');
             $requestObject = array();
             foreach ($validKeys as $key) {
                 if (isset($this->request->data[$key])) {
-                    $requestObject[$key] = trim($this->request->data[$key]);
+                    $value = is_string($this->request->data[$key]) ? trim($this->request->data[$key]) : $this->request->data[$key];
+                    $requestObject[$key] = in_array($key, $flags, true) ? !empty($value) : (string)$value;
                 }
             }
             if (!isset($requestObject['message'])) {
@@ -3232,6 +3260,39 @@ class UsersController extends AppController
                 }
             }
         }
+    }
+
+    /**
+     * Self-registration is anonymous: every field it stores is bounded first.
+     *
+     * @param mixed $data
+     * @return string|null Why the request is refused
+     */
+    private function __registrationFieldError($data)
+    {
+        if (!is_array($data)) {
+            return __('Invalid registration request.');
+        }
+        $limits = array('email' => 255, 'org_name' => 255, 'message' => 10000, 'pgp' => 65536);
+        foreach (array('email', 'org_name', 'org_uuid', 'message', 'pgp', 'custom_perms', 'perm_sync', 'perm_publish', 'perm_admin') as $key) {
+            if (isset($data[$key]) && !is_scalar($data[$key])) {
+                return __('Invalid value for %s.', $key);
+            }
+        }
+        foreach ($limits as $key => $limit) {
+            if (!isset($data[$key])) {
+                continue;
+            }
+            $value = trim((string)$data[$key]);
+            $length = $key === 'pgp' ? strlen($value) : mb_strlen($value, 'UTF-8');
+            if ($length > $limit) {
+                return __('The %s field is too long.', $key);
+            }
+        }
+        if (isset($data['org_uuid']) && trim((string)$data['org_uuid']) !== '' && !Validation::uuid(trim((string)$data['org_uuid']))) {
+            return __('Invalid organisation UUID.');
+        }
+        return null;
     }
 
     public function registrations()
@@ -3511,21 +3572,6 @@ class UsersController extends AppController
         }
     }
 
-    public function updateToAdvancedAuthKeys()
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException(__('This endpoint can only be triggered via POST requests.'));
-        }
-        $updated = $this->User->updateToAdvancedAuthKeys();
-        $message = __('The upgrade process is complete, %s authkey(s) generated.', $updated);
-        if ($this->_isRest()) {
-            return $this->RestResponse->saveSuccessResponse('User', 'acceptRegistrations', false, $this->response->type(), $message);
-        } else {
-            $this->Flash->success($message);
-            $this->redirect($this->referer());
-        }
-    }
-
     public function notificationSettings()
     {
         $user = $this->Auth->user();
@@ -3577,6 +3623,30 @@ class UsersController extends AppController
         $this->set('title_for_layout', __('Periodic summary'));
     }
 
+    /**
+     * Read-only keys keep self-management; only the fields that steer a
+     * password reset (the address and the keys it is encrypted with) are refused.
+     */
+    private function __readOnlyKeyChangesRecovery(array $stored, array $requested)
+    {
+        if (empty($this->Auth->user('authkey_read_only'))) {
+            return false;
+        }
+        foreach (['email', 'gpgkey', 'certif_public'] as $field) {
+            if (!array_key_exists($field, $requested)) {
+                continue;
+            }
+            $value = $requested[$field];
+            if (!is_scalar($value) && $value !== null) {
+                return true;
+            }
+            if ((string)$value !== (string)($stored[$field] ?? '')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private function __canChangePassword()
     {
         return $this->_isSiteAdmin() || $this->ACL->canUserAccess($this->Auth->user(), 'users', 'change_pw');
@@ -3595,6 +3665,94 @@ class UsersController extends AppController
         return empty(Configure::read('Security.auth')) &&
             !Configure::read('ApacheSecureAuth.apacheEnv') &&
             !Configure::read('Plugin.CustomAuth_enable');
+    }
+
+    /**
+     * The users the current admin may contact: enabled users, for an org admin
+     * only those of their own organisation and never a site admin (an org
+     * admin could otherwise reset a site admin's password).
+     * @return array
+     */
+    private function __emailRecipientScope()
+    {
+        $scope = array('User.disabled' => 0);
+        if (!$this->_isSiteAdmin()) {
+            $scope['User.org_id'] = $this->Auth->user('org_id');
+            $siteAdminRoleIds = $this->User->getSiteAdminRoleIds();
+            if (!empty($siteAdminRoleIds)) {
+                $scope['NOT'] = array('User.role_id' => $siteAdminRoleIds);
+            }
+        }
+        return $scope;
+    }
+
+    /**
+     * Recipient query of admin_email() for the requested mode: 0 the listed
+     * users, 1 (default) everyone in scope, 2 the listed organisations.
+     * @param mixed $recipient
+     * @param mixed $emailList User ids
+     * @param mixed $orgList Organisation ids
+     * @return array
+     * @throws NotFoundException
+     */
+    private function __emailRecipientConditions(
+        $recipient,
+        $emailList,
+        $orgList
+    ) {
+        if ($recipient === null) {
+            $recipient = '1';
+        }
+        if (!is_int($recipient) && !is_string($recipient)) {
+            throw new NotFoundException(__('Invalid recipient.'));
+        }
+        // The scope stays the first AND term: the mode can only narrow it.
+        $conditions = array('AND' => array($this->__emailRecipientScope()));
+        switch ((string)$recipient) {
+            case '0':
+                $userIds = $this->__emailRecipientIds($emailList);
+                if ($userIds === false) {
+                    throw new NotFoundException(__('Invalid recipient user.'));
+                }
+                $conditions['AND'][] = array('User.id' => $userIds);
+                break;
+            case '1':
+                break;
+            case '2':
+                $orgIds = $this->__emailRecipientIds($orgList);
+                $ownOrg = array((int)$this->Auth->user('org_id'));
+                if (
+                    $orgIds === false ||
+                    (!$this->_isSiteAdmin() && array_diff($orgIds, $ownOrg))
+                ) {
+                    throw new NotFoundException(
+                        __('Invalid recipient organisation.')
+                    );
+                }
+                $conditions['AND'][] = array('User.org_id' => $orgIds);
+                break;
+            default:
+                throw new NotFoundException(__('Invalid recipient.'));
+        }
+        return $conditions;
+    }
+
+    /**
+     * @param mixed $ids An id or a list of ids
+     * @return int[]|false False unless every id is an integer or digits
+     */
+    private function __emailRecipientIds($ids)
+    {
+        $ids = is_array($ids) ? $ids : array($ids);
+        if (empty($ids)) {
+            return false;
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                return false;
+            }
+        }
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /**
@@ -3663,10 +3821,9 @@ class UsersController extends AppController
             $userIds = [__('Every user') => 'all'];
         }
         if ($this->request->is('post')) {
-            $redis = RedisTool::init();
             $killBefore = time();
             foreach ($userIds as $userId) {
-                $redis->set('misp:session_destroy:' . $userId, $killBefore);
+                $this->User->setSessionDestroyCutoff($userId, $killBefore);
             }
             $message = __(
                 'Session destruction cutoff set to the current timestamp for the given selection (%s). Session(s) will be destroyed on the next user interaction.',
@@ -3679,7 +3836,7 @@ class UsersController extends AppController
             $this->redirect($this->referer());
         }
 
-        if ($this->request->is('ajax') && $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') && !$this->_isRest()) {
             $this->layout = false;
             $this->set('targetLabel', implode(', ', array_keys($userIds)));
             $this->set('userId', $id);

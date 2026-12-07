@@ -11,22 +11,8 @@ class JsonTool
      */
     public static function encode($value, $prettyPrint = false, $appendNewLine = false, $invalidUtf8Substitute = false)
     {
-        if (function_exists('simdjson_encode')) {
-            // Use faster version of json_encode from simdjson PHP extension if this extension is installed
-            $flags = $prettyPrint ? SIMDJSON_PRETTY_PRINT : 0;
-            if ($appendNewLine) {
-                $flags |= SIMDJSON_APPEND_NEWLINE;
-            }
-            if ($invalidUtf8Substitute) {
-                $flags |= SIMDJSON_INVALID_UTF8_SUBSTITUTE;
-            }
-            try {
-                return simdjson_encode($value, $flags);
-            } catch (SimdJsonException $e) {
-                throw new JsonException($e->getMessage(), $e->getCode(), $e);
-            }
-        }
-
+        // Not simdjson_encode(): simdjson_plus 1.0.0 writes past its buffer for
+        // some doubles, and input decoded from a request reaches this.
         $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
         if ($prettyPrint) {
             $flags |= JSON_PRETTY_PRINT;
@@ -51,13 +37,10 @@ class JsonTool
 
     /**
      * @param string $value
-     * @return SimdJsonBase64Encode|string
+     * @return string
      */
     public static function base64Encode(string $value)
     {
-        if (class_exists('SimdJsonBase64Encode')) {
-            return new SimdJsonBase64Encode($value);
-        }
         return base64_encode($value);
     }
 
@@ -72,16 +55,11 @@ class JsonTool
     public static function encodeBigArray(array $list)
     {
         $output = new TmpFileTool();
-
-        if (function_exists('simdjson_encode_to_stream')) {
-            simdjson_encode_to_stream($list, $output->resource());
-        } else {
-            $output->write('[');
-            foreach ($list as $item) {
-                $output->writeWithSeparator(JsonTool::encode($item), ',');
-            }
-            $output->write(']');
+        $output->write('[');
+        foreach ($list as $item) {
+            $output->writeWithSeparator(JsonTool::encode($item), ',');
         }
+        $output->write(']');
 
         return $output;
     }
@@ -95,8 +73,7 @@ class JsonTool
      */
     public static function decode($value, $associative = true)
     {
-        if (function_exists('simdjson_decode')) {
-            // Use faster version of json_decode from simdjson PHP extension if this extension is installed
+        if (self::peclSimdjson()) {
             try {
                 return simdjson_decode($value, $associative);
             } catch (SimdJsonException $e) {
@@ -127,7 +104,7 @@ class JsonTool
      */
     public static function isValid($value)
     {
-        if (function_exists('simdjson_is_valid')) {
+        if (self::peclSimdjson()) {
             return simdjson_is_valid($value);
         }
 
@@ -150,7 +127,7 @@ class JsonTool
      */
     public static function escapeNonUnicode($string)
     {
-        if ((function_exists('simdjson_is_valid_utf8') && simdjson_is_valid_utf8($string)) || mb_check_encoding($string, 'UTF-8')) {
+        if (mb_check_encoding($string, 'UTF-8')) {
             return $string; // string is valid unicode
         }
 
@@ -188,5 +165,16 @@ class JsonTool
                 }
             }
         }
+    }
+
+    /**
+     * PECL simdjson only: the forks that add an encoder (simdjson_plus,
+     * JakubOnderka/simdjson_php) corrupt the heap decoding some objects.
+     * @return bool
+     */
+    private static function peclSimdjson()
+    {
+        return function_exists('simdjson_decode')
+            && !function_exists('simdjson_encode');
     }
 }

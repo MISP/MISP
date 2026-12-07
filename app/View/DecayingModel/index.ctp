@@ -1,184 +1,269 @@
-<div class="templates index">
-    <h2><?php echo __('Decaying Models');?></h2>
-    <div class="pagination">
-        <ul>
-        <?php
-            echo $this->Paginator->prev('&laquo; ' . __('previous'), array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'prev disabled', 'escape' => false, 'disabledTag' => 'span'));
-            echo $this->Paginator->numbers(array('modulus' => 20, 'separator' => '', 'tag' => 'li', 'currentClass' => 'active', 'currentTag' => 'span'));
-            echo $this->Paginator->next(__('next') . ' &raquo;', array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'next disabled', 'escape' => false, 'disabledTag' => 'span'));
-        ?>
-        </ul>
-    </div>
-
 <?php
-    $temp = $passedArgsArray;
-    unset($temp['sort']);
-    unset($temp['direction']);
-    $filter_active = count(array_keys($temp)) > 0;
-    $data = array(
-        'children' => array(
-            array(
-                'children' => array(
-                    array(
-                        'title' => __('All Models'),
-                        'text' => __('All Models'),
-                        'url' => sprintf('%s/%s%s',
-                            $baseurl . '/decayingModel/index',
-                            isset($passedArgsArray['sort']) ? 'sort:' . $passedArgsArray['sort'] . '/' : '',
-                            isset($passedArgsArray['direction']) ? 'direction:' . $passedArgsArray['direction'] . '/' : ''
-                        ),
-                        'class' => 'searchFilterButton',
-                        'active' => !$filter_active
-                    ),
-                    array(
-                        'title' => __('My models only'),
-                        'text' => __('My Models'),
-                        'url' => sprintf('%s/%s%s%s',
-                            $baseurl . '/decayingModel/index',
-                            isset($passedArgsArray['sort']) ? 'sort:' . $passedArgsArray['sort'] . '/' : '',
-                            isset($passedArgsArray['direction']) ? 'direction:' . $passedArgsArray['direction'] . '/' : '',
-                            'my_models:' . (!isset($passedArgsArray['my_models']) || !$passedArgsArray['my_models'] ? '1' : '0')
-                        ),
-                        'class' => 'searchFilterButton',
-                        'active' => isset($passedArgsArray['my_models']) && $passedArgsArray['my_models']
-                    ),
-                    array(
-                        'title' => __('Models available to everyone'),
-                        'text' => __('Shared Models'),
-                        'url' => sprintf('%s/%s%s%s',
-                            $baseurl . '/decayingModel/index',
-                            isset($passedArgsArray['sort']) ? 'sort:' . $passedArgsArray['sort'] . '/' : '',
-                            isset($passedArgsArray['direction']) ? 'direction:' . $passedArgsArray['direction'] . '/' : '',
-                            'all_orgs:' . (!isset($passedArgsArray['all_orgs']) || !$passedArgsArray['all_orgs'] ? '1' : '0')
-                        ),
-                        'class' => 'searchFilterButton',
-                        'active' => isset($passedArgsArray['all_orgs']) && $passedArgsArray['all_orgs']
-                    ),
-                    array(
-                        'title' => __('Default models only'),
-                        'text' => __('Default Models'),
-                        'url' => sprintf('%s/%s%s%s',
-                            $baseurl . '/decayingModel/index',
-                            isset($passedArgsArray['sort']) ? 'sort:' . $passedArgsArray['sort'] . '/' : '',
-                            isset($passedArgsArray['direction']) ? 'direction:' . $passedArgsArray['direction'] . '/' : '',
-                            'default_models:' . (!isset($passedArgsArray['default_models']) || !$passedArgsArray['default_models'] ? '1' : '0')
-                        ),
-                        'class' => 'searchFilterButton',
-                        'active' => isset($passedArgsArray['default_models']) && $passedArgsArray['default_models']
-                    ),
-                )
-            )
-        )
-    );
-    echo $this->element('/genericElements/ListTopBar/scaffold', array('data' => $data));
-?>
 
-    <table class="table table-striped table-hover table-condensed">
-    <tr>
-            <th><?php echo $this->Paginator->sort('ID');?></th>
-            <th><?php echo $this->Paginator->sort('org', __('Organization'));?></th>
-            <th><?php echo $this->Paginator->sort('all_orgs', __('Usable to everyone'));?></th>
-            <th><?php echo $this->Paginator->sort('name', __('Name'));?></th>
-            <th><?php echo $this->Paginator->sort('description', __('Description'));?></th>
-            <th>
-                <?php echo __('Parameters'); ?>
-                <a class="useCursorPointer" title="<?php echo __('Pretty print') ?>"><b style="font-size: larger;" onclick="prettyPrintJson();">{ }</b></a>
+$headerTitle = __('Decaying Models');
+$headerDescription = __('Scoring models that let indicators lose relevance over time. Tune, assign and share them across your organisation.');
 
-            </th>
-            <th><?php echo $this->Paginator->sort('formula', __('Formula'));?></th>
-            <th><?php echo __('# Assigned Types') ?></th>
-            <th><?php echo $this->Paginator->sort('version', __('Version'));?></th>
-            <th><?php echo $this->Paginator->sort('enabled', __('Enabled'));?></th>
-            <th class="actions"><?php echo __('Actions');?></th>
-    </tr><?php
-foreach ($decayingModels as $item): ?>
-    <tr>
-        <td class="short"><a href="<?php echo $baseurl."/decayingModel/view/" . h($item['DecayingModel']['id']); ?>"><?php echo h($item['DecayingModel']['id']); ?>&nbsp;</a></td>
-        <td class="short">
-            <?php
-                echo $this->OrgImg->getOrgImg(array('name' => $item['DecayingModel']['org_id'], 'size' => 24));
-            ?>
-            &nbsp;
-        </td>
-        <td><i class="fas fa-<?php echo $item['DecayingModel']['all_orgs'] ? 'check' : 'times';?>"></i></td>
-        <td>
-            <a href="<?php echo $baseurl."/decayingModel/view/" . h($item['DecayingModel']['id']); ?>"><?php echo h($item['DecayingModel']['name']); ?>&nbsp;</a>
-            <?php if ($item['DecayingModel']['default']): ?>
-                <img src="<?php echo $baseurl;?>/img/MISP.png" width="24" height="24" style="padding-bottom:3px;" title="<?php echo __('Default Model from MISP Project'); ?>" />
-            <?php endif; ?>
-        </td>
-        <td><?php echo h($item['DecayingModel']['description']); ?>&nbsp;</td>
-        <?php
-            if (isset($item['DecayingModel']['parameters']['base_score_config']) && empty($item['DecayingModel']['parameters']['base_score_config'])) {
-                $item['DecayingModel']['parameters']['base_score_config'] = new stdClass(); // force output to be {} instead of []
-            }
-        ?>
-        <td data-toggle="json" ondblclick="document.location.href ='<?php echo $baseurl . '/decayingModel/view/' . h($item['DecayingModel']['id']); ?>'"><?php echo h(json_encode($item['DecayingModel']['parameters'])); ?>&nbsp;</td>
-        <td>
-            <?php echo h($item['DecayingModel']['formula']); ?>
-            <?php if (isset($available_formulas[$item['DecayingModel']['formula']]['description'])): ?>
-                <i class="fas fa-question-circle" data-toggle="tooltip" title="<?php echo h($available_formulas[$item['DecayingModel']['formula']]['description']); ?>"></i>
-            <?php else: ?>
-                &nbsp
-            <?php endif; ?>
-        </td>
-        <td><?php echo count($item['DecayingModel']['attribute_types']); ?>&nbsp;</td>
-        <td><?php echo h($item['DecayingModel']['version']); ?>&nbsp;</td>
-        <td><i class="fas fa-<?php echo $item['DecayingModel']['enabled'] ? 'check' : 'times';?>"></i></td>
-        <td class="short action-links">
-            <?php echo $this->Html->link('', array('action' => 'view', $item['DecayingModel']['id']), array('class' => 'icon-list-alt', 'title' => 'View'));?>
-            <?php echo $this->Html->link('', array('action' => 'export', $item['DecayingModel']['id'] . '.json'), array('download' => true, 'class' => 'fa fa-cloud-download-alt', 'title' => __('Download model')));?>
-            <?php if ($me['Role']['perm_admin']): ?>
-                <?php if ($me['Role']['perm_site_admin'] || $item['DecayingModel']['org_id'] == $me['org_id']): ?>
-                    <?php
-                        if (!$item['DecayingModel']['default']) {
-                            echo $this->Form->postLink('', array('action' => 'delete', $item['DecayingModel']['id']), array('class' => 'icon-trash', 'title' => 'Delete'), __('Are you sure you want to delete DecayingModel #' . h($item['DecayingModel']['id']) . '?'));
-                        }
-                    ?>
-                    <?php echo $this->Html->link('', array('action' => 'edit', $item['DecayingModel']['id']), array('class' => 'icon-edit', 'title' => 'Edit'));?>
-                    <?php
-                        if ($item['DecayingModel']['enabled']):
-                            echo $this->Form->postLink('', array('action' => 'disable', $item['DecayingModel']['id']), array('class' => 'fa fa-pause', 'title' => 'Disable model'), __('Are you sure you want to disable DecayingModel #' . h($item['DecayingModel']['id']) . '?'));
-                        else:
-                            echo $this->Form->postLink('', array('action' => 'enable', $item['DecayingModel']['id']), array('class' => 'fa fa-play', 'title' => 'Enable model'), __('Are you sure you want to enable DecayingModel #' . h($item['DecayingModel']['id']) . '?'));
-                        endif;
-                    ?>
-                <?php endif; ?>
-            <?php endif; ?>
-        </td>
-    </tr><?php
-endforeach; ?>
-    </table>
-    <p>
-    <?php
-    echo $this->Paginator->counter(array(
-        'format' => __('Page {:page} of {:pages}, showing {:current} records out of {:count} total, starting on record {:start}, ending on {:end}')
-    ));
-    ?>
-    </p>
-    <div class="pagination">
-        <ul>
-        <?php
-            echo $this->Paginator->prev('&laquo; ' . __('previous'), array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'prev disabled', 'escape' => false, 'disabledTag' => 'span'));
-            echo $this->Paginator->numbers(array('modulus' => 20, 'separator' => '', 'tag' => 'li', 'currentClass' => 'active', 'currentTag' => 'span'));
-            echo $this->Paginator->next(__('next') . ' &raquo;', array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'next disabled', 'escape' => false, 'disabledTag' => 'span'));
-        ?>
-        </ul>
-    </div>
+$canUpdate = $this->Acl->canAccess('decayingModel', 'update');
+$canAdd    = $this->Acl->canAccess('decayingModel', 'add');
+$canImport = $this->Acl->canAccess('decayingModel', 'import');
 
-</div>
+$headerActions = [];
+if ($canUpdate) {
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Force update defaults'),
+        'icon' => 'bolt',
+        'url' => $baseurl . '/decayingModel/update/true',
+        'confirm' => __('Force update will overwrite every default model, discarding local edits made to them. Continue?'),
+    ];
 
-<script>
-$(document).ready(function() {
-    $('[data-toggle="tooltip"]').tooltip();
-});
-function prettyPrintJson() {
-    $('[data-toggle=\"json\"]').each(function() {
-        $(this).attr('data-toggle', '')
-            .html(syntaxHighlightJson($(this).text().trim()));
-    });
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Update defaults'),
+        'icon' => 'rotate',
+        'url' => $baseurl . '/decayingModel/update',
+        'confirm' => __('Update the default decaying models shipped with MISP? Local, non-default models are left untouched.'),
+    ];
 }
-</script>
-<?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'decayingModel', 'menuItem' => 'index'));
-?>
+if ($canImport) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Import'),
+        'icon' => 'file-import',
+        'url' => $baseurl . '/decayingModel/import',
+    ];
+}
+if ($canAdd) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add model'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/decayingModel/add',
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+
+$sortSuffix = '';
+if (!empty($passedArgsArray['sort'])) {
+    $sortSuffix .= '/sort:' . h($passedArgsArray['sort']);
+}
+if (!empty($passedArgsArray['direction'])) {
+    $sortSuffix .= '/direction:' . h($passedArgsArray['direction']);
+}
+$base = $baseurl . '/decayingModel/index';
+$isMy = !empty($passedArgsArray['my_models']);
+$isShared = !empty($passedArgsArray['all_orgs']);
+$isDefault = !empty($passedArgsArray['default_models']);
+$scopeBtn = function ($active) {
+    return $active ? 'btn btn-primary' : 'btn btn-outline-primary';
+};
+
+
+$canEditRow = function ($row) use ($me) {
+    $dm = $row['DecayingModel'];
+    return !empty($me['Role']['perm_site_admin']) || (
+        !empty($me['Role']['perm_decaying']) &&
+        empty($dm['default']) &&
+        $dm['org_id'] == $me['org_id']
+    );
+};
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'DecayingModel.id',
+        'enable_path' => 'DecayingModel.enabled',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'DecayingModel.id',
+        'data_path' => 'DecayingModel.id',
+        'element' => 'id',
+        'url' => $baseurl . '/decayingModel/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'DecayingModel.name',
+        'data_path' => 'DecayingModel.name, DecayingModel.description',
+        'element' => 'name_description',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Organisation'),
+        'sort' => 'DecayingModel.org_id',
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Formula'),
+        'sort' => 'DecayingModel.formula',
+        'data_path' => 'DecayingModel.formula',
+        'element' => 'custom',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+        'function' => function ($row) use ($available_formulas) {
+            $formula = $row['DecayingModel']['formula'];
+            $html = '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">'
+                . h($formula) . '</span>';
+            if (!empty($available_formulas[$formula]['description'])) {
+                $html .= ' <i class="fas fa-circle-question text-muted" title="'
+                    . h($available_formulas[$formula]['description']) . '"></i>';
+            }
+            return $html;
+        },
+    ],
+    [
+        'name' => __('Default'),
+        'sort' => 'DecayingModel.default',
+        'data_path' => 'DecayingModel.default',
+        'element' => 'default',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'DecayingModel.enabled',
+        'data_path' => 'DecayingModel.enabled',
+        'element' => 'enabled',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Version'),
+        'sort' => 'DecayingModel.version',
+        'data_path' => 'DecayingModel.version',
+        'element' => 'version',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('# Assigned Types'),
+        'data_path' => 'DecayingModel.attribute_type_count',
+        'element' => 'count',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'DecayingModel.id',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/decayingModel/view/%id%',
+            ],
+            [
+                'type' => 'navigate',
+                'label' => __('Download JSON'),
+                'icon' => 'cloud-arrow-down',
+                'url' => $baseurl . '/decayingModel/export/%id%.json',
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/decayingModel/edit/%id%',
+                'requirement' => $canEditRow,
+            ],
+            [
+                'type' => 'postLink',
+                'label' => __('Enable'),
+                'icon' => 'play',
+                'url' => $baseurl . '/decayingModel/enable/%id%',
+                'requirement' => function ($row) use ($canEditRow) {
+                    return $canEditRow($row) && empty($row['DecayingModel']['enabled']);
+                },
+            ],
+            [
+                'type' => 'postLink',
+                'label' => __('Disable'),
+                'icon' => 'pause',
+                'url' => $baseurl . '/decayingModel/disable/%id%',
+                'requirement' => function ($row) use ($canEditRow) {
+                    return $canEditRow($row) && !empty($row['DecayingModel']['enabled']);
+                },
+            ],
+            [
+                'type' => 'divider',
+                'requirement' => function ($row) use ($canEditRow) {
+                    return $canEditRow($row) && empty($row['DecayingModel']['default']);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/decayingModel/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'size' => 'md',
+                'requirement' => function ($row) use ($canEditRow) {
+                    return $canEditRow($row) && empty($row['DecayingModel']['default']);
+                },
+            ],
+        ],
+    ],
+];
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $decayingModels,
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => __('Search'),
+                        'placeholder' => __('Search by name'),
+                        'name'        => 'name',
+                        'mode'        => 'quickFilter',
+                    ],
+                    [
+                        'type' => 'button',
+                        'label' => __('My models'),
+                        'icon' => 'fas fa-user',
+                        'class' => $scopeBtn($isMy),
+                        'pressed' => $isMy,
+                        'url' => $base . $sortSuffix . ($isMy ? '' : '/my_models:1'),
+                    ],
+                    [
+                        'type' => 'button',
+                        'label' => __('Shared'),
+                        'icon' => 'fas fa-share-nodes',
+                        'class' => $scopeBtn($isShared),
+                        'pressed' => $isShared,
+                        'url' => $base . $sortSuffix . ($isShared ? '' : '/all_orgs:1'),
+                    ],
+                    [
+                        'type' => 'button',
+                        'label' => __('Default'),
+                        'icon' => 'fas fa-shield-halved',
+                        'class' => $scopeBtn($isDefault),
+                        'pressed' => $isDefault,
+                        'url' => $base . $sortSuffix . ($isDefault ? '' : '/default_models:1'),
+                    ],
+                ],
+                'enable' => true,
+                'delete' => '/deleteSelection',
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'DecayingModel.id',
+            'row_dblclick_url' => $baseurl . '/decayingModel/view/%id%',
+        ],
+    ],
+    'item_url' => '/decayingModel',
+]);

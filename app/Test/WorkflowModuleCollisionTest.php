@@ -56,12 +56,7 @@ if (!class_exists('CakeLog', false)) {
 if (!class_exists('Inflector', false)) {
     require_once __DIR__ . '/../Lib/cakephp/lib/Cake/Utility/Inflector.php';
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 require_once __DIR__ . '/../Model/Workflow.php';
 

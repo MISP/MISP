@@ -7136,7 +7136,6 @@ components:
         - "event_index_hide_columns"
         - "module_api_keys"
         - "periodic_notification_filters"
-        - "ui_theme"
         - "ui_bootstrap_theme"
         - "event_template_user_form_mode"
         - "dashboard_theme"
@@ -7216,7 +7215,7 @@ components:
         autoalert:
           type: boolean
         authkey:
-          description: "API auth key used for the API, only set if MISP setting `Security.advanced_authkeys` is set to `false`."
+          description: "Only in the response to adding a user over the API: the new user's first API key."
           nullable: true
           type: string
           minLength: 40

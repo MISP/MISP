@@ -29,6 +29,7 @@ App::uses('JsonTool', 'Tools');
 App::uses('ColumnLimits', 'Tools');
 App::uses('RedisTool', 'Tools');
 App::uses('BetterCakeEventManager', 'Tools');
+App::uses('AfterCommitTool', 'Tools');
 App::uses('Folder', 'Utility');
 App::uses('MigrationRunner', 'Migration');
 App::uses('MigrationManager', 'Migration');
@@ -1802,6 +1803,13 @@ class AppModel extends Model
     protected function executeTrigger($trigger_id, array $data=[], array &$blockingErrors=[], array $logging=[]): bool
     {
         if ($this->isTriggerCallable($trigger_id)) {
+           if (AfterCommitTool::isDeferring() && $this->Workflow->isNonBlockingTrigger($trigger_id)) {
+               AfterCommitTool::defer(function () use ($trigger_id, $data, $logging) {
+                   $errors = [];
+                   $this->executeTrigger($trigger_id, $data, $errors, $logging);
+               });
+               return true;
+           }
            $success = $this->Workflow->executeWorkflowForTriggerRouter($trigger_id, $data, $blockingErrors, $logging);
            if (!empty($logging) && empty($success)) {
                 $logging['message'] = !empty($logging['message']) ? $logging['message'] : __('Error while executing workflow.');

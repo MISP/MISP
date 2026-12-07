@@ -94,17 +94,6 @@
             );
         }
     }
-    if (!empty($side_panels)) {
-        $side_panels = $this->element(
-            '/genericElements/SidePanels/scaffold',
-            [
-                'side_panels' => $side_panels,
-                'data' => $data
-            ]
-        );
-    } else {
-        $side_panels = '';
-    }
     $appendHtml = '';
     if (!empty($append)) {
         foreach ($append as $appendElement) {
@@ -118,7 +107,7 @@
         __('%s view', Inflector::singularize(Inflector::humanize($this->request->params['controller']))) :
         $title;
     echo sprintf(
-        '<div class="view"><div class="row-fluid"><div class="span8">%s</div><div class="span4">%s</div></div><div id="accordion"></div>%s%s</div>%s',
+        '<div class="view"><div class="row-fluid"><div class="span8">%s</div><div class="span4"></div></div><div id="accordion"></div>%s%s</div>%s',
         sprintf(
             '<div><h2 class="overflow">%s</h2>%s%s<table class="meta_table table table-striped table-condensed">%s</table></div>',
             h($title),
@@ -126,7 +115,6 @@
             empty($description_html) ? '' : sprintf('<p class="description">%s</p>', $description_html),
             $listElements
         ),
-        $side_panels,
         $ajaxLists,
         $appendHtml,
         $ajax ? '' : $this->element('/genericElements/SideMenu/side_menu', $menuData)

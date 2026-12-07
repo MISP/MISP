@@ -39,6 +39,8 @@ class AttributeFilterPanel
             ['name' => 'tags', 'label' => __('Tags'), 'options' => $options['tagOptions'] ?? null, 'group' => $attributes],
             ['name' => 'galaxy', 'label' => __('Galaxy'), 'options' => $options['galaxyOptions'] ?? null, 'group' => $attributes],
             ['name' => 'distribution', 'label' => __('Distribution'), 'options' => $distributions, 'group' => $attributes],
+            // An event's tab has its Object attributes switch instead.
+            ['name' => 'inObject', 'label' => __('In an object'), 'options' => $inEvent ? null : $yesNo, 'icon' => 'misp-icon misp-icon-object misp-simple', 'group' => $attributes],
             ['name' => 'toIDS', 'label' => __('IDS'), 'options' => $yesNo, 'icon' => 'fas fa-shield-halved', 'group' => $signals],
             ['name' => 'correlation', 'label' => __('Related events'), 'options' => $inEvent ? $yesNo : null, 'group' => $signals],
             ['name' => 'feed', 'label' => __('Feed hits'), 'options' => $inEvent ? $yesNo : null, 'group' => $signals],

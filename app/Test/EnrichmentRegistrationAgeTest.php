@@ -14,14 +14,7 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $args = func_get_args();
-        array_shift($args);
-        return $args ? vsprintf($singular, $args) : $singular;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('MispAttribute')) {
     class MispAttribute
     {

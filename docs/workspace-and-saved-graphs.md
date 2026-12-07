@@ -5,10 +5,6 @@ gather the records you read, from any page, into one place, see how they
 connect, keep a picture of it, and turn what you found into an event. This
 guide is for analysts; the last section lists the REST calls behind it.
 
-The workspace is part of the **Overmind** theme. The classic interface keeps
-its **Add to collection** dialog, which adds a record to a collection of your
-organisation but has no workspace.
-
 ## 1. Three terms
 
 | Term | What it is |
@@ -295,7 +291,7 @@ where the table says so).
 | `POST /collections/unpublish/<id or uuid>` | Withdraw it from partners until it is published again | | `perm_modify`, `perm_publish` |
 | `POST /collections/analysis/<id or uuid>` | Say how far the investigation went | `analysis` | `perm_modify` |
 | `GET /collections/shareAlong/<id or uuid>` | What would go along with the collection if it were shared as asked | `distribution`, `sharing_group_id` (for 4) | `perm_modify` |
-| `POST /collections/add`, `POST /collections/edit/<id>`, `POST /collections/delete/<id>` | The classic create, edit and delete | | `perm_modify` |
+| `POST /collections/add`, `POST /collections/edit/<id>`, `POST /collections/delete/<id>` | The plain create, edit and delete | | `perm_modify` |
 
 ### Members
 

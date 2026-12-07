@@ -1,344 +1,410 @@
 <?php
-    echo '<div class="servers index">';
-    echo $this->element('/genericElements/IndexTable/index_table', [
-        'data' => [
-            'title' => __('Servers'),
-            'data' => $servers,
-            'primary_id_path' => 'Server.id',
-            'fields' => [
-                [
-                    'name' => __('ID'),
-                    'sort' => 'Server.id',
-                    'class' => 'short',
-                    'data_path' => 'Server.id',
-                ],
-                [
-                    'name' => __('Name'),
-                    'sort' => 'Server.name',
-                    'class' => 'short',
-                    'data_path' => 'Server.name',
-                ],
-                [
-                    'name' => __('Prio'),
-                    'element' => 'server_prio',
-                ],
-                [
-                    'name' => __('Connection test'),
-                    'element' => 'server_button',
-                    'class' => 'short',
-                    'button' => [
-                        'label' => __('Run'),
-                        'js_action' => 'testConnection',
-                        'js_param_path' => 'Server.id',
-                        'cell_id' => 'connection_test_%s',
-                        'cell_id_param_path' => 'Server.id',
-                        'class' => 'btn btn-primary',
-                        'style' => 'line-height:10px; padding: 4px 4px;',
-                        'title' => __('Test the connection to the remote instance'),
-                        'aria_label' => __('Test the connection to the remote instance'),
-                    ],
-                ],
-                [
-                    'name' => __('Sync user'),
-                    'element' => 'server_button',
-                    'class' => 'short',
-                    'button' => [
-                        'label' => __('View'),
-                        'js_action' => 'getRemoteSyncUser',
-                        'js_param_path' => 'Server.id',
-                        'cell_id' => 'sync_user_test_%s',
-                        'cell_id_param_path' => 'Server.id',
-                        'class' => 'btn btn-primary',
-                        'style' => 'line-height:10px; padding: 4px 4px;',
-                        'title' => __('View the sync user of the remote instance'),
-                        'aria_label' => __('View the sync user of the remote instance'),
-                    ],
-                    'data_html' => '<span role="button" tabindex="0" aria-label="' . __('View the sync user of the remote instance') . '" title="' . __('View the sync user of the remote instance') . '" class="btn btn-primary" style="line-height:10px; padding: 4px 4px;" onClick="getRemoteSyncUser(%s);">' . __('View') . '</span>',
-                ],
-                [
-                    'name' =>  __('Reset API key'),
-                    'element' => 'postlink',
-                    'data_path' => 'Server.id',
-                    'url' => '/servers/resetRemoteAuthKey/%s',
-                    'url_params_data_paths' => 'Server.id',
-                    'decorator' => function ($content) {
-                        $label = __('Remotely reset API key');
-                        $text = __('Reset');
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('');
 
-                        $content = preg_replace(
-                            '/>([^<]*)<\/a>/',
-                            '> ' . $text . '</a>',
-                            $content
-                        );
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
 
-                        $content = preg_replace(
-                            '/<a /',
-                            '<a class="btn btn-primary" ' .
-                            'style="line-height:10px; padding: 4px 4px;" ' .
-                            'title="' . h($label) . '" ' .
-                            'aria-label="' . h($label) . '" ',
-                            $content,
-                            1
-                        );
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
 
-                        return $content;
-                    },
-                ],
-                [
-                    'name' => __('Internal'),
-                    'sort' => 'Server.internal',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.internal'
-                ],
-                [
-                    'name' => __('Push'),
-                    'sort' => 'Server.push',
-                    'element' => 'server_push_pull',
-                    'mode' => 'push',
-                ],
-                [
-                    'name' => __('Pull'),
-                    'sort' => 'Server.pull',
-                    'element' => 'server_push_pull',
-                    'mode' => 'pull',
-                ],
-                [
-                    'name' => __('Push Sightings'),
-                    'sort' => 'Server.push_sightings',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.push_sightings'
-                ],
-                [
-                    'name' => __('Push Clusters'),
-                    'sort' => 'Server.push_galaxy_clusters',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.push_galaxy_clusters'
-                ],
-                [
-                    'name' => __('Pull Clusters'),
-                    'sort' => 'Server.pull_galaxy_clusters',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.pull_galaxy_clusters'
-                ],
-                [
-                    'name' => __('Push Analyst Data'),
-                    'sort' => 'Server.push_analyst_data',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.push_analyst_data'
-                ],
-                [
-                    'name' => __('Pull Analyst Data'),
-                    'sort' => 'Server.pull_analyst_data',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.pull_analyst_data'
-                ],
-                [
-                    'name' => __('Push Collections'),
-                    'sort' => 'Server.push_collections',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.push_collections'
-                ],
-                [
-                    'name' => __('Pull Collections'),
-                    'sort' => 'Server.pull_collections',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.pull_collections'
-                ],
-                [
-                    'name' => __('Cache'),
-                    'sort' => 'Server.caching_enabled',
-                    'element' => 'cache_status',
-                    'data_path' => 'Server.caching_enabled'
-                ],
-                [
-                    'name' => __('Unpublish Event'),
-                    'sort' => 'Server.unpublish_event',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.unpublish_event'
-                ],
-                [
-                    'name' => __('Publish Without Email'),
-                    'sort' => 'Server.publish_without_email',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.publish_without_email'
-                ],
-                [
-                    'name' => __('URL'),
-                    'sort' => 'Server.url',
-                    'data_path' => 'Server.url',
-                ],
-                [
-                    'name' => __('Remote Organisation'),
-                    'element' => 'simple_link',
-                    'data_path' => 'RemoteOrg.name',
-                    'link_title_path' => 'RemoteOrg.name',
-                    'url' => function (array $row) {
-                        return '/organisations/view/' . $row['RemoteOrg']['id'];
-                    }
-                ],
-                [
-                    'name' => __('Cert File'),
-                    'sort' => 'Server.cert_file',
-                    'class' => 'short',
-                    'data_path' => 'Server.cert_file',
-                ],
-                [
-                    'name' => __('Client Cert File'),
-                    'sort' => 'Server.client_cert_file',
-                    'class' => 'short',
-                    'data_path' => 'Server.client_cert_file',
-                ],
-                [
-                    'name' => __('Self Signed'),
-                    'sort' => 'Server.self_signed',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.self_signed'
-                ],
-                [
-                    'name' => __('Skip Proxy'),
-                    'sort' => 'Server.skip_proxy',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'Server.skip_proxy'
-                ],
-                [
-                    'name' => __('Organisation'),
-                    'sort' => 'Organisation.name',
-                    'element' => 'simple_link',
-                    'data_path' => 'Organisation.name',
-                    'link_title_path' => 'Organisation.name',
-                    'url' => function (array $row) {
-                        return '/organisations/view/' . $row['Organisation']['id'];
-                    }
-                ],
-                [
-                    'name' => __('Bound Sync Users'),
-                    'sort' => 'BoundUsers.email',
-                    'class' => 'short',
-                    'data_path' => 'BoundUsers',
-                ],
+if ($isSiteAdmin) {
+    $headerActions[] = [
+        'type' => 'navigate',
+        'label' => __('Server overlap analysis matrix'),
+        'icon' => 'table-cells',
+        'url' => $baseurl . '/servers/compareServers'
+    ];
+}
+
+if ($this->Acl->canAccess('servers', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add Server'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/servers/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Server.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'Server.id',
+        'data_path' => 'Server.id',
+        'element' => 'id',
+        'url' => $baseurl . '/servers/previewIndex/%id%',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'Server.name',
+        'data_path' => 'Server',
+        'element' => 'server_name',
+        'display_in' => ['table']
+    ],
+    // [
+    //     'name' => __('Prio'),
+    //     'sort' => 'Server.priority',
+    //     'data_path' => 'Server.id',
+    //     'element' => 'server_prio',
+    //     'display_in' => ['table']
+    // ],
+    [
+        'name' => __('Connection test'),
+        'element' => 'server_action_button',
+        'button' => [
+            'label' => __('Run'),
+            'js_action' => 'testConnection',
+            'js_param_path' => 'Server.id',
+            'cell_id' => 'connection_test_%s',
+            'cell_id_param_path' => 'Server.id',
+            'result_id' => 'connection_test_result_%s',
+            'title' => __('Test remote instance connection')
+        ],
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Sync user'),
+        'element' => 'server_action_button',
+        'button' => [
+            'label' => __('View'),
+            'js_action' => 'getRemoteSyncUser',
+            'js_param_path' => 'Server.id',
+            'cell_id' => 'sync_user_test_%s',
+            'cell_id_param_path' => 'Server.id',
+            'result_id' => 'sync_user_test_result_%s',
+            'title' => __('View remote sync user')
+        ],
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Internal'),
+        'sort' => 'Server.internal',
+        'data_path' => 'Server.internal',
+        'element' => 'server_boolean',
+        'true' => __('Internal'),
+        'false' => __('Not internal'),
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Push rules'),
+        'sort' => 'Server.push',
+        'element' => 'server_push_pull',
+        'mode' => 'push',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Pull rules'),
+        'sort' => 'Server.pull',
+        'element' => 'server_push_pull',
+        'mode' => 'pull',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Sightings'),
+        'sort' => 'Server.push_sightings',
+        'data_path' => 'Server.push_sightings',
+        'element' => 'server_boolean',
+        'true' => __('Enabled'),
+        'false' => __('Disabled'),
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Clusters'),
+        'sort' => 'Server.push_galaxy_clusters',
+        'data_path' => 'Server.push_galaxy_clusters',
+        'element' => 'server_boolean',
+        'true' => __('Enabled'),
+        'false' => __('Disabled'),
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Analyst data'),
+        'sort' => 'Server.push_analyst_data',
+        'data_path' => 'Server.push_analyst_data',
+        'element' => 'server_boolean',
+        'true' => __('Enabled'),
+        'false' => __('Disabled'),
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Collections'),
+        'sort' => 'Server.push_collections',
+        'data_path' => 'Server.push_collections',
+        'element' => 'server_boolean',
+        'true' => __('Enabled'),
+        'false' => __('Disabled'),
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Cache'),
+        'sort' => 'Server.caching_enabled',
+        'data_path' => 'Server',
+        'element' => 'server_cache_status',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Organisations'),
+        'data_path' => '',
+        'element' => 'server_organisations',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Options'),
+        'data_path' => 'Server',
+        'element' => 'server_options',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Cert files'),
+        'data_path' => 'Server',
+        'element' => 'server_cert_files',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Bound sync users'),
+        'data_path' => 'BoundUsers',
+        'element' => 'server_bound_users',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Server.id',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('Explore server'),
+                'icon' => 'compass',
+                'url' => $baseurl . '/servers/previewIndex/%id%',
             ],
-            'actions' => [
-                [
-                    'url' => $baseurl . '/servers/previewIndex',
-                    'url_params_data_paths' => [
-                        'Server.id'
-                    ],
-                    'icon' => 'search',
-                    'title' => __('Explore')
-                ],
-                [
-                    'url' => $baseurl . '/servers/pull/%s/update',
-                    'url_replace' => ['Server.id'],
-                    'icon' => 'sync',
-                    'title' => __('Pull updates to events that already exist locally'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to pull updates to events that already exist locally from this server?'),
-                    'complex_requirement' => [
-                        'function' => function ($row) {
-                            return !empty($row['Server']['pull']);
-                        }
-                    ]
-                ],
-                [
-                    'url' => $baseurl . '/servers/pull/%s/full',
-                    'url_replace' => ['Server.id'],
-                    'icon' => 'arrow-circle-down',
-                    'title' => __('Pull all'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to pull all events from this server?'),
-                    'complex_requirement' => [
-                        'function' => function ($row) {
-                            return !empty($row['Server']['pull']);
-                        }
-                    ]
-                ],
-                [
-                    'url' => $baseurl . '/servers/pull/%s/pull_relevant_clusters',
-                    'url_replace' => ['Server.id'],
-                    'icon' => 'tags',
-                    'title' => __('Pull known relevant custom clusters'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to pull the known relevant custom clusters from this server?'),
-                    'complex_requirement' => [
-                        'function' => function ($row) {
-                            return !empty($row['Server']['pull']) && !empty($row['Server']['pull_galaxy_clusters']);
-                        }
-                    ]
-                ],
-                [
-                    'url' => $baseurl . '/servers/push/%s/full',
-                    'url_replace' => ['Server.id'],
-                    'icon' => 'arrow-circle-up',
-                    'title' => __('Push all'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to push all events to this server?'),
-                    'complex_requirement' => [
-                        'function' => function ($row) {
-                            return !empty($row['Server']['push']);
-                        }
-                    ]
-                ],
-                [
-                    'url' => $baseurl . '/servers/cache',
-                    'url_params_data_paths' => [
-                        'Server.id'
-                    ],
-                    'icon' => 'memory',
-                    'title' => __('Cache instance'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to cache the contents of this server?'),
-                    'complex_requirement' => [
-                        'function' => function ($row) {
-                            return !empty($row['Server']['caching_enabled']);
-                        }
-                    ]
-                ],
-                [
-                    'url' => $baseurl . '/servers/edit',
-                    'url_params_data_paths' => [
-                        'Server.id'
-                    ],
-                    'icon' => 'edit',
-                    'title' => __('Edit'),
-                    'requirement' => $isSiteAdmin,
-                ],
-                [
-                    'url' => $baseurl . '/servers/delete',
-                    'url_params_data_paths' => [
-                        'Server.id'
-                    ],
-                    'postLink' => '',
-                    'postLinkConfirm' => __('Are you sure you want to delete the Server?'),
-                    'icon' => 'trash',
-                    'title' => __('Delete server'),
-                    'requirement' => $isSiteAdmin,
-                ]
+            [
+                'type' => 'postLink',
+                'label' => __('Pull all'),
+                'icon' => 'arrow-circle-down',
+                'url' => $baseurl . '/servers/pull/%id%/full',
+                'confirm' => __('Are you sure you want to pull all events from this server?'),
+                'requirement' => function (array $row) {
+                    return !empty($row['Server']['pull']);
+                }
+            ],
+            [
+                'type' => 'postLink',
+                'label' => __('Push all'),
+                'icon' => 'arrow-circle-up',
+                'url' => $baseurl . '/servers/push/%id%/full',
+                'confirm' => __('Are you sure you want to push all events to this server?'),
+                'requirement' => function (array $row) {
+                    return !empty($row['Server']['push']);
+                }
+            ],
+            [
+                'type' => 'postLink',
+                'label' => __('Cache instance'),
+                'icon' => 'database',
+                'url' => $baseurl . '/servers/cache/%id%',
+                'confirm' => __('Are you sure you want to cache the contents of this server?'),
+                'requirement' => function (array $row) {
+                    return !empty($row['Server']['caching_enabled']);
+                }
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/servers/edit/%id%',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/servers/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'requirement' => $isSiteAdmin
             ]
         ]
-    ]);
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'sync', 'menuItem' => 'index'));
+    ]
+];
+
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $servers,
+            'primary_id_path' => 'Server.id',
+            // Custom card display for servers
+            'card_element' => 'Servers/server_card',
+            'cards_per_row' => ['' => 1, 'xl' => 2],
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => __('Search'),
+                        'placeholder' => __('Search by server name or URL'),
+                        'name' => 'search',
+                        'mode' => 'legacy',
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => [
+                            [
+                                'type' => 'dropdown',
+                                'label' => __('Internal'),
+                                'name' => 'internal',
+                                'options' => [
+                                    '' => '',
+                                    '1' => __('Yes'),
+                                    '0' => __('No')
+                                ]
+                            ],
+                            [
+                                'type' => 'dropdown',
+                                'label' => __('Push enabled'),
+                                'name' => 'push',
+                                'options' => [
+                                    '' => '',
+                                    '1' => __('Yes'),
+                                    '0' => __('No')
+                                ]
+                            ],
+                            [
+                                'type' => 'dropdown',
+                                'label' => __('Pull enabled'),
+                                'name' => 'pull',
+                                'options' => [
+                                    '' => '',
+                                    '1' => __('Yes'),
+                                    '0' => __('No')
+                                ]
+                            ]
+                        ]
+                    ],
+                ],
+                'delete' => '/deleteSelection'
+            ],
+            'fields' => $fields,
+        ]
+    ],
+    'item_url' => '/servers'
+]);
 ?>
-<script type="text/javascript">
-    $(function(){
-        popoverStartup();
-        $('.rearrange-up').click(function() {
-            moveIndexRow($(this).data('server-id'), 'up', '/servers/changePriority');
+<script>
+(function () {
+    var LABELS = <?= json_encode([
+        'pending' => __('Not tested'),
+        'running' => __('Testing…'),
+        'ok' => __('Connected'),
+        'down' => __('Unreachable'),
+    ]) ?>;
+
+    var MAX_IN_FLIGHT = 2;
+    var queue = [];
+    var running = 0;
+
+    function pump() {
+        while (running < MAX_IN_FLIGHT && queue.length > 0) {
+            running++;
+            Promise.resolve(queue.shift()()).catch(function () {}).then(function () {
+                running--;
+                pump();
+            });
+        }
+    }
+
+    function probe(id, kind) {
+        var panel = document.getElementById(
+            (kind === 'connection' ? 'srv-conn-' : 'srv-sync-') + id
+        );
+        if (!panel) return;
+        panel.removeAttribute('data-probe-state');
+        queue.push(function () {
+            return kind === 'connection'
+                ? testConnection(id, panel)
+                : getRemoteSyncUser(id, panel);
         });
-        $('.rearrange-down').click(function() {
-            moveIndexRow($(this).data('server-id'), 'down', '/servers/changePriority');
+        pump();
+    }
+
+    function setPanelState(prefix, detail) {
+        var panel = document.getElementById(prefix + detail.id);
+        if (!panel) return;
+        if (detail.state === 'down') {
+            panel.setAttribute('data-probe-state', 'down');
+        } else {
+            panel.removeAttribute('data-probe-state');
+        }
+    }
+
+    // The connection test is what the header verdict speaks for; the sync user
+    // probe only dresses its own panel.
+    document.addEventListener('misp:server-connection', function (ev) {
+        setPanelState('srv-conn-', ev.detail);
+        var card = document.querySelector(
+            '.srv-card[data-server-id="' + ev.detail.id + '"]'
+        );
+        if (!card) return;
+        var state = ev.detail.state || 'pending';
+        card.setAttribute('data-srv-state', state);
+        var text = card.querySelector('.srv-status-text');
+        if (text && LABELS[state]) text.textContent = LABELS[state];
+    });
+
+    document.addEventListener('misp:server-sync-user', function (ev) {
+        setPanelState('srv-sync-', ev.detail);
+    });
+
+    document.addEventListener('click', function (ev) {
+        var retry = ev.target.closest('.srv-retry');
+        if (retry) {
+            ev.preventDefault();
+            probe(retry.dataset.serverId, retry.dataset.probe);
+            return;
+        }
+
+        var reset = ev.target.closest('.srv-reset-key');
+        if (!reset) return;
+        ev.preventDefault();
+        var id = reset.dataset.serverId;
+        showConfirmModal({
+            title: <?= json_encode(__('Reset the API key?')) ?>,
+            body: <?= json_encode(__('A new sync key will be generated on the remote instance and stored here. The current key stops working immediately.')) ?>
+                + ' <strong>' + escapeHtml(reset.dataset.serverName || '') + '</strong>',
+            confirmLabel: <?= json_encode(__('Reset key')) ?>,
+            confirmClass: 'btn-danger',
+            onConfirm: function () {
+                var poster = document.getElementById('srv-reset-key-' + id);
+                if (poster) poster.click();
+            }
         });
     });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var cards = document.querySelectorAll('.srv-card[data-server-id]');
+        if (cards.length === 0) return;
+
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                observer.unobserve(entry.target);
+                probe(entry.target.dataset.serverId, 'connection');
+                probe(entry.target.dataset.serverId, 'sync-user');
+            });
+        }, { rootMargin: '120px' });
+
+        cards.forEach(function (card) { observer.observe(card); });
+    });
+}());
 </script>

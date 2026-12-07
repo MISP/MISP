@@ -865,8 +865,10 @@ class RestResponseComponent extends Component
     }
 
     /**
+     * The requester's capability is unknown, so it gets both signatures.
+     *
      * @param string $response
-     * @return array Signature headers for the requester's MISP version, base64 encoded
+     * @return array Signature headers, base64 encoded
      * @throws Crypt_GPG_BadPassphraseException
      * @throws Crypt_GPG_Exception
      * @throws Crypt_GPG_KeyNotFoundException
@@ -876,7 +878,7 @@ class RestResponseComponent extends Component
     {
         /** @var CryptographicKey $cryptographicKey */
         $cryptographicKey = ClassRegistry::init('CryptographicKey');
-        $headers = $cryptographicKey->signatureHeaders($response, Configure::read('CurrentRequesterMispVersion'));
+        $headers = $cryptographicKey->signatureHeaders($response, null);
         if (!$headers) {
             throw new Exception('Could not sign data.');
         }
@@ -1620,7 +1622,7 @@ class RestResponseComponent extends Component
                 'input' => 'select',
                 'type' => 'string',
                 'operators' => array('equal'),
-                'values' => array('Attribute', 'Event', 'EventBlocklist', 'EventTag', 'MispObject', 'Organisation', 'Post', 'Regexp', 'Role', 'Server', 'ShadowAttribute', 'SharingGroup', 'Tag', 'Task', 'Taxonomy', 'Template', 'Thread', 'User', 'Whitelist'),
+                'values' => array('Attribute', 'Event', 'EventBlocklist', 'EventTag', 'MispObject', 'Organisation', 'Regexp', 'Role', 'Server', 'ShadowAttribute', 'SharingGroup', 'Tag', 'Task', 'Taxonomy', 'User'),
             ),
             'model_id' => array(
                 'input' => 'number',

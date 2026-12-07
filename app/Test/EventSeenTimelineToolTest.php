@@ -9,6 +9,7 @@ if (!class_exists('App')) {
 }
 require_once __DIR__
     . '/../Lib/Tools/ValueIntelligence/ValueIntelligenceBuckets.php';
+require_once __DIR__ . '/../Lib/Tools/EventOverview/EventTimelineAnalystTool.php';
 require_once __DIR__ . '/../Lib/Tools/EventOverview/EventSeenTimelineTool.php';
 
 use PHPUnit\Framework\TestCase;
@@ -162,23 +163,142 @@ class EventSeenTimelineToolTest extends TestCase
 
     public function testAFilterPicksTheKindsItCanMatch()
     {
-        $this->assertSame(['attributes' => true, 'objects' => true], EventSeenTimelineTool::wanted([]));
         $this->assertSame(
-            ['attributes' => true, 'objects' => false],
+            ['attributes' => true, 'objects' => true, 'analyst' => true],
+            EventSeenTimelineTool::wanted([])
+        );
+        $this->assertSame(
+            ['attributes' => true, 'objects' => false, 'analyst' => false],
             EventSeenTimelineTool::wanted(['types' => ['ip-dst']])
         );
         $this->assertSame(
-            ['attributes' => false, 'objects' => true],
+            ['attributes' => false, 'objects' => true, 'analyst' => false],
             EventSeenTimelineTool::wanted(['objects' => ['file']])
         );
         $this->assertSame(
-            ['attributes' => true, 'objects' => true],
+            ['attributes' => true, 'objects' => true, 'analyst' => false],
             EventSeenTimelineTool::wanted(['types' => ['ip-dst'], 'objects' => ['file']])
         );
         $this->assertSame(
-            ['attributes' => false, 'objects' => true],
+            ['attributes' => false, 'objects' => true, 'analyst' => false],
             EventSeenTimelineTool::wanted(['kind' => 'object'])
         );
+        $this->assertSame(
+            ['attributes' => true, 'objects' => true, 'analyst' => false],
+            EventSeenTimelineTool::wanted(['categories' => ['Network activity']])
+        );
+    }
+
+    public function testKindsListTheRowsShownAndOverrideKind()
+    {
+        $this->assertSame(
+            ['attributes' => true, 'objects' => true, 'analyst' => false],
+            EventSeenTimelineTool::wanted(['kinds' => ['attribute', 'object']])
+        );
+        $this->assertSame(
+            ['attributes' => false, 'objects' => false, 'analyst' => true],
+            EventSeenTimelineTool::wanted(['kinds' => ['analyst'], 'kind' => 'object'])
+        );
+        $this->assertSame(
+            ['attributes' => false, 'objects' => true, 'analyst' => false],
+            EventSeenTimelineTool::wanted(['kinds' => ['object', 'analyst'], 'objects' => ['file']])
+        );
+    }
+
+    public function testAnalystEntriesMergeByTheirInstant()
+    {
+        $merged = EventSeenTimelineTool::mergeRows(
+            [['id' => 1, 's' => '300']],
+            [['id' => 9, 's' => '200']],
+            3,
+            [['id' => 4, 't' => 'Note', 's' => 100], ['id' => 5, 't' => 'Opinion', 's' => 400]]
+        );
+
+        $this->assertSame(
+            ['analyst:4', 'object:9', 'attribute:1'],
+            array_map(function ($row) {
+                return $row['kind'] . ':' . $row['id'];
+            }, $merged)
+        );
+    }
+
+    public function testAnalystEntriesShareTheHistogramAndWidenItsSpan()
+    {
+        $starts = [self::day('2024-01-03') => 1];
+        $ends = [self::day('2024-01-04') => 1];
+        $marks = [self::day('2024-01-04') => 2, self::day('2024-01-06') => 1];
+        $histogram = EventSeenTimelineTool::histogram($starts, $ends, '2026-10-05', $marks);
+
+        $this->assertSame('2024-01-06', $histogram['to']);
+        $this->assertSame(
+            ['2024-01-03' => 1, '2024-01-04' => 3, '2024-01-05' => 0, '2024-01-06' => 1],
+            self::counts($histogram)
+        );
+        $this->assertSame([0, 2, 0, 1], array_column($histogram['bars'], 'analyst'));
+        $this->assertSame(3, $histogram['max']);
+
+        $alone = EventSeenTimelineTool::histogram([], [], '2026-10-05', [self::day('2025-03-11') => 4]);
+        $this->assertSame('2025-03-11', $alone['from']);
+        $this->assertSame(4, $alone['bars'][0]['count']);
+
+        $future = EventSeenTimelineTool::histogram($starts, $ends, '2026-10-05', [self::day('2050-01-01') => 2]);
+        $this->assertSame(2, $future['outside']);
+    }
+
+    public function testAnalystEntriesCountPerEventAndArePlacedByBasis()
+    {
+        $merged = EventSeenTimelineTool::mergeAnalyst(
+            ['attributes' => 2, 'objects' => 1, 'facets' => ['events' => [7 => 3, 9 => 0]]],
+            ['total' => 5, 'events' => [7 => 1, 9 => 4], 'days' => []]
+        );
+        $this->assertSame(5, $merged['analyst']);
+        $this->assertSame([7 => 4, 9 => 4], $merged['facets']['events']);
+
+        $this->assertSame('created', EventSeenTimelineTool::analystColumn('seen'));
+        $this->assertSame('created', EventSeenTimelineTool::analystColumn('created'));
+        $this->assertSame('modified', EventSeenTimelineTool::analystColumn('timestamp'));
+    }
+
+    public function testAnAnalystEntryIsOneInstantOnWhatItHangsOn()
+    {
+        $row = [
+            't' => 'Opinion', 'id' => '5', 'uuid' => 'u', 'event_id' => '7', 'created' => '2025-03-11 10:00:00',
+            'modified' => '2025-03-12 08:30:00', 'authors' => 'a@b', 'orgc_uuid' => 'o', 'body' => "Looks\n right",
+            'opinion' => '80', 'rel_type' => null, 'rel_target_type' => null, 'rel_target_uuid' => null,
+            'target_type' => 'Attribute', 'target_id' => '12', 'target_uuid' => 'v', 'target_name' => 'ip-dst',
+            'target_object_id' => '3', 'target_relation' => 'ip', 'target_value1' => '8.8.8.8', 'target_value2' => '',
+        ];
+        $created = EventTimelineAnalystTool::item($row, 'created');
+        $this->assertSame(['analyst', 'Opinion', 80, 'Looks right'], [
+            $created['kind'], $created['analyst_type'], $created['opinion'], $created['label'],
+        ]);
+        $this->assertSame(1741687200000000, $created['start']);
+        $this->assertSame($created['start'], $created['end']);
+        $this->assertSame(1741768200000000, EventTimelineAnalystTool::item($row, 'modified')['start']);
+        $this->assertSame(
+            ['type' => 'Attribute', 'id' => 12, 'uuid' => 'v', 'label' => '8.8.8.8', 'attribute_type' => 'ip-dst',
+                'object_id' => 3, 'relation' => 'ip'],
+            $created['target']
+        );
+        $this->assertArrayNotHasKey('parent', $created);
+
+        $reply = EventTimelineAnalystTool::item([
+            't' => 'Relationship', 'rel_type' => 'related-to', 'parent_uuid' => 'p', 'parent_type' => 'Note',
+            'parent_label' => 'the note', 'target_type' => 'Event', 'target_name' => 'An event',
+        ] + $row, 'created');
+        $this->assertSame(['related-to', null], [$reply['label'], $reply['opinion']]);
+        $this->assertSame(['type' => 'Note', 'uuid' => 'p', 'label' => 'the note'], $reply['parent']);
+        $this->assertSame('An event', $reply['target']['label']);
+    }
+
+    public function testAnalystWindowsAreWholeSecondsAndSearchesTrimmed()
+    {
+        $this->assertSame(
+            ['from' => '2025-03-11 00:00:00', 'to' => '2025-03-11 23:59:59', 'q' => null],
+            EventTimelineAnalystTool::filter(1741651200, 1741737599, '  ')
+        );
+        $this->assertSame('ddos', EventTimelineAnalystTool::filter(0, 1, ' ddos ')['q']);
+        $this->assertSame(1741651200, EventTimelineAnalystTool::seconds('2025-03-11'));
     }
 
     public function testAnEventFilterOnlyNarrowsTheView()
@@ -267,6 +387,28 @@ class EventSeenTimelineToolTest extends TestCase
         $this->assertStringContainsString('NULLIF(Attribute.timestamp, 0)', $start);
         $this->assertSame('Attribute.timestamp > 0', EventSeenTimelineTool::datedSql('timestamp', 'Attribute'));
         $this->assertStringContainsString('first_seen', EventSeenTimelineTool::dateSql('seen', 'Object', 's'));
+    }
+
+    public function testAnObjectAttributeWithoutSeenDatesTakesItsObjects()
+    {
+        $start = EventSeenTimelineTool::childDateSql('seen', 'Attribute', 'Object', 's');
+        $this->assertSame('COALESCE(' . EventSeenTimelineTool::dateSql('seen', 'Attribute', 's') . ', '
+            . EventSeenTimelineTool::dateSql('seen', 'Object', 's') . ')', $start);
+        $this->assertSame('(' . EventSeenTimelineTool::datedSql('seen', 'Attribute') . ' OR '
+            . EventSeenTimelineTool::datedSql('seen', 'Object') . ')',
+            EventSeenTimelineTool::childDatedSql('seen', 'Attribute', 'Object'));
+        $this->assertSame(EventSeenTimelineTool::dateSql('timestamp', 'Attribute', 'e'),
+            EventSeenTimelineTool::childDateSql('timestamp', 'Attribute', 'Object', 'e'));
+        $this->assertSame('Attribute.created > 0', EventSeenTimelineTool::childDatedSql('created', 'Attribute', 'Object'));
+
+        $row = [
+            'id' => '6', 'uuid' => 'v', 'event_id' => '7', 'object_relation' => 'md5', 'type' => 'md5',
+            'category' => 'Payload delivery', 'to_ids' => '0', 'value1' => 'abc', 'value2' => '',
+            'first_seen' => null, 'last_seen' => null, 'timestamp' => '1700000000', 's' => '1000', 'e' => '2000',
+        ];
+        $this->assertTrue(EventSeenTimelineTool::childItem($row, 'seen')['inherits_seen']);
+        $this->assertArrayNotHasKey('inherits_seen', EventSeenTimelineTool::childItem($row, 'timestamp'));
+        $this->assertArrayNotHasKey('inherits_seen', EventSeenTimelineTool::childItem(['last_seen' => '2000'] + $row, 'seen'));
     }
 
     public function testItemsCarryTheirTimestampInMicroseconds()

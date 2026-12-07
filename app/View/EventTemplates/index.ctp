@@ -1,223 +1,275 @@
 <?php
-echo '<div class="eventTemplates index">';
-// Only show the welcoming empty state when the index is genuinely empty —
-// not when a filter merely returned zero rows. The latter is left to the
-// IndexTable's standard "no matching records" rendering so we don't mislead
-// users who just typed something into the search box.
-$indexFilters = isset($this->request->params['named']) ? $this->request->params['named'] : array();
-$indexQuery = isset($this->request->query) ? $this->request->query : array();
-$filterActive = !empty($indexFilters) || !empty($indexQuery);
-$emptyState = empty($list) && !$filterActive;
-if ($emptyState) {
-    $canAdd = $this->Acl->canAccess('eventTemplates', 'add');
-    $canImport = $this->Acl->canAccess('eventTemplates', 'import');
-    $cta = '';
-    if ($canAdd) {
-        $cta .= sprintf(
-            '<a href="%s" class="btn btn-primary"><i class="fa fa-plus"></i> %s</a> ',
-            h($baseurl . '/event_templates/add'),
-            __('Add your first template')
-        );
-    }
-    if ($canImport) {
-        $cta .= sprintf(
-            '<a href="%s" class="btn"><i class="fa fa-upload"></i> %s</a>',
-            h($baseurl . '/event_templates/import'),
-            __('Import from JSON')
-        );
-    }
-    echo sprintf(
-        '<div class="alert alert-info" style="margin-top:14px;">'
-        . '<h4 style="margin-top:0;">%s</h4>'
-        . '<p>%s</p>'
-        . ($cta !== '' ? '<p style="margin-bottom:0;">' . $cta . '</p>' : '')
-        . '</div>',
-        __('No event templates yet'),
-        __('Event templates let your team scaffold a consistent event for a recurring incident type — '
-            . 'the creator authors the structure once (sections, attribute fields, MISP objects, '
-            . 'tags, galaxies), and other users fill in just the values for each new event.')
-    );
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('Event Templates');
+
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
+
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('eventTemplates', 'update')) {
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Update from library'),
+        'icon' => 'sync',
+        // headerSection.ctp's onClick wiring fires
+        // `event.preventDefault(); FUNC();` so the href is never followed —
+        // the popover loads via getPopup into #popover_form. The url is
+        // kept as a no-script fallback / right-click target.
+        'url' => $baseurl . '/event_templates/update',
+        'onClick' => 'openEventTemplateLibraryUpdatePopup',
+    ];
 }
-echo $this->element('/genericElements/IndexTable/index_table', [
-    'data' => [
-        'title' => __('Event Templates'),
-        'data' => $list,
-        'top_bar' => [
-            'children' => [
-                [
-                    'type' => 'simple',
-                    'children' => [
-                        [
-                            'active' => true,
-                            'url' => $baseurl . '/event_templates/add',
-                            'icon' => 'plus',
-                            'text' => __('Add Event Template'),
-                            'requirement' => $this->Acl->canAccess('eventTemplates', 'add'),
-                        ],
-                        [
-                            'url' => $baseurl . '/event_templates/import',
-                            'icon' => 'upload',
-                            'text' => __('Import'),
-                            'requirement' => $this->Acl->canAccess('eventTemplates', 'import'),
-                        ],
-                        [
-                            // element_simple.ctp's onClick wiring drops
-                            // event.preventDefault when a url is set, so we
-                            // omit the url here and rely on getPopup to
-                            // load /event_templates/update into the
-                            // popover_form container instead of navigating.
-                            'onClick' => 'openEventTemplateLibraryUpdatePopup',
-                            'icon' => 'sync',
-                            'text' => __('Update from library'),
-                            'title' => __('Reconcile event_templates with the bundled misp-event-templates submodule (site-admin only).'),
-                            'requirement' => $this->Acl->canAccess('eventTemplates', 'update'),
-                        ],
-                    ],
-                ],
-                [
-                    'type' => 'search',
-                    'button' => __('Filter'),
-                    'placeholder' => __('Enter value to search'),
-                    'data' => '',
-                    'searchKey' => 'searchall',
-                ],
-            ],
-        ],
-        'fields' => [
-            [
-                'name' => __('ID'),
-                'sort' => 'EventTemplate.id',
-                'class' => 'short',
-                'data_path' => 'EventTemplate.id',
-            ],
-            [
-                'name' => __('Name'),
-                'sort' => 'EventTemplate.name',
-                'class' => 'shortish',
-                'data_path' => 'EventTemplate.name',
-            ],
-            [
-                'name' => __('UUID'),
-                'sort' => 'EventTemplate.uuid',
-                'data_path' => 'EventTemplate.uuid',
-            ],
-            [
-                'name' => __('Organisation'),
-                'sort' => 'Organisation.name',
-                'class' => 'short',
-                'element' => 'org',
-                'data_path' => 'Organisation',
-            ],
-            [
-                'name' => __('Distribution'),
-                'sort' => 'EventTemplate.distribution',
-                'class' => 'short',
-                'data_path' => 'EventTemplate.distribution',
-                'element' => 'distribution_levels',
-            ],
-            [
-                'name' => __('Active'),
-                'sort' => 'EventTemplate.active',
-                'class' => 'short',
-                'element' => 'boolean',
-                'data_path' => 'EventTemplate.active',
-            ],
-            [
-                'name' => __('Sections'),
-                'class' => 'short',
-                'element' => 'event_template_element_count',
-                'data_path' => 'EventTemplate.definition.structure',
-                'count_type' => 'section',
-                'title' => __('Number of section elements in the template'),
-            ],
-            [
-                'name' => __('Elements'),
-                'class' => 'short',
-                'element' => 'event_template_element_count',
-                'data_path' => 'EventTemplate.definition.structure',
-                'count_type' => 'non_section',
-                'title' => __('Number of non-section elements (attribute / object / tag / galaxy / file fields, plus text blocks and object references)'),
-            ],
-            [
-                'name' => __('Source'),
-                'sort' => 'EventTemplate.misp_default',
-                'class' => 'short',
-                'element' => 'library_managed',
-                'data_path' => 'EventTemplate.misp_default',
-                'title' => __('Library = managed by misp-event-templates submodule, auto-updated. Local = authored on this instance or operator-forked.'),
-            ],
-            [
-                'name' => __('Version'),
-                'sort' => 'EventTemplate.version',
-                'class' => 'short',
-                'data_path' => 'EventTemplate.version',
-            ],
-            [
-                'name' => __('Modified'),
-                'sort' => 'EventTemplate.modified',
-                'class' => 'short',
-                'element' => 'datetime',
-                'data_path' => 'EventTemplate.modified',
-            ],
-        ],
+
+if ($this->Acl->canAccess('eventTemplates', 'import')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Import Template'),
+        'icon' => 'file-import',
+        'url' => $baseurl . '/event_templates/import',
+    ];
+}
+
+if ($this->Acl->canAccess('eventTemplates', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add Event Template'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/event_templates/add',
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+// Only the owning org (or a site admin) may switch a template on or off.
+$mayToggle = $this->Acl->canAccess('eventTemplates', 'enable');
+$canToggle = function ($row) use ($mayToggle, $isSiteAdmin, $me) {
+    return $mayToggle && ($isSiteAdmin
+        || (int)$row['EventTemplate']['org_id'] === (int)$me['org_id']);
+};
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'EventTemplate.id',
+        'card_section' => 'selector',
+    ],
+    // The card view draws its own card (eventTemplates/index_card).
+    [
+        'name' => __('ID'),
+        'sort' => 'EventTemplate.id',
+        'data_path' => 'EventTemplate.id',
+        'element' => 'id',
+        'url' => $baseurl . '/event_templates/view/%id%',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'EventTemplate.name',
+        'data_path' => 'EventTemplate',
+        'element' => 'event_template_name',
+        'url' => $baseurl . '/event_templates/view/%id%',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Source'),
+        'sort' => 'EventTemplate.misp_default',
+        'data_path' => 'EventTemplate.misp_default',
+        'element' => 'library_managed',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Version'),
+        'sort' => 'EventTemplate.version',
+        'data_path' => 'EventTemplate.version',
+        'element' => 'version',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Structure'),
+        'data_path' => 'EventTemplate.definition.structure',
+        'element' => 'event_template_structure',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Organisation'),
+        'sort' => 'Organisation.name',
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'EventTemplate.active',
+        'data_path' => 'EventTemplate.active',
+        'element' => 'enabled',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'EventTemplate.id',
+        'card_section' => 'extra',
         'actions' => [
             [
-                'url' => $baseurl . '/event_templates/view',
-                'url_params_data_paths' => ['EventTemplate.id'],
+                'type' => 'navigate',
+                'label' => __('View'),
                 'icon' => 'eye',
-                'title' => __('View'),
+                'url' => $baseurl . '/event_templates/view/%id%',
             ],
             [
-                'url' => $baseurl . '/event_templates/instantiate',
-                'url_params_data_paths' => ['EventTemplate.id'],
+                'type' => 'modal',
+                'label' => __('Create event from template'),
                 'icon' => 'play',
-                'title' => __('Create event from template'),
+                'url' => $baseurl . '/event_templates/instantiate/%id%',
                 'requirement' => $this->Acl->canAccess('eventTemplates', 'instantiate'),
             ],
             [
-                'url' => $baseurl . '/event_templates/edit',
-                'url_params_data_paths' => ['EventTemplate.id'],
-                'icon' => 'edit',
-                'title' => __('Edit'),
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/event_templates/edit/%id%',
                 'requirement' => $this->Acl->canAccess('eventTemplates', 'edit'),
             ],
             [
-                'url' => $baseurl . '/event_templates/duplicate',
-                'url_params_data_paths' => ['EventTemplate.id'],
-                'postLink' => '',
-                'postLinkConfirm' => __('Duplicate this template into a new one owned by your org?'),
+                // GET renders the confirmation modal, POST duplicates.
+                'type' => 'modal',
+                'label' => __('Duplicate'),
                 'icon' => 'copy',
-                'title' => __('Duplicate'),
+                'url' => $baseurl . '/event_templates/duplicate/%id%',
+                'size' => 'md',
                 'requirement' => $this->Acl->canAccess('eventTemplates', 'duplicate'),
             ],
             [
-                'url' => $baseurl . '/event_templates/export',
-                'url_params_data_paths' => ['EventTemplate.id'],
+                'type' => 'navigate',
+                'label' => __('Export'),
                 'icon' => 'download',
-                'title' => __('Export'),
+                'url' => $baseurl . '/event_templates/export/%id%',
             ],
             [
-                'url' => $baseurl . '/event_templates/delete',
-                'url_params_data_paths' => ['EventTemplate.id'],
-                'postLink' => '',
-                'postLinkConfirm' => __('Are you sure you want to delete this event template?'),
+                'type' => 'divider',
+                'url' => '#',
+                'requirement' => $this->Acl->canAccess('eventTemplates', 'delete')
+                    || $this->Acl->canAccess('eventTemplates', 'enable'),
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Enable'),
+                'icon' => 'toggle-on',
+                'url' => $baseurl . '/event_templates/enable/%id%',
+                'size' => 'md',
+                'requirement' => function ($row) use ($canToggle) {
+                    return $canToggle($row)
+                        && empty($row['EventTemplate']['active']);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Disable'),
+                'icon' => 'toggle-off',
+                'url' => $baseurl . '/event_templates/disable/%id%',
+                'size' => 'md',
+                'requirement' => function ($row) use ($canToggle) {
+                    return $canToggle($row)
+                        && !empty($row['EventTemplate']['active']);
+                },
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
                 'icon' => 'trash',
-                'title' => __('Delete'),
+                'url' => $baseurl . '/event_templates/deleteSelection/%id%',
+                'size' => 'md',
+                'class' => 'text-danger',
                 'requirement' => $this->Acl->canAccess('eventTemplates', 'delete'),
             ],
         ],
     ],
+];
+
+
+// Genuine empty state vs filtered-with-no-hits. See default-theme index for
+// the rationale — let IndexTable's standard "no matching records" handle the
+// latter so we don't misled a user who typed in the search box.
+$indexFilters = isset($this->request->params['named']) ? $this->request->params['named'] : array();
+$indexQuery = isset($this->request->query) ? $this->request->query : array();
+$filterActive = !empty($indexFilters) || !empty($indexQuery);
+if (empty($list) && !$filterActive) {
+    $canAdd = $this->Acl->canAccess('eventTemplates', 'add');
+    $canImport = $this->Acl->canAccess('eventTemplates', 'import');
+    ?>
+    <div class="container-fluid mt-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-5">
+                <div class="mb-3 text-accent" style="font-size:3rem;">
+                    <i class="fas fa-clipboard-list"></i>
+                </div>
+                <h4 class="mb-2"><?= __('No event templates yet') ?></h4>
+                <p class="text-muted mb-4 mx-auto" style="max-width:560px;">
+                    <?= __('Event templates let your team scaffold a consistent event for a '
+                        . 'recurring incident type — the creator authors the structure once '
+                        . '(sections, attribute fields, MISP objects, tags, galaxies), and '
+                        . 'other users fill in just the values for each new event.') ?>
+                </p>
+                <div class="d-flex gap-2 justify-content-center">
+                    <?php if ($canAdd): ?>
+                        <a href="<?= h($baseurl . '/event_templates/add') ?>"
+                           class="btn btn-primary"
+                           onclick="event.preventDefault(); openModal('<?= h($baseurl . '/event_templates/add') ?>');">
+                            <i class="fas fa-plus me-1"></i>
+                            <?= __('Add your first template') ?>
+                        </a>
+                    <?php endif; ?>
+                    <?php if ($canImport): ?>
+                        <a href="<?= h($baseurl . '/event_templates/import') ?>"
+                           class="btn btn-outline-secondary"
+                           onclick="event.preventDefault(); openModal('<?= h($baseurl . '/event_templates/import') ?>');">
+                            <i class="fas fa-upload me-1"></i>
+                            <?= __('Import from JSON') ?>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php
+    return;
+}
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'event-templates-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+echo '<div class="dk-index etk-index">';
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $list,
+            'cards_per_row' => 1,
+            'card_element' => 'eventTemplates/index_card',
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => __('Search'),
+                        'placeholder' => __('Search by name, UUID, or description'),
+                        'name' => 'searchall',
+                        'mode' => 'legacy',
+                    ],
+                ],
+                'delete' => $this->Acl->canAccess('eventTemplates', 'delete')
+                    ? '/deleteSelection'
+                    : null,
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'EventTemplate.id',
+            'row_dblclick_url' => $baseurl . '/event_templates/view/%id%',
+        ],
+    ],
+    'item_url' => '/event_templates',
 ]);
 echo '</div>';
-echo $this->element('/genericElements/SideMenu/side_menu', [
-    'menuList' => 'eventTemplates',
-    'menuItem' => 'index',
-]);
-?>
-<script type="text/javascript">
-    $(document).ready(function () {
-        $('#quickFilterButton').click(function () {
-            runIndexQuickFilter();
-        });
-    });
-</script>

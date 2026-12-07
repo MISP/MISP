@@ -204,13 +204,8 @@ function submitDeletion(context_id, action, type, id) {
     xhr({
         data: formData,
         success:function (data) {
-            if (type == 'eventGraph') {
-                showMessage('success', 'Network has been deleted');
-                reset_graph_history();
-            } else {
-                updateIndex(context_id, context);
-                handleGenericAjaxResponse(data);
-            }
+            updateIndex(context_id, context);
+            handleGenericAjaxResponse(data);
         },
         complete:function() {
             $(".loading").hide();
@@ -714,7 +709,6 @@ function quickSubmitTagForm(selected_tag_ids, addData) {
             },
             complete: function() {
                 if (event_id !== 'selected') {
-                    loadEventTags(event_id);
                     loadGalaxies(event_id, 'event');
                 }
                 $("#popover_form").fadeOut();
@@ -884,7 +878,6 @@ function modifyTagRelationship() {
                     reloadEventReportTable()
                } else {
                    var event_id = data.data.event_id;
-                   loadEventTags(event_id);
                    loadGalaxies(event_id, 'event');
                }
            }
@@ -1222,17 +1215,6 @@ function getSelectedTaxonomyNames() {
     $('#TaxonomyNameList').val(JSON.stringify(selected));
 }
 
-function loadEventTags(id) {
-    $.ajax({
-        dataType: "html",
-        cache: false,
-        success: function (data) {
-            $(".eventTagContainer").html(data);
-        },
-        url: baseurl + "/tags/showEventTag/" + id,
-    });
-}
-
 function loadGalaxies(id, scope) {
     $.ajax({
         dataType:"html",
@@ -1293,8 +1275,6 @@ function removeObjectTag(context, object, tag) {
                 refreshTagCollectionRow(object);
             } else if (context == 'event_report') {
                 reloadEventReportTable();
-            } else {
-                loadEventTags(object);
             }
             handleGenericAjaxResponse(data);
         },
@@ -2533,22 +2513,6 @@ function serverSettingSubmitForm(name, setting, id) {
     return false;
 }
 
-function updateOrgCreateImageField(string) {
-    string = encodeURIComponent(string);
-    $.ajax({
-        url: baseurl + '/img/orgs/' + string + '.png',
-        type:'HEAD',
-        error:
-            function(){
-                $('#logoDiv').html('No image uploaded for this identifier');
-            },
-        success:
-            function(){
-                $('#logoDiv').html('<img src="' + baseurl + '/img/orgs/' + string + '.png" style="width:24px;height:24px;"></img>');
-            }
-    });
-}
-
 function generateOrgUUID() {
     $.ajax({
         url: baseurl + '/admin/organisations/generateuuid.json',
@@ -3601,8 +3565,9 @@ function lookupPGPKey() {
 
 function zeroMQServerAction(action) {
     xhr({
-        type: "get",
+        type: action === 'status' ? "get" : "post",
         url: "/servers/" + action + "ZeroMQServer/",
+        headers: {'X-CSRF-Token': (window.csrfToken || '')},
         success: function (data) {
             if (action !== 'status') {
                 window.location.reload();
@@ -4332,35 +4297,6 @@ function selectAllInBetween(last, current) {
     });
 }
 
-$('#eventToggleButtons button').click(function() {
-    var element = $(this).data('toggle-type');
-    var $button = $(this).children('span');
-    var $element = $('#' + element + '_div');
-    if ($button.hasClass('fa-minus')) {
-        $button.addClass('fa-plus');
-        $button.removeClass('fa-minus');
-        $element.hide();
-    } else {
-        $button.removeClass('fa-plus');
-        $button.addClass('fa-minus');
-        $element.show();
-
-        // Special cases when another action must be made
-        if (element === 'eventtimeline') {
-            enable_timeline();
-        } else if (element === 'eventgraph') {
-            enable_interactive_graph();
-        }
-
-        var loadUrl = $(this).data('load-url');
-        if (loadUrl) {
-            $.get(loadUrl, function(data) {
-                $element.html(data);
-            }).fail(xhrFailCallback);
-        }
-    }
-});
-
 function quickSubmitGalaxyForm(cluster_ids, additionalData) {
     cluster_ids = cluster_ids === null ? [] : cluster_ids;
     var target_id = additionalData['target_id'];
@@ -4392,10 +4328,6 @@ function quickSubmitGalaxyForm(cluster_ids, additionalData) {
                     handleGenericAjaxResponse(data);
                 } else {
                     loadGalaxies(target_id, scope);
-                    if (mirrorOnEvent) {
-                        var event_id = $('#eventgraph_network').data('event-id')
-                        loadGalaxies(event_id, 'event');
-                    }
                     handleGenericAjaxResponse(data);
                 }
             },
@@ -5249,32 +5181,6 @@ function generic_picker_move(scope, direction) {
     }
 }
 
-function submit_feed_overlap_tool(feedId) {
-    var result = {"Feed": [], "Server": []};
-    $('#FeedLeft').children().each(function() {
-        result.Feed.push($(this).val());
-    });
-    $('#ServerLeft').children().each(function() {
-        result.Server.push($(this).val());
-    });
-    xhr({
-        data: result,
-        success:function (data, textStatus) {
-            if (!isNaN(data)) {
-                $('#feed_coverage_bar').text(data + '%');
-                $('#feed_coverage_bar').css('width', data + '%');
-            } else {
-                handleGenericAjaxResponse({'saved':false, 'errors':['Something went wrong. Received response not in the expected format.']});
-            }
-        },
-        error:function() {
-            handleGenericAjaxResponse({'saved':false, 'errors':['Could not complete the requested action.']});
-        },
-        type:"post",
-        url: "/feeds/feedCoverage/" + feedId,
-    });
-}
-
 function fetchFormDataAjax(url, callback, errorCallback) {
     $.ajax({
         success: function (data) {
@@ -5296,7 +5202,8 @@ function moveIndexRow(id, direction, endpoint) {
     var row = $('tr[data-row-id="' + (id-1) + '"]');
     $.ajax({
         url: baseurl + endpoint + '/' + id + '/' + direction,
-        type: 'GET',
+        type: 'POST',
+        headers: {'X-CSRF-Token': (window.csrfToken || '')},
         success: function(data) {
             if (direction === 'up') {
                 if (row.prev().length) {

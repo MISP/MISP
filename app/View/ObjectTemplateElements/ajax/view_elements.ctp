@@ -1,64 +1,92 @@
 <?php
-    echo '<div>';
-    echo $this->element('/genericElements/IndexTable/index_table', [
+$fields = [
+    [
+        'name' => __('Object relation'),
+        'sort' => 'ObjectTemplateElement.object_relation',
+        'data_path' => 'ObjectTemplateElement.object_relation, ObjectTemplateElement.description',
+        'element' => 'name_description',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Type'),
+        'sort' => 'ObjectTemplateElement.type',
+        'data_path' => 'ObjectTemplateElement.type',
+        'element' => 'type',
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Multiple'),
+        'sort' => 'ObjectTemplateElement.multiple',
+        'data_path' => 'ObjectTemplateElement.multiple',
+        'element' => 'multiple',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Correlation'),
+        'sort' => 'ObjectTemplateElement.disable_correlation',
+        'data_path' => 'ObjectTemplateElement.disable_correlation',
+        'element' => 'correlate',
+        'boolean_reverse' => true,
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('UI-priority'),
+        'sort' => 'ObjectTemplateElement.ui-priority',
+        'data_path' => 'ObjectTemplateElement.ui-priority',
+        'element' => 'count',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Categories'),
+        'data_path' => 'ObjectTemplateElement.categories',
+        'element' => 'object_template_element_values_list',
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Sane defaults'),
+        'data_path' => 'ObjectTemplateElement.sane_default',
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('List of valid Values'),
+        'data_path' => 'ObjectTemplateElement.values_list',
+        'element' => 'object_template_element_values_list',
+        'card_section' => 'link',
+        'display_in' => ['table', 'card']
+    ],
+];
+
+/**
+ * Scaffold
+ */
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
         'data' => [
             'data' => $list,
-            'fields' => [
-                [
-                    'name' => __('Object relation'),
-                    'sort' => 'ObjectTemplateElement.object_relation',
-                    'class' => 'short bold',
-                    'data_path' => 'ObjectTemplateElement.object_relation',
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    // Has to be implemented in the controller first
+                    // [
+                    //     'type' => 'search',
+                    //     'button' => __('Search'),
+                    //     'placeholder' => __('Search by element name'),
+                    //     'name'          => 'quickFilter',
+                    //     'mode'      => 'quickFilter',
+                    // ]
                 ],
-                [
-                    'name' => __('Type'),
-                    'sort' => 'ObjectTemplateElement.type',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplateElement.type',
-                ],
-                [
-                    'name' => __('Multiple'),
-                    'sort' => 'ObjectTemplateElement.multiple',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplateElement.multiple',
-                ],
-                [
-                    'name' => __('UI-priority'),
-                    'sort' => 'ObjectTemplateElement.ui-priority',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplateElement.ui-priority',
-                ],
-                [
-                    'name' => __('Description'),
-                    'sort' => 'ObjectTemplateElement.description',
-                    'class' => 'long',
-                    'data_path' => 'ObjectTemplateElement.description',
-                ],
-                [
-                    'name' => __('Categories'),
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplateElement.category',
-                ],
-                [
-                    'name' => __('Sane defaults'),
-                    'class' => 'long',
-                    'data_path' => 'ObjectTemplateElement.sane_default',
-                ],
-                [
-                    'name' => __('List of valid Values'),
-                    'class' => 'short',
-                    'element' => 'object_template_element_values_list',
-                    'data_path' => 'ObjectTemplateElement.values_list',
-                ],
-                [
-                    'name' => __('Disable correlation'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'data_path' => 'ObjectTemplateElement.disable_correlation',
-                ]
-            ]
+            ],
+            'fields' => $fields,
         ]
-    ]);
-    echo '</div>';
+    ],
+    'item_url' => '/objectTemplateElements'
+]);
+
 ?>

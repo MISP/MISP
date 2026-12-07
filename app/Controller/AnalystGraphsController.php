@@ -4,7 +4,6 @@ App::uses('ActiveWorkspaceTool', 'Tools');
 App::uses('AnalystGraphDocumentTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
-App::uses('MispTheme', 'MispTheme');
 App::uses('Graph', 'Model');
 App::uses('CollectionElement', 'Model');
 
@@ -17,9 +16,6 @@ class AnalystGraphsController extends AppController
     public $components = ['Session', 'RequestHandler'];
 
     public $uses = ['Graph', 'AnalystGraphData'];
-
-    /** The only theme that carries the graph page. */
-    const THEME = 'Overmind';
 
     /** Collections offered as a fork's other target. */
     const FORK_COLLECTIONS = 50;
@@ -39,15 +35,6 @@ class AnalystGraphsController extends AppController
         // Posted as hand-built JSON by the graph host, with the CSRF token
         // in the X-CSRF-Token header.
         $this->_csrfTokenHeaderOnly(['save', 'addNodes', 'removeNodes', 'hideNodes', 'fork', 'edges']);
-    }
-
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'AnalystGraphs')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**
@@ -155,7 +142,8 @@ class AnalystGraphsController extends AppController
         $graph['Graph']['node_count'] = $payload['meta']['nodes'];
         unset($graph['Graph']['content_size']);
         $payload['editable_events'] = $this->__editableEvents(array_keys((array)$payload['events']));
-        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes']);
+        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes'], $payload['StandaloneObject']);
+        $payload['Value'] = $this->AnalystGraphData->withReadTypes($payload['Value']);
         if ($graph['Graph']['object_type'] === 'Collection') {
             $payload['meta']['joined_since'] = $this->__joinedSince($user, $graph['Graph'], $document['nodes'] ?? []);
         }
@@ -246,7 +234,8 @@ class AnalystGraphsController extends AppController
         $payload['meta']['members'] = (int)$collection['element_count'];
         $payload['meta']['members_left_out'] = max(0, (int)$collection['element_count'] - $drawn['in_graph'] - $drawn['room']);
         $payload['editable_events'] = $this->__editableEvents(array_keys((array)$payload['events']));
-        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes']);
+        $payload['known_values'] = $this->AnalystGraphData->knownAnswerValues($user, $payload['document']['nodes'], $payload['StandaloneObject']);
+        $payload['Value'] = $this->AnalystGraphData->withReadTypes($payload['Value']);
         $payload['working'] = $this->__workingMarks($user, $collection, $payload['document']['nodes'], $drawn['elements'], $drawn['nodes']);
         return $this->RestResponse->viewData(['Graph' => $summary, 'Collection' => $collection] + $payload, 'json');
     }

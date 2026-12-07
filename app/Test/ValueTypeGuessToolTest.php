@@ -7,16 +7,7 @@ if (!class_exists('App')) {
         }
     }
 }
-if (!function_exists('__')) {
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        if (count($arguments) === 1) {
-            return $singular;
-        }
-        return vsprintf($singular, array_slice($arguments, 1));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 require_once __DIR__ . '/../Lib/Tools/ComplexTypeTool.php';
 require_once __DIR__ . '/../Lib/Tools/AttributeValidationTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueTypeGuessTool.php';

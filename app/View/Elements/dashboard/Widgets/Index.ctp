@@ -125,33 +125,7 @@ $renderCell = function ($row, $field) use ($pluck, $baseurl) {
             // static colored pills; tag modify / collection UI from v1
             // is deliberately omitted (read-only widget surface).
             if (!is_array($value) || empty($value)) return '';
-            if ($this->theme === 'Overmind') {
-                return $this->TagChip->collection($value, ['searchUrl' => '']);
-            }
-            $chips = [];
-            foreach ($value as $eventTag) {
-                $tag = isset($eventTag['Tag']) && is_array($eventTag['Tag'])
-                    ? $eventTag['Tag']
-                    : (is_array($eventTag) ? $eventTag : []);
-                $name = isset($tag['name']) ? (string)$tag['name'] : '';
-                if ($name === '') continue;
-                $colour = isset($tag['colour']) ? (string)$tag['colour'] : '';
-                // Sanitize colour to #rrggbb / #rgb to avoid arbitrary
-                // style injection; fallback to the muted CSS token.
-                $style = '';
-                if ($colour !== '' && preg_match('/^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/', $colour)) {
-                    $style = sprintf(' style="background:%s;color:%s"',
-                        h($colour),
-                        _idxContrastColour($colour)
-                    );
-                }
-                $chips[] = sprintf(
-                    '<span class="misp-index-tag"%s>%s</span>',
-                    $style,
-                    h($name)
-                );
-            }
-            return implode(' ', $chips);
+            return $this->TagChip->collection($value, ['searchUrl' => '']);
 
         case 'array_lookup_field':
             // Discrete enum-ish value rendered through an arrayData
@@ -173,26 +147,6 @@ $renderCell = function ($row, $field) use ($pluck, $baseurl) {
             return h((string)$value);
     }
 };
-
-/**
- * Pick a readable text colour (white or near-black) for a given hex
- * background. Same heuristic as the v1 tagSimple element.
- */
-if (!function_exists('_idxContrastColour')) {
-    function _idxContrastColour($hex) {
-        $h = ltrim($hex, '#');
-        if (strlen($h) === 3) {
-            $h = $h[0].$h[0].$h[1].$h[1].$h[2].$h[2];
-        }
-        if (strlen($h) !== 6) return '#1d2025';
-        $r = hexdec(substr($h, 0, 2));
-        $g = hexdec(substr($h, 2, 2));
-        $b = hexdec(substr($h, 4, 2));
-        // Perceived luminance (Rec. 601).
-        $y = 0.299 * $r + 0.587 * $g + 0.114 * $b;
-        return $y > 160 ? '#1d2025' : '#ffffff';
-    }
-}
 
 if (!empty($data['description'])) {
     echo '<div class="misp-index-description">' . h($data['description']) . '</div>';

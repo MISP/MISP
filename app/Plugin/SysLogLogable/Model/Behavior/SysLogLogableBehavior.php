@@ -2,6 +2,7 @@
 
 App::import('Lib', 'SysLog.SysLog');	// Audit, syslogd, extra
 App::uses('AttributeValue', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 class SysLogLogableBehavior extends LogableBehavior
 {
@@ -138,11 +139,9 @@ class SysLogLogableBehavior extends LogableBehavior
 				}
 				// TODO Audit, removed 'revision' as well
 				if ($key != 'lastpushedid' && $key!= 'timestamp' && $key != 'revision' && $key != 'modified' && !in_array($key, $this->settings[$Model->alias]['ignore']) && $value != $old && in_array($key, $db_fields)) {
-					$sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-					if (in_array($key, $sanitiseFields) || $key === 'authkey' && Configure::read('Security.do_not_log_authkeys') ||
-                        ($key === 'value' && $Model->alias === 'UserSetting' &&
-                            ($Model->data[$Model->alias]['setting'] ?? $this->old[$Model->alias]['setting'] ?? null) === 'module_api_keys')) {
-						$old = $value = '*****';
+					$setting = $Model->data[$Model->alias]['setting'] ?? $this->old[$Model->alias]['setting'] ?? null;
+					if (LogRedactionTool::isSecret($Model->alias, $key, $setting)) {
+						$old = $value = LogRedactionTool::MASK;
 					}
 
 				    if ($this->settings[$Model->alias]['change'] == 'full') {
@@ -273,9 +272,6 @@ class SysLogLogableBehavior extends LogableBehavior
 					$title = 'Event ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['info'];
 					$logData['Log']['title'] = $title;
 					break;
-				case "Post":
-					$title = 'Post (' . $Model->data[$Model->alias]['id'] . ')';
-					break;
 				case "Regexp":
 					$title = 'Regexp ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['regexp'];
 					$logData['Log']['title'] = $title;
@@ -302,18 +298,11 @@ class SysLogLogableBehavior extends LogableBehavior
 				case "Tag":
 					$title = 'Tag ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['name'];
 					break;
-				case "Thread":
-					$title = 'Thread ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['title'];
-					break;
 				case "User":		// TODO Audit, not used here but done in UsersController
 					if (($logData['Log']['action'] == 'edit') || ($logData['Log']['action'] == 'delete')) {
 						return; // handle in model itself
 					}
 					$title = 'User ('. $Model->data[$Model->alias]['id'].'): '.  $Model->data[$Model->alias]['email'];
-					break;
-				case "Whitelist":
-					$title = 'Whitelist ('. $Model->data[$Model->alias]['id'] .'): '. $Model->data[$Model->alias]['name'];
-					$logData['Log']['title'] = $title;
 					break;
 				default:
 					if (isset($Model->combinedKeys)) {

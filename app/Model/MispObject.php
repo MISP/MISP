@@ -564,6 +564,115 @@ class MispObject extends AppModel
         return $object;
     }
 
+    /** Save the selected groups and remove their rows from the standalone import. */
+    public function importFreetextObjects(array $event, array $user, array &$attributes, array $groups, $defaultComment): int
+    {
+        $templateIds = [];
+        foreach ($groups as $group) {
+            if (!is_array($group) || !is_int($group['id'] ?? null) || !is_array($group['mapping'] ?? null) || count($group['mapping']) < 2) {
+                throw new BadRequestException(__('Invalid freetext object group.'));
+            }
+            $templateIds[] = $group['id'];
+        }
+        if (!$templateIds) {
+            throw new BadRequestException(__('Select an object group to import.'));
+        }
+        $templates = $this->ObjectTemplate->find('all', [
+            'recursive' => -1,
+            'conditions' => ['ObjectTemplate.id' => $templateIds, 'ObjectTemplate.active' => true],
+            'contain' => ['ObjectTemplateElement'],
+        ]);
+        $templatesById = [];
+        foreach ($templates as $template) {
+            $templatesById[$template['ObjectTemplate']['id']] = $template;
+        }
+
+        $objects = $groupedRows = [];
+        foreach ($groups as $group) {
+            $template = $templatesById[$group['id']] ?? null;
+            if (!$template) {
+                throw new BadRequestException(__('The selected object template is no longer active.'));
+            }
+            $relationTypes = array_column($template['ObjectTemplateElement'], 'type', 'object_relation');
+            $members = [];
+            foreach ($group['mapping'] as $row => $relation) {
+                $attribute = $attributes[$row] ?? null;
+                if (isset($groupedRows[$row]) || !is_array($attribute) || !is_string($relation)
+                    || !isset($relationTypes[$relation]) || $relationTypes[$relation] !== ($attribute['type'] ?? null)
+                    || !is_string($attribute['value'] ?? null) || !is_string($attribute['category'] ?? null)
+                    || !empty($attribute['remove_tags'])
+                ) {
+                    throw new BadRequestException(__('The selected attributes no longer match the object template.'));
+                }
+                $distribution = filter_var($attribute['distribution'] ?? 5, FILTER_VALIDATE_INT);
+                $sharingGroupId = filter_var($attribute['sharing_group_id'] ?? 0, FILTER_VALIDATE_INT);
+                if ($distribution === false || !isset($this->Attribute->distributionLevels[$distribution])
+                    || ($distribution === 4 && (!$sharingGroupId || !$this->SharingGroup->canUse($user, $sharingGroupId)))
+                ) {
+                    throw new BadRequestException(__('Invalid distribution or sharing group for an object attribute.'));
+                }
+                $member = [
+                    'type' => $attribute['type'],
+                    'category' => $attribute['category'],
+                    'value' => $attribute['value'],
+                    'object_relation' => $relation,
+                    'to_ids' => !empty($attribute['to_ids']),
+                    'disable_correlation' => !empty($attribute['disable_correlation']),
+                    'comment' => is_string($attribute['comment'] ?? null) && $attribute['comment'] !== '' ? $attribute['comment'] : $defaultComment,
+                    'distribution' => $distribution,
+                    'sharing_group_id' => $distribution === 4 ? $sharingGroupId : 0,
+                ];
+                foreach (explode(',', is_string($attribute['tags'] ?? null) ? $attribute['tags'] : '') as $tag) {
+                    if (trim($tag) !== '') {
+                        $member['Tag'][] = ['name' => trim($tag)];
+                    }
+                }
+                $members[] = $member;
+                $groupedRows[$row] = true;
+            }
+            if ($this->ObjectTemplate->checkTemplateConformity($template, ['Attribute' => $members]) !== true) {
+                throw new BadRequestException(__('The selected attributes no longer meet the object template requirements.'));
+            }
+            $objects[] = $this->fillObjectDataFromTemplate([
+                'Object' => ['distribution' => 5, 'Attribute' => $members],
+            ], $template);
+        }
+
+        $db = $this->getDataSource();
+        $eventId = (int)$event['Event']['id'];
+        $originalDuplicateCache = $this->__objectDuplicationCheckCache;
+        try {
+            $created = AfterCommitTool::transaction($db, function () use ($objects, $eventId, $user, $event) {
+                $created = 0;
+                foreach ($objects as $object) {
+                    if ($this->captureObject($object, $eventId, $user, false, true, $event) !== true) {
+                        throw new BadRequestException(__('Could not create an object from the selected attributes.'));
+                    }
+                    if (!$this->id) { // An identical object is already in the event.
+                        continue;
+                    }
+                    $saved = $this->Attribute->find('count', [
+                        'recursive' => -1,
+                        'conditions' => ['Attribute.object_id' => $this->id],
+                    ]);
+                    if ($saved !== count($object['Object']['Attribute'])) {
+                        throw new BadRequestException(__('An object attribute could not be saved. Check the values and categories in the selected groups.'));
+                    }
+                    $created++;
+                }
+                if ($created && !$this->Event->unpublishEvent($eventId)) {
+                    throw new InternalErrorException(__('Could not update the event.'));
+                }
+                return $created;
+            });
+        } catch (Throwable $e) {
+            $this->__objectDuplicationCheckCache = $originalDuplicateCache;
+            throw $e;
+        }
+        $attributes = array_values(array_diff_key($attributes, $groupedRows));
+        return $created;
+    }
+
     /**
      * @param array $object
      * @param int $eventId
@@ -595,6 +704,11 @@ class MispObject extends AppModel
             }
         }
         $object['Object']['event_id'] = $eventId;
+        // A sync account's group check accepts a SharingGroup uuid next to any id
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         if ($breakOnDuplicate) {
             $duplicatedObjectId = null;
             $duplicateObjectUuid = null;
@@ -1745,6 +1859,10 @@ class MispObject extends AppModel
             $object['Object']['distribution'] = $objectToSave['Object']['distribution'];
             if ($object['Object']['distribution'] == 4) {
                 $object['Object']['sharing_group_id'] = $objectToSave['Object']['sharing_group_id'];
+                $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+                    $user,
+                    $object['Object']
+                );
             }
         }
         $time = time();
@@ -1891,6 +2009,11 @@ class MispObject extends AppModel
         if (!isset($object['Object'])) {
             $object = array('Object' => $object);
         }
+        // Event::__captureObjects() checks the group of flat objects only
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         $duplicationCheckCacheKey = null;
         if (!empty($object['Object']['breakOnDuplicate']) || $breakOnDuplicate) {
             $duplicatedObjectId = null;
@@ -1984,13 +2107,15 @@ class MispObject extends AppModel
     {
         $eventId = $event['Event']['id'];
         $object['event_id'] = $eventId;
-        if (isset($object['distribution']) && $object['distribution'] == 4) {
+        $distributionSent = isset($object['distribution']);
+        if ($distributionSent && $object['distribution'] == 4) {
             if (!empty($object['SharingGroup'])) {
                 $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
             } elseif (!empty($object['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $object['sharing_group_id'])) {
-                    unset($object['sharing_group_id']);
-                }
+                $object['sharing_group_id'] = $this->SharingGroup->authorisedIdFromInput(
+                    $user,
+                    $object['sharing_group_id']
+                );
             }
             if (empty($object['sharing_group_id'])) {
                 $object_short = (isset($object['meta-category']) ? $object['meta-category'] : 'N/A') . '/' . (isset($object['name']) ? $object['name'] : 'N/A') . ' ' . (isset($object['uuid']) ? $object['uuid'] : 'N/A');
@@ -2047,8 +2172,19 @@ class MispObject extends AppModel
         $object['uuid'] = $existingObject['Object']['uuid'];
         $object['event_id'] = $eventId;
         unset($object[$this->alias]);
-        if ($object['distribution'] == 4) {
-            $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+        // The stored object's distribution skipped the check above
+        if (!$distributionSent && $object['distribution'] == 4) {
+            $sharingGroupId = empty($object['SharingGroup'])
+                ? $this->SharingGroup->authorisedIdFromInput($user, $object['sharing_group_id'])
+                : $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+            if (empty($sharingGroupId)) {
+                $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,
+                    'Object dropped due to invalid sharing group for Event ' . $eventId . ' failed: ' . $object['name'],
+                    'Full Object: ' . json_encode($object)
+                );
+                return 'Invalid sharing group choice.';
+            }
+            $object['sharing_group_id'] = $sharingGroupId;
         }
         if (!$this->save($object)) {
             $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,
@@ -2408,64 +2544,6 @@ class MispObject extends AppModel
             $toReturn['template'] = $newer_template; // bump the template version
         }
         return $toReturn;
-    }
-
-    public function reviseObject($revised_object, $object, $template)
-    {
-        $revised_object_both = array('mergeable' => array(), 'notMergeable' => array());
-
-        // Loop through attributes to inject and perform the correct action
-        // (inject, duplicate, add warnings, ...) when applicable
-        foreach ($revised_object['Attribute'] as $attribute_to_inject) {
-            $flag_no_collision = true;
-            foreach ($object['Attribute'] as $attribute) {
-                if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                    && $attribute['type'] == $attribute_to_inject['type']
-                    && $attribute['value'] !== $attribute_to_inject['value']
-                ) { // Collision on value
-                    $multiple = !empty(Hash::extract($template['ObjectTemplateElement'], sprintf('{n}[object_relation=%s][type=%s][multiple=true]', $attribute['object_relation'], $attribute['type'])));
-                    if ($multiple) { // if multiple is set, check if an entry exists already
-                        $flag_entry_exists = false;
-                        foreach ($object['Attribute'] as $attr) {
-                            if (
-                                $attr['object_relation'] == $attribute_to_inject['object_relation']
-                                && $attr['type'] == $attribute_to_inject['type']
-                                && $attr['value'] === $attribute_to_inject['value']
-                            ) {
-                                $flag_entry_exists = true;
-                                break;
-                            }
-                        }
-                        if (!$flag_entry_exists) { // entry does no exists, can be duplicated
-                            $attribute_to_inject['is_multiple'] = true;
-                            $revised_object_both['mergeable'][] = $attribute_to_inject;
-                            $object['Attribute'][] = $attribute_to_inject;
-                        }
-                    } else { // Collision on value, multiple not set => propose overwrite
-                        $attribute_to_inject['current_value'] = $attribute['value'];
-                        $attribute_to_inject['merge-possible'] = true; // the user can still swap value
-                        $revised_object_both['notMergeable'][] = $attribute_to_inject;
-                    }
-                    $flag_no_collision = false;
-                } else if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                     && $attribute['type'] == $attribute_to_inject['type']
-                     && $attribute['value'] === $attribute_to_inject['value']
-                ) { // all good, they are basically the same, do nothing
-                    $revised_object_both['mergeable'][] = $attribute_to_inject;
-                    $flag_no_collision = false;
-                }
-            }
-            if ($flag_no_collision) { // no collision, nor equalities => inject it straight away
-                $revised_object_both['mergeable'][] = $attribute_to_inject;
-                $object['Attribute'][] = $attribute_to_inject;
-            }
-        }
-        return array(
-            'object' => $object,
-            'revised_object_both' => $revised_object_both
-        );
     }
 
     /**

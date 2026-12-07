@@ -8,7 +8,7 @@
     var TURN = {b: 0, t: Math.PI, l: Math.PI / 2, r: -Math.PI / 2};
     var ENDS = ['oa-in', 'oa-fd'];
     var G = 2600, MASS = [0.5, 0.6], GYR = 0.3, PULL = 60000, SPIN = 22;
-    var DRAG = 1.2, AIR = 0.3, SMOOTH = 0.03, SUB = 1 / 240, FIRST = 1200;
+    var DRAG = 1.2, AIR = 0.3, SMOOTH = 0.03, SUB = 1 / 240, FIRST = 1200, SETTLE = 500;
 
     var CSS = [
         '.oa-v{--oa-at:50%;position:fixed;z-index:1075;width:75px;height:117px;',
@@ -118,14 +118,21 @@
         '</svg>'
     ].join('');
 
-    var today = new Date();
-    var md = (today.getMonth() + 1) * 100 + today.getDate();
-    var slot = EVERY * 1000;
+    var slot = rate();
     if (!slot) {
-        if (md < GAPS[0][0] || md > GAPS[GAPS.length - 1][0]) {
-            return;
+        return;
+    }
+
+    function rate() {
+        if (EVERY) {
+            return EVERY * 1000;
         }
-        slot = gap(md) * 60000;
+        var today = new Date();
+        var md = (today.getMonth() + 1) * 100 + today.getDate();
+        if (md < GAPS[0][0] || md > GAPS[GAPS.length - 1][0]) {
+            return 0;
+        }
+        return gap(md) * 60000;
     }
 
     // Smooth through every point, in log space so the gap shrinks evenly.
@@ -146,6 +153,7 @@
     var memory = null;
     var timer = null;
     var styled = false;
+    var me = Math.random();
 
     function load() {
         var next = memory;
@@ -159,7 +167,7 @@
     }
 
     function save(at) {
-        memory = {at: at, slot: slot};
+        memory = {at: at, slot: slot, by: me};
         try {
             localStorage.setItem(KEY, JSON.stringify(memory));
         } catch (e) {}
@@ -174,6 +182,10 @@
 
     function check() {
         clearTimeout(timer);
+        slot = rate();
+        if (!slot) {
+            return;
+        }
         var now = Date.now();
         var next = load();
         if (!next) {
@@ -192,8 +204,16 @@
         if (document.hidden) {
             return;
         }
+        // Other tabs may claim the same moment: the last write wins.
         save(after(now));
-        pop();
+        setTimeout(claimed, SETTLE);
+    }
+
+    function claimed() {
+        var next = load();
+        if (next && next.by === me) {
+            pop();
+        }
         check();
     }
 

@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Server', 'Model');
 
 /**
  * @property SharingGroupOrg $SharingGroupOrg
@@ -191,23 +192,6 @@ class SharingGroup extends AppModel
                 'order' => 'SharingGroup.name ASC'
             ));
             return $this->appendOrgsAndServers($sgs, $fieldsOrg, $fieldsServer);
-        } elseif ($scope === 'distribution_graph') {
-            // Specific scope that fetch just necessary information for distribution graph
-            // @see DistributionGraphTool
-            $canSeeOrgs = $user['Role']['perm_sharing_group'] || !Configure::read('Security.hide_organisations_in_sharing_groups');
-            $sgs = $this->find('all', array(
-                'contain' => $canSeeOrgs ? ['SharingGroupOrg' => ['org_id']] : [],
-                'conditions' => $conditions,
-                'fields' => ['SharingGroup.id', 'SharingGroup.name', 'SharingGroup.org_id'],
-                'order' => 'SharingGroup.name ASC'
-            ));
-            if ($canSeeOrgs) {
-                return $this->appendOrgsAndServers($sgs, ['id', 'name'], []);
-            }
-            foreach ($sgs as &$sg) {
-                $sg['SharingGroupOrg'] = [];
-            }
-            return $sgs;
         } elseif ($scope === 'name') {
             $sgs = $this->find('list', array(
                 'recursive' => -1,
@@ -324,7 +308,7 @@ class SharingGroup extends AppModel
             return false;
         }
         // First let us find out if we already have the SG
-        $local = $this->find('first', array(
+        $local = empty($sg['uuid']) ? null : $this->find('first', array(
             'recursive' => -1,
             'conditions' => array('uuid' => $sg['uuid']),
             'fields' => ['id'],
@@ -350,10 +334,7 @@ class SharingGroup extends AppModel
                     if (isset($server['Server'][0])) {
                         $server['Server'] = $server['Server'][0];
                     }
-                    if (
-                        $server['Server']['url'] == Configure::read('MISP.baseurl') ||
-                        (!empty(Configure::read('MISP.external_baseurl')) && Configure::read('MISP.external_baseurl') === $server['Server']['url'])
-                    ) {
+                    if (Server::isLocalInstanceUrl($server['Server']['url'] ?? null)) {
                         $serverCheck = true;
                         if ($user['Role']['perm_sync'] && $server['all_orgs']) {
                             $orgCheck = true;
@@ -425,10 +406,18 @@ class SharingGroup extends AppModel
     public function checkIfAuthorised($user, $id, $adminCheck = true)
     {
         $adminCheck = (bool)$adminCheck;
+        $isUuid = is_string($id) && Validation::uuid($id);
+        if (!$isUuid) {
+            // A float would read a truncated cache key and be rounded by the database
+            $id = self::idFromInput($id);
+            if ($id === false) {
+                return false;
+            }
+        }
         if (isset($this->__sgAuthorisationCache['access'][$adminCheck][$id])) {
             return $this->__sgAuthorisationCache['access'][$adminCheck][$id];
         }
-        if (Validation::uuid($id)) {
+        if ($isUuid) {
             $sgid = $this->find('first', array(
                 'conditions' => array('SharingGroup.uuid' => $id),
                 'recursive' => -1,
@@ -462,6 +451,56 @@ class SharingGroup extends AppModel
             $this->__sgAuthorisationCache['access'][$adminCheck][$uuid] = $authorized;
         }
         return $authorized;
+    }
+
+    /**
+     * A sharing group id from request data as a positive integer, or false
+     *
+     * @param mixed $id
+     * @return int|false
+     */
+    public static function idFromInput($id)
+    {
+        if (is_string($id) && ctype_digit($id)) {
+            $id = (int)$id;
+        }
+        return is_int($id) && $id > 0 ? $id : false;
+    }
+
+    /**
+     * The id under which data from request may be stored in the sharing group it names, or false
+     *
+     * @param array $user
+     * @param mixed $id
+     * @return int|false
+     */
+    public function authorisedIdFromInput(array $user, $id)
+    {
+        $id = self::idFromInput($id);
+        return $id !== false && $this->checkIfAuthorised($user, $id) ? $id : false;
+    }
+
+    /**
+     * An element shared with a sharing group the user may not use falls back to distribution 0,
+     * as Event::captureSGForElement() does for imports
+     *
+     * @param array $user
+     * @param array $element
+     * @return array
+     */
+    public function restrictElementToUsableGroup(array $user, array $element)
+    {
+        if (!isset($element['distribution']) || $element['distribution'] != 4) {
+            return $element;
+        }
+        $id = $this->authorisedIdFromInput($user, $element['sharing_group_id'] ?? null);
+        if ($id === false) {
+            $element['distribution'] = 0;
+            $element['sharing_group_id'] = 0;
+        } else {
+            $element['sharing_group_id'] = $id;
+        }
+        return $element;
     }
 
     /**
@@ -688,7 +727,9 @@ class SharingGroup extends AppModel
         $updateOrgDetails = $forceUpdate && $this->__mayUpdateOrgDetails($user);
         $creatorOrgFound = $this->captureSGOrgs($user, $sg, $sg_id, $forceUpdate, $updateOrgDetails);
         $creatorOrgFound = $this->captureSGServers($user, $sg, $sg_id, $forceUpdate) || $creatorOrgFound;
-        if (!$creatorOrgFound && !empty($server)) {
+        // A non-admin who creates a group must be in it, or they could not see or manage it
+        $createdHere = $createLocal && empty($existingSG) && !$user['Role']['perm_site_admin'];
+        if (!$creatorOrgFound && (!empty($server) || $createdHere)) {
             $this->captureCreatorOrg($user, $sg_id);
         }
         if (!empty($existingSG)) {
@@ -824,7 +865,9 @@ class SharingGroup extends AppModel
         }
         // TODO: reconsider this, org admins will be blocked from legitimate edits if they have sync permissions.
         // We need a mechanism to check whether we're in sync context.
-        return $sharingGroup['SharingGroup']['org_id'] == $user['org_id'];
+        // Event import reaches here too: using a group in data is not managing it
+        return !empty($user['Role']['perm_sharing_group'])
+            && $sharingGroup['SharingGroup']['org_id'] == $user['org_id'];
     }
 
     /**
@@ -851,6 +894,9 @@ class SharingGroup extends AppModel
                 $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
                 $this->__sgAuthorisationCache['save'][boolval($syncLocal)][$sg['uuid']] = $authorisedToSave;
             }
+        } elseif ($createLocal && !$user['Role']['perm_sync']) {
+            // A new local group captures nothing, and below it is owned by the creator's org
+            $authorisedToSave = true;
         } else {
             $authorisedToSave = $this->checkIfAuthorisedToSave($user, $sg);
         }
@@ -858,7 +904,8 @@ class SharingGroup extends AppModel
             !($user['Role']['perm_sync'] && $syncLocal) &&
             !$authorisedToSave
         ) {
-            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '{$sg['uuid']}' but the user does not belong to it.");
+            $uuid = $sg['uuid'] ?? '';
+            $this->loadLog()->createLogEntry($user, 'error', 'SharingGroup', 0, "Tried to save a sharing group with UUID '$uuid' but the user does not belong to it.");
             return false;
         }
         if (empty($sg['name'])) {
@@ -1025,17 +1072,18 @@ class SharingGroup extends AppModel
                 $sg['SharingGroupServer'][0] = $temp;
             }
             foreach ($sg['SharingGroupServer'] as $k => $server) {
+                // Sync payloads carry all_orgs next to Server, not inside it
+                $allOrgs = !empty($server['all_orgs']);
                 if (isset($server['Server'])) {
                     $server = $server['Server'];
                 }
                 if (isset($server[0])) {
                     $server = $server[0];
                 }
-                if (!isset($server['all_orgs'])) {
-                    $sg['SharingGroupServer'][$k]['all_orgs'] = 0;
-                }
+                $allOrgs = $allOrgs || !empty($server['all_orgs']);
+                $sg['SharingGroupServer'][$k]['all_orgs'] = $allOrgs ? 1 : 0;
                 $sg['SharingGroupServer'][$k]['server_id'] = $this->SharingGroupServer->Server->captureServer($server, $user, $force);
-                if ($sg['SharingGroupServer'][$k]['server_id'] == 0 && !empty($sg['SharingGroupServer'][$k]['all_orgs'])) {
+                if ($sg['SharingGroupServer'][$k]['server_id'] === 0 && $allOrgs) {
                     $creatorOrgFound = true;
                 }
                 if ($sg['SharingGroupServer'][$k]['server_id'] === false) {
@@ -1052,16 +1100,16 @@ class SharingGroup extends AppModel
                         ));
                         if (empty($temp)) {
                             $this->SharingGroupServer->create();
-                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                            $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                         } else {
-                            if ($temp['SharingGroupServer']['all_orgs'] != $sg['SharingGroupServer'][$k]['all_orgs']) {
+                            if ((int)$temp['SharingGroupServer']['all_orgs'] !== $sg['SharingGroupServer'][$k]['all_orgs']) {
                                 $temp['SharingGroupServer']['all_orgs'] = $sg['SharingGroupServer'][$k]['all_orgs'];
                                 $this->SharingGroupServer->save($temp['SharingGroupServer']);
                             }
                         }
                     } else {
                         $this->SharingGroupServer->create();
-                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => empty($server['all_orgs']) ? 0 : $server['all_orgs']));
+                        $this->SharingGroupServer->save(array('sharing_group_id' => $sg_id, 'server_id' => $sg['SharingGroupServer'][$k]['server_id'], 'all_orgs' => $sg['SharingGroupServer'][$k]['all_orgs']));
                     }
                 }
             }

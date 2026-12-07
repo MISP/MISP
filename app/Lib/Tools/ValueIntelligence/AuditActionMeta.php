@@ -4,7 +4,7 @@
  * The audit log's action vocabulary: what colour and glyph each
  * `AuditLog::ACTION_*` constant reads as, and what to call it.
  *
- * `Themed/Overmind/Elements/Logs/timeline.ctp` carries the same map
+ * `Elements/Logs/timeline.ctp` carries the same map
  * inline and keeps it for now, since it is a shared element with live
  * callers. Anything new reads the vocabulary from here, because one
  * action drawn two ways is one action meaning two things on two pages

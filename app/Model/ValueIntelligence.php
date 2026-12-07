@@ -16,6 +16,13 @@ App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 App::uses('ValueDictionaryStatsTool', 'Tools/ValueIntelligence');
 App::uses('ValueTypeGuessTool', 'Tools/ValueIntelligence');
 App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
+App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentKnownTool', 'Tools/ValueIntelligence');
+App::uses('FontAwesomeHelper', 'View/Helper');
+App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
+App::uses('Validation', 'Utility');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentRun', 'Model');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
@@ -25,7 +32,6 @@ App::uses('ValueFactsTool', 'Tools/ValueIntelligence');
 App::uses('ValueContextTool', 'Tools/ValueIntelligence');
 App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventReportDigestTool', 'Tools');
-App::uses('ModuleLocality', 'Tools');
 App::uses('ModuleRole', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('GalaxyCategory', 'Tools');
@@ -623,23 +629,6 @@ class ValueIntelligence extends AppModel
     const TIMELINE_OBJECT_DATE_CAP = 1000;
 
     /**
-     * Object-template relations that are the two ends of one interval.
-     *
-     * A pair draws one bar; every other `datetime` field draws an
-     * instant. Three pairs and not a guess at more: a relation named
-     * `first-*` is not reliably half of anything —
-     * `compilation-timestamp`, `last-submission` and `time_generated`
-     * are all single dates, and `last-submission` in particular would
-     * be read as the far end of a submission window that MISP does not
-     * record the near end of.
-     */
-    const TIMELINE_DATE_PAIRS = array(
-        'time_first' => 'time_last',
-        'first-seen' => 'last-seen',
-        'validity-not-before' => 'validity-not-after',
-    );
-
-    /**
      * Sources whose dates describe the world, not this instance.
      *
      * Every other source on this tab is a trace the instance left: an
@@ -807,8 +796,7 @@ class ValueIntelligence extends AppModel
 
     /**
      * Actions whose `change` blob holds what was taken away rather than
-     * what was put there — the same set `Elements/AuditLog/change.ctp`
-     * keys its own arrow direction off.
+     * what was put there.
      */
     const AUDIT_REMOVES = array(
         'delete',
@@ -1549,6 +1537,12 @@ class ValueIntelligence extends AppModel
     {
         $valueModel = $this->model('Value');
         $summary = $valueModel->occurrenceSummaryFor($user, $value, $options);
+        if ($summary['occurrences'] > 0) {
+            $summary = Value::withObjectSeen(
+                $summary,
+                $valueModel->objectSeenFor($user, $value, $options)
+            );
+        }
         $types = $valueModel->typesFor($user, $value, $options);
         $pairs = array();
         foreach ($types as $type) {
@@ -3261,6 +3255,10 @@ class ValueIntelligence extends AppModel
             'temporal' => array(
                 'occurrences' => $summary['occurrences'],
                 'with_first_seen' => $summary['dated'],
+                'object_seen' => $summary['occurrences'] > 0
+                    ? $this->model('Value')
+                        ->objectSeenFor($user, $value, $options)
+                    : array('first' => null, 'last' => null),
             ),
             'orgs' => $this->verdictOrgs($user, $value, $options),
             'trust' => $this->verdictTrust($profile),
@@ -6539,7 +6537,7 @@ class ValueIntelligence extends AppModel
             return array('total' => $fetched, 'templates' => array());
         }
         $attributes = $this->model('MispAttribute');
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->model('Value')->readConditions($user);
         $conditions['AND'][] = $this->model('Value')
             ->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
@@ -9777,8 +9775,8 @@ class ValueIntelligence extends AppModel
      *
      * **Paired where the template pairs them.** Two relations that are
      * the two ends of one interval draw one bar; everything else is an
-     * instant. The pairs are `TIMELINE_DATE_PAIRS`, and a pair whose
-     * far end fell outside the cap degrades to an instant rather than
+     * instant. The pairs are `ValueFindingsTool::DATE_PAIRS`, and a pair
+     * whose far end fell outside the cap degrades to an instant rather than
      * to a bar with a guessed end.
      *
      * Counts from the aggregate and rows from a capped read, §16.1's
@@ -9860,7 +9858,7 @@ class ValueIntelligence extends AppModel
                     $byRelation[$row['relation']] = $row;
                 }
             }
-            foreach (self::TIMELINE_DATE_PAIRS as $from => $to) {
+            foreach (ValueFindingsTool::DATE_PAIRS as $from => $to) {
                 if (!isset($byRelation[$from]) || !isset($byRelation[$to])) {
                     continue;
                 }
@@ -11532,13 +11530,7 @@ class ValueIntelligence extends AppModel
         $rows = $this->auditRowsFor($scope, array(
             'limit' => self::HISTORY_ROW_CAP,
             'window' => $window,
-            /*
-             * The diff, paid for here rather than fetched per row by
-             * `AuditLogsController::fullChange` — which cannot serve
-             * this panel at all, because it applies `__applyAuditAcl`
-             * and would answer 404 for a non-site-admin on rows this
-             * page has just rendered. `27-history.md` §9.
-             */
+            // The diff rides on the row: no second request fetches it.
             'change' => true,
             'actor_scope' => $context['actor_scope'],
         ));
@@ -12372,13 +12364,10 @@ class ValueIntelligence extends AppModel
     /**
      * The diff, in the field/was/is shape the History tab renders.
      *
-     * **The row carries it and no second request fetches it.**
-     * `07-history.md` §10 nominated `AuditLogsController::fullChange`
-     * for this, and that endpoint cannot serve this panel: its first
-     * line is `__applyAuditAcl`, which restricts a non-site-admin to
-     * their own `user_id`, so against an instance where one
-     * organisation wrote 98% of the audit log it answers 404 for almost
-     * every diff the panel has just rendered. `27-history.md` §9.
+     * **The row carries it and no second request fetches it.** The
+     * audit-log endpoints limit anyone below site admin to their own or
+     * their organisation's rows (`__applyAuditAcl`), so they would
+     * refuse almost every diff the panel has just rendered.
      *
      * `AuditLog::afterFind` has already decompressed and JSON-decoded
      * the blob into `field => values`, where `values` is `[was, is]` on
@@ -12445,8 +12434,7 @@ class ValueIntelligence extends AppModel
         if (is_numeric($value)
             && ($field === 'first_seen' || $field === 'last_seen')
         ) {
-            // Microsecond epochs, the same arithmetic
-            // `Elements/AuditLog/change.ctp` does.
+            // Microsecond epochs.
             return gmdate('Y-m-d\TH:i:s', (int)((int)$value / 1000000))
                 . '.' . str_pad((string)((int)$value % 1000000), 6, '0',
                     STR_PAD_LEFT);
@@ -14623,10 +14611,11 @@ class ValueIntelligence extends AppModel
     const ENRICHMENT_ELEMENT_CAP = 200;
 
     /**
-     * How many elements of one answer are kept, for the Enrichment tab's
-     * *Show all*. Everything else reads the first `ENRICHMENT_ELEMENT_CAP`
-     * of them (`enrichmentView`). Measured on passive-dns objects: each
-     * renders ~9.5 KB and ~83 DOM nodes, so 2,000 is ~19 MB of pane.
+     * How many elements of one answer are kept. The widgets and the
+     * signals read all of them; a pane lists the first
+     * `ENRICHMENT_ELEMENT_CAP` until *Show all*. Measured on passive-dns
+     * objects: each renders ~9.5 KB and ~83 DOM nodes, so 2,000 is ~19 MB
+     * of pane.
      */
     const ENRICHMENT_KEEP_CAP = 2000;
 
@@ -14674,21 +14663,657 @@ class ValueIntelligence extends AppModel
     ) {
         $catalogue = $this->enrichmentCatalogue($user, $value, $options);
         $stored = $this->enrichmentStored($user, $value, $catalogue);
+        $runs = array_values(array_filter($stored));
+        $profile = array_key_exists('profile', $options)
+            ? $options['profile']
+            : false;
+        $facts = $this->rendererFacts($user, $value, $runs, $profile);
         return array(
             'value' => $value,
             'enrichment' => $catalogue,
-            'held' => $this->enrichmentHeldShapes(
-                $stored,
-                $this->rendererFacts(
+            'held' => $this->enrichmentHeldShapes($stored, $facts),
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts,
+            $profile);
+    }
+
+    /**
+     * What the tab reads across every stored answer: the Findings rows,
+     * the timeline over their dates, Summary's widgets, one per topic, and
+     * the readout above them.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $catalogue
+     * @param array $runs Stored runs
+     * @param array $facts From `rendererFacts()`
+     * @param array|null|false $profile false resolves the viewer's
+     * @return array `findings`, `timeline`, `summary`, `readout`
+     */
+    private function enrichmentDigest(array $user, $value, array $catalogue,
+        array $runs, array $facts, $profile = false
+    ) {
+        $all = ValueFindingsTool::all(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $this->enrichmentShapeOrder($catalogue)
+        );
+        $valueModel = $this->model('Value');
+        $seen = $valueModel->occurrenceSummaryFor($user, $value);
+        if (!empty($seen['occurrences'])) {
+            $seen = Value::withObjectSeen(
+                $seen,
+                $valueModel->objectSeenFor($user, $value)
+            );
+        }
+        $record = empty($seen['occurrences']) ? null : array(
+            'first' => $seen['oldest'],
+            'last' => $seen['newest'],
+            'first_observed' => $seen['dated_from'] > 0
+                || $seen['oldest_from_object'],
+            'last_observed' => $seen['dated_at'] > 0
+                || $seen['newest_from_object'],
+        );
+        $timeline = ValueEnrichmentTimelineTool::build(
+            $all,
+            $runs,
+            $record,
+            time()
+        );
+        $summary = $this->enrichmentSummary($all, $runs, $facts);
+        $agreement = ValueRendererTool::agreementFor($summary['shapes']);
+        $resolutions = in_array(
+            'resolution-timeline',
+            array_column($all['topics'], 'name'),
+            true
+        );
+        return array(
+            'findings' => ValueFindingsTool::suggest(
+                ValueFindingsTool::cap($all),
+                array_map('strval', array_keys($agreement))
+            ),
+            'timeline' => $timeline,
+            'summary' => $summary,
+            'readout' => ValueEnrichmentReadoutTool::build(array(
+                'modules' => $catalogue['modules'],
+                'runs' => $runs,
+                'shapes' => $summary['shapes'],
+                'agreement' => $agreement,
+                'ranked' => (array)($catalogue['profile']['shapes']
+                    ?? array()),
+                'known' => array_keys(ValueRendererTool::catalogue()),
+                'all' => $all,
+                'timeline' => $timeline,
+                'counted' => $this->enrichmentCounted(
                     $user,
                     $value,
-                    array_values(array_filter($stored)),
-                    array_key_exists('profile', $options)
-                        ? $options['profile']
-                        : false
-                )
+                    $runs,
+                    $facts,
+                    $record !== null,
+                    $profile
+                ),
+                'suffixes' => $resolutions
+                    ? $this->enrichmentSuffixes()
+                    : null,
+                'now' => time(),
+            )),
+        );
+    }
+
+    /** The warninglist that ships the Public Suffix List. */
+    const SUFFIX_LIST = 'Second level TLDs as known by Mozilla Foundation';
+
+    /** The signals that score stored enrichment answers. */
+    const ENRICHMENT_SIGNALS = array(
+        'enrichment.answer',
+        'enrichment.registration_age',
+    );
+
+    /**
+     * The Public Suffix List as a set, or null when the instance has not
+     * enabled the warninglist that ships it.
+     *
+     * @return array|null suffix => true
+     */
+    private function enrichmentSuffixes()
+    {
+        $model = $this->model('Warninglist');
+        try {
+            foreach ($model->getEnabled() as $list) {
+                if (($list['Warninglist']['name'] ?? null)
+                    === self::SUFFIX_LIST
+                ) {
+                    return $model->getFilteredEntries($list);
+                }
+            }
+        } catch (Exception $e) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * What the Assessment does with each stored answer: the two
+     * enrichment signals, evaluated on the answers the tab already read,
+     * each row as its title and its evidence or reason. No points: those
+     * depend on the rest of the assessment.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $runs Stored runs
+     * @param array $facts From `rendererFacts()`
+     * @param bool $seen Whether the reader can see an occurrence
+     * @param array|null|false $profile false resolves the viewer's
+     * @return array|null [`signal`, `title`, `note`, `state`, `module`,
+     *     `shape`], or null when the profile switches the assessment or
+     *     both signals off
+     */
+    private function enrichmentCounted(array $user, $value, array $runs,
+        array $facts, $seen, $profile = false
+    ) {
+        if ($profile === false) {
+            $profile = ClassRegistry::init('AnalystProfile')
+                ->resolveFor($user);
+        }
+        if (!is_array($profile)
+            || !ValueLabelPriority::showsAssessment($profile)
+        ) {
+            return null;
+        }
+        $signals = $profile['parameters']['signals']
+            ?? ($profile['signals'] ?? array());
+        $entries = array();
+        foreach ((array)$signals as $entry) {
+            if (is_array($entry)
+                && in_array($entry['id'] ?? null, self::ENRICHMENT_SIGNALS,
+                    true)
+                && (!array_key_exists('enabled', $entry)
+                    || !empty($entry['enabled']))
+            ) {
+                $entries[] = $entry;
+            }
+        }
+        if (empty($entries)) {
+            return null;
+        }
+        $ok = array_values(array_filter($runs, function ($run) {
+            return ($run['state'] ?? null) === 'ok';
+        }));
+        if (empty($ok) || !$seen) {
+            return array();
+        }
+        $plan = ValueTrustTool::modulePlanFor($profile);
+        $factors = array();
+        foreach ($ok as $run) {
+            $factors[$run['module']] = ValueTrustTool::moduleFactor(
+                $plan,
+                $run['module']
+            );
+        }
+        $context = array(
+            'value' => (string)$value,
+            'now' => time(),
+            'occurrences' => array(
+                'oldest' => $facts['first_report'] ?? null,
+            ),
+            'enrichment' => array(
+                'runs' => $ok,
+                'trust' => array(
+                    'grades' => $plan['grades'],
+                    'factors' => $factors,
+                    'in_force' => !empty($plan['in_force']),
+                ),
             ),
         );
+        $out = array();
+        foreach ($entries as $entry) {
+            $signal = ValueSignalLoader::get($entry['id']);
+            if ($signal === null) {
+                continue;
+            }
+            try {
+                $result = $signal->evaluate($context, $entry);
+            } catch (Throwable $e) {
+                continue;
+            }
+            if (!is_array($result)) {
+                continue;
+            }
+            $rows = isset($result['signal'])
+                ? array($result)
+                : (array)($result['rows'] ?? array());
+            $shape = $entry['id'] === 'enrichment.registration_age'
+                ? 'registration'
+                : null;
+            foreach ($rows as $row) {
+                $out[] = array(
+                    'signal' => $entry['id'],
+                    'title' => $row['signal'],
+                    'note' => $row['evidence'],
+                    'state' => 'counted',
+                    'module' => $row['module'] ?? null,
+                    'shape' => $row['shape'] ?? $shape,
+                );
+            }
+            foreach ((array)($result['not_counted'] ?? array()) as $note) {
+                $out[] = array(
+                    'signal' => $entry['id'],
+                    'title' => $note['title'],
+                    'note' => $note['note'],
+                    'state' => 'aside',
+                    'module' => $note['module'] ?? null,
+                    'shape' => $note['shape'] ?? $shape,
+                );
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Summary's widgets: every answer drawn together, one widget per
+     * topic in the Findings order, and what no widget draws.
+     *
+     * @param array $all From `ValueFindingsTool::all()`
+     * @param array $runs
+     * @param array $facts
+     * @return array `shapes` (each with its `topic`), `undrawn` (Findings
+     *     topics), `textOnly` (modules), `answered`
+     */
+    private function enrichmentSummary(array $all, array $runs, array $facts)
+    {
+        $ok = array_values(array_filter($runs, function ($run) {
+            return ($run['state'] ?? null) === 'ok';
+        }));
+        $drawn = array_filter(
+            ValueRendererTool::drawFor($ok, $facts),
+            function ($shape) {
+                return $shape['full'] !== null;
+            }
+        );
+        $shapes = array();
+        $undrawn = array();
+        foreach ($all['topics'] as $topic) {
+            $id = $topic['name'];
+            if ($topic['kind'] === ValueFindingsTool::TOPIC_SHAPE
+                && isset($drawn[$id])
+            ) {
+                $shapes[] = $drawn[$id] + array('topic' => $topic['id']);
+                unset($drawn[$id]);
+                continue;
+            }
+            $undrawn[] = array(
+                'id' => $topic['id'],
+                'label' => $topic['label'],
+                'total' => $topic['total'],
+            );
+        }
+        foreach ($drawn as $shape) {
+            $shapes[] = $shape + array('topic' => null);
+        }
+        $covered = array();
+        foreach ($shapes as $shape) {
+            foreach ($shape['modules'] as $module) {
+                $covered[$module] = true;
+            }
+        }
+        foreach ($all['modules'] as $module) {
+            if ($module['rows'] > 0) {
+                $covered[$module['module']] = true;
+            }
+        }
+        $textOnly = array();
+        foreach ($ok as $run) {
+            if (!isset($covered[$run['module']])) {
+                $textOnly[] = $run['module'];
+            }
+        }
+        return array(
+            'shapes' => $shapes,
+            'undrawn' => $undrawn,
+            'textOnly' => $textOnly,
+            'answered' => count($ok),
+        );
+    }
+
+    /**
+     * One finding's objects, as the module panes draw them: every object
+     * merged into the row, each with the module that returned it. Reads
+     * the store only.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options `row`, a finding's id
+     * @return array `value`, `row`, `sources` [`module`, `type`, `kind`,
+     *     `item`]
+     */
+    public function forEnrichmentFinding(array $user, $value,
+        array $options = array()
+    ) {
+        $rowId = isset($options['row']) ? (string)$options['row'] : '';
+        $out = array('value' => $value, 'row' => $rowId, 'sources' => array());
+        if (!preg_match('/^f[0-9a-f]{12}$/', $rowId)) {
+            return $out;
+        }
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        $picks = ValueFindingsTool::sourcesOf(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $rowId
+        );
+        if (empty($picks)) {
+            return $out;
+        }
+        $indexes = array();
+        foreach ($runs as $run) {
+            if (($run['state'] ?? null) === 'ok') {
+                $indexes[$run['module']] = ValueNewEventTool::index($run, $value);
+            }
+        }
+        $lists = array_flip(ValueNewEventTool::KINDS);
+        $found = array('attributes' => array(), 'objects' => array(),
+            'elements' => array());
+        foreach ($picks as $pick) {
+            $hit = $indexes[$pick['module']][$pick['fp']] ?? null;
+            if ($hit === null) {
+                continue;
+            }
+            $found[$lists[$hit['kind']]][] = $hit['item'];
+            $out['sources'][] = array(
+                'module' => $pick['module'],
+                'type' => $pick['type'],
+                'kind' => $hit['kind'],
+                'fp' => $pick['fp'],
+            );
+        }
+        // The same "in MISP already" marks the module's pane draws.
+        $known = $this->enrichmentKnown($found, $user, $value);
+        $at = array('attribute' => 0, 'object' => 0, 'element' => 0);
+        foreach ($out['sources'] as $i => $source) {
+            $list = $lists[$source['kind']];
+            $out['sources'][$i]['item'] = $known[$list][$at[$source['kind']]++];
+        }
+        return $out;
+    }
+
+    /**
+     * The status line, the Findings rows, the timeline and Summary's
+     * widgets, read again from the store once a run has changed it. Asks
+     * no module.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As `forEnrichment`
+     * @return array `value`, `enrichment`, `findings`, `timeline`, `summary`
+     */
+    public function forEnrichmentFindings(array $user, $value,
+        array $options = array()
+    ) {
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        $profile = array_key_exists('profile', $options)
+            ? $options['profile']
+            : false;
+        $facts = $this->rendererFacts($user, $value, $runs, $profile);
+        return array(
+            'value' => $value,
+            'enrichment' => $catalogue,
+        ) + $this->enrichmentDigest($user, $value, $catalogue, $runs, $facts,
+            $profile);
+    }
+
+    /**
+     * Picked findings as a collection takes them, looked up by fingerprint
+     * in the stored answers. Findings picked from the list carry no item,
+     * since the list ships rows rather than objects.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options `fps`, fingerprints
+     * @return array fp => item
+     */
+    public function forEnrichmentItems(array $user, $value,
+        array $options = array()
+    ) {
+        $wanted = array();
+        foreach ((array)($options['fps'] ?? array()) as $fp) {
+            if (is_string($fp) && Validation::uuid($fp)) {
+                $wanted[strtolower($fp)] = true;
+            }
+            if (count($wanted) >= ValueNewEventTool::MAX_PICKS) {
+                break;
+            }
+        }
+        if (empty($wanted)) {
+            return array();
+        }
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $out = array();
+        foreach ($this->enrichmentStored($user, $value, $catalogue) as $run) {
+            if ($run === null || ($run['state'] ?? null) !== 'ok') {
+                continue;
+            }
+            foreach (ValueNewEventTool::index($run, $value) as $fp => $hit) {
+                if (isset($wanted[$fp]) && !isset($out[$fp])) {
+                    $out[$fp] = ValueNewEventTool::memberItem(
+                        $hit['item'],
+                        $hit['kind'],
+                        $run['module'],
+                        $run['type'],
+                        $value,
+                        (int)($run['ran_at'] ?? time())
+                    );
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Which of the values the Findings list shows MISP already holds for
+     * this reader, which are on a warninglist, and what the known ones
+     * share. Asked after the tab is drawn, so a reader who never looks
+     * does not wait for it. Reads the store; asks no module.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As `forEnrichment`
+     * @return array From `ValueEnrichmentKnownTool::build`
+     */
+    public function forEnrichmentKnown(array $user, $value,
+        array $options = array()
+    ) {
+        $catalogue = $this->enrichmentCatalogue($user, $value, $options);
+        $runs = array_values(array_filter(
+            $this->enrichmentStored($user, $value, $catalogue)
+        ));
+        $all = ValueFindingsTool::all(
+            $runs,
+            $value,
+            ValueRendererTool::byTemplate(),
+            $this->enrichmentShapeOrder($catalogue)
+        );
+        $rows = ValueFindingsTool::cap($all)['rows'];
+        $asks = ValueEnrichmentKnownTool::asks($rows);
+        $of = count($asks);
+        $asks = array_slice($asks, 0, Value::PREVALENCE_PROBE_CAP);
+
+        $valueModel = $this->model('Value');
+        $prevalence = array('counts' => array(), 'capped' => array());
+        if (!empty($asks)) {
+            $prevalence = $valueModel->prevalenceFor(
+                $user,
+                array_column($asks, 'value')
+            );
+        }
+        $hits = ValueWarninglistTool::hitsFor(
+            $this->model('Warninglist'),
+            $asks,
+            false
+        );
+
+        $events = array();
+        $labels = array();
+        $tags = array();
+        $last = array();
+        $read = ValueEnrichmentKnownTool::sharedCandidates(
+            $prevalence['counts']
+        );
+        if (count($read) >= 2) {
+            foreach ($read as $known) {
+                $held = $valueModel->occurrenceEventsFor($user, $known, array(
+                    'limit' => ValueEnrichmentKnownTool::EVENTS_EACH,
+                ));
+                $events[$known] = array_keys($held);
+                foreach ($held as $id => $row) {
+                    $last[$id] = max($last[$id] ?? 0, $row['last']);
+                }
+                $own = $valueModel->topTagsFor(
+                    $user,
+                    $known,
+                    ValueEnrichmentKnownTool::LABELS_EACH,
+                    ValueEnrichmentKnownTool::LABELS_EACH
+                );
+                $theirs = $valueModel->eventTagsFor(
+                    $user,
+                    $known,
+                    ValueEnrichmentKnownTool::LABELS_EACH
+                );
+                $labels[$known] = array();
+                foreach (array($own['tags'], $own['galaxy'], $theirs) as $set) {
+                    foreach ($set as $name => $row) {
+                        $labels[$known][$name] = $row['tag'];
+                        $tags[$name] = $row;
+                    }
+                }
+            }
+        }
+
+        $clusters = array();
+        foreach ($this->galaxyClusters($user, $tags) as $name => $row) {
+            $cluster = $row['GalaxyCluster'];
+            $galaxy = $cluster['Galaxy'] ?? $row['Galaxy'] ?? array();
+            $icon = (string)($galaxy['icon'] ?? '');
+            $clusters[$name] = array(
+                'id' => (int)$cluster['id'],
+                'value' => $cluster['value'],
+                'type' => $cluster['type'],
+                'galaxy' => empty($galaxy['name']) ? $cluster['type'] : $galaxy['name'],
+                'galaxy_id' => (int)($cluster['galaxy_id'] ?? 0),
+                'iconClass' => $icon === ''
+                    ? null
+                    : FontAwesomeHelper::findNamespace($icon) . ' fa-' . $icon,
+                'description' => (string)($cluster['description'] ?? ''),
+            );
+        }
+        $eventInfo = array();
+        $shared = array_keys(
+            ValueEnrichmentKnownTool::sharedEvents($events, $last)
+        );
+        if (!empty($shared)) {
+            $found = $this->model('Event')->fetchSimpleEvents(
+                $user,
+                array('conditions' => array('Event.id' => $shared)),
+                true
+            );
+            foreach ($found as $event) {
+                $id = (int)$event['Event']['id'];
+                $eventInfo[$id] = array(
+                    'info' => $event['Event']['info'],
+                    'date' => $event['Event']['date'],
+                    'org' => $event['Orgc']['name'] ?? '',
+                    'last' => $last[$id] ?? 0,
+                );
+            }
+        }
+
+        $timeline = ValueEnrichmentTimelineTool::build($all, $runs, null, time());
+        $crowded = array();
+        foreach ($timeline['lanes'] as $lane) {
+            if (empty($lane['bars'])) {
+                $crowded[] = $lane['topic'];
+            }
+        }
+
+        return ValueEnrichmentKnownTool::build(array(
+            'rows' => $rows,
+            'asks' => $asks,
+            'of' => $of,
+            'counts' => $prevalence['counts'],
+            'capped' => $prevalence['capped'],
+            'hits' => $hits,
+            'crowded' => $crowded,
+            'labels' => $labels,
+            'clusters' => $clusters,
+            'events' => $events,
+            'eventInfo' => $eventInfo,
+        ));
+    }
+
+    /**
+     * The events holding one returned value MISP holds, as the reader sees
+     * them, newest occurrence first: what a known value's count opens onto
+     * in the Enrichment tab. Asked for one value at a time, on demand.
+     *
+     * @param array $user
+     * @param string $value
+     * @return array `events`: id, info, date, org, published
+     */
+    public function forEnrichmentKnownEvents(array $user, $value)
+    {
+        $held = $this->model('Value')->occurrenceEventsFor($user, $value, array(
+            'limit' => ValueEnrichmentKnownTool::EVENTS_SHOWN,
+        ));
+        if (empty($held)) {
+            return array('events' => array());
+        }
+        $found = $this->model('Event')->fetchSimpleEvents(
+            $user,
+            array('conditions' => array('Event.id' => array_keys($held))),
+            true
+        );
+        $byId = array();
+        foreach ($found as $event) {
+            $byId[(int)$event['Event']['id']] = $event;
+        }
+        $events = array();
+        foreach (array_keys($held) as $id) {
+            if (!isset($byId[$id])) {
+                continue;
+            }
+            $event = $byId[$id];
+            $events[] = array(
+                'id' => $id,
+                'info' => (string)$event['Event']['info'],
+                'date' => (string)$event['Event']['date'],
+                'org' => (string)($event['Orgc']['name'] ?? ''),
+                'published' => !empty($event['Event']['published']),
+            );
+        }
+        return array('events' => $events);
+    }
+
+    /**
+     * The order a value's shapes are read in: the profile's ranking, then
+     * the shipped order for the value's types.
+     *
+     * @param array $catalogue From `enrichmentCatalogue`
+     * @return array Shape ids
+     */
+    private function enrichmentShapeOrder(array $catalogue)
+    {
+        $ranked = isset($catalogue['profile']['shapes'])
+            ? (array)$catalogue['profile']['shapes']
+            : array();
+        return array_values(array_unique(array_merge(
+            $ranked,
+            ValueRendererTool::fallbackFor($catalogue['types'])
+        )));
     }
 
     /**
@@ -14807,27 +15432,48 @@ class ValueIntelligence extends AppModel
      *
      * @param array $user
      * @param string $value
-     * @param array $options `module`, `type`
-     * @return array
+     * @param array $options `module`, `type`, `mode`; `all` for every kept
+     *     element rather than the first `ENRICHMENT_ELEMENT_CAP`; `shapes`
+     *     to draw the answer's widgets from the whole of it
+     * @return array `value`, `run`, `facts`, and `shapes` when asked
      */
     public function forEnrichmentRun(array $user, $value,
         array $options = array()
     ) {
-        $run = $this->enrichmentRun(
+        $whole = $this->enrichmentRun(
             $user,
             $value,
             isset($options['module']) ? $options['module'] : null,
             isset($options['type']) ? $options['type'] : null,
-            isset($options['mode']) ? $options['mode'] : null,
-            !empty($options['all'])
+            isset($options['mode']) ? $options['mode'] : null
         );
-        return array(
+        $ok = ($whole['state'] ?? null) === 'ok';
+        $facts = $ok
+            ? $this->rendererFacts($user, $value, array($whole))
+            : array();
+        $out = array(
             'value' => $value,
-            'run' => $run,
-            'facts' => ($run['state'] ?? null) === 'ok'
-                ? $this->rendererFacts($user, $value, array($run))
-                : array(),
+            'run' => $this->enrichmentKnown(
+                ValueEnrichmentTool::view(
+                    $whole,
+                    !empty($options['all']),
+                    self::ENRICHMENT_ELEMENT_CAP
+                ),
+                $user,
+                $value
+            ),
+            'facts' => $facts,
         );
+        // The pane's widgets read the whole answer; only its rows are cut.
+        if (!empty($options['shapes'])) {
+            $out['shapes'] = $ok
+                ? array_values(ValueRendererTool::drawFor(
+                    array($whole),
+                    $facts
+                ))
+                : array();
+        }
+        return $out;
     }
 
     /**
@@ -15070,12 +15716,12 @@ class ValueIntelligence extends AppModel
             $user,
             $value
         );
+        $offered = $this->enrichmentOfferedTypes($enabled, $plan);
         $typing = null;
         if (empty($types)) {
             $typing = $this->enrichmentTyping(
                 $value,
-                $enabled,
-                $plan,
+                $offered,
                 $stored,
                 isset($options['as']) ? $options['as'] : null
             );
@@ -15089,6 +15735,8 @@ class ValueIntelligence extends AppModel
             'service' => $service,
             'types' => $types,
             'typing' => $typing,
+            // Every type some module takes, whichever this value holds.
+            'offered' => array_map('strval', array_keys($offered)),
             'enabled' => count($modules),
             /*
              * MISP gates `hoverEnrichment` and `queryEnrichment` on
@@ -15126,17 +15774,15 @@ class ValueIntelligence extends AppModel
      * type the organisation has already asked about it under.
      *
      * @param string $value
-     * @param array|string $enabled From `getEnabledModules`
-     * @param array $plan
+     * @param array $offered From `enrichmentOfferedTypes`
      * @param array $stored `module|type` => row
      * @param mixed $as The reader's pick, untrusted
      * @return array `source`, `read`, `chosen`, `choices`,
      *     `workflow_blocks`, `types`
      */
-    private function enrichmentTyping($value, $enabled, array $plan,
-        array $stored, $as
+    private function enrichmentTyping($value, array $offered, array $stored,
+        $as
     ) {
-        $offered = $this->enrichmentOfferedTypes($enabled, $plan);
         $warninglist = $this->model('Warninglist');
         $read = ValueTypeGuessTool::read(
             $value,
@@ -15359,7 +16005,6 @@ class ValueIntelligence extends AppModel
             $entries[$row['name']] = array(
                 'module' => $row['name'],
                 'type' => $row['stored']['type'],
-                'locality' => $row['locality'],
                 'pending' => null,
                 /*
                  * A row whose payload will not inflate is not an
@@ -15390,7 +16035,6 @@ class ValueIntelligence extends AppModel
             $entries[$one['module']] = array(
                 'module' => $one['module'],
                 'type' => $one['type'],
-                'locality' => $one['locality'],
                 'pending' => $one['disposition'],
                 'state' => null,
                 'age' => $one['age'],
@@ -15530,7 +16174,8 @@ class ValueIntelligence extends AppModel
                 ? null
                 : ValueEnrichmentRun::unpack($held);
             if ($shaped !== null) {
-                $shaped = $this->enrichmentView($shaped);
+                // Whole: the widgets drawn from it count every element.
+                $shaped = $this->enrichmentView($shaped, true);
                 /*
                  * `pack()` drops the two fields that are about *now*
                  * rather than about then, so the stamp is put back
@@ -15707,9 +16352,6 @@ class ValueIntelligence extends AppModel
         $resolved['name'] = is_array($profile) && isset($profile['name'])
             ? $profile['name']
             : null;
-        $resolved['leaving'] = ValueEnrichmentTool::leavingCount(
-            $resolved
-        );
         /*
          * **The plan, and it travels with the panel that acts on it.**
          * One disposition per declared `auto` module — fire it, wait
@@ -15830,10 +16472,6 @@ class ValueIntelligence extends AppModel
      * is the value's most common because `typesFor` orders by
      * occurrence count descending and this walks it in that order.
      *
-     * Since phase 7 each row also carries whether **asking it leaves
-     * the instance** (`ModuleLocality`), which is what lets the tray
-     * price a selection in the only currency that has a source.
-     *
      * @param array|string $enabled `getEnabledModules` output
      * @param array $types `typesFor` output
      * @param array $plan From `ValueEnrichmentTool::planFor`
@@ -15874,15 +16512,12 @@ class ValueIntelligence extends AppModel
             if ($module === null || !ModuleRole::isEnrichment($name, $roles)) {
                 continue;
             }
-            $locality = ModuleLocality::resolve($name);
             $rows[] = array(
                 'name' => $name,
                 'kinds' => array_keys($meta['kinds']),
                 'types' => $meta['types'],
                 'type' => key($meta['types']),
                 'format' => $this->enrichmentFormat($module),
-                'locality' => $locality['locality'],
-                'locality_source' => $locality['source'],
                 'description' => isset($module['meta']['description'])
                     ? $module['meta']['description']
                     : null,
@@ -15906,16 +16541,19 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * Run one module and shape what came back.
+     * Run one module and shape what came back: the whole answer, every
+     * kept element in template field order, before any cut and before
+     * the *already in MISP* marks.
      *
      * @param array $user
      * @param string $value
      * @param string|null $name
      * @param string|null $type
+     * @param string|null $mode
      * @return array
      */
     private function enrichmentRun(array $user, $value, $name, $type,
-        $mode = null, $all = false
+        $mode = null
     ) {
         /*
          * Two callers, and the difference between them is the whole
@@ -16077,8 +16715,7 @@ class ValueIntelligence extends AppModel
                     $plan['max_age_hours']
                 )
             ) {
-                return $this->enrichmentFromStore($held, $user, $value,
-                    $run, $all);
+                return $this->enrichmentFromStore($held, $run);
             }
             if ($typed) {
                 $run['state'] = 'auto_typed';
@@ -16110,8 +16747,7 @@ class ValueIntelligence extends AppModel
                 $run['state'] = 'expired';
                 return $run;
             }
-            return $this->enrichmentFromStore($held, $user, $value, $run,
-                $all);
+            return $this->enrichmentFromStore($held, $run);
         }
 
 
@@ -16212,20 +16848,16 @@ class ValueIntelligence extends AppModel
         );
         $store->record($user, $value, $shaped);
 
-        return $this->enrichmentKnown(
-            $this->enrichmentView($shaped, $all),
-            $user,
-            $value
-        );
+        return $this->enrichmentView($shaped, true);
     }
 
     /**
      * Serve a stored answer instead of asking the module again.
      *
      * The row holds the shaped run as it was, minus the chips; this
-     * puts back the two things that are about *now* rather than about
-     * then — how old the answer is, and what MISP currently holds that
-     * this reader can see.
+     * puts back how old the answer is. What MISP currently holds that
+     * this reader can see is marked by the caller, on the elements it
+     * shows.
      *
      * A payload that will not inflate is not an error: the row still
      * says a module was asked and when, so the answer is *"asked, no
@@ -16233,14 +16865,11 @@ class ValueIntelligence extends AppModel
      * a purge has been through.
      *
      * @param array $held The stored row
-     * @param array $user
-     * @param string $value
      * @param array $run The shell built by the caller
-     * @return array
+     * @return array The whole answer
      */
-    private function enrichmentFromStore(array $held, array $user, $value,
-        array $run, $all = false
-    ) {
+    private function enrichmentFromStore(array $held, array $run)
+    {
         $stored = ValueEnrichmentRun::unpack($held);
         $age = max(0, time() - (int)$held['last_run']);
         if ($stored === null) {
@@ -16252,11 +16881,7 @@ class ValueIntelligence extends AppModel
         $stored['timeout'] = $run['timeout'];
         $stored['from_store'] = true;
         $stored['age'] = $age;
-        return $this->enrichmentKnown(
-            $this->enrichmentView($stored, $all),
-            $user,
-            $value
-        );
+        return $this->enrichmentView($stored, true);
     }
 
     /**
@@ -16967,6 +17592,11 @@ class ValueIntelligence extends AppModel
                 array('profile' => $profile, 'context' => $context)
             ))['verdict'];
         }
+        // After the verdict, which must not score these dates.
+        $context['occurrences'] = Value::withObjectSeen(
+            $context['occurrences'],
+            $context['temporal']['object_seen'] ?? array()
+        );
         $card = ValueHoverTool::cardFor(
             $verdict,
             $context,
@@ -17352,7 +17982,7 @@ class ValueIntelligence extends AppModel
             if ($shaped === null) {
                 continue;
             }
-            $shaped = $this->enrichmentView($shaped);
+            $shaped = $this->enrichmentView($shaped, true);
             $shaped['ran_at'] = (int)$row['last_run'];
             $runs[] = $shaped;
             $factors[$row['module']] = ValueTrustTool::moduleFactor(
@@ -17554,6 +18184,10 @@ class ValueIntelligence extends AppModel
             'temporal' => array(
                 'occurrences' => $record['occurrences'],
                 'with_first_seen' => $record['dated'],
+                // Wording and the hover card only; no signal reads it.
+                'object_seen' => $record['occurrences'] > 0
+                    ? $valueModel->objectSeenFor($user, $value, $options)
+                    : array('first' => null, 'last' => null),
             ),
             'orgs' => $this->verdictOrgs($user, $value, $options),
             /*

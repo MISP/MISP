@@ -34,7 +34,8 @@ class TagsController extends AppController
      * Visible, non-galaxy tags for an index filter picker: GET ?q=<term>.
      * Narrowed with &scope=<namespace> (`-` for none) and &predicate=,
      * where an empty term lists the scope; &limit= up to 200. &attach=1 for
-     * a picker attaching tags, which offers none of a taxonomy not enabled.
+     * a picker attaching tags, which offers none of a taxonomy not enabled;
+     * &only=<ns>,<ns> for a field held to some namespaces.
      */
     public function pickerSearch()
     {
@@ -46,6 +47,7 @@ class TagsController extends AppController
                 'predicate' => $this->request->query('predicate'),
                 'limit' => $this->request->query('limit'),
                 'attach' => !empty($this->request->query('attach')),
+                'only' => $this->request->query('only'),
             ]),
             'json'
         );
@@ -54,14 +56,19 @@ class TagsController extends AppController
     /**
      * What an index's Tag picker can narrow to: taxonomies, namespaces
      * without one, and the count of tags with no namespace. ?attach=1 for
-     * a picker attaching tags: enabled taxonomies only.
+     * a picker attaching tags: enabled taxonomies only; ?only=<ns>,<ns> for
+     * a field held to some namespaces.
      */
     public function pickerScopes()
     {
         $this->request->allowMethod(['get']);
         App::uses('IndexPicker', 'Tools');
         return $this->RestResponse->viewData(
-            IndexPicker::tagScopes($this->Auth->user(), !empty($this->request->query('attach'))),
+            IndexPicker::tagScopes(
+                $this->Auth->user(),
+                !empty($this->request->query('attach')),
+                $this->request->query('only')
+            ),
             'json'
         );
     }
@@ -262,7 +269,7 @@ class TagsController extends AppController
             $this->set('users', $users);
         }
 
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
 
@@ -305,7 +312,7 @@ class TagsController extends AppController
             'fields' => ['id', 'email'],
             'order' => 'email',
         ]);
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
         $users = [0 => 'Unrestricted'] + $users;
@@ -370,39 +377,6 @@ class TagsController extends AppController
         unset($tag['AttributeTag']);
 
         return $this->RestResponse->viewData($tag['Tag'], $this->response->type());
-    }
-
-    public function showEventTag($id)
-    {
-        $user = $this->_closeSession();
-        $this->loadModel('Taxonomy');
-
-        $event = $this->Tag->EventTag->Event->fetchSimpleEvent($user, $id, [
-            'fields' => ['Event.id', 'Event.orgc_id', 'Event.org_id', 'Event.user_id'],
-            'contain' => [
-                'EventTag' => array(
-                    'Tag' => array('order' => false),
-                    'order' => false
-                )
-            ],
-        ]);
-        if (!$event) {
-            throw new NotFoundException(__('Invalid event.'));
-        }
-        // Remove galaxy tags
-        $event = $this->Tag->removeGalaxyClusterTags($user, $event);
-
-        $highlightedTags = $this->Taxonomy->getHighlightedTags($this->Taxonomy->getHighlightedTaxonomies(), $event['EventTag']);
-        $this->set('highlightedTaxonomies', $highlightedTags);
-
-        $this->set('tags', $event['EventTag']);
-        $this->set('missingTaxonomies', $this->Tag->EventTag->Event->missingTaxonomies($event));
-        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($event['EventTag']);
-        $this->set('tagConflicts', $tagConflicts);
-        $this->set('event', $event);
-        $this->set('mayModify', $this->__canModifyEvent($event, $user));
-        $this->layout = false;
-        $this->render('/Events/ajax/ajaxTags');
     }
 
     public function showAttributeTag($id)

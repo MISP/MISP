@@ -162,7 +162,6 @@ class ApacheAuthenticate extends BaseAuthenticate
                 'org_id' => $org_id,
                 'password' => '',
                 'confirm_password' => '',
-                'authkey' => $userModel->generateAuthKey(),
                 'nids_sid' => 4000000,
                 'newsread' => 0,
                 'role_id' => $roleId,

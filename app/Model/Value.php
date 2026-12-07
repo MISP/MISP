@@ -24,7 +24,7 @@ App::uses('Validation', 'Utility');
  * arrange that when it lands, one file changes. Verification is a grep:
  * those two column names must not appear in ValueIntelligence.php, in
  * app/Lib/Tools/Value*.php, in ValuesController.php or under
- * app/View/Themed/Overmind/Elements/Values/.
+ * app/View/Elements/Values/.
  *
  * Identity is the value, not the pair `(type, value)`. A composite
  * attribute therefore contributes two identities, which is the reading
@@ -218,6 +218,25 @@ class Value extends AppModel
 
     const DATE_TYPE = 'datetime';
 
+    /**
+     * Object fields that state a first or last sighting, for the
+     * modules that write one as an object attribute instead of setting
+     * the object's own `first_seen`/`last_seen`.
+     */
+    const SEEN_FROM_RELATIONS = array(
+        'first-seen',
+        'first_seen',
+        'first-seen-at',
+    );
+    const SEEN_AT_RELATIONS = array(
+        'last-seen',
+        'last_seen',
+        'last-seen-at',
+    );
+
+    /** Occurrences read to find the objects objectSeenFor looks in. */
+    const OBJECT_SEEN_ROW_CAP = 1000;
+
     const CONTEXT_FIELDS = array(
         'Event' => array('fields' => array(
             'Event.id',
@@ -274,6 +293,62 @@ class Value extends AppModel
             $this->proposalModel = ClassRegistry::init('ShadowAttribute');
         }
         return $this->proposalModel;
+    }
+
+    /**
+     * Event::fetchEvent()'s rule for soft-deleted rows: the event's owner
+     * org reads them, and site admins (sync users too, for attributes).
+     *
+     * @param array $user
+     * @param string $alias Attribute or ShadowAttribute; needs Event joined
+     * @return array|null
+     */
+    private static function deletedRule(array $user, $alias)
+    {
+        if (!empty($user['Role']['perm_site_admin'])
+            || ($alias === 'Attribute' && !empty($user['Role']['perm_sync']))
+        ) {
+            return null;
+        }
+        return array('OR' => array(
+            $alias . '.deleted' => 0,
+            'Event.org_id' => (int)$user['org_id'],
+        ));
+    }
+
+    /**
+     * The attribute ACL every value read uses: buildConditions() plus
+     * the soft-deleted rule.
+     *
+     * @param array $user
+     * @return array
+     */
+    public function readConditions(array $user)
+    {
+        $conditions = $this->attributes()->buildConditions($user);
+        $rule = self::deletedRule($user, 'Attribute');
+        if ($rule !== null) {
+            $conditions['AND'][] = $rule;
+        }
+        return $conditions;
+    }
+
+    /**
+     * fetchAttributesSimple() under readConditions().
+     *
+     * @param array $user
+     * @param array $params
+     * @return array
+     */
+    private function fetchReadable(array $user, array $params)
+    {
+        $rule = self::deletedRule($user, 'Attribute');
+        if ($rule !== null) {
+            $params['conditions'] = empty($params['conditions'])
+                ? $rule
+                : array('AND' => array($params['conditions'], $rule));
+        }
+        return $this->attributes()->fetchAttributesSimple($user, $params);
     }
 
     /**
@@ -784,7 +859,7 @@ class Value extends AppModel
     private function facetConditions(array $user, $value, array $options, $own)
     {
         unset($options['filters'][$own]);
-        $conditions = $this->attributes()->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         if (!isset($options['deleted'])) {
             $conditions['AND'][] = array('Attribute.deleted' => 0);
@@ -838,7 +913,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         if (!isset($options['deleted'])) {
             $conditions['AND'][] = array('Attribute.deleted' => 0);
@@ -881,7 +956,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
         $row = $attributes->find('first', array(
@@ -941,7 +1016,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         if (empty($options['with_deleted'])) {
             $conditions['AND'][] = array('Attribute.deleted' => 0);
@@ -1028,7 +1103,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $rows = $attributes->find('all', array(
@@ -1285,7 +1360,7 @@ class Value extends AppModel
             return $this->taggableEventIds;
         }
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $rows = $attributes->find('all', array(
@@ -1355,7 +1430,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $policy = ClassRegistry::init('Sighting')
@@ -1437,7 +1512,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.value2' => $value);
         $conditions['AND'][] = array('Attribute.value1 !=' => $value);
@@ -1492,7 +1567,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $params = array(
@@ -1581,7 +1656,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $row = $attributes->find('first', array(
@@ -1647,7 +1722,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         return $attributes->find('all', array(
@@ -1719,7 +1794,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $rows = $attributes->find('all', array(
@@ -1883,7 +1958,7 @@ class Value extends AppModel
     ) {
         $attributes = $this->attributes();
         $db = $attributes->getDataSource();
-        $acl = $attributes->buildConditions($user);
+        $acl = $this->readConditions($user);
         $object = isset($options['unit'])
             && $options['unit'] === 'object';
         $probeField = $object
@@ -2044,8 +2119,8 @@ class Value extends AppModel
      * spelled here, so the model that owns the data still owns where it
      * lives.
      *
-     * Soft-deleted occurrences are included, because
-     * `buildConditions()` includes them; the caller filters them before
+     * Soft-deleted occurrences `readConditions()` lets through are
+     * included; the caller filters them before
      * `listSightings`, which forces `deleted = 0` on its own re-fetch.
      *
      * @param array $user
@@ -2057,7 +2132,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $sightings = ClassRegistry::init('Sighting');
         $rows = $attributes->find('all', array(
@@ -2174,7 +2249,7 @@ class Value extends AppModel
             }
         }
         return self::keyById(
-            $this->attributes()->fetchAttributesSimple($user, $params)
+            $this->fetchReadable($user, $params)
         );
     }
 
@@ -2232,8 +2307,8 @@ class Value extends AppModel
      * `fetchAttributesSimple` rather than `fetchAttributes`, and the
      * difference matters twice. `fetchAttributes` forces
      * `Attribute.deleted = 0` for anyone without `perm_sync`, which
-     * would make the soft-deleted occurrences this tab reveals
-     * unreachable for every ordinary user; and it forces
+     * would hide the owner org's own soft-deleted occurrences from it
+     * (others' stay hidden through readConditions()); and it forces
      * `Attribute.object_id = 0` unless `flatten`, which would drop
      * every occurrence sitting inside an object — the rows the Context
      * column exists to describe.
@@ -2264,7 +2339,7 @@ class Value extends AppModel
                 $params[$key] = $options[$key];
             }
         }
-        return $this->attributes()->fetchAttributesSimple($user, $params);
+        return $this->fetchReadable($user, $params);
     }
 
     /**
@@ -2313,7 +2388,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         /*
          * `!=` rather than a `LENGTH` test, because a comment of
@@ -2410,7 +2485,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.comment !=' => '');
         $row = $attributes->find('first', array(
@@ -2476,7 +2551,7 @@ class Value extends AppModel
     public function typesFor(array $user, $value, array $options = array())
     {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         // Folded like the conditions, so a case variant counts as this half
@@ -2629,7 +2704,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
         $params = array(
@@ -2713,7 +2788,7 @@ class Value extends AppModel
             return array();
         }
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array(
             'Attribute.event_id' => array_values($eventIds),
@@ -2832,7 +2907,7 @@ class Value extends AppModel
             return array();
         }
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array(
             'Attribute.event_id' => array_values($eventIds),
@@ -2891,7 +2966,7 @@ class Value extends AppModel
         array $options = array()
     ) {
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
         $params = array(
@@ -2939,8 +3014,9 @@ class Value extends AppModel
      *
      * @param array $user
      * @param string $value
-     * @param array $options `relation` narrows to one object_relation,
-     *                       `limit` caps the attribute rows read
+     * @param array $options As conditionsFor, plus `relation` to narrow
+     *                       to one object_relation and `limit` to cap
+     *                       the attribute rows read
      * @return array ['ids' => int[], 'truncated' => bool]
      */
     public function objectIdsHolding(array $user, $value,
@@ -2948,14 +3024,14 @@ class Value extends AppModel
     ) {
         $limit = isset($options['limit']) ? (int)$options['limit'] : 10000;
         $conditions = array(
-            $this->conditionsFor($value),
+            $this->conditionsFor($value, $options),
             'Attribute.object_id >' => 0,
             'Attribute.deleted' => 0,
         );
         if (isset($options['relation']) && $options['relation'] !== '') {
             $conditions['Attribute.object_relation'] = $options['relation'];
         }
-        $rows = $this->attributes()->fetchAttributesSimple($user, array(
+        $rows = $this->fetchReadable($user, array(
             'conditions' => $conditions,
             'fields' => array('Attribute.object_id'),
             'limit' => $limit,
@@ -2968,6 +3044,121 @@ class Value extends AppModel
             'ids' => array_keys($ids),
             'truncated' => count($rows) >= $limit,
         );
+    }
+
+    /**
+     * The earliest first-seen and latest last-seen that the objects
+     * holding this value record in a field of their own
+     * (`SEEN_FROM_RELATIONS`, `SEEN_AT_RELATIONS`), in seconds.
+     *
+     * Both reads are the viewer's: the occurrence that puts the value in
+     * the object and the date row itself. Objects past
+     * `OBJECT_SEEN_ROW_CAP` occurrences go unread.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array $options As conditionsFor
+     * @return array `first` and `last`, each int or null
+     */
+    public function objectSeenFor(array $user, $value,
+        array $options = array()
+    ) {
+        $seen = array('first' => null, 'last' => null);
+        $held = $this->objectIdsHolding($user, $value, array_merge(
+            $options,
+            array('relation' => null, 'limit' => self::OBJECT_SEEN_ROW_CAP)
+        ));
+        if (empty($held['ids'])) {
+            return $seen;
+        }
+        $attributes = $this->attributes();
+        $rows = array();
+        // Chunked: past 1000 ids MariaDB joins the IN list and scans
+        // every row with these relations rather than these objects'.
+        foreach (array_chunk($held['ids'], self::MATCH_CHUNK) as $ids) {
+            $conditions = $this->readConditions($user);
+            $conditions['AND'][] = array(
+                'Attribute.object_id' => $ids,
+                'Attribute.object_relation' => array_merge(
+                    self::SEEN_FROM_RELATIONS,
+                    self::SEEN_AT_RELATIONS
+                ),
+                'Attribute.type' => self::DATE_TYPE,
+                'Attribute.deleted' => 0,
+            );
+            // ISO 8601 as MISP stores a datetime sorts the way it reads.
+            $rows = array_merge($rows, $attributes->find('all', array(
+                'conditions' => $conditions,
+                'fields' => array(
+                    'Attribute.object_relation',
+                    'MIN(SeenValue.value) AS earliest',
+                    'MAX(SeenValue.value) AS latest',
+                ),
+                'joins' => array(array(
+                    'table' => 'attribute_values',
+                    'alias' => 'SeenValue',
+                    'type' => 'INNER',
+                    'conditions' => array(
+                        'SeenValue.id = Attribute.value1_id',
+                    ),
+                )),
+                'group' => array('Attribute.object_relation'),
+                'recursive' => -1,
+                'contain' => array('Event', 'Object'),
+            )));
+        }
+        foreach ($rows as $row) {
+            $relation = $row['Attribute']['object_relation'];
+            if (in_array($relation, self::SEEN_FROM_RELATIONS, true)) {
+                $stamp = strtotime((string)$row[0]['earliest']);
+                if ($stamp > 0
+                    && ($seen['first'] === null || $stamp < $seen['first'])
+                ) {
+                    $seen['first'] = $stamp;
+                }
+            } else {
+                $stamp = strtotime((string)$row[0]['latest']);
+                if ($stamp > 0
+                    && ($seen['last'] === null || $stamp > $seen['last'])
+                ) {
+                    $seen['last'] = $stamp;
+                }
+            }
+        }
+        return $seen;
+    }
+
+    /**
+     * A summary's `oldest`/`newest` widened by `objectSeenFor()`:
+     * an object's first-seen can only move `oldest` earlier and its
+     * last-seen `newest` later. `oldest_from_object`/`newest_from_object`
+     * say whether one did, which makes that end a declared date.
+     *
+     * @param array $summary With `oldest` and `newest`
+     * @param array $seen From objectSeenFor
+     * @return array
+     */
+    public static function withObjectSeen(array $summary, array $seen)
+    {
+        $summary['oldest'] = $summary['oldest'] ?? null;
+        $summary['newest'] = $summary['newest'] ?? null;
+        $summary['oldest_from_object'] = false;
+        $summary['newest_from_object'] = false;
+        $first = $seen['first'] ?? null;
+        $last = $seen['last'] ?? null;
+        if ($first !== null
+            && ($summary['oldest'] === null || $first < $summary['oldest'])
+        ) {
+            $summary['oldest'] = $first;
+            $summary['oldest_from_object'] = true;
+        }
+        if ($last !== null
+            && ($summary['newest'] === null || $last > $summary['newest'])
+        ) {
+            $summary['newest'] = $last;
+            $summary['newest_from_object'] = true;
+        }
+        return $summary;
     }
 
     /**
@@ -3038,7 +3229,7 @@ class Value extends AppModel
             $params['limit'] = $options['limit'];
         }
         $out = array();
-        foreach ($this->attributes()->fetchAttributesSimple($user, $params)
+        foreach ($this->fetchReadable($user, $params)
             as $row
         ) {
             $out[] = array(
@@ -3100,7 +3291,7 @@ class Value extends AppModel
             return $empty;
         }
         $attributes = $this->attributes();
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->readConditions($user);
         $conditions['AND'][] = array(
             'Attribute.object_id' => array_values($objectIds),
             'Attribute.type' => self::DATE_TYPE,
@@ -3218,7 +3409,7 @@ class Value extends AppModel
             }
         }
         $set = array();
-        $rows = $this->attributes()->fetchAttributesSimple($user, $params);
+        $rows = $this->fetchReadable($user, $params);
         foreach ($rows as $row) {
             $set[$row['Attribute']['uuid']] = array(
                 'id' => (int)$row['Attribute']['id'],
@@ -3367,6 +3558,10 @@ class Value extends AppModel
         $found = array();
         foreach ($scopes as $reach => $scope) {
             $conditions = $model->buildConditions($user);
+            $rule = self::deletedRule($user, 'ShadowAttribute');
+            if ($rule !== null) {
+                $conditions['AND'][] = $rule;
+            }
             $conditions['AND'][] = $scope;
             $rows = $model->find('all', array(
                 'fields' => $fields,
@@ -3544,7 +3739,7 @@ class Value extends AppModel
         if (isset($options['limit'])) {
             $params['limit'] = $options['limit'];
         }
-        return $this->attributes()->fetchAttributesSimple($user, $params);
+        return $this->fetchReadable($user, $params);
     }
 
     /**
@@ -3591,7 +3786,7 @@ class Value extends AppModel
         if (empty($branches)) {
             return array();
         }
-        return $this->attributes()->fetchAttributesSimple($user, array(
+        return $this->fetchReadable($user, array(
             'conditions' => array(
                 'Attribute.deleted' => 0,
                 'OR' => $branches,
@@ -3647,7 +3842,7 @@ class Value extends AppModel
         if (!empty($options['types'])) {
             $conditions['Attribute.type'] = $options['types'];
         }
-        return $this->attributes()->fetchAttributesSimple($user, array(
+        return $this->fetchReadable($user, array(
             'conditions' => $conditions,
             'fields' => array(
                 'Attribute.id',
@@ -3720,7 +3915,7 @@ class Value extends AppModel
      */
     public function valuesOfType(array $user, $type, $value, $limit)
     {
-        $rows = $this->attributes()->fetchAttributesSimple($user, array(
+        $rows = $this->fetchReadable($user, array(
             'conditions' => array(
                 'Attribute.type' => $type,
                 'Attribute.deleted' => 0,
@@ -3799,7 +3994,7 @@ class Value extends AppModel
                 array('Attribute.type' => $options['types']),
             );
         }
-        $rows = $this->attributes()->fetchAttributesSimple($user, array(
+        $rows = $this->fetchReadable($user, array(
             'conditions' => $conditions,
             'fields' => array('Attribute.value1_id', 'Attribute.value2_id'),
             'limit' => (int)$limit,

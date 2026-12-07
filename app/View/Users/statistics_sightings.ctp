@@ -1,35 +1,43 @@
-<div class = "index">
-    <h2><?php echo __('Statistics');?></h2>
-    <?php
-        echo $this->element('Users/statisticsMenu');
-    ?>
-    <p><?php echo __('A toplist of the top sources for the sightings of your organisation.');?></p>
-    <table class="table table-striped table-hover table-condensed" style="display:block; overflow-y:auto;width:700px;">
-    <tr>
-        <th><?php echo __('Source');?></th>
-        <th><?php echo __('#Entries');?></th>
-        <th><?php echo __('#Sighting');?></th>
-        <th><?php echo __('#False-positive');?></th>
-        <th><?php echo __('Expiration');?></th>
-    </tr>
-    <?php
-        $count = 0;
-        foreach ($toplist as $source => $total):
-            if ($count > 9) break;
-    ?>
-            <tr>
-                <td style="width:20%;"><?php echo empty($source) ? __('Undefined') : h($source);?></td>
-                <td style="width:20%;"><?php echo h($total);?></td>
-                <?php foreach (array('sighting', 'false-positive', 'expiration') as $type): ?>
-                <td style="width:20%;"><?php echo isset($data[$source][$type]) ? h($data[$source][$type]) : '0'; ?></td>
-                <?php endforeach; ?>
-            </tr>
-    <?php
-            $count++;
-        endforeach;
-    ?>
-    </table>
-</div>
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'globalActions', 'menuItem' => 'statistics'));
+/**
+ * Statistics sightings tab: the top sources of the user's organisation's sightings.
+ *
+ * $toplist source => sightings, busiest first
+ * $data    source => type (sighting, false-positive, expiration) => sightings
+ */
+$types = [
+    'sighting' => __('Sighting'),
+    'false-positive' => __('False positive'),
+    'expiration' => __('Expiration'),
+];
 ?>
+<div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold"><?= __('Top sources of your organisation\'s sightings') ?></div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th><?= __('Source') ?></th>
+                    <th class="text-end"><?= __('Sightings') ?></th>
+                    <?php foreach ($types as $label): ?>
+                    <th class="text-end"><?= h($label) ?></th>
+                    <?php endforeach; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($toplist)): ?>
+                <tr><td colspan="5" class="text-center text-body-secondary py-4"><?= __('Your organisation has no sightings.') ?></td></tr>
+                <?php endif; ?>
+                <?php foreach (array_slice($toplist, 0, 10, true) as $source => $total): ?>
+                <tr>
+                    <td><?= h($source) ?></td>
+                    <td class="text-end fw-semibold"><?= number_format((int)$total) ?></td>
+                    <?php foreach (array_keys($types) as $type): ?>
+                    <td class="text-end <?= empty($data[$source][$type]) ? 'text-body-secondary' : '' ?>"><?= number_format((int)($data[$source][$type] ?? 0)) ?></td>
+                    <?php endforeach; ?>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
