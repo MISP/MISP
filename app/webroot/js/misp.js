@@ -204,13 +204,8 @@ function submitDeletion(context_id, action, type, id) {
     xhr({
         data: formData,
         success:function (data) {
-            if (type == 'eventGraph') {
-                showMessage('success', 'Network has been deleted');
-                reset_graph_history();
-            } else {
-                updateIndex(context_id, context);
-                handleGenericAjaxResponse(data);
-            }
+            updateIndex(context_id, context);
+            handleGenericAjaxResponse(data);
         },
         complete:function() {
             $(".loading").hide();
@@ -4332,35 +4327,6 @@ function selectAllInBetween(last, current) {
     });
 }
 
-$('#eventToggleButtons button').click(function() {
-    var element = $(this).data('toggle-type');
-    var $button = $(this).children('span');
-    var $element = $('#' + element + '_div');
-    if ($button.hasClass('fa-minus')) {
-        $button.addClass('fa-plus');
-        $button.removeClass('fa-minus');
-        $element.hide();
-    } else {
-        $button.removeClass('fa-plus');
-        $button.addClass('fa-minus');
-        $element.show();
-
-        // Special cases when another action must be made
-        if (element === 'eventtimeline') {
-            enable_timeline();
-        } else if (element === 'eventgraph') {
-            enable_interactive_graph();
-        }
-
-        var loadUrl = $(this).data('load-url');
-        if (loadUrl) {
-            $.get(loadUrl, function(data) {
-                $element.html(data);
-            }).fail(xhrFailCallback);
-        }
-    }
-});
-
 function quickSubmitGalaxyForm(cluster_ids, additionalData) {
     cluster_ids = cluster_ids === null ? [] : cluster_ids;
     var target_id = additionalData['target_id'];
@@ -4392,10 +4358,6 @@ function quickSubmitGalaxyForm(cluster_ids, additionalData) {
                     handleGenericAjaxResponse(data);
                 } else {
                     loadGalaxies(target_id, scope);
-                    if (mirrorOnEvent) {
-                        var event_id = $('#eventgraph_network').data('event-id')
-                        loadGalaxies(event_id, 'event');
-                    }
                     handleGenericAjaxResponse(data);
                 }
             },

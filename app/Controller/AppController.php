@@ -1157,7 +1157,7 @@ class AppController extends Controller
 
     private function __allowSameOriginFramesForEventView(array &$policy)
     {
-        $eventViews = ['view', 'view1', 'view2', 'viewLegacy'];
+        $eventViews = ['view', 'view1', 'view2'];
         if ($this->_isControllerAction(['events' => $eventViews])) {
             // Beta event view embeds the rendered event report preview in a same-origin iframe.
             $policy['frame-src'] = "'self'";
