@@ -93,6 +93,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $list,
+            'cards_per_row' => 5,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -103,18 +104,6 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                         'name'        => 'value',
                         'mode'        => 'legacy',
                     ],
-                    [
-                        'type' => 'more_filters',
-                        'label' => __('More filters'),
-                        'children' => [
-                            [
-                                'type' => 'dropdown',
-                                'label' => __('Type'),
-                                'name' => 'type',
-                                'options' => $typeOptions
-                            ]
-                        ]
-                    ]
                 ],
             ],
             'fields' => $fields,
