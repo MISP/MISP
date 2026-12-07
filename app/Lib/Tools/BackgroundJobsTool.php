@@ -329,7 +329,14 @@ class BackgroundJobsTool
             if ($rawJob[1] instanceof BackgroundJob) {
                 return $rawJob[1];
             }
-            return new BackgroundJob($rawJob[1]);
+            if (is_array($rawJob[1]) && isset($rawJob[1]['id'], $rawJob[1]['command']) &&
+                is_string($rawJob[1]['id']) && is_string($rawJob[1]['command']) &&
+                (!isset($rawJob[1]['args']) || is_array($rawJob[1]['args']))
+            ) {
+                return new BackgroundJob($rawJob[1]);
+            }
+            // Already popped: dropping it keeps the worker alive instead of ending it on every restart.
+            CakeLog::error("Dropped a malformed background job record from queue `$queue`.");
         }
 
         return null;
@@ -716,6 +723,11 @@ class BackgroundJobsTool
                     sprintf('Job argument "%s" is reserved by the console dispatcher.', $arg)
                 );
             }
+        }
+        // Redis' JSON serializer and CakeResque both store the job as JSON; a value it cannot
+        // encode (invalid UTF-8) is queued as a record no worker can read.
+        if (json_encode($args) === false) {
+            throw new InvalidArgumentException('Job arguments cannot be encoded: ' . json_last_error_msg());
         }
 
         return true;

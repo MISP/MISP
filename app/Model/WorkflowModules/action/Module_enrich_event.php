@@ -21,7 +21,7 @@ class Module_enrich_event extends WorkflowBaseActionModule
     {
         parent::__construct();
         $this->Module = ClassRegistry::init('Module');
-        $modules = $this->Module->getModules('Enrichment');
+        $modules = $this->Module->getModulesReusingListing('Enrichment');
         $moduleOptions = [];
         if (is_array($modules)) {
             $moduleOptions = array_merge([''], Hash::combine($modules, '{n}.name', '{n}.name'));

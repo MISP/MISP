@@ -316,9 +316,6 @@ sudo pecl channel-update pecl.php.net &>> $logfile
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation"
 sudo echo "extension=brotli.so" >> $PHP_INI
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation"
-sudo echo "extension=simdjson.so" >> $PHP_INI
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation"
 sudo echo "extension=zstd.so" >> $PHP_INI

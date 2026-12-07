@@ -31,7 +31,7 @@ if (!empty($record['modified'])) {
         . '<i class="fas fa-edit me-1 opacity-50"></i>' . h($record['modified']) . '</span>';
 }
 $this->set(
-    'headerDescription',
+    'headerDescriptionHtml',
     '<span class="d-inline-flex align-items-center gap-3 flex-wrap">' . implode('', $descParts) . '</span>'
 );
 

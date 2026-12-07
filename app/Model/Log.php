@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 class Log extends AppModel
 {
@@ -170,16 +171,51 @@ class Log extends AppModel
      */
     private $syslog;
 
+    /** @var LogTargetAccess|null */
+    private $targetAccess = null;
+
+    /**
+     * Rows read from now on keep their title, change and description only
+     * where $access lets the reader see the record they are about.
+     *
+     * @param LogTargetAccess|null $access Null reads every row in full
+     * @return void
+     */
+    public function restrictValuesTo(?LogTargetAccess $access = null)
+    {
+        $this->targetAccess = $access;
+    }
+
+    public function afterFind($results, $primary = false)
+    {
+        if ($this->targetAccess === null) {
+            return $results;
+        }
+        $alias = $this->alias;
+        foreach ($this->targetAccess->hiddenRows($results, $alias) as $key) {
+            $row = $results[$key][$alias];
+            $title = (string)($row['model'] ?? '');
+            if (!empty($row['model_id'])) {
+                $title .= ' (' . $row['model_id'] . ')';
+            }
+            $results[$key][$alias] = array_merge($row, [
+                'title' => $title,
+                'change' => '',
+                'description' => '',
+                'redacted' => true,
+            ]);
+        }
+        return $results;
+    }
+
     public function beforeValidate($options = [])
     {
         if (!empty($this->data['Log']['change'])) {
             if (is_array($this->data['Log']['change'])) {
                 $output = [];
                 foreach ($this->data['Log']['change'] as $field => $values) {
-                    $sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-                    $isSecret = in_array($field, $sanitiseFields) || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                    if ($isSecret) {
-                        $oldValue = $newValue = "*****";
+                    if (LogRedactionTool::isSecret($this->data['Log']['model'] ?? '', $field)) {
+                        $oldValue = $newValue = LogRedactionTool::MASK;
                     } else {
                         list($oldValue, $newValue) = $values;
                     }
@@ -303,9 +339,8 @@ class Log extends AppModel
         if (is_array($change)) {
             $output = [];
             foreach ($change as $field => $values) {
-                $isSecret = str_contains($field, 'password') || $field === 'api_key' || $field === 'headers' || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                if ($isSecret) {
-                    $oldValue = $newValue = "*****";
+                if (str_contains($field, 'password') || LogRedactionTool::isSecret($model, $field)) {
+                    $oldValue = $newValue = LogRedactionTool::MASK;
                 } else {
                     list($oldValue, $newValue) = $values;
                 }

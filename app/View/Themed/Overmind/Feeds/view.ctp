@@ -5,7 +5,7 @@ $feedId = (int)($feed['id'] ?? 0);
 
 $this->set('headerIdentity', $feed);
 $this->set('headerTitle', $feed['name'] ?? '');
-$this->set('headerDescription', empty($feed['provider'])
+$this->set('headerDescriptionHtml', empty($feed['provider'])
     ? ''
     : '<span title="' . h(__('Provider')) . '"><i class="fas fa-building me-1 opacity-50"></i>'
         . h(__('Provided by %s', $feed['provider'])) . '</span>');

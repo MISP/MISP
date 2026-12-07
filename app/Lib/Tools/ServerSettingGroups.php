@@ -589,6 +589,7 @@ class ServerSettingGroups
                 'settings' => array(
                     'Security.encryption_key',
                     'Security.min_tls_version',
+                    'Security.protected_event_require_exact_signature',
                 ),
             ),
         ),
