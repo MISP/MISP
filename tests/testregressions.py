@@ -5117,8 +5117,9 @@ class RestrictedTagAttachOnCapture(unittest.TestCase):
 
     @classmethod
     def _value(cls):
+        # Values must stay distinct within the event: an edit onto a duplicate is refused.
         cls.counter += 1
-        return '192.0.2.%d' % (int(random(), 16) % 40 * 6 + cls.counter % 6 + 1)
+        return '192.0.2.%d' % cls.counter
 
     @classmethod
     def _event(cls, connector, label, token):
@@ -6099,8 +6100,10 @@ class AnonymousWritesAreBounded(unittest.TestCase):
         for item in cls._registrations():
             cls.admin._prepare_request(
                 'POST', 'users/discardRegistrations/%s' % item['Inbox']['id'])
-        subprocess.run(['/var/www/MISP5/app/Console/cake', 'Admin', 'clearBruteforce',
-                        cls.marker + '-ctl@example.org'], capture_output=True)
+        cake = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'Console',
+                            'cake')
+        subprocess.run([cake, 'Admin', 'clearBruteforce', cls.marker + '-ctl@example.org'],
+                       capture_output=True)
 
     @classmethod
     def _registrations(cls):
