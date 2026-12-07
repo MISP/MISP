@@ -7548,6 +7548,158 @@ class ModuleResultsStayInTheirEvent(unittest.TestCase):
         self.assertLess(r.status_code, 500)
 
 
+class FreetextImportStaysInScope(unittest.TestCase):
+    """Freetext results kept the sharing group and the object the client sent.
+
+    events/saveFreeText takes its rows as raw JSON. A row naming a sharing
+    group the user is not in was stored in that group, and a row naming the
+    id of another organisation's object showed up inside that object. A
+    group the user may not use falls back to organisation only, and a
+    freetext attribute never joins an object.
+    """
+
+    TEMPLATE = 'domain-ip'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.admin_raw = PyMISP(url, key)
+        cls.admin_raw.global_pythonify = False
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.group_ids = []
+        cls.event_ids = []
+        try:
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.org_a = make_org(cls.admin, 'regression freetext org A')
+            cls.org_b = make_org(cls.admin, 'regression freetext org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            user = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users = [user]
+            cls.user = PyMISP(url, user.authkey)
+            cls.user.global_pythonify = False
+            owner = make_user(cls.admin, cls.org_b.id, role)
+            cls.created_users.append(owner)
+            cls.owner = PyMISP(url, owner.authkey)
+            cls.owner.global_pythonify = False
+            cls.usable_group = cls._add_group('usable', cls.org_a)
+            cls.foreign_group = cls._add_group('foreign', cls.org_b)
+            seen = send(cls.user, 'GET',
+                        'sharingGroups/view/%d' % cls.foreign_group,
+                        check_errors=False)
+            if isinstance(seen, dict) and 'SharingGroup' in seen:
+                raise Exception('the user can see the foreign group')
+            cls.own_event = cls._add_event(cls.user)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            send(cls.admin, 'POST', 'events/delete/%d' % event_id,
+                 check_errors=False)
+        for group_id in getattr(cls, 'group_ids', []):
+            send(cls.admin, 'POST', 'sharingGroups/delete/%d' % group_id,
+                 check_errors=False)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _add_group(cls, label, org):
+        made = send(cls.admin_raw, 'POST', 'sharingGroups/add', data={
+            'name': 'regression freetext %s %s' % (label, random()),
+            'releasability': 'regression', 'description': 'regression'})
+        group_id = int(made['SharingGroup']['id'])
+        cls.group_ids.append(group_id)
+        send(cls.admin_raw, 'POST',
+             'sharingGroups/addOrg/%d/%s' % (group_id, org.id),
+             data={'extend': 0})
+        return group_id
+
+    @classmethod
+    def _add_event(cls, connector):
+        made = send(connector, 'POST', 'events/add', data={'Event': {
+            'info': 'regression freetext %s' % random(), 'distribution': 0}})
+        event_id = int(made['Event']['id'])
+        cls.event_ids.append(event_id)
+        return event_id
+
+    def _template(self):
+        for entry in send(self.admin_raw, 'GET', 'objectTemplates/index'):
+            template = entry.get('ObjectTemplate', entry)
+            if template.get('name') == self.TEMPLATE:
+                return template
+        self.skipTest('no %s object template on this instance' % self.TEMPLATE)
+
+    def _add_object(self, event_id, connector, template):
+        made = send(connector, 'POST', 'objects/add/%d/%s' % (
+            event_id, template['id']), data={'Object': {
+                'name': self.TEMPLATE,
+                'meta-category': template['meta-category'],
+                'template_uuid': template['uuid'],
+                'template_version': template['version'], 'distribution': 0,
+                'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                               'value': 'seed-%s.example.com' % random(),
+                               'distribution': 0}]}})
+        return int(made['Object']['id'])
+
+    def _save(self, event_id, **row):
+        # One row per request: up to five rows are never queued to a worker.
+        row = dict({'type': 'domain', 'category': 'Network activity',
+                    'to_ids': False}, **row)
+        r = requests.post(
+            '%s/events/saveFreeText/%d' % (url, event_id),
+            data=json.dumps({'Attribute': {
+                'JsonObject': json.dumps([row]), 'default_comment': ''}}),
+            headers={'Authorization': self.user.key,
+                     'Accept': 'application/json',
+                     'Content-Type': 'application/json'},
+            allow_redirects=False)
+        self.assertLess(r.status_code, 500, r.text[:200])
+
+    def _stored(self, value):
+        found = send(self.admin_raw, 'POST', 'attributes/restSearch', data={
+            'value': value, 'returnFormat': 'json'})
+        stored = found.get('Attribute', [])
+        self.assertTrue(stored, 'the value was not stored at all')
+        return stored
+
+    def test_foreign_sharing_group_falls_back_to_organisation_only(self):
+        value = 'regression-%s.example.com' % random()
+        self._save(self.own_event, value=value, distribution=4,
+                   sharing_group_id=self.foreign_group)
+        for attribute in self._stored(value):
+            self.assertNotEqual(str(self.foreign_group),
+                                str(attribute['sharing_group_id']))
+            self.assertEqual('0', str(attribute['distribution']))
+
+    def test_usable_sharing_group_is_kept(self):
+        value = 'regression-%s.example.com' % random()
+        self._save(self.own_event, value=value, distribution=4,
+                   sharing_group_id=self.usable_group)
+        for attribute in self._stored(value):
+            self.assertEqual('4', str(attribute['distribution']))
+            self.assertEqual(str(self.usable_group),
+                             str(attribute['sharing_group_id']))
+
+    def test_foreign_object_id_does_not_attach_the_attribute(self):
+        template = self._template()
+        foreign_object = self._add_object(
+            self._add_event(self.owner), self.owner, template)
+        value = 'regression-%s.example.com' % random()
+        self._save(self.own_event, value=value, distribution=0,
+                   object_id=foreign_object, object_relation='domain')
+        view = send(self.admin_raw, 'GET', 'objects/view/%d' % foreign_object)
+        self.assertNotIn(value, [a['value'] for a in
+                                 view['Object'].get('Attribute', [])])
+        for attribute in self._stored(value):
+            self.assertEqual(str(self.own_event), str(attribute['event_id']))
+            self.assertEqual('0', str(attribute['object_id']))
+
+
 class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
     """A request that merely looked like an API call skipped form security and password confirmation.
 

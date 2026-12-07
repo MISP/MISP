@@ -6944,7 +6944,6 @@ class EventsController extends AppController
                         $resultArray,
                         $event,
                         isset($this->request->data['Attribute']['distribution']) ? $this->request->data['Attribute']['distribution'] : false,
-                        isset($this->request->data['Attribute']['sharing_group_id']) ? $this->request->data['Attribute']['sharing_group_id'] : false,
                         $adhereToWarninglists
                     );
                 }
@@ -6989,7 +6988,7 @@ class EventsController extends AppController
         }
     }
 
-    private function __pushFreetext($attributes, array $event, $distribution = false, $sg = false, $adhereToWarninglists = false)
+    private function __pushFreetext($attributes, array $event, $distribution = false, $adhereToWarninglists = false)
     {
         if ($distribution === false) {
             if (Configure::read('MISP.default_attribute_distribution') != null) {
@@ -8572,7 +8571,6 @@ class EventsController extends AppController
                             return $this->__pushFreetext(
                                 $resultArray,
                                 $event,
-                                false,
                                 false,
                                 'soft'
                             );
