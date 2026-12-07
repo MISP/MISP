@@ -569,6 +569,7 @@ class ACLComponent extends Component
             'export' => array('*'),
             'index' => array('*'),
             'import' => array('perm_galaxy_editor'),
+            'pickerMatrix' => array('*'),
             'pickerScopes' => array('*'),
             'pushCluster' => array('perm_sync'),
             'selectGalaxy' => array('perm_tagger'),

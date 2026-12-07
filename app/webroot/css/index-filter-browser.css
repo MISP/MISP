@@ -854,3 +854,60 @@ button.ifb-crumb:hover { background: var(--ifb-hover-bg); color: var(--ifb-hover
     font-weight: 400;
     font-size: .75rem;
 }
+
+/* List | Matrix switch, beside in use / all or in the matrix head */
+.ifb-seg + .ifb-view { margin-left: 6px; }
+.ifb-view .ifb-seg-b { display: inline-flex; align-items: center; gap: 5px; }
+.ifb-view .ifb-seg-b i { font-size: .625rem; }
+.ifb-view .ifb-seg-b.is-on { color: var(--ifb-on-fg); font-weight: 700; }
+
+/* Matrix view: a matrix galaxy as its matrix (misp-matrix.css draws the cells) */
+.ifb-col-mx { min-width: 0; }
+.ifb-mx { display: flex; flex-direction: column; min-height: 0; }
+.ifb-mx-head { gap: 8px; }
+.ifb-mx-head .ifb-colhead-t {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: .8125rem;
+    font-weight: 600;
+    color: var(--ifb-fg);
+}
+.ifb-mx-head .ifb-colhead-m {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+    font-size: .75rem;
+}
+.ifb-mx-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ifb-mx-body > .ifb-loading, .ifb-mx-body > .ifb-empty { flex: 1 1 auto; height: auto; }
+.ifb-mx-body.is-stale .mx-full { opacity: .55; transition: opacity .15s .1s; }
+.ifb-mx-body .mx-full-tabs { padding: 0 12px 8px; border-bottom: 1px solid var(--ifb-divider); }
+.ifb-mx-body .mx-full-scroll { padding: 10px 12px 12px; }
+.ifb-mx-body .mx-col-h { top: -10px; }
+.ifb-mx-only {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: .78rem;
+    color: var(--ifb-fg);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.ifb-mx-only input { width: 14px; height: 14px; margin: 0; accent-color: var(--ifb-ring); }
+.ifb-mx-legend {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 18px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--ifb-divider);
+    font-size: .75rem;
+    color: var(--ifb-muted);
+}
+.ifb-mx-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.ifb-mx-legend .ifb-mx-hint { margin-left: auto; }

@@ -3,8 +3,9 @@
  * Modal to pick global/local galaxy clusters for an object.
  *
  * The clusters are picked in the column browser of the index filter bars
- * (index-filter-browser.js, mounted here): a pick is global, and its chip in
- * the lists below the browser moves it to the other side.
+ * (index-filter-browser.js, mounted here), as a list or, for a matrix galaxy,
+ * on its matrix: a pick is global, and its chip in the lists below the
+ * browser moves it to the other side.
  *
  * Required params:
  *   $saveUrl               string  POST target (unescaped, h()'d here)
@@ -33,6 +34,7 @@ $initLJson = json_encode($currentLocalClusters,  JSON_HEX_TAG | JSON_HEX_AMP);
 $browser = [
     'scopes'  => $baseurl . '/galaxies/pickerScopes',
     'source'  => $baseurl . '/galaxy_clusters/pickerSearch',
+    'matrix'  => $baseurl . '/galaxies/pickerMatrix',
     'label'   => __('Galaxy clusters'),
     'strings' => IndexPicker::browserStrings(),
 ];
@@ -104,7 +106,7 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
     var uid        = <?= json_encode($uid) ?>;
     var reloadHook = <?= json_encode($reloadHook) ?>;
     var browserCfg = <?= json_encode($browser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
-    var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets') ?>;
+    var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets', ['extraCss' => ['misp-matrix']]) ?>;
     var root       = document.getElementById(uid + '-picker');
     var modalEl    = document.getElementById('mainModal');
     var labels     = <?= json_encode([
@@ -132,9 +134,9 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
 
     /* What the browser ticks: a cluster on both sides shows as global. */
     function browserSelection() {
-        var out = Object.keys(picked.global).map(function (tag) { return { value: tag }; });
+        var out = Object.keys(picked.global).map(function (tag) { return { value: tag, id: picked.global[tag].id }; });
         Object.keys(picked.local).forEach(function (tag) {
-            if (!picked.global[tag]) { out.push({ value: tag, local: true }); }
+            if (!picked.global[tag]) { out.push({ value: tag, id: picked.local[tag].id, local: true }); }
         });
         return out;
     }
@@ -219,6 +221,7 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
             kind: 'galaxy',
             scopes: browserCfg.scopes,
             source: browserCfg.source,
+            matrix: browserCfg.matrix,
             label: browserCfg.label,
             strings: browserCfg.strings,
             selection: browserSelection(),
