@@ -416,25 +416,6 @@ class AuditLogsController extends AppController
         return $list;
     }
 
-    public function fullChange($id)
-    {
-        $acl = $this->__applyAuditAcl($this->Auth->user());
-        $log = $this->AuditLog->find('first', [
-            'conditions' => [
-                'AND' => [
-                    $acl,
-                    'id' => $id
-                ]
-            ],
-            'recursive' => -1,
-            'fields' => ['change', 'action'],
-        ]);
-        if (empty($log)) {
-            throw new NotFoundException('Log not found.');
-        }
-        $this->set('log', $log);
-    }
-
     public function returnDates($org = 'all')
     {
         $user = $this->_closeSession();

@@ -709,7 +709,6 @@ function quickSubmitTagForm(selected_tag_ids, addData) {
             },
             complete: function() {
                 if (event_id !== 'selected') {
-                    loadEventTags(event_id);
                     loadGalaxies(event_id, 'event');
                 }
                 $("#popover_form").fadeOut();
@@ -879,7 +878,6 @@ function modifyTagRelationship() {
                     reloadEventReportTable()
                } else {
                    var event_id = data.data.event_id;
-                   loadEventTags(event_id);
                    loadGalaxies(event_id, 'event');
                }
            }
@@ -1217,17 +1215,6 @@ function getSelectedTaxonomyNames() {
     $('#TaxonomyNameList').val(JSON.stringify(selected));
 }
 
-function loadEventTags(id) {
-    $.ajax({
-        dataType: "html",
-        cache: false,
-        success: function (data) {
-            $(".eventTagContainer").html(data);
-        },
-        url: baseurl + "/tags/showEventTag/" + id,
-    });
-}
-
 function loadGalaxies(id, scope) {
     $.ajax({
         dataType:"html",
@@ -1288,8 +1275,6 @@ function removeObjectTag(context, object, tag) {
                 refreshTagCollectionRow(object);
             } else if (context == 'event_report') {
                 reloadEventReportTable();
-            } else {
-                loadEventTags(object);
             }
             handleGenericAjaxResponse(data);
         },

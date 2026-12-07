@@ -24,80 +24,10 @@ class ObjectTemplatesController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
-        if (in_array($this->request->action, ['objectMetaChoice', 'objectChoice', 'possibleObjectTemplates'], true)) {
+        if ($this->request->action === 'possibleObjectTemplates') {
             $this->Security->doNotGenerateToken = true;
         }
         $this->Security->unlockedActions[] = 'possibleObjectTemplates';
-    }
-
-    public function objectMetaChoice($eventId)
-    {
-        session_abort();
-
-        $metas = $this->ObjectTemplate->find('column', array(
-            'conditions' => array('ObjectTemplate.active' => 1),
-            'fields' => array('ObjectTemplate.meta-category'),
-            'order' => array('ObjectTemplate.meta-category asc'),
-            'unique' => true,
-        ));
-
-        $items = [[
-            'name' => __('All Objects'),
-            'value' => $this->baseurl . "/ObjectTemplates/objectChoice/$eventId/0"
-        ]];
-        foreach ($metas as $meta) {
-            $items[] = array(
-                'name' => $meta,
-                'value' => $this->baseurl . "/ObjectTemplates/objectChoice/$eventId/$meta",
-            );
-        }
-
-        $this->set('items', $items);
-        $this->set('options', array(
-            'multiple' => 0,
-        ));
-        $this->render('/Elements/generic_picker');
-    }
-
-    public function objectChoice($event_id, $category=false)
-    {
-        $user = $this->_closeSession();
-        $this->ObjectTemplate->populateIfEmpty($user);
-        $conditions = array('ObjectTemplate.active' => 1);
-        if ($category !== false && $category !== "0") {
-            $conditions['meta-category'] = $category;
-        }
-        $templates_raw = $this->ObjectTemplate->find('all', array(
-            'recursive' => -1,
-            'conditions' => $conditions,
-            'fields' => array('id', 'meta-category', 'name', 'description'),
-            'order' => array('ObjectTemplate.name asc')
-        ));
-
-        $items = array();
-        foreach($templates_raw as $template) {
-            $template = $template['ObjectTemplate'];
-            $items[] = array(
-                'name' => $template['name'],
-                'value' => $template['id'],
-                'template' => array(
-                    'name' => $template['name'],
-                    'infoExtra' => $template['description'],
-                    'infoContextual' => $template['meta-category']
-                )
-            );
-        }
-
-        $this->set('items', $items);
-        $this->set('options', array(
-            'functionName' => 'redirectAddObject',
-            'multiple' => 0,
-            'auto_open' => true,
-            'select_options' => array(
-                'additionalData' => array('event_id' => $event_id),
-            ),
-        ));
-        $this->render('/Elements/generic_picker');
     }
 
     public function view($id)

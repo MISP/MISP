@@ -7734,20 +7734,6 @@ class EventsController extends AppController
         $this->render('view');
     }
 
-    public function viewGraph($id)
-    {
-        $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $id);
-        if (empty($event)) {
-            throw new NotFoundException(__('Invalid Event.'));
-        }
-
-        $this->set('event', $event);
-        $this->set('scope', 'event');
-        $this->set('mayModify', $this->__canModifyEvent($event));
-        $this->set('mayPublish', $this->__canPublishEvent($event));
-        $this->set('id', $event['Event']['id']);
-    }
-
     public function updateGraph($id, $type = 'event')
     {
         $user = $this->_closeSession();

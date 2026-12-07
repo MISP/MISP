@@ -136,9 +136,8 @@ echo $this->Form->create('Object', [
 
 /*
  * Rows are added client-side, so their fields cannot be in the token hash the
- * server compares against. Unlocking the subtree here — before any row renders,
- * which is what keeps FormHelper from listing them in the first place — is what
- * the legacy flow bought by posting to the unlocked revise_object action.
+ * server compares against. Unlocking the subtree here, before any row renders,
+ * keeps FormHelper from listing them in the first place.
  */
 $this->Form->unlockField('Attribute');
 

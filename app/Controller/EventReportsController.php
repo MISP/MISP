@@ -123,16 +123,6 @@ class EventReportsController extends AppController
         return $this->RestResponse->viewData($proxyMISPElements, $this->response->type());
     }
 
-    public function viewSummary($reportId)
-    {
-        $report = $this->EventReport->simpleFetchById($this->Auth->user(), $reportId);
-        $this->set('id', $reportId);
-        $this->set('report', $report);
-        $this->__injectDistributionLevelToViewContext();
-        $this->__injectPermissionsToViewContext($this->Auth->user(), $report);
-        $this->__injectTemplateVariables($this->Auth->user());
-    }
-
     /**
      * Renders the report as read-only rendered markdown (viewer mode only, no editor toolbar).
      * Designed to be embedded in an iframe for previewing reports.

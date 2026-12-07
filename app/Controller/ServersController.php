@@ -574,26 +574,6 @@ class ServersController extends AppController
         }
     }
 
-    public function filterEventIndex($id)
-    {
-        if (!$this->_isSiteAdmin()) {
-            throw new MethodNotAllowedException('You are not authorised to do that.');
-        }
-        $validFilters = $this->Server->validEventIndexFilters;
-        $validatedFilterString = '';
-        foreach ($this->passedArgs as $k => $v) {
-            if (in_array('' . $k, $validFilters)) {
-                if ($validatedFilterString != '') {
-                    $validatedFilterString .= '/';
-                }
-                $validatedFilterString .= $k . ':' . $v;
-            }
-        }
-        $this->set('id', $id);
-        $this->set('validFilters', $validFilters);
-        $this->set('filter', $validatedFilterString);
-    }
-
     public function add()
     {
         if ($this->request->is('post')) {

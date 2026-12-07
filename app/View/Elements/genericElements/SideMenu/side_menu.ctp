@@ -31,11 +31,6 @@ $divider = '<li class="divider"></li>';
                         'text' => __('View Event')
                     ));
                     echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'viewGraph',
-                        'url' => $baseurl . '/events/viewGraph/' . $eventId,
-                        'text' => __('View Correlation Graph')
-                    ));
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                         'element_id' => 'eventLog',
                         'url' => $baseurl . (Configure::read('MISP.log_new_audit') ? '/audit_logs/eventIndex/' : '/logs/event_index/') . $eventId,
                         'text' => __('View Event History')
@@ -59,14 +54,6 @@ $divider = '<li class="divider"></li>';
                             'element_id' => 'addAttribute',
                             'url' => $baseurl . '/attributes/add/' . $eventId,
                             'text' => __('Add Attribute')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'addObject',
-                            'text' => __('Add Object'),
-                            'onClick' => array(
-                                'function' => 'popoverPopup',
-                                'params' => array('this', $eventId, 'objectTemplates', 'objectChoice')
-                            ),
                         ));
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'addAttachment',
@@ -114,11 +101,6 @@ $divider = '<li class="divider"></li>';
                             'element_id' => 'proposeAttribute',
                             'url' => $baseurl . '/shadow_attributes/add/' . $eventId,
                             'text' => __('Propose Attribute')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'proposeAttachment',
-                            'url' => $baseurl . '/shadow_attributes/add_attachment/' . $eventId,
-                            'text' => __('Propose Attachment')
                         ));
                     }
                     echo $divider;
