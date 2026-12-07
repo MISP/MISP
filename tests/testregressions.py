@@ -9475,6 +9475,152 @@ class ExternalAuthKeyMasking(unittest.TestCase):
         self.assertEqual(self.marker, response.json()['User']['external_auth_key'])
 
 
+class ImportModuleNeedsAddPermission(unittest.TestCase):
+    """events/importModule saves what an import module returns as attributes, or as proposals
+    for whoever cannot modify the event, so it needs perm_add like the freetext import.
+
+    It was open to every role: a Read Only user, or any read-only API key (whose permissions
+    are zeroed), could post an import and create proposals. Uses the mispjson import module,
+    which returns the attributes of the MISP JSON it is given; one attribute per post.
+    """
+
+    MODULE = 'mispjson'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.key_ids = []
+        try:
+            try:
+                use_setting(cls, 'Plugin.Import_services_enable', True)
+                use_setting(cls, 'Plugin.Import_%s_enabled' % cls.MODULE, True)
+            except Exception as e:
+                raise unittest.SkipTest('import module settings refused: %s' % e)
+            role = least_privileged_role(cls.admin, 'perm_add', 'perm_modify')
+            cls.org_a = make_org(cls.admin, 'regression import module org A')
+            cls.org_b = make_org(cls.admin, 'regression import module org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            owner = make_user(cls.admin, cls.org_a.id, role)
+            cls.created_users.append(owner)
+            reader = make_user(cls.admin, cls.org_a.id, cls._read_only_role())
+            cls.created_users.append(reader)
+            outsider = make_user(cls.admin, cls.org_b.id, role)
+            cls.created_users.append(outsider)
+            cls.owner = PyMISP(url, owner.authkey)
+            cls.reader = PyMISP(url, reader.authkey)
+            cls.outsider = PyMISP(url, outsider.authkey)
+            cls.owner_ro = cls._read_only_key(owner.id)
+            made = send(cls.owner, 'POST', 'events/add', data={'Event': {
+                'info': 'regression import module %s' % random(), 'distribution': 3,
+                'threat_level_id': 4, 'analysis': 0}})
+            cls.event_id = int(made['Event']['id'])
+            probe = cls._import(cls.owner, 'probe-%s.example.com' % random())
+            if probe.status_code in (405, 500):
+                raise unittest.SkipTest('the %s import module is not usable here: %s %s' % (
+                    cls.MODULE, probe.status_code, probe.text[:200]))
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in getattr(cls, 'key_ids', []):
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _read_only_role(cls):
+        """The least privileged role with API access but without perm_add (stock: Read Only)."""
+        candidates = []
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            perms = {k: int(v or 0) for k, v in role.items() if k.startswith('perm_')}
+            if (perms.get('perm_site_admin') or perms.get('perm_sync')
+                    or perms.get('perm_add') or not perms.get('perm_auth')):
+                continue
+            candidates.append((sum(perms.values()), int(role['id'])))
+        if not candidates:
+            raise unittest.SkipTest('no role with perm_auth and without perm_add')
+        return sorted(candidates)[0][1]
+
+    @classmethod
+    def _read_only_key(cls, user_id):
+        try:
+            made = send(cls.admin, 'POST', 'authKeys/add/%s' % user_id,
+                        data={'comment': 'regression', 'read_only': 1})
+        except Exception:
+            return None
+        key_id = int(made['AuthKey']['id'])
+        cls.key_ids.append(key_id)
+        view = send(cls.admin, 'GET', 'authKeys/view/%s' % key_id)
+        if not int(view['AuthKey'].get('read_only') or 0):
+            return None
+        return PyMISP(url, made['AuthKey']['authkey_raw'])
+
+    @classmethod
+    def _path(cls):
+        return 'events/importModule/%s/%d' % (cls.MODULE, cls.event_id)
+
+    @classmethod
+    def _import(cls, api, value):
+        misp_json = {'response': [{'Event': {'Attribute': [{
+            'type': 'domain', 'category': 'Network activity', 'value': value,
+            'to_ids': False, 'comment': 'regression'}]}}]}
+        data = {'Event': {'source': '1', 'data': base64.b64encode(
+            json.dumps(misp_json).encode()).decode()}}
+        return api._prepare_request('POST', cls._path(), data=data)
+
+    def _attributes(self):
+        event = send(self.admin, 'GET', 'events/view/%d' % self.event_id)['Event']
+        return [a['value'] for a in event.get('Attribute', [])]
+
+    def _proposals(self):
+        response = self.admin._prepare_request(
+            'GET', 'shadow_attributes/index/%d/all:1.json' % self.event_id)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        rows = [row['ShadowAttribute'] if 'ShadowAttribute' in row else row
+                for row in response.json()]
+        return [row['value'] for row in rows]
+
+    def _assert_refused(self, api):
+        value = 'regression-%s.example.com' % random()
+        r = self._import(api, value)
+        self.assertNotIn(value, self._attributes())
+        self.assertNotIn(value, self._proposals())
+        self.assertEqual(403, r.status_code, r.text[:200])
+
+    def test_read_only_role_import_refused(self):
+        self._assert_refused(self.reader)
+
+    def test_read_only_role_form_refused(self):
+        r = self.reader._prepare_request('GET', self._path())
+        self.assertEqual(403, r.status_code, r.text[:200])
+
+    def test_owner_read_only_key_refused(self):
+        if self.owner_ro is None:
+            self.skipTest('read_only flag did not stick (advanced keys off?)')
+        self._assert_refused(self.owner_ro)
+
+    def test_other_org_add_user_proposes(self):
+        value = 'regression-%s.example.com' % random()
+        r = self._import(self.outsider, value)
+        self.assertLess(r.status_code, 300, r.text[:200])
+        self.assertIn(value, self._proposals())
+        self.assertNotIn(value, self._attributes())
+
+    def test_owner_adds_attribute(self):
+        value = 'regression-%s.example.com' % random()
+        r = self._import(self.owner, value)
+        self.assertLess(r.status_code, 300, r.text[:200])
+        self.assertIn(value, self._attributes())
+        self.assertNotIn(value, self._proposals())
+
+
 class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
     """An org admin reads the audit rows of their organisation's actions, but the values of a row
     (change, model title) only where the record it is about belongs to their organisation. Rows
