@@ -58,6 +58,9 @@ class ServersController extends AppController
             'updateJSON',
             'aiDryRun',
             'queryAvailableSyncFilteringRules',
+            'startZeroMQServer',
+            'stopZeroMQServer',
+            'changePriority',
         ]);
         // permit reuse of CSRF tokens on some pages.
         switch ($this->request->params['action']) {
@@ -2596,6 +2599,7 @@ class ServersController extends AppController
 
     public function startZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->restartServer();
         if ($result === true) {
@@ -2607,6 +2611,7 @@ class ServersController extends AppController
 
     public function stopZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->killService();
         if ($result === true) {
@@ -2631,6 +2636,7 @@ class ServersController extends AppController
 
     public function purgeSessions()
     {
+        $this->request->allowMethod(['post']);
         if ($this->Server->updateDatabase('cleanSessionTable') == false) {
             $this->Flash->error('Could not purge the session table.');
         }
@@ -2691,7 +2697,12 @@ class ServersController extends AppController
 
     public function checkout()
     {
+        $this->request->allowMethod(['post']);
         $result = $this->Server->checkoutMain();
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData(array('results' => $result), $this->response->type());
+        }
+        return new CakeResponse(array('body' => $result, 'type' => 'txt'));
     }
 
     public function update($branch = false)
@@ -3042,6 +3053,7 @@ public function updateJSON()
 
     public function changePriority($id = false, $direction = 'down')
     {
+        $this->request->allowMethod(['post']);
         $this->Server->id = $id;
         if (!$this->Server->exists()) {
             throw new InvalidArgumentException(__('ID has to be a valid server connection'));

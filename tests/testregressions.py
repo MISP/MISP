@@ -5748,6 +5748,145 @@ class CorrelationGenerationRequiresPost(unittest.TestCase):
         self.assertEqual(405, self._get('correlations/generateOccurrences').status_code)
 
 
+class ServerAdminActionsRequirePost(unittest.TestCase):
+    """The site-admin actions that start or stop ZeroMQ, purge the session table, reorder push
+    priority or fetch a feed event refuse a GET with 405, by key and by browser session alike;
+    changePriority still works by POST.
+
+    They ran on any request method, so a link a logged-in site admin followed triggered them: a
+    top-level GET carries the session cookie.
+    """
+    # servers/checkout is left to the PHPUnit test: unguarded, a GET switches the branch.
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.server_ids = []
+        try:
+            # Unguarded, purgeSessions only drops expired sessions: it is the preflight.
+            cls.guarded = cls._key_get('servers/purgeSessions').status_code == 405
+            cls.zmq_supervised = bool(cls.admin.get_server_setting(
+                'Plugin.ZeroMQ_supervisor_managed').get('value'))
+            cls.org = make_org(cls.admin, 'regression priority remote org')
+            cls.created_orgs = [cls.org]
+            for _ in range(2):
+                cls.server_ids.append(cls._add_server())
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                entry = entry['Role'] if 'Role' in entry else entry
+                if int(entry['perm_site_admin']):
+                    role = int(entry['id'])
+                    break
+            if role is None:
+                raise unittest.SkipTest('no site admin role')
+            host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            cls.site_admin = make_user(cls.admin, host_org, role)
+            cls.created_users = [cls.site_admin]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.site_admin.id))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for server_id in getattr(cls, 'server_ids', []):
+            cls.admin._prepare_request('POST', 'servers/delete/%s' % server_id)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @classmethod
+    def _add_server(cls):
+        answer = send(cls.admin, 'POST', 'servers/add', data={
+            'name': 'regression priority %s' % random(),
+            'url': 'https://priority-%s.example.invalid' % random(),
+            'authkey': 'a' * 40, 'remote_org_id': cls.org.id, 'push': 0, 'pull': 0})
+        server = answer.get('Server', answer)
+        assert server.get('id'), answer
+        return int(server['id'])
+
+    @classmethod
+    def _login(cls):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.site_admin.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _priorities(self):
+        found = send(self.admin, 'GET', 'servers/index')
+        rows = found.get('response', found) if isinstance(found, dict) else found
+        rows = [row.get('Server', row) for row in rows]
+        return {int(r['id']): int(r['priority']) for r in rows if int(r['id']) in self.server_ids}
+
+    @classmethod
+    def _key_get(cls, path):
+        return requests.get('%s/%s' % (url, path), allow_redirects=False, timeout=120,
+                            headers={'Authorization': key, 'Accept': 'application/json'})
+
+    def _assert_refused(self, path, session=None):
+        if session is None:
+            response = self._key_get(path)
+        else:
+            response = session.get('%s/%s' % (url, path), allow_redirects=False, timeout=120)
+        self.assertEqual(405, response.status_code, '%s: %s %s' % (
+            path, response.status_code, response.headers.get('Location')))
+        self.assertEqual('POST', response.headers.get('Allow'), path)
+
+    def test_key_get_purge_sessions_is_refused(self):
+        self._assert_refused('servers/purgeSessions')
+
+    def test_key_get_zeromq_is_refused(self):
+        if not self.guarded:
+            self.skipTest('instance not guarded; ZeroMQ probes not sent')
+        # Merely loading the pubsub tool starts mispzmq when it is down, so either action,
+        # unguarded, can act on the service; under supervisor both refuse before touching it.
+        if not self.zmq_supervised:
+            self.skipTest('ZeroMQ not supervisor-managed; probes not sent (PHPUnit covers them)')
+        for action in ('stopZeroMQServer', 'startZeroMQServer'):
+            self._assert_refused('servers/%s' % action)
+
+    def test_key_get_change_priority_is_refused(self):
+        before = self._priorities()
+        self._assert_refused('servers/changePriority/%d/down' % self.server_ids[0])
+        self.assertEqual(before, self._priorities())
+
+    def test_key_post_change_priority_swaps(self):
+        first, second = self.server_ids
+        before = self._priorities()
+        self.assertLess(before[first], before[second])
+        response = self.admin._prepare_request('POST', 'servers/changePriority/%d/down' % first)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        after = self._priorities()
+        self.assertGreater(after[first], after[second])
+
+    def test_session_get_is_refused(self):
+        before = self._priorities()
+        self._assert_refused('servers/purgeSessions', self.session)
+        self._assert_refused('servers/changePriority/%d/down' % self.server_ids[0], self.session)
+        self.assertEqual(before, self._priorities())
+
+    def test_feed_get_event_get_is_refused(self):
+        # The method check comes before the feed lookup, so no feed is needed.
+        self._assert_refused('feeds/getEvent/0/%s' % uuidlib.uuid4())
+
+
 class ObjectRevisionKeepsStoredAttributes(unittest.TestCase):
     """An object revision held in the session never decides which attribute rows a save writes.
 
@@ -9000,7 +9139,7 @@ class FeedUpdateOfProtectedEvent(unittest.TestCase):
         return int(created['id']), copy
 
     def _fetch(self, feed_id, uuid):
-        response = requests.get('%s/feeds/getEvent/%s/%s' % (url, feed_id, uuid),
+        response = requests.post('%s/feeds/getEvent/%s/%s' % (url, feed_id, uuid),
                                 headers={'Authorization': key, 'Accept': 'application/json'},
                                 allow_redirects=False, timeout=120, verify=False)
         self.assertIn(response.status_code, (200, 302), response.text[:300])
