@@ -8116,7 +8116,7 @@ class ModuleResultsStayInTheirEvent(unittest.TestCase):
     def _stored(self, value):
         found = send(self.admin_raw, 'POST', 'attributes/restSearch', data={
             'value': value, 'returnFormat': 'json'})
-        return found['response']['Attribute']
+        return found.get('Attribute', [])
 
     def _object(self, object_id, value):
         return {'id': object_id, 'name': self.TEMPLATE, 'uuid': str(uuidlib.uuid4()),
