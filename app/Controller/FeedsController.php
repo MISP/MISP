@@ -995,6 +995,7 @@ class FeedsController extends AppController
 
     public function getEvent($feedId, $eventUuid, $all = false)
     {
+        $this->request->allowMethod(['post']);
         $this->Feed->id = $feedId;
         if (!$this->Feed->exists()) {
             throw new NotFoundException(__('Invalid feed.'));

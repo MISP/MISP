@@ -677,9 +677,11 @@ $openCard('plug', '#198754', __('Services & integrations'),
             <span class="ms-auto d-flex align-items-center gap-2">
                 <span class="dg-figures"><?= h($sessionStatus['expired_count']) ?></span>
                 <?php if ($sessionStatus['error_code'] === 1): ?>
-                    <a href="<?= h($baseurl . '/servers/purgeSessions') ?>" class="btn btn-sm btn-outline-danger">
-                        <?= __('Purge sessions') ?>
-                    </a>
+                    <?= $this->Form->postLink(
+                        __('Purge sessions'),
+                        $baseurl . '/servers/purgeSessions',
+                        array('class' => 'btn btn-sm btn-outline-danger')
+                    ) ?>
                 <?php endif; ?>
             </span>
         </div>
