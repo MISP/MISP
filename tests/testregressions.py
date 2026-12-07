@@ -8583,6 +8583,141 @@ class FreetextImportStaysInScope(unittest.TestCase):
             self.assertEqual('0', str(attribute['object_id']))
 
 
+class SaveFreeTextKeepsCsrfUnderCustomAuth(unittest.TestCase):
+    """events/saveFreeText checks its CSRF token for a CustomAuth browser session.
+
+    With CustomAuth enabled the check was switched off for the action, so a
+    cross-site form post rode the session cookie and added attributes to the
+    user's events. The results form the page itself renders still saves.
+    """
+    HEADER_SETTING = 'Plugin.CustomAuth_header'
+    HEADER = 'X-MISP-REGRESSION-EXT'
+    BROWSER = {'Accept': 'text/html'}
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.org = None
+        cls.user_id = None
+        cls.event_id = None
+        try:
+            cls.org = make_org(cls.admin, 'regression freetext csrf org')
+            role = least_privileged_role(cls.admin, 'perm_add')
+            cls.marker = 'regr-ext-%s' % random()
+            created = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': 'regression-%s@test.local' % random(),
+                'org_id': int(cls.org.id), 'role_id': role,
+                'external_auth_required': 1, 'external_auth_key': cls.marker,
+                'change_pw': 0})
+            cls.user_id = int(created['User']['id'])
+            granted = send(cls.admin, 'POST', 'authKeys/add/%d' % cls.user_id,
+                           data={'comment': 'regression'})
+            owner = PyMISP(url, granted['AuthKey']['authkey_raw'])
+            owner.global_pythonify = False
+            made = send(owner, 'POST', 'events/add', data={'Event': {
+                'info': 'regression freetext csrf %s' % random(),
+                'distribution': 0, 'published': False}})
+            cls.event_id = int(made['Event']['id'])
+            use_setting(cls, cls.HEADER_SETTING, 'X_MISP_REGRESSION_EXT')
+            use_setting(cls, 'Plugin.CustomAuth_enable', True)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if getattr(cls, 'event_id', None) is not None:
+            send(cls.admin, 'POST', 'events/delete/%d' % cls.event_id,
+                 check_errors=False)
+        if getattr(cls, 'user_id', None) is not None:
+            cls.admin.delete_user(cls.user_id)
+        if getattr(cls, 'org', None) is not None:
+            cls.admin.delete_organisation(cls.org.id)
+
+    def _headers(self):
+        return dict(self.BROWSER, **{self.HEADER: self.marker})
+
+    @staticmethod
+    def _inputs(markup):
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', markup):
+            name = re.search(r'name="([^"]*)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name:
+                fields[html.unescape(name.group(1))] = (
+                    html.unescape(value.group(1)) if value else '')
+        return fields
+
+    def _results_form(self, session, values):
+        page = session.get('%s/events/freeTextImport/%d' % (url, self.event_id),
+                           headers=self._headers(), allow_redirects=False)
+        self.assertEqual(200, page.status_code, page.text[:200])
+        fields = self._inputs(page.text)
+        fields['data[Attribute][value]'] = '\n'.join(values)
+        results = session.post(
+            '%s/events/freeTextImport/%d' % (url, self.event_id),
+            data=fields, headers=self._headers(), allow_redirects=False)
+        self.assertEqual(200, results.status_code, results.text[:200])
+        form = re.search(r'<form[^>]*mainForm.*?</form>', results.text, re.S)
+        self.assertIsNotNone(form, 'no results form rendered')
+        return self._inputs(form.group(0))
+
+    def _row(self, value):
+        return {'value': value, 'category': 'Network activity',
+                'type': 'domain', 'to_ids': False, 'disable_correlation': False,
+                'comment': '', 'distribution': '0', 'sharing_group_id': '',
+                'data': '', 'data_is_handled': '', 'tags': '',
+                'remove_tags': ''}
+
+    def _stored(self, value):
+        found = send(self.admin, 'POST', 'attributes/restSearch', data={
+            'value': value, 'eventid': self.event_id, 'returnFormat': 'json'})
+        return found['response']['Attribute'] if 'response' in found \
+            else found.get('Attribute', [])
+
+    def test_save_without_token_is_refused(self):
+        session = requests.Session()
+        value = 'regression-%s.example.com' % random()
+        anonymous = requests.Session().get(
+            url + '/events/index', headers=self.BROWSER, allow_redirects=False)
+        self.assertEqual(302, anonymous.status_code,
+                         'served without the CustomAuth header')
+        form = self._results_form(session, [value])
+        self.assertIn('data[_Token][fields]', form)
+        del form['data[_Token][key]']
+        form['data[Attribute][JsonObject]'] = json.dumps([self._row(value)])
+        form['data[Attribute][default_comment]'] = ''
+        response = session.post(
+            '%s/events/saveFreeText/%d' % (url, self.event_id), data=form,
+            headers=self._headers(), allow_redirects=False)
+        self.assertEqual(400, response.status_code, response.text[:200])
+        self.assertEqual([], self._stored(value))
+
+    def test_rendered_form_saves_after_template_lookup(self):
+        session = requests.Session()
+        values = ['regression-%s.example.com' % random() for _ in range(2)]
+        form = self._results_form(session, values)
+        self.assertIn('data[_Token][key]', form)
+        lookup = session.post(
+            '%s/objectTemplates/possibleObjectTemplates' % url,
+            data={'attributeTypes[]': ['domain', 'domain']},
+            headers=dict(self._headers(),
+                         **{'X-CSRF-Token': form['data[_Token][key]']}),
+            allow_redirects=False)
+        self.assertEqual(200, lookup.status_code, lookup.text[:200])
+        form['data[Attribute][JsonObject]'] = json.dumps(
+            [self._row(value) for value in values])
+        form['data[Attribute][default_comment]'] = ''
+        response = session.post(
+            '%s/events/saveFreeText/%d' % (url, self.event_id), data=form,
+            headers=self._headers(), allow_redirects=False)
+        self.assertEqual(302, response.status_code, response.text[:200])
+        for value in values:
+            self.assertEqual(1, len(self._stored(value)), value)
+
+
 class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
     """A request that merely looked like an API call skipped form security and password confirmation.
 
