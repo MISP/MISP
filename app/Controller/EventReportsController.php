@@ -58,7 +58,11 @@ class EventReportsController extends AppController
             }
             $report = $this->request->data;
             $errors = $this->EventReport->addReport($this->Auth->user(), $report, $eventId);
-            $redirectTarget = array('controller' => 'events', 'action' => 'view', $eventId);
+            if ($this->theme === "Overmind"){
+                $redirectTarget = array('controller' => 'events', 'action' => 'view2', $eventId);
+            } else {
+                $redirectTarget = array('controller' => 'events', 'action' => 'view', $eventId);
+            }
             if (!empty($errors)) {
                 return $this->__getFailResponseBasedOnContext($errors, null, 'add', $this->EventReport->id, $redirectTarget);
             } else {
@@ -88,6 +92,14 @@ class EventReportsController extends AppController
         $this->set('ajax', $ajax);
         $this->set('id', $reportId);
         $this->set('report', $report);
+        $this->set('parentEvent', $this->EventReport->Event->fetchSimpleEvent(
+            $this->Auth->user(),
+            $report['EventReport']['event_id'],
+            [
+                'fields' => ['Event.id', 'Event.distribution', 'Event.sharing_group_id', 'Event.published', 'Event.threat_level_id'],
+                'contain' => ['SharingGroup' => ['fields' => ['id', 'name', 'uuid']]],
+            ]
+        ));
         $this->set('title_for_layout', __('Event report %s', $report['EventReport']['name']));
         $this->__injectTemplateVariables($this->Auth->user());
         $this->__injectDistributionLevelToViewContext();
@@ -272,10 +284,13 @@ class EventReportsController extends AppController
                     $tag_id_list = array_column($tagCollection[0]['TagCollectionTag'], 'tag_id');
                 } else {
                     // try to parse json array
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = [];
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -299,6 +314,13 @@ class EventReportsController extends AppController
             }
             if (empty($tag_id_list)) {
                 $tag_id_list = [$tag_id];
+            }
+            $attachable = $this->EventReport->EventReportTag->Tag->attachableTagIdsForUser(
+                $this->Auth->user(), array_map('intval', $tag_id_list));
+            foreach ($tag_id_list as $listedTagId) {
+                if (!isset($attachable[(int)$listedTagId]) || (!$local && $attachable[(int)$listedTagId])) {
+                    return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                }
             }
             $saveResult = $this->EventReport->attachTags($this->Auth->user(), $report, $tag_id_list, $local);
             $fails = $saveResult['fails'];
@@ -880,6 +902,9 @@ class EventReportsController extends AppController
     public function purgeUnusedPictures()
     {
         $this->request->allowMethod(['post']);
+        if (!$this->_isRest() && !$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only available through AJAX or the API.'));
+        }
         $this->EventReport->purgeUnusedPictures();
         $message = __('Purged all unused pictures');
         return $this->__getSuccessResponseBasedOnContext($message, null, 'purgeUnusedPictures');
@@ -908,7 +933,7 @@ class EventReportsController extends AppController
                 $successMessage = __('Alias set successfully');
                 return $this->__getSuccessResponseBasedOnContext($successMessage, [], 'setFileAlias', $this->request->data['EventReport']['filename']);
             } else {
-                $errorMessage = __('Error while setting alias. Reasons: ' . implode(',', $errors));
+                $errorMessage = __('Error while setting alias. Reasons: %s', implode(', ', $errors));
                 return $this->__getFailResponseBasedOnContext($errorMessage, [], 'setFileAlias', $this->request->data['EventReport']['filename']);
             }
         }

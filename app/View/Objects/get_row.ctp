@@ -9,5 +9,5 @@
   );
 ?>
 <script>
-  enableDisableObjectRows([<?php echo h($k); ?>]);
+  enableDisableObjectRows([<?= (int)$k ?>]);
 </script>
