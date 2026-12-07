@@ -782,16 +782,17 @@
             };
         }
 
-        // At rest the library's ring and count; zoomed in, the deck chip. A group
-        // is spaced like an element, so its chip clears its neighbours' and
-        // engages at the same zoom.
+        // At rest the library's ring and count, scaled up; zoomed in, the deck
+        // chip. A group is spaced like an element, so its chip clears its
+        // neighbours' and engages at the same zoom.
         function groupStyle(info, base) {
             var view = groupView(info);
             var marks = groupEnrichmentBadges(info);
-            return {
+            var counts = ((base && base.tiers) || []).map(function (t) { return scaledTier(t, GROUP_SCALE); });
+            return Object.assign({}, base && scaledRest(base, GROUP_SCALE), {
                 layoutSize: LAYOUT_SIZE,
                 badges: marks.length ? function () { return groupEnrichmentBadges(info); } : undefined,
-                tiers: ((base && base.tiers) || []).concat(hasChips ? [{
+                tiers: counts.concat(hasChips ? [{
                     width: CHIP.width, height: CHIP.height,
                     minRenderedSize: 2 * LAYOUT_SIZE * CHIP_FROM_ZOOM,
                     style: {
@@ -799,7 +800,7 @@
                         html: function () { return window.MispPivotNodes.groupCard(view); }
                     }
                 }] : [])
-            };
+            });
         }
 
         // The open group's chip reads as the closed one's label.
@@ -1005,6 +1006,8 @@
         // spacing (LAYOUT_SIZE), the chip threshold and the label's type size
         // stay where they were.
         var REST_SCALE = 1.5;
+        // A group at rest is drawn a little larger than the elements around it.
+        var GROUP_SCALE = 1.66;
 
         // A custom shape's path is drawn at its own coordinates, not from
         // `size`, so it is scaled here. An arc's rotation and flags stay as is.
@@ -1018,15 +1021,27 @@
             });
         }
 
-        function scaledRest(style) {
-            if (REST_SCALE === 1 || typeof style.size !== 'number') return style;
-            var out = Object.assign({}, style, { size: style.size * REST_SCALE });
+        function scaledRest(style, k) {
+            if (k === 1 || typeof style.size !== 'number') return style;
+            var out = Object.assign({}, style, { size: style.size * k });
             if (style.shape && typeof style.shape.d === 'string') {
-                out.shape = Object.assign({}, style.shape, { d: scalePath(style.shape.d, REST_SCALE) });
+                out.shape = Object.assign({}, style.shape, { d: scalePath(style.shape.d, k) });
             }
             // Pivotick derives a label's type from `size`; held at what it was.
             if (out.textFontSize === undefined) out.textFontSize = Math.max(12, style.size * 0.45);
             return out;
+        }
+
+        // A tier's HTML zoomed by k, so it is measured and centred at the size
+        // it shows and stays on the scaled shape beneath it.
+        function scaledTier(tier, k) {
+            var html = tier.style && tier.style.html;
+            if (k === 1 || typeof html !== 'function') return tier;
+            return Object.assign({}, tier, { style: Object.assign({}, tier.style, { html: function () {
+                var el = html.apply(this, arguments);
+                if (el instanceof HTMLElement) el.style.zoom = k;
+                return el;
+            } }) });
         }
 
         function mispNodeStyles() {
@@ -1043,7 +1058,7 @@
             });
             var map = {};
             Object.keys(rest).forEach(function (entity) {
-                map[entity] = Object.assign(withBadges(scaledRest(rest[entity])), {
+                map[entity] = Object.assign(withBadges(scaledRest(rest[entity], REST_SCALE)), {
                     tiers:      hasChips ? [{ width: CHIP.width, height: CHIP.height,
                                               minRenderedSize: 2 * LAYOUT_SIZE * CHIP_FROM_ZOOM,
                                               style: withBadges(chip[entity]) }] : undefined,
