@@ -212,8 +212,8 @@ class SharingGroupBlueprint extends AppModel
 
     private function __recursiveEvaluate($user, $rules, $operand)
     {
+        $data = [];
         if (!empty($rules)) {
-            $data = [];
             foreach ($rules as $key => $value) {
                 if (in_array($key, $this->operands)) {
                     if ($operand === 'NOT') {
@@ -224,19 +224,17 @@ class SharingGroupBlueprint extends AppModel
                     $negation = $operand === 'NOT';
                     $temp = $this->__evaluateLeaf($user, $key, $value, $negation);
                 }
+                $tempOrgs = $temp['orgs'] ?? [];
                 if ($operand === 'OR') {
                     if (!isset($data['orgs'])) {
                         $data['orgs'] = [];
                     }
-                    $data['orgs'] = array_merge(
-                        $data['orgs'],
-                        isset($temp['orgs']) ? $temp['orgs'] : []
-                    );
+                    $data['orgs'] = array_merge($data['orgs'], $tempOrgs);
                 } else if ($operand === 'AND' || $operand === 'NOT') {
                     if (!isset($data['orgs'])) {
-                        $data['orgs'] = $temp['orgs'];
+                        $data['orgs'] = $tempOrgs;
                     } else {
-                        $data['orgs'] = array_intersect($data['orgs'], $temp['orgs']);
+                        $data['orgs'] = array_intersect($data['orgs'], $tempOrgs);
                     }
                 }
             }

@@ -1078,6 +1078,9 @@ class UsersController extends AppController
                             'errors' => array('current_password' => $currentPasswordError),
                         ));
                     }
+                    if ($abortPost && $this->_isRest()) {
+                        return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('current_password' => $currentPasswordError), $this->response->type());
+                    }
                 }
             }
             if (!$this->_isSiteAdmin() && !$abortPost) {
@@ -1087,11 +1090,12 @@ class UsersController extends AppController
                 ));
                 if (!empty($organisation['Organisation']['restricted_to_domain'])) {
                     $abortPost = true;
+                    $email = (string)($this->request->data['User']['email'] ?? $userToEdit['User']['email']);
                     foreach ($organisation['Organisation']['restricted_to_domain'] as $restriction) {
                         if (
-                            strlen($this->request->data['User']['email']) > strlen($restriction) &&
-                            substr($this->request->data['User']['email'], (-1 * strlen($restriction))) === $restriction &&
-                            in_array($this->request->data['User']['email'][strlen($this->request->data['User']['email']) - strlen($restriction) -1], array('@', '.'))
+                            strlen($email) > strlen($restriction) &&
+                            substr($email, (-1 * strlen($restriction))) === $restriction &&
+                            in_array($email[strlen($email) - strlen($restriction) -1], array('@', '.'))
                         ) {
                             $abortPost = false;
                         }
@@ -1103,6 +1107,9 @@ class UsersController extends AppController
                                 'success' => false,
                                 'errors' => array('email' => $domainError),
                             ));
+                        }
+                        if ($this->_isRest()) {
+                            return $this->RestResponse->saveFailResponse('Users', 'admin_edit', $id, array('email' => $domainError), $this->response->type());
                         }
                         $this->Flash->error($domainError);
                     }

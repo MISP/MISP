@@ -131,6 +131,9 @@ class SightingsController extends AppController
 
     public function advanced($id, $context = 'attribute')
     {
+        if ($this->_isRest()) {
+            throw new MethodNotAllowedException(__('The sightings overview is only shown in the web interface.'));
+        }
         if (empty($id)) {
             throw new MethodNotAllowedException('Invalid ' . $context . '.');
         }

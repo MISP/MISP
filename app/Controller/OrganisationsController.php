@@ -602,15 +602,26 @@ class OrganisationsController extends AppController
             $targetId = empty($data['Organisation']['targetType'])
                 ? (isset($data['Organisation']['orgsLocal']) ? $data['Organisation']['orgsLocal'] : false)
                 : (isset($data['Organisation']['orgsExternal']) ? $data['Organisation']['orgsExternal'] : false);
+            $error = false;
             if (empty($sourceId) || empty($targetId)) {
-                $this->Flash->error(__('Both the organisation to be merged and the organisation to merge it into have to be selected.'));
-                $this->redirect(array('admin' => false, 'action' => 'index'));
+                $error = __('Both the organisation to be merged and the organisation to merge it into have to be selected.');
+            } elseif ($sourceId == $targetId) {
+                $error = __('An organisation cannot be merged into itself.');
             }
-            if ($sourceId == $targetId) {
-                $this->Flash->error(__('An organisation cannot be merged into itself.'));
+            if ($error) {
+                if ($this->_isRest()) {
+                    return $this->RestResponse->saveFailResponse('Organisations', 'admin_merge', $sourceId, $error, $this->response->type());
+                }
+                $this->Flash->error($error);
                 $this->redirect(array('admin' => false, 'action' => 'index'));
             }
             $result = $this->Organisation->orgMerge($sourceId, $data, $this->Auth->user());
+            if ($this->_isRest()) {
+                if ($result) {
+                    return $this->RestResponse->saveSuccessResponse('Organisations', 'admin_merge', $result, $this->response->type(), __('The organisation has been successfully merged.'));
+                }
+                return $this->RestResponse->saveFailResponse('Organisations', 'admin_merge', $sourceId, __('There was an error while merging the organisations. To find out more about what went wrong, refer to the audit logs. If you would like to revert the changes, you can find a .sql file'), $this->response->type());
+            }
             if ($result) {
                 $this->Flash->success(__('The organisation has been successfully merged.'));
                 $this->redirect(array('admin' => false, 'action' => 'view', $result));

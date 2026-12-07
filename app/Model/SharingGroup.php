@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('Server', 'Model');
 
 /**
  * @property SharingGroupOrg $SharingGroupOrg
@@ -350,10 +351,7 @@ class SharingGroup extends AppModel
                     if (isset($server['Server'][0])) {
                         $server['Server'] = $server['Server'][0];
                     }
-                    if (
-                        $server['Server']['url'] == Configure::read('MISP.baseurl') ||
-                        (!empty(Configure::read('MISP.external_baseurl')) && Configure::read('MISP.external_baseurl') === $server['Server']['url'])
-                    ) {
+                    if (Server::isLocalInstanceUrl($server['Server']['url'] ?? null)) {
                         $serverCheck = true;
                         if ($user['Role']['perm_sync'] && $server['all_orgs']) {
                             $orgCheck = true;
@@ -1102,7 +1100,7 @@ class SharingGroup extends AppModel
                 $allOrgs = $allOrgs || !empty($server['all_orgs']);
                 $sg['SharingGroupServer'][$k]['all_orgs'] = $allOrgs ? 1 : 0;
                 $sg['SharingGroupServer'][$k]['server_id'] = $this->SharingGroupServer->Server->captureServer($server, $user, $force);
-                if ($sg['SharingGroupServer'][$k]['server_id'] == 0 && $allOrgs) {
+                if ($sg['SharingGroupServer'][$k]['server_id'] === 0 && $allOrgs) {
                     $creatorOrgFound = true;
                 }
                 if ($sg['SharingGroupServer'][$k]['server_id'] === false) {
