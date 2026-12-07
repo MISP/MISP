@@ -5,6 +5,30 @@ App::uses('Sanitize', 'Utility');
 
 class Bruteforce extends AppModel
 {
+    /** users.email and bruteforces.username */
+    const USERNAME_MAX_LENGTH = 255;
+
+    /**
+     * The one form an address is stored and matched under: MariaDB's LOWER()
+     * and PHP's strtolower() disagree beyond ASCII.
+     */
+    public function usernameKey($username)
+    {
+        return mb_strtolower(trim($username));
+    }
+
+    /**
+     * Whether a failed login with this name may be stored and logged. Whitespace counts:
+     * the stored key is trimmed, the log title is not.
+     *
+     * @param mixed $username
+     * @return bool
+     */
+    public function acceptsUsername($username)
+    {
+        return is_string($username) && mb_strlen($username, 'UTF-8') <= self::USERNAME_MAX_LENGTH;
+    }
+
     public function insert($username)
     {
         $this->Log = ClassRegistry::init('Log');
@@ -15,13 +39,13 @@ class Bruteforce extends AppModel
         $expireTime = date('Y-m-d H:i:s', $expireTime);
         $bruteforceEntry = array(
             'ip' => $ip,
-            'username' => trim(strtolower($username)),
+            'username' => $this->usernameKey($username),
             'expire' => $expireTime
         );
         $this->save($bruteforceEntry);
         $title = 'Failed login attempt using username ' . $username . ' from IP: ' . $ip . '.';
         $this->UserLoginProfile = ClassRegistry::init('UserLoginProfile');
-        $change = $this->UserLoginProfile->_getUserProfile();
+        $change = $this->UserLoginProfile->profileForLog();
         if ($this->isBlocklisted($username)) {
             $title .= ' Blocked against bruteforcing.';
             $change['details'] = 'This has tripped the bruteforce protection after  ' . $amount . ' failed attempts. The source IP/username is now blocklisted for ' . $expire . ' seconds.';
@@ -51,12 +75,15 @@ class Bruteforce extends AppModel
     public function clean()
     {
         $expire = date('Y-m-d H:i:s', time());
-        if ($this->isMysql()) {
-            $sql = 'DELETE FROM bruteforces WHERE `expire` <= "' . $expire . '";';
-        } else {
-            $sql = 'DELETE FROM bruteforces WHERE expire <= \'' . $expire . '\';';
-        }
-        $this->query($sql);
+        // Two branches used to differ only in how they spelled a backtick and a
+        // quote. The datasource already knows both.
+        $db = $this->getDataSource();
+        $this->query(sprintf(
+            'DELETE FROM %s WHERE %s <= %s;',
+            $db->name('bruteforces'),
+            $db->name('expire'),
+            $db->value($expire, 'string')
+        ));
     }
 
     public function isBlocklisted($username)
@@ -68,7 +95,7 @@ class Bruteforce extends AppModel
         $params = array(
             'conditions' => array(
             'Bruteforce.ip' => $ip,
-            'LOWER(Bruteforce.username)' => trim(strtolower($username)))
+            'Bruteforce.username' => $this->usernameKey($username))
         );
         $count = $this->find('count', $params);
         $amount = Configure::check('SecureAuth.amount') ? Configure::read('SecureAuth.amount') : 5;

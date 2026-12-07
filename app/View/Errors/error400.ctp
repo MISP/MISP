@@ -11,7 +11,7 @@
                     echo __d('cake', 'The requested address %s was not found on this server.', "<strong>'$url'</strong>");
                     break;
                 case 405:
-                    echo __d('cake', 'You don\'t have permission to access %s.', "<strong>'$url'</strong>");
+                    echo __('%s does not accept this request method.', "<strong>'$url'</strong>");
                     break;
             }
             ?>

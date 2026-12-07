@@ -70,7 +70,15 @@ PHP_INI=/etc/php.ini
 # Some helper functions shamelessly copied from @da667's automisp install script.
 
 logfile=/var/log/misp_install.log
-mkfifo ${logfile}.pipe
+# Everything this script prints and every setting it writes ends up in here -
+# the generated admin password, the database passwords, the GPG passphrase and
+# the supervisor password among them - so the log gets the same treatment as
+# /root/misp_settings.txt: root only, from the moment it exists. The file is
+# removed first so the mode is never applied through a symlink left in /var/log,
+# and the FIFO is created restricted too, since it carries the same stream.
+rm -f "$logfile"
+install -m 0600 /dev/null "$logfile"
+mkfifo -m 0600 ${logfile}.pipe
 tee < ${logfile}.pipe $logfile &
 exec &> ${logfile}.pipe
 rm ${logfile}.pipe
@@ -308,9 +316,6 @@ sudo pecl channel-update pecl.php.net &>> $logfile
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation"
 sudo echo "extension=brotli.so" >> $PHP_INI
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation"
-sudo echo "extension=simdjson.so" >> $PHP_INI
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation"
 sudo echo "extension=zstd.so" >> $PHP_INI
