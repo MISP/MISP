@@ -251,12 +251,31 @@ class ImportModuleAddPermissionTest extends TestCase
         }
     }
 
-    public function testRetiredGraphNodeDeletionHasNoAclEntry()
+    public function testEveryEventsAclEntryNamesAnAction()
     {
         $this->load();
-        $this->assertArrayNotHasKey(
-            'deleteNode',
-            ACLComponent::ACL_LIST['events']
-        );
+        $methods = [];
+        foreach (['EventsController', 'AppController'] as $class) {
+            $path = __DIR__ . '/../Controller/' . $class . '.php';
+            $tokens = token_get_all(file_get_contents($path));
+            foreach ($tokens as $i => $token) {
+                if (!is_array($token) || $token[0] !== T_FUNCTION) {
+                    continue;
+                }
+                for ($j = $i + 1; $j < count($tokens); $j++) {
+                    if (is_array($tokens[$j]) && $tokens[$j][0] === T_STRING) {
+                        $methods[strtolower($tokens[$j][1])] = true;
+                        break;
+                    }
+                }
+            }
+        }
+        foreach (array_keys(ACLComponent::ACL_LIST['events']) as $action) {
+            $this->assertArrayHasKey(
+                strtolower($action),
+                $methods,
+                "events/$action has an ACL entry but no action"
+            );
+        }
     }
 }
