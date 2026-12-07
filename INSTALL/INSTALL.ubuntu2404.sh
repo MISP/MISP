@@ -69,7 +69,15 @@ random_string() {
 # Some helper functions shamelessly copied from @da667's automisp install script.
 
 logfile=/var/log/misp_install.log
-mkfifo ${logfile}.pipe
+# Everything this script prints and every setting it writes ends up in here -
+# the generated admin password, the database passwords, the GPG passphrase and
+# the supervisor password among them - so the log gets the same treatment as
+# /root/misp_settings.txt: root only, from the moment it exists. The file is
+# removed first so the mode is never applied through a symlink left in /var/log,
+# and the FIFO is created restricted too, since it carries the same stream.
+rm -f "$logfile"
+install -m 0600 /dev/null "$logfile"
+mkfifo -m 0600 ${logfile}.pipe
 tee <${logfile}.pipe $logfile &
 exec &>${logfile}.pipe
 rm ${logfile}.pipe
@@ -261,8 +269,6 @@ print_status "Installing PECL extensions..."
 pecl channel-update pecl.php.net &>>$logfile || echo "Continuing despite error in updating PECL channel"
 pecl install brotli &>>$logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-pecl install simdjson &>>$logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 pecl install zstd &>>$logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
 

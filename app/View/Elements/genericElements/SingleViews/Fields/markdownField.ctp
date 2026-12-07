@@ -40,22 +40,30 @@ $invalidMarkdown = substr_count($markdown, PHP_EOL) <= 2;
                 return fenceBackup(tokens, idx, options, env, slf)
             }
             var mermaidTheme = 'neutral'
-            mermaid.mermaidAPI.initialize({
+            mermaid.initialize({
                 startOnLoad: false,
                 theme: mermaidTheme,
+                suppressErrorRendering: true,
             })
             var $md = $('.markdown.<?= $random ?>')
             $md.html(md.render(originalRaw))
         })
 
         function renderMermaid(code) {
-            try {
-                var res = mermaid.parse(code)
-                var result = mermaid.mermaidAPI.render('mermaid-graph', code)
-                return '<div class="mermaid">' + (result !== undefined ? result : '- error while parsing mermaid graph -') + '</div>'
-            } catch (err) {
-                return '<pre>' + 'mermaid error:\n' + (err.message ? err.message : err.str) + '</pre>'
-            }
+            var id = 'm-' + Math.random().toString().split('.')[1]
+            setTimeout(async function() {
+                var $out
+                try {
+                    var graphId = 'mermaid-graph' + id
+                    var result = await mermaid.render(graphId, code)
+                    $out = $('<div class="mermaid">').html(result.svg)
+                } catch (err) {
+                    var message = err.message ? err.message : err.str
+                    $out = $('<pre>').text('mermaid error:\n' + message)
+                }
+                $('#' + id).empty().append($out)
+            }, 1)
+            return '<div id="' + id + '"></div>'
         }
     </script>
 <?php endif; ?>
