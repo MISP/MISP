@@ -328,6 +328,9 @@ class TaxonomiesController extends AppController
 
     public function update()
     {
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException('This action is only accessible via POST requests.');
+        }
         $result = $this->Taxonomy->update();
         $fails = 0;
         $successes = 0;
