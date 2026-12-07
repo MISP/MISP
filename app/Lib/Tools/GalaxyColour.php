@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Canonical, deterministic colour scheme for MISP galaxies (Overmind theme).
+ * Canonical, deterministic colour scheme for MISP galaxies.
  *
  * A galaxy's colour is derived purely from its *name*, so the same galaxy
  * renders with the same colour family in every context.

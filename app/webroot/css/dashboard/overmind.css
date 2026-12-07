@@ -19,11 +19,9 @@
 .card.misp-widget--overmind:hover {
   box-shadow: var(--misp-dash-shadow-md);
 }
-/* Mirror of the default theme's export-menu clip lift: a 1-row-tall
- * card would clip the export dropdown against this card's
+/* A 1-row-tall card would clip the export dropdown against this card's
  * `overflow: hidden` (the rounded-corner clip). Lift it only while the
- * menu is open so the panel escapes, then re-clip on close. The menu
- * class (`.misp-widget-menu`) is shared across both wrappers. */
+ * menu is open so the panel escapes, then re-clip on close. */
 .card.misp-widget--overmind:has(.misp-widget-menu.is-open) {
   overflow: visible;
 }
@@ -34,15 +32,14 @@
   gap: var(--misp-dash-space-2);
   padding: var(--misp-dash-space-2) var(--misp-dash-space-3);
   /* Calm chrome: blend the header into the card surface — no fill, no
-   * divider (mirrors the default theme's .misp-widget-titlebar). The
-   * action icons reveal on hover/focus in view mode, stay in edit. */
+   * divider. The action icons reveal on hover/focus in view mode, stay
+   * in edit. */
   background: transparent;
   border-bottom: 0;
   font-size: var(--misp-dash-fs-sm);
   font-weight: var(--misp-dash-fw-medium);
   /* Without `user-select: none` a mousedown on the title text starts
-   * a browser text selection and PDD never sees the drag intent —
-   * mirrors the default theme's `.misp-widget-titlebar` rule. */
+   * a browser text selection and PDD never sees the drag intent. */
   user-select: none;
   cursor: default;
 }
@@ -94,9 +91,9 @@
 }
 
 /* View mode: the action button group reveals on hover / keyboard
- * focus; always shown in edit mode. Mirrors the default theme's
- * calm-chrome rule (opacity, not display, so the header doesn't
- * reflow; :focus-within keeps the controls keyboard-reachable). */
+ * focus; always shown in edit mode. Opacity, not display, so the
+ * header doesn't reflow; :focus-within keeps the controls
+ * keyboard-reachable. */
 [data-misp-board-mode="view"] .misp-widget--overmind .card-header .btn-group {
   opacity: 0;
   transition: opacity var(--misp-dash-transition-fast);

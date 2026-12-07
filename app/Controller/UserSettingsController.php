@@ -561,8 +561,8 @@ class UserSettingsController extends AppController
             );
             // Always persist through setSetting() so the homepage validation (validate_homepage,
             // which requires the path to start with '/') and the access/self-management checks run.
-            // The Overmind theme previously called setSettingInternal() directly, skipping validation
-            // and allowing an arbitrary path - e.g. an XSS payload - to be stored as the homepage.
+            // Calling setSettingInternal() directly would skip that validation and allow an
+            // arbitrary path - e.g. an XSS payload - to be stored as the homepage.
             $result = $this->UserSetting->setSetting($this->Auth->user(), $setting);
             return $this->RestResponse->saveSuccessResponse('UserSettings', 'setHomePage', false, 'json', 'Homepage set to ' . $this->request->data['path']);
         } else {

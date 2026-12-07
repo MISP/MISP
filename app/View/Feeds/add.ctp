@@ -1,8 +1,8 @@
 <?php
 // Overmind BS5 add/edit form for a Feed. Rendered layout-less as a modal
-// fragment (opened via openModal). Self-contained: under Overmind only
-// mispOvermind.js is loaded, so the legacy misp.js helpers (feedFormUpdate /
-// checkSharingGroup / add_basic_auth) are re-implemented inline below.
+// fragment (opened via openModal). Self-contained: only mispOvermind.js
+// is loaded, so the misp.js helpers (feedFormUpdate / checkSharingGroup /
+// add_basic_auth) are re-implemented inline below.
 //
 $isEdit = $this->request->params['action'] === 'edit';
 $reqFeed = $this->request->data['Feed'] ?? [];

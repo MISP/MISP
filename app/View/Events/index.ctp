@@ -6,10 +6,9 @@ $headerTitle = __('');
 $headerDescription = __('');
 
 $headerActions = [];
-// "Add Event → From Template" entry point — Overmind toolbar parity
-// with the default theme (PRD §5.2 F2.1). Renders the searchable
+// "Add Event → From Template" entry point. Renders the searchable
 // picker modal once on the page and adds a header action that opens
-// it via headerSection's link.onClick callbacSk.
+// it via headerSection's link.onClick callback.
 $canPickTemplate = (
     $this->Acl->canAccess('eventTemplates', 'index')
     && $this->Acl->canAccess('eventTemplates', 'instantiate')

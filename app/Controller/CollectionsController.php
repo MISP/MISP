@@ -1165,7 +1165,7 @@ class CollectionsController extends AppController
 
     /**
      * Returns the collections that contain a given element (by type + uuid).
-     * Read-only, JSON only. Used by the beta UI event view widget.
+     * Read-only, JSON only.
      *
      * GET /collections/getCollectionsForElement/Event/<uuid>.json
      */

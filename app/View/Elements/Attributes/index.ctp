@@ -490,7 +490,7 @@ $children = [
 // write them into the query string rather than into named URL segments - an
 // attribute value is free text, and `https://host/path/` cannot survive as a
 // path segment (see the `transport` note in filter_bar.ctp). This is the same
-// reason the default theme's attributes/search POSTs its expression field.
+// reason attributes/search POSTs its expression field.
 // The global index matches words starting with the term (value_search, through
 // the index); `value` still matches anywhere, and a page opened with it keeps
 // that mode until the reader switches back.

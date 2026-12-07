@@ -1,7 +1,7 @@
 <?php
 // Overmind BS5 confirm fragment for toggleEnabled. $enabled is the TARGET state
-// (the controller sets it to !$task.enabled). Native submit → the Overmind
-// branch of toggleEnabled() POST saves + redirects to the (themed) index.
+// (the controller sets it to !$task.enabled). Native submit →
+// the toggleEnabled() POST branch saves + redirects to the index.
 echo $this->element('genericElementsBS5/Modals/confirmation_form', [
     'title' => $enabled
         ? __('Enable Scheduled Task #%s', h($id))

@@ -4,7 +4,7 @@
  *
  * Three layers, top to bottom:
  *   1. four destination cards, one per workflow screen, colour-coded
- *   2. the workflow index itself (the list the legacy view showed on its own)
+ *   2. the workflow index itself (the list of workflows)
  *   3. the conceptual material — anatomy diagram + glossary — parked in a modal
  *      behind a header button, since it is read once and not on every visit
  *

@@ -115,7 +115,7 @@ class DecayingModelController extends AppController
             $decaying_model['Organisation'] = $org['Organisation'];
         }
         $decaying_model['DecayingModel']['isEditable'] = $this->DecayingModel->isEditableByCurrentUser($this->Auth->user(), $decaying_model);
-        // Let the themed view colour the assigned attribute-type chips by their default category
+        // Let the view colour the assigned attribute-type chips by their default category
         $this->loadModel('MispAttribute');
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('typeDefinitions', $this->MispAttribute->typeDefinitions);

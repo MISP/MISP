@@ -132,11 +132,10 @@ $baseurl = Configure::read('MISP.baseurl') ?: rtrim(Router::url('/', true), '/')
             <?= __('Discard') ?>
         </button>
 
-        <!-- "⋯ More" dropdown (DD-08). Hosts the four template actions.
+        <!-- "⋯ More" dropdown. Hosts the four template actions.
              Import / Export open the dashboard's own side panel
-             (board-action → config-io.module) so they work identically
-             on both themes — neither theme's global modal is present on
-             the other. The href stays as a no-JS fallback to the legacy
+             (board-action → config-io.module), independent of any global
+             modal. The href stays as a no-JS fallback to the import
              page. Save / Browse are still full in-page navigations.
              WAI-ARIA Menu Button pattern — see menu-button.module.mjs. -->
         <div class="misp-dashboard-menubutton" data-misp-menubutton>

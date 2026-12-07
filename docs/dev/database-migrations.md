@@ -741,9 +741,9 @@ that counts the failed one *and* everything queued behind it. `actual_db_version
 and `expected_db_version` are both 159 while it does. That combination is the
 state to page on, and it is the state the version pair can no longer show.
 
-The same figures are on the diagnostics page in the UI — under *Schema status*
-in the classic theme, in the *Database status* card in Overmind, with the pending
-ids listed — and at the top of the CLI diagnostic:
+The same figures are on the diagnostics page in the UI — in the *Schema &
+migrations* card, with the pending ids listed — and at the top of the CLI
+diagnostic:
 
 ```bash
 Console/cake Admin schemaDiagnostics        # '# Migrations' block first: applied / failed / pending, with ids

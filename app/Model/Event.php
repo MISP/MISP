@@ -2800,7 +2800,7 @@ class Event extends AppModel
             $conditions['Attribute.distribution'] = (int)$options['distribution'];
         }
         if (!empty($options['searchFor'])) {
-            // Same reach as the classic event view's filter: a value, a UUID
+            // Same reach as the classic event view's filter had: a value, a UUID
             // or a comment, so a deep link onto one attribute resolves as
             // well as free text does. Appended at the top level, not under
             // 'AND' - the ACL block below writes $conditions['AND'][0]['OR']

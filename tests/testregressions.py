@@ -1793,9 +1793,10 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
 class DelegationRequestVisibility(unittest.TestCase):
     """The event view shows a pending delegation request only to an organisation it involves.
 
-    __viewUI() and view2() looked the request up unrestricted for a viewer whose role lacked
-    perm_publish, so on the classic event view a third organisation's user saw "You have
-    requested that <org> take over this event." for a request between two other organisations.
+    view2() and the classic event view (removed since) looked the request up unrestricted for a
+    viewer whose role lacked perm_publish, so on the classic view a third organisation's user saw
+    "You have requested that <org> take over this event." for a request between two other
+    organisations.
     """
 
     @classmethod
@@ -2015,7 +2016,7 @@ class ApiDescriptionDecayingModels(unittest.TestCase):
 
 
 class EventSubviewStatsAcl(unittest.TestCase):
-    """The themed event sub-views count and warninglist-match only what the viewer can see.
+    """The event sub-views count and warninglist-match only what the viewer can see.
 
     viewEventStats and viewWarninglistHits checked access to the event, then aggregated every
     attribute and object of it, so counts, categories, object names, attachments and warninglist

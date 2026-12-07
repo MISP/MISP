@@ -1,4 +1,4 @@
-/* Overmind theme JS namespace — shared mutable handle for the event-view tabs. */
+/* Shared mutable handle for the event-view tabs. */
 window.mispView = window.mispView || {};
 
 /*******************************
@@ -1994,7 +1994,7 @@ function toggleSecret(fieldId, btn) {
  *   [data-pgp-target]   the textarea the chosen key lands in
  *   [data-pgp-results]  the panel the result list is dropped into
  *
- * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the themed
+ * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the
  * fragment), so the rows arrive ready to display and are only read back for
  * their `data-pgp-fingerprint`; `users/fetchGpgKey` then answers with the
  * armoured key itself. Both are gated server-side on

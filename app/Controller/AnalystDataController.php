@@ -571,7 +571,7 @@ class AnalystDataController extends AppController
 
     /**
      * Read-only summary of the analyst data attached to a given object.
-     * Rendered as a body-only modal fragment for the Overmind theme,
+     * Rendered as a body-only modal fragment,
      * opened via openModal from the analyst-data count badges in the index tables.
      */
     public function viewForObject($object_type, $object_address)

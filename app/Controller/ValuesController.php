@@ -50,16 +50,11 @@ class ValuesController extends AppController
      *
      * `Router::parseExtensions` accepts `json`, `xml` and `csv` on every
      * route, so any of them could be appended to a panel URL — and
-     * `RequestHandler` also infers one from an `Accept` header. What
-     * came back was a 500: the extension makes `AppController` treat
-     * the request as REST, REST skips the block that sets the theme,
-     * and a themeless render cannot find an element that exists only
-     * under a theme. Every panel threw `MissingViewException`.
+     * `RequestHandler` also infers one from an `Accept` header.
      *
-     * Refusing is the honest answer rather than serving something. A
-     * panel is markup built for one page to inject; there is no JSON
-     * shape of it to define, and `live/00-contract.md` §14.11 puts an
-     * API for this page out of scope.
+     * Refusing is the honest answer rather than serving something: a
+     * panel is markup built for one page to inject, and there is no JSON
+     * shape of it to define.
      *
      * @return void
      * @throws NotFoundException

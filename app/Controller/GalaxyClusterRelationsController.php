@@ -378,7 +378,7 @@ class GalaxyClusterRelationsController extends AppController
 
     public function delete($id)
     {
-        // Overmind non-POST request: render the themed BS5 confirmation fragment
+        // Non-POST request: render the BS5 confirmation fragment
         // (injected into #mainModalBody by openModal()) instead of the legacy
         // /genericTemplates/delete confirm.
         if (!$this->_isRest()

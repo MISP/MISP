@@ -1542,7 +1542,7 @@ class FeedsController extends AppController
      *
      * @param int $feedId
      * @param string $eventUuid
-     * @param string $view themed view under Feeds/ajax/
+     * @param string $view view under Feeds/ajax/
      * @return void
      */
     private function __previewEventFragment($feedId, $eventUuid, $view, $all = false)

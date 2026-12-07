@@ -565,9 +565,8 @@ class OrganisationsController extends AppController
     }
 
     /**
-     * The legacy view is always opened for a given organisation, so the merge
-     * source comes from the URL. The Overmind modal is opened from the index
-     * header instead, where nothing is preselected: it posts both ends of the
+     * The merge source may come from the URL. The modal opened from the index
+     * header has nothing preselected: it posts both ends of the
      * merge as plain organisation ids (sourceOrg / targetOrg), which are
      * normalised below into the shape orgMerge() expects.
      */

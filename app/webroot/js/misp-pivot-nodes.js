@@ -2884,8 +2884,8 @@ window.MispPivotNodes = (function () {
            -------------------------------------------------------------- */
         taxonomy: {
 
-            /* sel-taxonomy-s-misp. Not a proposal — a reproduction. MISP
-               already renders tags as graph nodes in event-graph.js: a box
+            /* sel-taxonomy-s-misp. Not a proposal — a reproduction. MISP's
+               classic event graph drew tags as nodes: a box
                with background AND border both set to the tag's raw colour,
                bold text in TextColourHelper::getTextColour, borderRadius 6. At
                32px there is no room for the name, so what survives is the bare
@@ -2893,7 +2893,7 @@ window.MispPivotNodes = (function () {
                honest result: tlp:white, the most-used tag on the instance,
                becomes a white square.
 
-               Native, because that is literally what event-graph.js does: the
+               Native, because that is literally what that graph did: the
                colour is the shape's fill and its stroke, and the initials are
                pivotick's own `text`. */
             S: {
@@ -3100,7 +3100,7 @@ window.MispPivotNodes = (function () {
         /* Taxonomy S is deliberately not here. Its `text` channel is already
            spent on the three initials inside the swatch, there is only one
            such channel, and that renderer is a faithful reproduction of what
-           event-graph.js draws today — initials included. Labelling it means
+           the classic event graph drew — initials included. Labelling it means
            choosing to lose them. The line, if that trade is ever wanted:
              attachLabel('taxonomy', function (d) { return (d && d.name) || ''; }); */
     }
@@ -3114,10 +3114,11 @@ window.MispPivotNodes = (function () {
 
        nw  WARNINGLIST HIT — attributes (and objects, see below). `warnings[]`
            is already in the JSON the explorer fetches: view() sets
-           includeWarninglistHits unconditionally (EventsController.php:1853).
+           includeWarninglistHits unconditionally (__viewEventConditions).
            MISP marks these with fa-exclamation-triangle
-           (row_attribute.ctp:59) and separates the two categories by colour
-           (main.css: .false_positive red, .known_identifier orange). Both the
+           (Attributes/value_flags.ctp), and the classic event view split
+           the two categories by colour (main.css: .false_positive red,
+           .known_identifier orange). Both the
            mark and the split are reproduced. The distinction is the point —
            `false_positive` means MISP thinks this is probably benign, which
            is a reason not to pivot; `known` is merely informational.

@@ -1,6 +1,7 @@
 <?php
 /**
- * Overmind theme layout.
+ * Default layout: Overmind assets for pages registered in OvermindPages,
+ * legacy chrome otherwise.
  */
 
 // Load the Overmind page registry in order to decide which asset stack to emit.

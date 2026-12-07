@@ -1,7 +1,6 @@
 <?php
 /*
- * BS5 IndexTable field renderer for the misp_default flag. Mirrors
- * the default-theme `library_managed.ctp` semantics (PRD §10.3):
+ * BS5 IndexTable field renderer for the misp_default flag:
  * library-managed rows get a primary badge, locally-authored rows
  * get a soft-grey "local" label.
  */

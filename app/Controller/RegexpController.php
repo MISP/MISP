@@ -24,7 +24,7 @@ class RegexpController extends AppController
         if ($this->request->is('post')) {
 
             if (!$this->_isRest()) {
-                //Needed to fit the behavior of a list of checkboxes alike in the default theme
+                //Needed to fit the behavior of a list of checkboxes
                 if (!empty($this->request->data['Regexp']['all']) && $this->request->data['Regexp']['all'] == 1) {
                     $this->request->data['Regexp']['all'] = 1;
                 }

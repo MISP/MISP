@@ -2,7 +2,7 @@
 /**
  * Correlations tab of the server settings.
  *
- * The legacy view is three stacked tables. What an admin actually comes here
+ * The classic view was three stacked tables. What an admin actually comes here
  * for is: which engine is live, is any table about to exhaust its ID space
  * (that silently blocks new correlations), how much disk the dormant engines
  * still hold, and the housekeeping counters. So the ID saturation — a ratio

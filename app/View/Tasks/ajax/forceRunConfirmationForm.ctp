@@ -1,6 +1,6 @@
 <?php
 // Overmind BS5 confirm fragment for forceRun. Native submit → the untouched
-// forceRun() POST branch saves + redirects to the (themed) index with a Flash.
+// forceRun() POST branch saves + redirects to the index with a Flash.
 echo $this->element('genericElementsBS5/Modals/confirmation_form', [
     'title' => __('Force Run Scheduled Task #%s', h($task['Task']['id'])),
     'model' => 'Task',

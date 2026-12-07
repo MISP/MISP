@@ -2314,12 +2314,12 @@ class AppController extends Controller
     /**
      * Write one relationship type onto a selection of tag-connector rows.
      *
-     * The Overmind relationship modals - an event's tags, an event's clusters,
+     * The relationship modals - an event's tags, an event's clusters,
      * an attribute's tags, an attribute's clusters - differ only in which rows
      * they offer and how the permission is judged. The write itself, and the
-     * JSON dialect the modal speaks, is this method. The stock theme's
-     * counterpart is TagsController::modifyTagRelationship(), which does one
-     * row at a time from a pencil on every chip.
+     * JSON dialect the modal speaks, is this method.
+     * TagsController::modifyTagRelationship() is the single-row counterpart,
+     * from a pencil on every chip.
      *
      * @param Model    $connector EventTag or AttributeTag
      * @param array    $rowsById  The rows this request may write, keyed by

@@ -1974,7 +1974,8 @@ class Feed extends AppModel
     }
 
     /**
-     * The Classic matrix uses the target type to distinguish feed and server IDs.
+     * The HTML comparison matrix uses the target type to distinguish feed
+     * and server IDs.
      * REST callers retain the original ComparedFeed fields.
      */
     public function compareFeeds($limited = false, $includeSourceType = false)

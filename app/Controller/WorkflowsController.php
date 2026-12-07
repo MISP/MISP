@@ -172,7 +172,7 @@ class WorkflowsController extends AppController
                 /*
                  * A workflow added from the UI carries no graph, so addWorkflow()
                  * gave it a generated ad-hoc trigger. Send the user back to the
-                 * ad-hoc index they came from rather than to the legacy view.
+                 * ad-hoc index they came from rather than to the index.
                  */
                 $redirectTarget = ['action' => 'adhoc'];
                 $successMessage = __('Workflow saved.');

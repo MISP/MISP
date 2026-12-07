@@ -549,8 +549,7 @@ a.misp-dashboard-btn-primary:visited {
  * module.mjs toggles `hidden` + `.is-open`; visibility keys off
  * `.is-open` so the base `display:none` always wins over the UA
  * `[hidden]` rule regardless of source order. Styled with the shared
- * tokens so the Overmind overlay retones it automatically. Shared
- * across both themes (both load dashboard.default.css). */
+ * tokens so the Overmind overlay retones it automatically. */
 .misp-widget-export {
   position: relative;
   display: inline-flex;
@@ -3141,7 +3140,7 @@ a.misp-feedlist-item:focus-visible {
  * header ✕ button + the ESC / backdrop close chain still apply. They
  * also hide the live-preview pane (no draft to preview) AND restore
  * the body to full-width so the content isn't squeezed into a 360px
- * column. Shared across both themes via this sheet. */
+ * column. */
 .misp-configure-panel[data-misp-configure-mode="gallery"] .misp-configure-footer,
 .misp-configure-panel[data-misp-configure-mode="export"] .misp-configure-footer,
 .misp-configure-panel[data-misp-configure-mode="import"] .misp-configure-footer,
@@ -3165,7 +3164,7 @@ a.misp-feedlist-item:focus-visible {
 /* Config import / export panel body (config-io.module.mjs). The body
  * is a vertical stack: help text, a monospace JSON textarea that grows
  * to fill, an optional status/error line, and a right-aligned action
- * row. Tokens keep it in step with both themes. */
+ * row. Tokens keep it in step with the active theme. */
 .misp-configure-panel[data-misp-configure-mode="export"] .misp-configure-body,
 .misp-configure-panel[data-misp-configure-mode="import"] .misp-configure-body {
   display: flex;
@@ -3225,7 +3224,7 @@ a.misp-feedlist-item:focus-visible {
 
 /* Save-as-template panel (save-template.module.mjs): the success
  * confirmation shown in place of the form after a save, so the user stays
- * on the dashboard. Tokens keep it in step with both themes. */
+ * on the dashboard. Tokens keep it in step with the active theme. */
 .misp-template-saved {
   display: flex;
   flex-direction: column;

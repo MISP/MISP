@@ -3382,11 +3382,11 @@ class EventsController extends AppController
     }
 
     /**
-     * Overmind modal that puts one relationship type on a selection of the
+     * Modal that puts one relationship type on a selection of the
      * event's tags.
      *
-     * The stock theme edits a relationship one tag at a time, from a pencil on
-     * every chip (/tags/modifyTagRelationship/event/<eventTagId>, a generic
+     * A chip's pencil edits a relationship one tag at a time
+     * (/tags/modifyTagRelationship/event/<eventTagId>, a generic
      * select whose "custom" entry carries a second free-text field). This is
      * the same write the other way round - the relationship is picked once,
      * then the tags it lands on - which is what a card listing every tag at
@@ -3482,7 +3482,7 @@ class EventsController extends AppController
     }
 
     /**
-     * Overmind modal that puts one relationship type on a selection of the
+     * Modal that puts one relationship type on a selection of the
      * event's galaxy clusters - the galaxies-card counterpart of
      * editEventTagRelationships(), and the same write: a cluster rides on an
      * EventTag row like any tag, so the relationship is that row's
@@ -5649,8 +5649,8 @@ class EventsController extends AppController
     }
 
     /**
-     * Renders the "Populate from…" modal (Overmind theme): a single accordion
-     * gathering every import method, each section posting to its own legacy
+     * Renders the "Populate from…" modal: a single accordion
+     * gathering every import method, each section posting to its own
      * action. Only supplies the data the inline forms need (templates list and
      * enabled import modules); the actual processing stays in the existing
      * per-import actions (populate, freeTextImport, …).
@@ -8116,7 +8116,7 @@ class EventsController extends AppController
 
         // Overmind renders the whole expansion flow inside a modal:
         // - the module choice step is loaded via openModal without a module
-        //   (module === '0'/false) -> render the themed enrichmentChoice fragment.
+        //   (module === '0'/false) -> render the enrichmentChoice fragment.
         // - picking a module re-fetches this action WITH a module over ajax, which
         //   must render the results screen as a body-only fragment (layout = false).
         $overmindModal = $this->request->is('ajax') && !$this->_isRest();
@@ -8153,7 +8153,7 @@ class EventsController extends AppController
             if ($overmindModal) {
                 $this->layout = false;
             }
-            // For the themed result view (allow the "Back" button to re-opens the module choice )
+            // For the result view (allow the "Back" button to re-opens the module choice )
             $this->set('type', $type);
             $this->set('model', $model);
             $this->set('sourceId', $id);
@@ -9210,10 +9210,10 @@ class EventsController extends AppController
      *
      * Browser: GET renders the confirmation; the POST queries the module
      * while the browser waits and renders the review screen import modules
-     * use (resolved_misp_format: a page in the legacy theme, the modal body
-     * for an AJAX caller in Overmind) — nothing is saved until that screen
-     * is submitted to handleModuleResults (R2-D1, R2-D6).
-     * REST: the POST applies the extraction directly (R2-D7): a job id when
+     * use (resolved_misp_format: a page, or the modal body for an AJAX
+     * caller) — nothing is saved until that screen is submitted to
+     * handleModuleResults.
+     * REST: the POST applies the extraction directly: a job id when
      * background jobs are on, the counts when it ran inline.
      */
     public function aiExtractIndicators($id)
@@ -9788,8 +9788,8 @@ class EventsController extends AppController
     public function cullEmptyEvents()
     {
         // Irreversible mass delete, and it runs with skipBlocklist set, so the
-        // deleted events leave no trace to re-sync against. Both shipped themes
-        // already reach it by postButton/postLink; without this guard a bodyless
+        // deleted events leave no trace to re-sync against. Its callers
+        // already use postButton/postLink; without this guard a bodyless
         // GET is never CSRF-validated (SecurityComponent::startup computes
         // $hasData false for one), so an <img src> was enough to fire it.
         $this->request->allowMethod(['post']);

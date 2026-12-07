@@ -1079,15 +1079,14 @@ class DashboardsController extends AppController
     }
 
     /**
-     * Render the widget wrapper element (PRD §8.3) for a new tile
+     * Render the widget wrapper element for a new tile
      * just placed by the Add Widget flow. The wrapper carries every
-     * §8.5 hook attribute (data-misp-widget, data-widget-*, data-
+     * hook attribute (data-misp-widget, data-widget-*, data-
      * position-*, data-drag-handle, data-misp-widget-content, data-
-     * misp-widget-action, data-resize-handle) and resolves through
-     * Cake's themed view path, so an Overmind dashboard gets the
-     * Overmind-shaped card and a default dashboard gets the default
-     * <article>. The widget body stays a "Loading…" placeholder
-     * until the client kicks off the usual renderWidget POST.
+     * misp-widget-action, data-resize-handle) and renders the card
+     * (Elements/dashboard/widget/wrapper.ctp). The widget body stays a
+     * "Loading…" placeholder until the client kicks off the usual
+     * renderWidget POST.
      *
      * Wire contract:
      *   POST /dashboards/renderWrapper/<instance_id>
@@ -1095,7 +1094,7 @@ class DashboardsController extends AppController
      *     config   JSON-encoded user config (post-form-save)
      *     w, h     grid footprint (cell count); x, y placement
      *
-     * ACL posture (per user direction during the placement design):
+     * ACL posture:
      *   `loadWidget` enforces `checkPermissions($user)` and throws
      *   `NotFoundException` on failure with the same error shape as
      *   an unknown widget class, so the endpoint cannot be probed

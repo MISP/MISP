@@ -3,8 +3,8 @@
  * Modal that puts one relationship type on a selection of an object's tags or
  * galaxy clusters.
  *
- * The stock theme edits a relationship one row at a time, from a pencil on
- * every chip (/tags/modifyTagRelationship/<scope>/<connectorId>, a generic
+ * A chip's pencil edits a relationship one row at a time
+ * (/tags/modifyTagRelationship/<scope>/<connectorId>, a generic
  * select whose "custom" entry carries a second free-text field). This is the
  * same write the other way round: the relationship is picked once, then the
  * rows it lands on - which is what a card or a column listing them all wants.

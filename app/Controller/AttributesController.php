@@ -3524,7 +3524,7 @@ class AttributesController extends AppController
      *
      * Mirrors EventsController::editEventTagRelationships(), scoped to one
      * attribute: AttributeTag.relationship_type is the same column, and the
-     * stock theme reaches it through the same
+     * chip pencil reaches it through the same
      * /tags/modifyTagRelationship/attribute/<attributeTagId>.
      *
      * @param int|string $id Attribute ID or UUID

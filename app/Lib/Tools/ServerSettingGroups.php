@@ -5,7 +5,7 @@
  * 
  * Server::serverSettingsRead() only knows about *tabs* — and, for plugins, a
  * subGroup derived from the setting name. That leaves a tab such as Security
- * as one flat list of ~65 entries, which is what the legacy view renders.
+ * as one flat list of ~65 entries, which is what the classic view rendered.
  *
  * This class splits such a tab into sections so the UI can render one
  * accordion card per concern. A section carries:

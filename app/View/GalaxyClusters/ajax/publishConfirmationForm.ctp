@@ -1,6 +1,6 @@
 <?php
 /**
- * Publish/unpublish galaxy cluster confirmation modal (Overmind theme).
+ * Publish/unpublish galaxy cluster confirmation modal.
  * Available vars: $cluster, $type ('publish').
  */
 $c = $cluster['GalaxyCluster'];
