@@ -6817,6 +6817,208 @@ class GalaxyClusterRelationSourceRecord(unittest.TestCase):
                 self.assertEqual(400, response.status_code, response.text[:300])
 
 
+class GalaxyClusterRelationHiddenTarget(unittest.TestCase):
+    """A relation another organisation can read may point at a cluster that organisation cannot
+    see. The reader gets the relation with an empty TargetCluster and its target uuid; the
+    target's fields were returned by the view and matched or ordered the index.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.cluster_ids = []
+        cls.cluster_uuids = []
+        try:
+            editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            reader_role = least_privileged_role(cls.admin, 'perm_auth')
+            galaxies = send(cls.admin, 'GET', 'galaxies/index')
+            if not galaxies:
+                raise unittest.SkipTest('no galaxy on the instance')
+            galaxies = [g['Galaxy'] if 'Galaxy' in g else g for g in galaxies]
+            default = [g for g in galaxies if str(g.get('default')) in ('1', 'True', 'true')]
+            cls.galaxy_id = int((default or galaxies)[0]['id'])
+            owner_org = make_org(cls.admin, 'regression relation target owner org')
+            reader_org = make_org(cls.admin, 'regression relation target reader org')
+            cls.created_orgs = [owner_org, reader_org]
+            cls.owner_user = make_user(cls.admin, owner_org.id, editor_role)
+            cls.reader_user = make_user(cls.admin, reader_org.id, reader_role)
+            cls.reader_editor_user = make_user(cls.admin, reader_org.id, editor_role)
+            cls.created_users = [cls.owner_user, cls.reader_user, cls.reader_editor_user]
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            for user in cls.created_users:
+                send(cls.admin, 'POST', 'admin/users/edit/%s' % user.id,
+                     data={'password': cls.password, 'confirm_password': cls.password,
+                           'change_pw': 0, 'termsaccepted': 1})
+            cls.owner = PyMISP(url, cls.owner_user.authkey)
+            cls.reader = PyMISP(url, cls.reader_user.authkey)
+            cls.marker = 'hiddenmarker%s%s' % (random(), random())
+            cls.token = 'relationsource%s%s' % (random(), random())
+            # Hidden targets at both ends of the alphabet and a visible one between them.
+            cls.target = cls._new_cluster('aaaa %s' % cls.marker, 0, cls.marker)
+            cls.last_target = cls._new_cluster('zzzz hidden %s' % random(), 0)
+            cls.visible = cls._new_cluster('mmmm visible %s' % random(), 3)
+            cls.source = cls._new_cluster('source %s' % cls.token, 3)
+            cls.relation = cls._relate(cls.target)
+            cls.last_relation = cls._relate(cls.last_target)
+            cls.visible_relation = cls._relate(cls.visible)
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _new_cluster(cls, value, distribution, description='regression'):
+        cluster_uuid = str(uuidlib.uuid4())
+        cls.cluster_uuids.append(cluster_uuid)
+        response = cls.owner._prepare_request(
+            'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
+            data={'GalaxyCluster': {'uuid': cluster_uuid, 'value': value,
+                                    'description': description, 'distribution': distribution}})
+        assert response.status_code == 200, 'seeding a cluster failed: %s' % response.text[:300]
+        stored = cls._stored(cluster_uuid)
+        cls.cluster_ids.append(int(stored['id']))
+        return {'id': int(stored['id']), 'uuid': cluster_uuid, 'value': value}
+
+    @classmethod
+    def _stored(cls, cluster_ref):
+        response = cls.admin._prepare_request('GET', 'galaxy_clusters/view/%s' % cluster_ref)
+        assert response.status_code == 200, response.text[:200]
+        return response.json()['GalaxyCluster']
+
+    @classmethod
+    def _relations(cls, cluster_id):
+        stored = cls._stored(cluster_id)
+        return [r.get('GalaxyClusterRelation', r) for r in stored.get('GalaxyClusterRelation', [])]
+
+    @classmethod
+    def _relate(cls, target):
+        kind = 'regression-%s' % random()
+        response = cls.owner._prepare_request(
+            'POST', 'galaxy_cluster_relations/add',
+            data={'galaxy_cluster_uuid': cls.source['uuid'],
+                  'referenced_galaxy_cluster_uuid': target['uuid'],
+                  'referenced_galaxy_cluster_type': kind, 'distribution': 3})
+        assert response.status_code == 200, 'seeding a relation failed: %s' % response.text[:300]
+        saved = [r for r in cls._relations(cls.source['id'])
+                 if r['referenced_galaxy_cluster_type'] == kind]
+        assert len(saved) == 1, 'the seeded relation was not stored'
+        return {'id': int(saved[0]['id']), 'kind': kind, 'target': target}
+
+    @classmethod
+    def tearDownClass(cls):
+        for cluster_id in getattr(cls, 'cluster_ids', []):
+            for relation in cls._relations(cluster_id):
+                cls.admin._prepare_request(
+                    'POST', 'galaxy_cluster_relations/delete/%s' % relation['id'])
+            cls.admin._prepare_request('POST', 'galaxy_clusters/delete/%d/1' % cluster_id,
+                                       data={'hard': 1})
+        for cluster_uuid in getattr(cls, 'cluster_uuids', []):
+            cls.admin._prepare_request('POST', 'galaxy_cluster_blocklists/delete/%s' % cluster_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []), getattr(cls, 'created_users', []))
+
+    def _view(self, api, relation):
+        response = api._prepare_request(
+            'GET', 'galaxy_cluster_relations/view/%d' % relation['id'])
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response
+
+    def _index(self, api, term):
+        response = api._prepare_request('GET', 'galaxy_cluster_relations/index/searchall:%s' % term)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        rows = {int(row['GalaxyClusterRelation']['id']): row for row in response.json()}
+        return response, rows
+
+    def _login(self, user):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = user.email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
+
+    def _sorted_by_target(self, user, direction):
+        """The seeded relations in the order the index page lists them."""
+        page = self._login(user).get(
+            '%s/galaxy_cluster_relations/index/searchall:%s/sort:TargetCluster.value/direction:%s'
+            % (url, self.token, direction), allow_redirects=False)
+        self.assertEqual(200, page.status_code, page.headers.get('Location'))
+        relations = (self.relation, self.last_relation, self.visible_relation)
+        for relation in relations:
+            self.assertIn(relation['kind'], page.text, 'a seeded relation was not listed')
+        return [r['kind'] for r in sorted(relations, key=lambda r: page.text.index(r['kind']))]
+
+    def test_reader_cannot_see_the_target(self):
+        hidden = self.reader._prepare_request('GET', 'galaxy_clusters/view/%d' % self.target['id'])
+        self.assertNotEqual(200, hidden.status_code, 'the target is not hidden from the reader')
+        self.assertNotIn(self.marker, hidden.text)
+        source = self.reader._prepare_request('GET', 'galaxy_clusters/view/%d' % self.source['id'])
+        self.assertEqual(200, source.status_code, 'the source is not visible to the reader')
+
+    def test_view_returns_the_relation_without_the_hidden_target(self):
+        response = self._view(self.reader, self.relation)
+        self.assertNotIn(self.marker, response.text, 'the view returned the hidden target')
+        body = response.json()
+        self.assertFalse(body.get('TargetCluster'), 'the view returned the hidden target')
+        self.assertEqual(self.target['uuid'],
+                         body['GalaxyClusterRelation']['referenced_galaxy_cluster_uuid'])
+
+    def test_index_search_does_not_match_the_hidden_target(self):
+        response, rows = self._index(self.reader, self.marker)
+        self.assertNotIn(self.relation['id'], rows, 'the search matched the hidden target')
+        self.assertNotIn(self.marker, response.text)
+
+    def test_index_lists_the_relation_with_an_empty_target(self):
+        response, rows = self._index(self.reader, self.token)
+        self.assertIn(self.relation['id'], rows, 'the relation itself is visible to the reader')
+        self.assertFalse(rows[self.relation['id']].get('TargetCluster'))
+        self.assertNotIn(self.marker, response.text)
+        visible = rows[self.visible_relation['id']].get('TargetCluster') or {}
+        self.assertEqual(self.visible['value'], visible.get('value'))
+
+    def test_index_sort_does_not_order_by_the_hidden_target(self):
+        hidden = {self.relation['kind'], self.last_relation['kind']}
+        expected = [self.relation['kind'], self.visible_relation['kind'],
+                    self.last_relation['kind']]
+        for direction in ('asc', 'desc'):
+            with self.subTest(direction=direction):
+                owner = self._sorted_by_target(self.owner_user, direction)
+                self.assertEqual(expected if direction == 'asc' else expected[::-1], owner,
+                                 'the sort did not apply to the owner')
+                # Without the target's values, both hidden rows sort together.
+                order = self._sorted_by_target(self.reader_user, direction)
+                self.assertIn(order[1], hidden, 'the hidden targets ordered the index')
+
+    def test_owner_sees_the_target(self):
+        body = self._view(self.owner, self.relation).json()
+        self.assertEqual(self.target['value'], (body.get('TargetCluster') or {}).get('value'))
+        _, rows = self._index(self.owner, self.marker)
+        self.assertIn(self.relation['id'], rows)
+
+    def test_delete_confirmation_does_not_name_the_hidden_target(self):
+        if not self.admin.get_server_setting('MISP.enable_themes')['value']:
+            self.skipTest('the Overmind delete confirmation needs MISP.enable_themes')
+        send(self.admin, 'POST',
+             'userSettings/setSetting/%s/ui_theme' % self.reader_editor_user.id,
+             data={'value': 'Overmind'})
+        form = self._login(self.reader_editor_user).get(
+            '%s/galaxy_cluster_relations/delete/%d' % (url, self.relation['id']),
+            allow_redirects=False)
+        self.assertEqual(200, form.status_code, form.headers.get('Location'))
+        self.assertIn(self.relation['kind'], form.text, 'not the confirmation for the relation')
+        self.assertNotIn(self.marker, form.text, 'the confirmation named the hidden target')
+
+
 class SharingGroupApiCreate(unittest.TestCase):
     """A user who may manage sharing groups creates one through the API as through the form.
 

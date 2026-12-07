@@ -12363,7 +12363,7 @@ class Event extends AppModel
             foreach ($event['Galaxy'] as $galaxy) {
                 foreach ($galaxy['GalaxyCluster'] as $cluster) {
                     foreach ($cluster['GalaxyClusterRelation'] as $relation) {
-                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && $relation['TargetCluster']['type'] == $mitre_coa_galaxy_type) {
+                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && ($relation['TargetCluster']['type'] ?? null) == $mitre_coa_galaxy_type) {
                             if (!isset($coa[$relation['TargetCluster']['tag_name']])) {
                                 $coa[$relation['TargetCluster']['tag_name']] = $relation['TargetCluster'];
                                 $coa[$relation['TargetCluster']['tag_name']]['occurrence'] = 0;

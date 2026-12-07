@@ -57,11 +57,13 @@ class GalaxyClusterRelationsController extends AppController
             'conditions' => array(
                 'AND' => array($contextConditions, $searchConditions, $aclConditions)
             ),
-            'contain' => array('SharingGroup', 'SourceCluster' => ['Org', 'Orgc'], 'TargetCluster', 'GalaxyClusterRelationTag' => array('Tag')),
-            // Post-fetch ACL scrub — the same pruning the legacy index applied.
-            'afterFind' => function (array $data) use ($user) {
-                return $this->GalaxyClusterRelation->removeNonAccessibleTargetCluster($user, $data);
-            },
+            'contain' => array(
+                'SharingGroup',
+                'SourceCluster' => ['Org', 'Orgc'],
+                'TargetCluster' => $this->GalaxyClusterRelation
+                    ->targetClusterContain($user),
+                'GalaxyClusterRelationTag' => array('Tag'),
+            ),
             'limit' => $this->paginate['limit'],
             'maxLimit' => $this->paginate['maxLimit'],
         ]);
