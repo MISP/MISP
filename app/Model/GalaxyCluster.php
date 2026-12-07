@@ -79,6 +79,13 @@ class GalaxyCluster extends AppModel
         )
     );
 
+    // What captureCluster() may write: never `default`; an update also keeps org_id and orgc_id.
+    private const CAPTURE_FIELDS = [
+        'uuid', 'collection_uuid', 'type', 'value', 'tag_name', 'description', 'galaxy_id',
+        'source', 'authors', 'version', 'distribution', 'sharing_group_id', 'org_id', 'orgc_id',
+        'locked', 'extends_uuid', 'extends_version', 'published', 'deleted',
+    ];
+
     private $__clusterCache = array();
     private $deletedClusterUUID;
     public $bulkEntry = false;
@@ -168,7 +175,7 @@ class GalaxyCluster extends AppModel
             $cluster = $this->data[$this->alias];
             $cluster = $this->fetchAndSetUUID($cluster);
             $this->GalaxyClusterRelation->updateAll(
-                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => $cluster['id']),
+                array('GalaxyClusterRelation.referenced_galaxy_cluster_id' => (int)$cluster['id']),
                 array('GalaxyClusterRelation.referenced_galaxy_cluster_uuid' => $cluster['uuid'])
             );
         }
@@ -387,8 +394,11 @@ class GalaxyCluster extends AppModel
         if (!$user['Role']['perm_galaxy_editor'] && !$user['Role']['perm_site_admin']) {
             $errors[] = __('Incorrect permission');
         }
-        if (isset($cluster['GalaxyCluster']['uuid'])) {
-            $existingCluster = $this->find('first', array('conditions' => array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid'])));
+        if (isset($cluster['GalaxyCluster']['uuid']) && is_string($cluster['GalaxyCluster']['uuid'])) {
+            $existingCluster = $this->find('first', array('conditions' => array_merge(
+                array('GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid']),
+                $this->buildConditions($user)
+            )));
         } else {
             $errors[] = __('UUID not provided');
         }
@@ -522,11 +532,13 @@ class GalaxyCluster extends AppModel
 
     public function unpublish($cluster)
     {
-        if (is_numeric($cluster)) {
-            $this->id = $cluster;
-        } elseif (isset($cluster['GalaxyCluster'])) {
-            $this->id = $cluster['GalaxyCluster']['id'];
+        if (isset($cluster['GalaxyCluster'])) {
+            $cluster = $cluster['GalaxyCluster']['id'];
         }
+        if (!is_numeric($cluster)) {
+            return false;
+        }
+        $this->id = (int)$cluster;
         return $this->saveField('published', False);
     }
 
@@ -581,7 +593,7 @@ class GalaxyCluster extends AppModel
     {
         $version = (new DateTime())->getTimestamp();
         return $this->save(array(
-            'id' => $id,
+            'id' => (int)$id,
             'version' => $version,
         ), array('fieldList' => array('version')));
     }
@@ -750,21 +762,13 @@ class GalaxyCluster extends AppModel
             return $results;
         }
 
-        if (!isset($cluster['GalaxyCluster']['orgc_id']) && !isset($cluster['Orgc'])) {
+        if (!$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
+            // Only sync users and site admins create clusters on behalf of other organisations;
+            // captureOrganisationAndSG() would take the creator from Orgc
+            unset($cluster['Orgc'], $cluster['GalaxyCluster']['Orgc']);
             $cluster['GalaxyCluster']['orgc_id'] = $cluster['GalaxyCluster']['org_id'];
-        } else {
-            if (!isset($cluster['GalaxyCluster']['Orgc'])) {
-                if (isset($cluster['GalaxyCluster']['orgc_id']) && $cluster['GalaxyCluster']['orgc_id'] != $user['org_id'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $cluster['GalaxyCluster']['orgc_id'] = $cluster['GalaxyCluster']['org_id']; // Only sync user can create cluster on behalf of other users
-                }
-            } else {
-                if ($cluster['GalaxyCluster']['Orgc']['uuid'] != $user['Organisation']['uuid'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                    $cluster['GalaxyCluster']['orgc_id'] = $cluster['GalaxyCluster']['org_id']; // Only sync user can create cluster on behalf of other users
-                }
-            }
-            if (isset($cluster['GalaxyCluster']['orgc_id']) && $cluster['GalaxyCluster']['orgc_id'] != $user['org_id'] && !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin']) {
-                $cluster['GalaxyCluster']['orgc_id'] = $cluster['GalaxyCluster']['org_id']; // Only sync user can create cluster on behalf of other users
-            }
+        } elseif (!isset($cluster['GalaxyCluster']['orgc_id']) && !isset($cluster['GalaxyCluster']['Orgc'])) {
+            $cluster['GalaxyCluster']['orgc_id'] = $cluster['GalaxyCluster']['org_id'];
         }
 
         if (!Configure::check('MISP.enableOrgBlocklisting') || Configure::read('MISP.enableOrgBlocklisting') !== false) {
@@ -787,10 +791,22 @@ class GalaxyCluster extends AppModel
             return $results;
         }
 
-        $cluster = $this->captureOrganisationAndSG($cluster, 'GalaxyCluster', $user);
         $existingGalaxyCluster = $this->find('first', array('conditions' => array(
             'GalaxyCluster.uuid' => $cluster['GalaxyCluster']['uuid']
         )));
+        if (!empty($existingGalaxyCluster)) {
+            if (!$existingGalaxyCluster['GalaxyCluster']['locked'] && empty($server['Server']['internal'])) {
+                $results['errors'][] = __('Blocked an edit to a cluster that was created locally. This can happen if a synchronised cluster that was created on this instance was modified by an administrator on the remote side.');
+                $results['failed']++;
+                return $results;
+            }
+            if (!$this->__mayUpdateCapturedCluster($user, $existingGalaxyCluster['GalaxyCluster'])) {
+                $results['errors'][] = __('Blocked an update to cluster (%s): only its owner organisation, a sync user that can see it or a site admin may update it.', $cluster['GalaxyCluster']['uuid']);
+                $results['failed']++;
+                return $results;
+            }
+        }
+        $cluster = $this->captureOrganisationAndSG($cluster, 'GalaxyCluster', $user);
         $cluster['GalaxyCluster']['tag_name'] = sprintf('misp-galaxy:%s="%s"', $cluster['GalaxyCluster']['type'], $cluster['GalaxyCluster']['uuid']);
         if (!isset($cluster['GalaxyCluster']['distribution'])) {
             $cluster['GalaxyCluster']['distribution'] = Configure::read('MISP.default_event_distribution'); // use default event distribution
@@ -809,19 +825,17 @@ class GalaxyCluster extends AppModel
                 return $results;
             }
             $cluster['GalaxyCluster']['galaxy_id'] = $galaxy['Galaxy']['id'];
+            // Cake adds the primary key to any fieldList: dropping or forcing the id is what pins the row.
             unset($cluster['GalaxyCluster']['id']);
             $this->create();
-            $saveSuccess = $this->save($cluster);
+            $saveSuccess = $this->save($cluster, ['fieldList' => self::CAPTURE_FIELDS]);
         } else {
-            if (!$existingGalaxyCluster['GalaxyCluster']['locked'] && empty($server['Server']['internal'])) {
-                $results['errors'][] = __('Blocked an edit to a cluster that was created locally. This can happen if a synchronised cluster that was created on this instance was modified by an administrator on the remote side.');
-                $results['failed']++;
-                return $results;
-            }
             if ($cluster['GalaxyCluster']['version'] > $existingGalaxyCluster['GalaxyCluster']['version']) {
                 $cluster['GalaxyCluster']['id'] = $existingGalaxyCluster['GalaxyCluster']['id'];
                 $cluster['GalaxyCluster']['galaxy_id'] = $existingGalaxyCluster['GalaxyCluster']['galaxy_id'];
-                $saveSuccess = $this->save($cluster);
+                $saveSuccess = $this->save($cluster, [
+                    'fieldList' => array_values(array_diff(self::CAPTURE_FIELDS, ['org_id', 'orgc_id'])),
+                ]);
             } else {
                 $results['errors'][] = __('Remote version is not newer than local one for cluster (%s)', $cluster['GalaxyCluster']['uuid']);
                 $results['ignored']++;
@@ -857,6 +871,24 @@ class GalaxyCluster extends AppModel
         }
         $results['success'] = $results['imported'] > 0;
         return $results;
+    }
+
+    /**
+     * A captured cluster may replace an existing one only for a site admin, the
+     * cluster's owner organisation or a sync user that can see it.
+     */
+    private function __mayUpdateCapturedCluster(array $user, array $existing)
+    {
+        if ($user['Role']['perm_site_admin'] || $existing['org_id'] == $user['org_id']) {
+            return true;
+        }
+        if (!$user['Role']['perm_sync']) {
+            return false;
+        }
+        return $this->hasAny(array_merge(
+            ['GalaxyCluster.id' => $existing['id']],
+            $this->buildConditions($user)
+        ));
     }
 
     public function captureOrganisationAndSG($element, $model, $user)
@@ -1179,24 +1211,25 @@ class GalaxyCluster extends AppModel
             // cluster each relation belongs to
             $clusterIds = array_column(array_column($clusters, 'GalaxyCluster'), 'id');
             $gCR = ClassRegistry::init('GalaxyClusterRelation');
+            $relationContain = [
+                'GalaxyClusterRelationTag',
+                'SharingGroup',
+                'SourceCluster'
+            ];
+            if (!empty($includeFullClusterRelationship)) {
+                $relationContain['TargetCluster'] =
+                    $gCR->targetClusterContain($user);
+            }
             $galaxyClusterRelationParams = [
                 'conditions' => [
                     'GalaxyClusterRelation.galaxy_cluster_id' => $clusterIds
                 ],
                 'recursive' => -1,
-                'contain' => [
-                    'GalaxyClusterRelationTag',
-                    'SharingGroup',
-                    'SourceCluster'
-                ]
+                'contain' => $relationContain,
             ];
             $temp = $this->GalaxyClusterRelation->buildConditions($user, false, 'SourceCluster');
             if ($temp) {
                 $galaxyClusterRelationParams['conditions'][] = $temp;
-            }
-
-            if (!empty($includeFullClusterRelationship)) {
-                $galaxyClusterRelationParams['contain'][] = 'TargetCluster';
             }
             $gCRLookupTable = [];
             foreach ($gCR->find('all', $galaxyClusterRelationParams) as $element) {
@@ -1580,20 +1613,20 @@ class GalaxyCluster extends AppModel
         if (!empty(array_diff($authorizations, $possibleAuthorizations))) {
             throw new NotFoundException(__('Invalid authorization requested'));
         }
-        if (isset($cluster['uuid'])) {
-            $cluster[$this->alias] = $cluster;
+        if (is_array($cluster)) {
+            // A record passed in only names the cluster: authorise the stored row, not the caller's copy.
+            $record = isset($cluster[$this->alias]) ? $cluster[$this->alias] : $cluster;
+            $cluster = $record['uuid'] ?? $record['id'] ?? null;
         }
-        if (!isset($cluster[$this->alias]['uuid'])) {
-            $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
-            if (empty($cluster)) {
-                $message = __('Invalid galaxy cluster');
-                if ($throwErrors) {
-                    throw new NotFoundException($message);
-                }
-                return array('authorized' => false, 'error' => $message);
+        $cluster = $this->fetchClusterById($user, $cluster, $throwErrors=$throwErrors, $full=$full);
+        if (empty($cluster)) {
+            $message = __('Invalid galaxy cluster');
+            if ($throwErrors) {
+                throw new NotFoundException($message);
             }
-            $cluster = $cluster[0];
+            return array('authorized' => false, 'error' => $message);
         }
+        $cluster = $cluster[0];
         $tag_id = $this->Tag->find(
             'first',
             array(
@@ -1629,7 +1662,7 @@ class GalaxyCluster extends AppModel
                 }
             }
             if (in_array('publish', $authorizations)) {
-                if ($cluster[$this->alias]['orgc_id'] != $user['org_id'] && $user['Role']['perm_publish']) {
+                if ($cluster[$this->alias]['orgc_id'] != $user['org_id']) {
                     $message = __('Only the creator organisation with publishing capabilities can publish the galaxy cluster');
                     if ($throwErrors) {
                         throw new MethodNotAllowedException($message);
@@ -1722,9 +1755,7 @@ class GalaxyCluster extends AppModel
             $tag_id = $this->Tag->find(
                 'first',
                 array(
-                    'conditions' => array(
-                        'LOWER(Tag.name)' => strtolower($cluster['GalaxyCluster']['tag_name'])
-                    ),
+                    'conditions' => $this->Tag->nameCondition($cluster['GalaxyCluster']['tag_name']),
                     'recursive' => -1,
                     'fields' => array('Tag.id')
                 )
@@ -2203,7 +2234,7 @@ class GalaxyCluster extends AppModel
         if ($response->code === '200') {
             $response = $this->HttpSocket->get($cycatUrl . '/relationships/' . $cluster['GalaxyCluster']['uuid'], array(), $request);
             if ($response->code === '200') {
-                $relationUUIDs = json_decode($response->body);
+                $relationUUIDs = json_decode($response->body, true);
                 if (!empty($relationUUIDs)) {
                     foreach ($relationUUIDs as $relationUUID) {
                         $response = $this->HttpSocket->get($cycatUrl . '/lookup/' . $relationUUID, array(), $request);
