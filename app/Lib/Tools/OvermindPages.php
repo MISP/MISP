@@ -11,7 +11,6 @@ class OvermindPages
         // Events and their content
         'events' => array(
             'index', 'add', 'edit', 'delete', 'view', 'view1', 'view2',
-            'viewLegacy',
             'automation', 'getEventInfoById',
             'freeTextImport', 'importModule', 'proposalEventIndex',
             'merge'
@@ -24,7 +23,9 @@ class OvermindPages
         'event_delegations' => array('index'),
         'objects' => array('index', 'add', 'edit', 'delete'),
         'sightings' => array('advanced'),
-        'event_reports' => array('index', 'view', 'add', 'edit'),
+        'event_reports' => array(
+            'index', 'view', 'add', 'edit', 'managedImportedPictures'
+        ),
         'EventReportTemplateVariables' => array('index', 'add', 'edit'),
         'collections' => array('index', 'view', 'add', 'edit'),
         'CollectionElements' => array('add', 'index', 'addElementToCollection'),
@@ -35,7 +36,9 @@ class OvermindPages
 
         // Taxonomy, galaxies and templates
         'tags' => array('index', 'add', 'edit', 'viewGraph'),
-        'tagCollections' => array('index', 'addWithTags', 'editWithTags'),
+        'tagCollections' => array(
+            'index', 'addWithTags', 'editWithTags', 'import'
+        ),
         'taxonomies' => array(
             'index', 'delete', 'view', 'addTag', 'disableTag'
         ),
@@ -61,7 +64,7 @@ class OvermindPages
 
         // Lists and correlation
         'warninglists' => array('index', 'view', 'add', 'edit'),
-        'noticelists' => array('index', 'view'),
+        'noticelists' => array('index', 'view', 'preview_entries'),
         'regexp' => array('admin_index', 'index', 'admin_add'),
         'correlations' => array('top', 'overCorrelations'),
         'correlation_exclusions' => array('index', 'add'),
@@ -87,7 +90,8 @@ class OvermindPages
             'login', 'register', 'forgot', 'change_pw', 'password_reset',
             'view', 'admin_view', 'admin_index', 'edit', 'admin_edit',
             'admin_add', 'admin_quickEmail', 'admin_email', 'totp_new',
-            'view_login_history', 'registrations', 'statistics'
+            'view_login_history', 'registrations', 'statistics', 'hotp',
+            'verifyGPG', 'verifyCertificate'
         ),
         'auth_keys' => array('index', 'add', 'edit', 'view'),
         'user_settings' => array('index', 'setSetting', 'deleteSelection'),
@@ -114,7 +118,8 @@ class OvermindPages
         'servers' => array(
             'index', 'add', 'edit', 'delete', 'previewIndex',
             'previewEvent', 'pullSelectedEvents', 'idTranslator',
-            'serverSettings', 'eventBlockRule'
+            'serverSettings', 'eventBlockRule', 'ondemandAction',
+            'updateProgress'
         ),
         'feeds' => array(
             'index', 'add', 'edit', 'view', 'importFeeds', 'searchCaches',

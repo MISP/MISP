@@ -2800,7 +2800,7 @@ class Event extends AppModel
             $conditions['Attribute.distribution'] = (int)$options['distribution'];
         }
         if (!empty($options['searchFor'])) {
-            // Same reach as the classic event view's filter: a value, a UUID
+            // Same reach as the classic event view's filter had: a value, a UUID
             // or a comment, so a deep link onto one attribute resolves as
             // well as free text does. Appended at the top level, not under
             // 'AND' - the ACL block below writes $conditions['AND'][0]['OR']
@@ -8054,7 +8054,7 @@ class Event extends AppModel
             $sg = $this->SharingGroup->captureSG($element['SharingGroup'], $user, $server);
             unset($element['SharingGroup']);
         } elseif (isset($element['sharing_group_id'])) {
-            $sg = $this->SharingGroup->checkIfAuthorised($user, $element['sharing_group_id']) ? $element['sharing_group_id'] : false;
+            $sg = $this->SharingGroup->authorisedIdFromInput($user, $element['sharing_group_id']);
         } else {
             $sg = false;
         }
@@ -8873,6 +8873,19 @@ class Event extends AppModel
         return true;
     }
 
+    /**
+     * @param array $event Stored event row, without the model alias
+     * @param int|string $id The event id or uuid a caller asked _edit() to change
+     * @return bool
+     */
+    private function __isSameEvent(array $event, $id)
+    {
+        if (is_string($id) && Validation::uuid($id)) {
+            return strtolower($id) === strtolower($event['uuid']);
+        }
+        return (is_int($id) || (is_string($id) && ctype_digit($id))) && (int)$id === (int)$event['id'];
+    }
+
     public function _edit(array &$data, array $user, $id = null, $jobId = null, $passAlong = null, $force = false, $fast_update = false)
     {
         $data = $this->cleanupEventArrayFromXML($data);
@@ -8880,6 +8893,9 @@ class Event extends AppModel
         unset($this->Attribute->validate['value']['unique']); // otherwise gives bugs because event_id is not set
         // reposition to get the event.id with given uuid
         if (isset($data['Event']['uuid'])) {
+            if (!is_string($data['Event']['uuid'])) {
+                return array('error' => 'Event could not be saved: The event UUID must be a string.');
+            }
             $conditions = ['Event.uuid' => $data['Event']['uuid']];
         } elseif ($id) {
             $conditions = ['Event.id' => $id];
@@ -8921,6 +8937,10 @@ class Event extends AppModel
         $existingEvent = $this->find('first', $existingEventFindOptions);
         // If the event exists...
         if (!empty($existingEvent)) {
+            // The data's uuid picks the row; a caller that also names the event must name the same one.
+            if ($id && isset($data['Event']['uuid']) && !$this->__isSameEvent($existingEvent['Event'], $id)) {
+                return array('error' => 'Event could not be saved: The UUID in the data belongs to another event than the one being edited.');
+            }
             $data['Event']['id'] = $existingEvent['Event']['id'];
             $id = $existingEvent['Event']['id'];
             // Conditions affecting all:
@@ -11455,6 +11475,10 @@ class Event extends AppModel
      */
     public function processFreeTextData(array $user, $attributes, $id, $default_comment = '', $proposals = false, $adhereToWarninglists = false, $jobId = false, $returnRawResults = false)
     {
+        // Callers authorise the event first and pass its id; a uuid here would be cast by MySQL.
+        if (!is_int($id) && !ctype_digit((string)$id)) {
+            throw new InvalidArgumentException('Invalid event id.');
+        }
         $event = $this->find('first', array(
             'conditions' => array('id' => $id),
             'recursive' => -1,
@@ -11539,11 +11563,20 @@ class Event extends AppModel
                         $attribute['comment'] = $default_comment;
                     }
                     $attribute['event_id'] = $id;
+                    // Client data: proposals are always for new attributes,
+                    // attributes stay out of objects and foreign groups.
                     if ($objectType === 'ShadowAttribute') {
                         $attribute['org_id'] = $user['org_id'];
                         $attribute['event_org_id'] = $event['Event']['orgc_id'];
                         $attribute['email'] = $user['email'];
                         $attribute['event_uuid'] = $event['Event']['uuid'];
+                        $attribute['old_id'] = 0;
+                        $attribute['proposal_to_delete'] = 0;
+                    } else {
+                        $attribute['object_id'] = 0;
+                        $attribute['object_relation'] = null;
+                        $attribute = $this->SharingGroup
+                            ->restrictElementToUsableGroup($user, $attribute);
                     }
                     // adhere to the warninglist
                     if ($adhereToWarninglists) {
@@ -11782,6 +11815,7 @@ class Event extends AppModel
         $items_count = 0;
         $failed = array();
         $recovered_uuids = array();
+        $objects_in_event = array();
         foreach (array('Attribute', 'Object', 'EventReport') as $feature) {
             if (isset($resolved_data[$feature])) {
                 $items_count += count($resolved_data[$feature]);
@@ -11806,6 +11840,12 @@ class Event extends AppModel
                 // creates attributes; strip any client id so it cannot redirect save() onto an
                 // arbitrary attribute row (no fieldList here, create() does not strip it).
                 unset($attribute['id']);
+                if (!empty($attribute['object_id'])) {
+                    $attribute['object_id'] = $this->__moduleResultObjectId($id, $attribute['object_id'], $objects_in_event);
+                    if (!$attribute['object_id']) {
+                        $attribute['object_relation'] = null;
+                    }
+                }
                 if (empty($attribute['comment'])) {
                     $attribute['comment'] = $default_comment;
                 }
@@ -11815,6 +11855,7 @@ class Event extends AppModel
                 if ($attribute['distribution'] != 4) {
                     $attribute['sharing_group_id'] = 0;
                 }
+                $attribute = $this->SharingGroup->restrictElementToUsableGroup($user, $attribute);
                 if (!empty($attribute['data']) && !empty($attribute['encrypt'])) {
                     $attribute = $this->Attribute->onDemandEncrypt($attribute);
                 }
@@ -11865,7 +11906,14 @@ class Event extends AppModel
         }
 
         if (!empty($resolved_data['Object'])) {
-            $initial_object_id = isset($resolved_data['initialObject']) ? $resolved_data['initialObject']['Object']['id'] : "0";
+            $initial_object = array();
+            if (isset($resolved_data['initialObject']['Object']['id'])) {
+                $initial_object_id = $this->__moduleResultObjectId($id, $resolved_data['initialObject']['Object']['id'], $objects_in_event);
+                if ($initial_object_id) {
+                    $initial_object = $this->fetchInitialObject($id, $initial_object_id);
+                }
+            }
+            $initial_object_id = empty($initial_object) ? 0 : (int)$initial_object['Object']['id'];
             $total_objects = count($resolved_data['Object']);
             $processedObjects = 0;
             $references = array();
@@ -11878,8 +11926,8 @@ class Event extends AppModel
                     $object['comment'] = $default_comment;
                 }
                 $object['event_id'] = $id;
-                if (isset($object['id']) && $object['id'] == $initial_object_id) {
-                    $initial_object = $resolved_data['initialObject'];
+                $object = $this->SharingGroup->restrictElementToUsableGroup($user, $object);
+                if ($initial_object_id && isset($object['id']) && $object['id'] == $initial_object_id) {
                     $recovered_uuids[$object['uuid']] = $initial_object['Object']['uuid'];
                     if ($object['name'] != $initial_object['Object']['name']) {
                         throw new NotFoundException(__('Invalid object.'));
@@ -11918,7 +11966,7 @@ class Event extends AppModel
                     $saved_objects++;
                 } else {
                     if (!empty($object['Attribute'])) {
-                        $current_object_id = $this->__findCurrentObjectId($id, $object['Attribute']);
+                        $current_object_id = $this->__moduleResultObjectId($id, $this->__findCurrentObjectId($id, $object['Attribute']), $objects_in_event);
                         if ($current_object_id) {
                             $original_uuid = $this->Object->find('first', array(
                                 'conditions' => array('Object.id' => $current_object_id, 'Object.event_id' => $id,
@@ -12043,6 +12091,7 @@ class Event extends AppModel
                 // not strip it) - matching the attribute and object loops above.
                 unset($report['id']);
                 $report['event_id'] = $id;
+                $report = $this->SharingGroup->restrictElementToUsableGroup($user, $report);
                 unset($report[$this->EventReport->alias]);
                 if ($this->EventReport->save($report)) {
                     $saved_reports++;
@@ -12124,6 +12173,28 @@ class Event extends AppModel
             $eventLock->deleteBackgroundJobLock($event['Event']['id'], $jobId);
         }
         return $message;
+    }
+
+    /**
+     * Object ids in module results come from the client, a module or this
+     * event's attribute rows: only an undeleted object of the event is used.
+     *
+     * @return int The object id, or 0
+     */
+    private function __moduleResultObjectId($event_id, $object_id, array &$checked)
+    {
+        $object_id = filter_var($object_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($object_id === false) {
+            return 0;
+        }
+        if (!isset($checked[$object_id])) {
+            $checked[$object_id] = $this->Object->hasAny([
+                'Object.id' => $object_id,
+                'Object.event_id' => $event_id,
+                'Object.deleted' => 0,
+            ]);
+        }
+        return $checked[$object_id] ? $object_id : 0;
     }
 
     private function __apply_inflector($count, $scope)
@@ -12285,6 +12356,7 @@ class Event extends AppModel
         if ($attribute['distribution'] != 4) {
             $attribute['sharing_group_id'] = 0;
         }
+        $attribute = $this->SharingGroup->restrictElementToUsableGroup($user, $attribute);
         if (!empty($attribute['data']) && !empty($attribute['encrypt'])) {
             $attribute = $this->Attribute->onDemandEncrypt($attribute);
         }
@@ -14338,6 +14410,14 @@ class Event extends AppModel
                     $this->Job->saveField('progress', intval((100 * $i) / $eventCount));
                     $this->Job->saveField('message', 'Converting Event ' . $i . '/' . $eventCount . '.');
                 }
+                if (
+                    !empty($filters['sign']) &&
+                    !empty($event['Event']['protected'])
+                ) {
+                    // Signed along: a receiver that knows it then refuses
+                    // this event without the exact-byte signature
+                    $event['Event']['signature_version'] = 2;
+                }
                 $temp = $exportTool->handler($event, $exportToolParams);
                 if ($temp !== '') {
                     $tmpfile->writeWithSeparator($temp, $separator);
@@ -14945,7 +15025,7 @@ class Event extends AppModel
             foreach ($event['Galaxy'] as $galaxy) {
                 foreach ($galaxy['GalaxyCluster'] as $cluster) {
                     foreach ($cluster['GalaxyClusterRelation'] as $relation) {
-                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && $relation['TargetCluster']['type'] == $mitre_coa_galaxy_type) {
+                        if (in_array($relation['referenced_galaxy_cluster_type'], $allowedRelationTypes) && ($relation['TargetCluster']['type'] ?? null) == $mitre_coa_galaxy_type) {
                             if (!isset($coa[$relation['TargetCluster']['tag_name']])) {
                                 $coa[$relation['TargetCluster']['tag_name']] = $relation['TargetCluster'];
                                 $coa[$relation['TargetCluster']['tag_name']]['occurrence'] = 0;

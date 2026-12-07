@@ -56,6 +56,29 @@ def publish_immediately(pymisp: PyMISP, event: Union[MISPEvent, int, str, uuid.U
     return check_response(request(pymisp, 'POST', f'events/{action}/{event_id}/disable_background_processing:1'))
 
 
+def skip_unless_available(available: bool, reason: str):
+    """Instances may lack what CI provides; there a missing dependency is a failure."""
+    if available:
+        return
+    if os.environ.get('CI'):
+        raise AssertionError(reason)
+    raise unittest.SkipTest(reason)
+
+
+def gpg_signing_works(admin: PyMISP) -> bool:
+    response = admin._prepare_request('GET', 'servers/serverSettings/services.json')
+    try:
+        return response.json().get('gpgStatus') == 'OK'
+    except ValueError:
+        return False
+
+
+def delete_org_events(admin: PyMISP, org):
+    """An organisation that still owns an event cannot be deleted."""
+    for event in admin.search(controller='events', org=int(org.id), metadata=True, pythonify=True):
+        admin.delete_event(event)
+
+
 class MISPSetting:
     def __init__(self, admin_connector: PyMISP, new_setting: dict):
         self.admin_connector = admin_connector
@@ -89,13 +112,13 @@ class TestComprehensive(unittest.TestCase):
         cls.admin_misp_connector.set_server_setting('debug', 1, force=True)
         # Creates an org
         organisation = MISPOrganisation()
-        organisation.name = 'Test Org'
+        organisation.name = 'Test Org ' + gen_random_id()
         cls.test_org = cls.admin_misp_connector.add_organisation(organisation, pythonify=True)
         # Set the default role (id 3 on the VM)
         cls.admin_misp_connector.set_default_role(3)
         # Creates a user
         user = MISPUser()
-        user.email = 'testusr@user.local'
+        user.email = 'testusr@user' + gen_random_id() + '.local'
         user.org_id = cls.test_org.id
         cls.test_usr = cls.admin_misp_connector.add_user(user, pythonify=True)
         cls.user_misp_connector = PyMISP(url, cls.test_usr.authkey, ssl=False, debug=True)
@@ -105,6 +128,7 @@ class TestComprehensive(unittest.TestCase):
         # Delete user
         cls.admin_misp_connector.delete_user(cls.test_usr)
         # Delete org
+        delete_org_events(cls.admin_misp_connector, cls.test_org)
         cls.admin_misp_connector.delete_organisation(cls.test_org)
 
     def setUp(self):
@@ -129,11 +153,11 @@ class TestComprehensive(unittest.TestCase):
         check_response(event)
 
         # Search by org name
-        index_org = self.user_misp_connector.search_index(org="Test Org")
+        index_org = self.user_misp_connector.search_index(org=self.test_org.name)
         self.assertGreater(len(index_org), 0)
 
         # Search by org name with different case
-        index_org_lower = self.user_misp_connector.search_index(org="test org")
+        index_org_lower = self.user_misp_connector.search_index(org=self.test_org.name.lower())
         self.assertGreater(len(index_org_lower), 0)
 
         # Search by org uuid
@@ -322,17 +346,23 @@ class TestComprehensive(unittest.TestCase):
         # pythonify is not supported for minimal results
         self.user_misp_connector.global_pythonify = False
 
-        index = self.user_misp_connector.search_index(minimal=True, published=True)
-        self.assertEqual(len(index), 0, "No event should be published.")
+        org = self.test_org.id
+        event = check_response(self.user_misp_connector.add_event(create_simple_event(), pythonify=True))
+        try:
+            index = self.user_misp_connector.search_index(minimal=True, published=True, org=org)
+            self.assertEqual(len(index), 0, "No event should be published.")
 
-        index = self.user_misp_connector.search_index(minimal=True)
-        not_published = self.user_misp_connector.search_index(minimal=True, published=0)
-        both_2 = self.user_misp_connector.search_index(minimal=True, published=2)
-        both_array = self.user_misp_connector.search_index(minimal=True, published=[0, 1])
+            index = self.user_misp_connector.search_index(minimal=True, org=org)
+            not_published = self.user_misp_connector.search_index(minimal=True, published=0, org=org)
+            both_2 = self.user_misp_connector.search_index(minimal=True, published=2, org=org)
+            both_array = self.user_misp_connector.search_index(minimal=True, published=[0, 1], org=org)
 
-        self.assertEqual(len(index), len(not_published))
-        self.assertEqual(len(index), len(both_2))
-        self.assertEqual(len(index), len(both_array))
+            self.assertEqual(len(index), 1)
+            self.assertEqual(len(index), len(not_published))
+            self.assertEqual(len(index), len(both_2))
+            self.assertEqual(len(index), len(both_array))
+        finally:
+            self.user_misp_connector.delete_event(event)
 
     def test_search_index_minimal_by_org(self):
         # pythonify is not supported for minimal results
@@ -342,21 +372,22 @@ class TestComprehensive(unittest.TestCase):
         event = create_simple_event()
         event = self.user_misp_connector.add_event(event, pythonify=True)
         check_response(event)
+        self.addCleanup(self.user_misp_connector.delete_event, event)
 
         # Search by org name
-        minimal_org = self.user_misp_connector.search_index(minimal=True, org="Test Org")
+        minimal_org = self.user_misp_connector.search_index(minimal=True, org=self.test_org.name)
         self.assertGreater(len(minimal_org), 0)
         for event in minimal_org:
             self.assertEqual(event["orgc_uuid"], self.test_org.uuid)
 
         # Search by org name with different case
-        minimal_org_lower = self.user_misp_connector.search_index(minimal=True, org="test org")
+        minimal_org_lower = self.user_misp_connector.search_index(minimal=True, org=self.test_org.name.lower())
         self.assertGreater(len(minimal_org), 0)
         for event in minimal_org:
             self.assertEqual(event["orgc_uuid"], self.test_org.uuid)
 
         # Search by non exists org name
-        minimal_org_non_existing = self.user_misp_connector.search_index(minimal=True, org="Test Org that doesn't exists")
+        minimal_org_non_existing = self.user_misp_connector.search_index(minimal=True, org=self.test_org.name + " that doesn't exists")
         self.assertEqual(len(minimal_org_non_existing), 0)
 
         # Search by org uuid
@@ -380,10 +411,10 @@ class TestComprehensive(unittest.TestCase):
         self.assertEqual(len(minimal_org), len(minimal_org_id))
 
         # Search not by org
-        minimal_org_not = self.user_misp_connector.search_index(minimal=True, org="!Test Org")
+        minimal_org_not = self.user_misp_connector.search_index(minimal=True, org="!" + self.test_org.name)
         for event in minimal_org_not:
             self.assertNotEqual(event["orgc_uuid"], self.test_org.uuid)
-        minimal_org_lower_not = self.user_misp_connector.search_index(minimal=True, org="!test org")
+        minimal_org_lower_not = self.user_misp_connector.search_index(minimal=True, org="!" + self.test_org.name.lower())
         for event in minimal_org_lower_not:
             self.assertNotEqual(event["orgc_uuid"], self.test_org.uuid)
         minimal_org_uuid_not = self.user_misp_connector.search_index(minimal=True, org="!" + self.test_org.uuid)
@@ -396,8 +427,6 @@ class TestComprehensive(unittest.TestCase):
         self.assertEqual(len(minimal_org_not), len(minimal_org_lower_not))
         self.assertEqual(len(minimal_org_not), len(minimal_org_uuid_not))
         self.assertEqual(len(minimal_org_not), len(minimal_org_id_not))
-
-        self.user_misp_connector.delete_event(event)
 
     def test_delete_event_blocklist(self):
         check_response(self.admin_misp_connector.set_server_setting('MISP.enableEventBlocklisting', 1))
@@ -471,6 +500,7 @@ class TestComprehensive(unittest.TestCase):
         check_response(self.admin_misp_connector.delete_event(event))
 
     def test_publish_alert_filter(self):
+        skip_unless_available(gpg_signing_works(self.admin_misp_connector), 'mails are only sent where GPG signing works')
         first = create_simple_event()
         first.add_tag('test_publish_filter')
         first.threat_level_id = ThreatLevel.medium
@@ -742,15 +772,21 @@ class TestComprehensive(unittest.TestCase):
         event.add_attribute("ip-src", "1.2.4.5", to_ids=True)
         event = check_response(self.admin_misp_connector.add_event(event))
 
-        result = self._search_event({'returnFormat': "yara", 'eventid': event.id, "published": [0, 1]})
-        self.assertTrue("1.2.4.5" in result, result)
-        self.assertTrue("GENERATED" in result, result)
-        self.assertTrue("AS-IS" in result, result)
+        yara_error = None
+        try:
+            result = self._search_event({'returnFormat': "yara", 'eventid': event.id, "published": [0, 1]})
+            self.assertTrue("1.2.4.5" in result, result)
+            self.assertTrue("GENERATED" in result, result)
+            self.assertTrue("AS-IS" in result, result)
 
-        result = self._search_event({'returnFormat': "yara-json", 'eventid': event.id, "published": [0, 1]})
-        self.assertIn("generated", result)
-        self.assertEqual(len(result["generated"]), 1, result)
-        self.assertIn("as-is", result)
+            result = self._search_event({'returnFormat': "yara-json", 'eventid': event.id, "published": [0, 1]})
+            self.assertIn("generated", result)
+            self.assertEqual(len(result["generated"]), 1, result)
+            self.assertIn("as-is", result)
+        except MISPServerError as e:
+            if 'plyara' not in str(e).lower():
+                raise
+            yara_error = str(e)
 
         # RPZ
         result = self._search_event({'returnFormat': "rpz", 'eventid': event.id, "published": [0, 1]})
@@ -760,6 +796,7 @@ class TestComprehensive(unittest.TestCase):
         self.assertTrue("32.5.4.2.1" in result, result)
 
         check_response(self.admin_misp_connector.delete_event(event))
+        skip_unless_available(yara_error is None, 'YARA export needs plyara on the server')
 
     def test_event_report_empty_name(self):
         event = create_simple_event()
@@ -858,8 +895,10 @@ class TestComprehensive(unittest.TestCase):
         check_response(response)
 
     def test_protected_event(self):
+        skip_unless_available(gpg_signing_works(self.admin_misp_connector), 'protected events are only signed where GPG signing works')
         event = create_simple_event()
         event = check_response(self.admin_misp_connector.add_event(event))
+        self.addCleanup(self.admin_misp_connector.delete_event, event)
 
         response = request(self.admin_misp_connector, 'POST', f'events/protect/{event.id}')
         check_response(response)
@@ -1177,13 +1216,14 @@ class TestLastPwChange(unittest.TestCase):
         cls.admin_misp_connector = PyMISP(url, key)
 
         organisation = MISPOrganisation()
-        organisation.name = 'Test org for last pw change tests'
+        organisation.name = 'Test org for last pw change tests ' + gen_random_id()
         cls.test_org = cls.admin_misp_connector.add_organisation(organisation, pythonify=True)
         check_response(cls.test_org)
         cls.test_org_id = cls.test_org.id
 
     @classmethod
     def tearDownClass(cls) -> None:
+        delete_org_events(cls.admin_misp_connector, cls.test_org)
         cls.admin_misp_connector.delete_organisation(cls.test_org)
 
     def setUp(self) -> None:

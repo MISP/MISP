@@ -1,400 +1,347 @@
 <?php
-    $tpl = $data['EventTemplate'] ?? array();
+    $tpl = $data['EventTemplate'] ?? [];
     $structure = isset($definition['structure']) && is_array($definition['structure'])
         ? $definition['structure']
-        : array();
+        : [];
     $templateDescription = isset($tpl['description']) ? (string)$tpl['description'] : '';
     $templateName = isset($tpl['name']) ? (string)$tpl['name'] : '';
-    $specs = isset($objectRelationSpecs) ? $objectRelationSpecs : array();
+    $specs = isset($objectRelationSpecs) ? $objectRelationSpecs : [];
     $isPreview = !empty($isPreview);
     $templateId = (int)($tpl['id'] ?? 0);
-    $viewMode = isset($viewMode) && in_array($viewMode, array('all', 'wizard'), true) ? $viewMode : 'all';
 
     // object_reference elements never render into the user form — they
     // materialise at instantiation time based on the filled object_fields.
-    $renderableTypes = array(
+    $renderableTypes = [
         'section', 'text_block', 'attribute_field', 'object_field',
         'tag_field', 'galaxy_field', 'file_field', 'event_report',
-    );
-?>
-<style>
-.event-template-user-form { padding: 0 10px 20px 10px; }
-.event-template-user-form .et-preview-banner {
-    background: #fff3cd; border: 1px solid #ffeeba; color: #856404;
-    padding: 8px 12px; border-radius: 4px; margin-bottom: 12px;
-}
-.event-template-user-form .et-template-header { margin-bottom: 16px; }
-.event-template-user-form .et-template-header h2 { margin-bottom: 6px; }
-.event-template-user-form .et-template-description { color: #555; }
-.event-template-user-form .et-errors-panel:empty { display: none; }
-.event-template-user-form .et-errors-panel ul { margin-bottom: 0; }
-.event-template-user-form .et-missing-mandatory {
-    background: #f9e6e6; color: #933;
-    padding: 6px 10px; border-radius: 3px; margin: 6px 0;
-}
-.event-template-user-form .et-value.et-invalid {
-    border-color: #c33;
-    box-shadow: 0 0 0 1px #c33;
-}
-.event-template-user-form .et-field.et-missing {
-    outline: 2px solid #c33;
-    outline-offset: 2px;
-}
-.event-template-user-form .et-object-entry {
-    border: 1px solid #e1e1e1;
-    border-radius: 3px;
-    background: #fff;
-    margin-bottom: 6px;
-    padding: 0;
-}
-.event-template-user-form .et-object-entry-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    cursor: pointer;
-    user-select: none;
-}
-.event-template-user-form .et-object-entry-header:hover { background: #f5f8fa; }
-.event-template-user-form .et-object-toggle {
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    color: #333;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.event-template-user-form .et-object-toggle .et-caret {
-    display: inline-block;
-    width: 10px;
-    transition: transform 0.12s ease;
-    color: #888;
-}
-.event-template-user-form .et-object-entry.et-open .et-object-toggle .et-caret {
-    transform: rotate(90deg);
-}
-.event-template-user-form .et-object-entry.et-open .et-object-entry-title::before {
-    content: attr(data-open-label);
-}
-.event-template-user-form .et-object-filled-indicator {
-    font-size: 11px;
-    padding: 1px 7px;
-    border-radius: 10px;
-    background: #efefef;
-    color: #888;
-    border: 1px solid #e0e0e0;
-}
-.event-template-user-form .et-object-filled-indicator[data-et-filled-state="filled"] {
-    background: #e8f5e9;
-    color: #2e7d32;
-    border-color: #c8e6c9;
-}
-.event-template-user-form .et-object-filled-indicator[data-et-filled-state="missing"] {
-    background: #fde8e8;
-    color: #c62828;
-    border-color: #f5c2c2;
-}
-.event-template-user-form .et-object-entry-body {
-    padding: 8px 12px 10px 12px;
-    border-top: 1px dashed #e1e1e1;
-}
-.event-template-user-form .et-section-group {
-    background: #fff;
-    border: 1px solid #d7dde3;
-    border-radius: 5px;
-    margin-bottom: 20px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-.event-template-user-form .et-section-group + .et-section-group { margin-top: 0; }
-.event-template-user-form .et-section-header {
-    background: linear-gradient(#f7f9fc, #eef2f6);
-    border-bottom: 1px solid #d7dde3;
-    border-top-left-radius: 5px;
-    border-top-right-radius: 5px;
-    padding: 10px 14px;
-    position: relative;
-}
-.event-template-user-form .et-section-header::before {
-    content: '';
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    width: 4px;
-    background: #4a90d9;
-    border-top-left-radius: 5px;
-    border-bottom-left-radius: 5px;
-}
-.event-template-user-form .et-section-title {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 600;
-    color: #2c3e50;
-    line-height: 1.3;
-}
-.event-template-user-form .et-section-help {
-    margin-top: 4px;
-    color: #5a6876;
-    font-size: 12px;
-}
-.event-template-user-form .et-section-help p { margin: 0; }
-.event-template-user-form .et-section-body {
-    padding: 10px 14px 14px 14px;
-}
-.event-template-user-form .et-section-body > .et-field:first-child { margin-top: 0; }
-/* A synthetic "untitled" group (content before the first section) has
-   no header — round the body's top corners so the card still looks
-   right. */
-.event-template-user-form .et-section-group:not(:has(.et-section-header)) .et-section-body {
-    border-top-left-radius: 5px;
-    border-top-right-radius: 5px;
-}
-.event-template-user-form .et-view-toggle {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-    color: #555;
-    font-size: 12px;
-}
-.event-template-user-form .et-view-toggle label.checkbox {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    cursor: pointer;
-    font-weight: 500;
-}
-.event-template-user-form .et-view-toggle input[type=checkbox] { margin: 0; }
-.event-template-user-form .et-wizard-nav { display: none; }
-.event-template-user-form.et-mode-wizard .et-wizard-nav {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 14px 12px 14px;
-    border-top: 1px dashed #e1e1e1;
-    margin-top: 6px;
-}
-.event-template-user-form .et-wizard-nav .et-step-counter {
-    color: #777;
-    font-size: 12px;
-}
-.event-template-user-form.et-mode-wizard .et-section-group { display: none; }
-.event-template-user-form.et-mode-wizard .et-section-group.et-step-active { display: block; }
-.event-template-user-form.et-mode-wizard .et-save-bar { display: none; }
-.event-template-user-form.et-mode-wizard.et-on-last-step .et-save-bar { display: flex; }
-</style>
-<div class="event-template-user-form form">
-    <?php if ($isPreview): ?>
-        <div class="et-preview-banner">
-            <strong><?php echo __('Preview mode'); ?>.</strong>
-            <?php echo __('This is what a template user will see. No submit — use the Instantiate action on an event to run it for real.'); ?>
-        </div>
-    <?php endif; ?>
+    ];
 
-    <div class="et-template-header">
-        <h2><?php echo h($templateName); ?></h2>
-        <?php if ($templateDescription !== ''): ?>
-            <div class="et-template-description">
-                <?php echo $this->EventTemplateMarkdown->render($templateDescription); ?>
-            </div>
-        <?php endif; ?>
-    </div>
 
-    <div class="et-errors-panel" id="et-user-form-errors"></div>
-
-    <div class="et-view-toggle">
-        <label class="checkbox" for="et-wizard-toggle"
-               title="<?php echo __('Show one section at a time with previous/next navigation. The choice is remembered for your account.'); ?>">
-            <input type="checkbox" id="et-wizard-toggle"
-                   <?php echo $viewMode === 'wizard' ? 'checked' : ''; ?>>
-            <?php echo __('Step-by-step'); ?>
-        </label>
-    </div>
-
-    <form id="et-user-form" data-et-template-id="<?php echo (int)$templateId; ?>"
-          data-et-instantiate-url="<?php echo h($baseurl . '/event_templates/instantiate/' . $templateId); ?>">
-        <?php
-            // Pre-pass: group the flat structure list into section
-            // buckets so each section + its children render inside a
-            // single bordered card. A synthetic lead group holds any
-            // content that appears before the first `section` element
-            // (allowed by the schema; just rare in practice).
-            $groups = array();
-            $current = array('section' => null, 'children' => array());
-            foreach ($structure as $el) {
-                if (!is_array($el) || empty($el['type'])) { continue; }
-                if ($el['type'] === 'section') {
-                    if (!empty($current['children']) || $current['section'] !== null) {
-                        $groups[] = $current;
-                    }
-                    $current = array('section' => $el, 'children' => array());
-                    continue;
-                }
-                if (!in_array($el['type'], $renderableTypes, true)) { continue; }
-                $current['children'][] = $el;
-            }
+    $groups = [];
+    $current = ['section' => null, 'children' => []];
+    foreach ($structure as $el) {
+        if (!is_array($el) || empty($el['type'])) { continue; }
+        if ($el['type'] === 'section') {
             if (!empty($current['children']) || $current['section'] !== null) {
                 $groups[] = $current;
             }
-        ?>
-        <?php foreach ($groups as $group): ?>
-            <section class="et-section-group">
-                <?php if ($group['section'] !== null): ?>
-                    <?php echo $this->element('eventTemplates/userForm/section', array(
-                        'element' => $group['section'],
-                    )); ?>
-                <?php endif; ?>
-                <div class="et-section-body">
-                    <?php foreach ($group['children'] as $child): ?>
-                        <?php echo $this->element('eventTemplates/userForm/' . $child['type'], array(
-                            'element' => $child,
-                            'objectRelationSpecs' => $specs,
-                        )); ?>
-                    <?php endforeach; ?>
-                </div>
-            </section>
-        <?php endforeach; ?>
+            $current = ['section' => $el, 'children' => []];
+            continue;
+        }
+        if (!in_array($el['type'], $renderableTypes, true)) { continue; }
+        $current['children'][] = $el;
+    }
+    if (!empty($current['children']) || $current['section'] !== null) {
+        $groups[] = $current;
+    }
+    $stepCount = count($groups);
 
-        <div class="et-save-bar" style="margin-top:18px; display:flex; gap:8px; align-items:center;">
-            <?php if ($isPreview): ?>
-                <button type="button" class="btn" disabled>
-                    <?php echo __('Create event (disabled in preview)'); ?>
-                </button>
-                <a class="btn"
-                   href="<?php echo h($baseurl . '/event_templates/view/' . $templateId); ?>">
-                    <?php echo __('Back to template'); ?>
-                </a>
-            <?php else: ?>
-                <button type="button" id="et-user-form-submit" class="btn btn-primary">
-                    <?php echo __('Create event'); ?>
-                </button>
-                <a class="btn"
-                   href="<?php echo h($baseurl . '/event_templates/index'); ?>">
-                    <?php echo __('Cancel'); ?>
-                </a>
-                <span id="et-user-form-status" style="color:#666;"></span>
-            <?php endif; ?>
+    $isModal = !empty($ajax);
+    $pageTitle = __('Create Event from Template');
+    // What the template is about heads the form, where a modal says what it
+    // is for; without one, the line on how the form works stands in.
+    $fallbackAbout = $isPreview
+        ? __('Preview — walk through the steps a reporter sees. Nothing is created.')
+        : __('Answer each step — MISP builds the event, its attributes and its objects from your answers.');
+    $aboutHtml = $templateDescription !== '' ? $this->EventTemplateMarkdown->render($templateDescription) : '';
+    if (!$isModal) {
+        $this->set('headerTitle', $templateName !== '' ? $templateName : $pageTitle);
+        $this->set('headerDescription', $templateDescription !== ''
+            ? trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($aboutHtml), ENT_QUOTES | ENT_HTML5, 'UTF-8')))
+            : $fallbackAbout);
+        $this->set('headerCountText', '');
+    }
+
+    // The tag and galaxy browsers of the filter bars and the event's pickers,
+    // which a tag_field or galaxy_field opens (held to its restriction).
+    App::uses('IndexPicker', 'Tools');
+    $labelBrowsers = [
+        'tag' => [
+            'kind' => 'tag',
+            'scopes' => $baseurl . '/tags/pickerScopes?attach=1',
+            'source' => $baseurl . '/tags/pickerSearch?attach=1',
+            'tree' => $baseurl . '/tags/pickerTree?attach=1',
+            'label' => __('Tags'),
+        ],
+        'galaxy' => [
+            'kind' => 'galaxy',
+            'scopes' => $baseurl . '/galaxies/pickerScopes',
+            'source' => $baseurl . '/galaxy_clusters/pickerSearch',
+            'label' => __('Galaxy clusters'),
+        ],
+        'strings' => IndexPicker::browserStrings(),
+    ];
+    $texts = [
+        'remove' => __('Remove'),
+        'browserFailed' => __('The browser could not be loaded.'),
+        'required' => __('This field is required.'),
+        'reading' => __('Reading…'),
+        'readFailed' => __('The file could not be read.'),
+        'filled' => __('filled'),
+        'empty' => __('empty'),
+        'missing' => __('required — empty'),
+        'missingCount' => __('%s mandatory field(s) left'),
+        'ready' => __('Every mandatory field is filled'),
+    ];
+?>
+
+<?= $this->element('genericElements/assetLoader', [
+    'css' => ['event-templates-user-form'],
+]) ?>
+
+<?php if ($isModal): ?>
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'accent' => 'event',
+    'eyebrow' => $isPreview ? __('Event Templates · Preview') : __('Event Templates'),
+    'title' => $templateName !== '' ? $templateName : $pageTitle,
+    'titleIcon' => 'fas fa-' . ($isPreview ? 'eye' : 'bolt'),
+    'description' => $fallbackAbout,
+    'descriptionHtml' => $aboutHtml,
+    'icon' => 'fas fa-wand-magic-sparkles',
+]) ?>
+<?php endif; ?>
+
+<div class="event-template-user-form et-uf <?= $isModal ? 'p-4' : 'container-fluid px-4 py-3' ?>">
+
+    <?php if ($isPreview): ?>
+        <div class="alert alert-warning et-preview-banner d-flex align-items-start gap-2" role="alert">
+            <i class="fas fa-eye mt-1"></i>
+            <div>
+                <strong><?= __('Preview mode') ?>.</strong>
+                <?= __('This is what a template user will see. Nothing is created.') ?>
+            </div>
         </div>
+    <?php endif; ?>
+
+    <div class="et-errors-panel" id="et-user-form-errors"></div>
+
+    <form id="et-user-form"
+          data-et-template-id="<?= (int)$templateId ?>"
+          data-et-instantiate-url="<?= h($baseurl . '/event_templates/instantiate/' . $templateId) ?>">
+
+        <?php if ($stepCount === 0): ?>
+            <div class="text-muted fst-italic">
+                <?= __('This template has no fields yet — nothing to fill in.') ?>
+            </div>
+        <?php endif; ?>
+
+        <!-- ── STEPS ──────────────────────────────────────────── -->
+        <div class="accordion" id="etStepAccordion">
+            <?php foreach ($groups as $index => $group): ?>
+                <?php
+                $stepNumber = $index + 1;
+                $isFirst = $index === 0;
+                $isLast = $stepNumber === $stepCount;
+                $collapseId = 'etStepCollapse' . $stepNumber;
+                $headingId = 'etStepHeading' . $stepNumber;
+                $section = $group['section'];
+                $stepLabel = ($section !== null && !empty($section['label']))
+                    ? (string)$section['label']
+                    : __('Details');
+                $stepHelp = ($section !== null && !empty($section['help']))
+                    ? (string)$section['help']
+                    : '';
+                // How much of this step the reporter cannot skip.
+                $mandatoryCount = 0;
+                foreach ($group['children'] as $child) {
+                    if (!empty($child['mandatory'])) {
+                        $mandatoryCount++;
+                    }
+                }
+                ?>
+                <div class="accordion-item et-step-item et-section-group border mb-2 rounded shadow-sm"
+                     data-et-step="<?= $stepNumber ?>">
+                    <h2 class="accordion-header" id="<?= $headingId ?>">
+                        <button class="accordion-button rounded<?= $isFirst ? '' : ' collapsed' ?>"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#<?= $collapseId ?>"
+                                aria-expanded="<?= $isFirst ? 'true' : 'false' ?>"
+                                aria-controls="<?= $collapseId ?>">
+                            <span class="badge bg-primary me-2"><?= $stepNumber ?></span>
+                            <span class="fw-semibold"><?= h($stepLabel) ?></span>
+                            <?php if ($mandatoryCount > 0): ?>
+                                <span class="badge bg-warning-subtle text-warning-emphasis
+                                             border border-warning-subtle ms-2"
+                                      title="<?= h(__('Mandatory fields in this step')) ?>"
+                                      style="font-size:.6rem;">
+                                    <i class="fas fa-asterisk me-1"></i><?= $mandatoryCount ?>
+                                </span>
+                            <?php endif; ?>
+                            <i class="fas fa-circle-check text-success ms-2 et-step-done-icon"
+                               title="<?= h(__('Every mandatory field in this step is filled')) ?>"></i>
+                        </button>
+                    </h2>
+                    <div id="<?= $collapseId ?>"
+                         class="accordion-collapse collapse<?= $isFirst ? ' show' : '' ?>"
+                         aria-labelledby="<?= $headingId ?>"
+                         data-bs-parent="#etStepAccordion">
+                        <div class="accordion-body et-section-body">
+
+                            <?php if ($stepHelp !== ''): ?>
+                                <div class="et-section-help">
+                                    <?= $this->EventTemplateMarkdown->render($stepHelp) ?>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php foreach ($group['children'] as $child): ?>
+                                <?= $this->element('eventTemplates/userForm/' . $child['type'], [
+                                    'element' => $child,
+                                    'objectRelationSpecs' => $specs,
+                                ]) ?>
+                            <?php endforeach; ?>
+
+                            <!-- Step navigation, SharingGroups/add style -->
+                            <div class="et-step-nav">
+                                <?php if ($isFirst): ?>
+                                    <span class="text-muted" style="font-size:.75rem;">
+                                        <?= __('Step %1$s of %2$s', $stepNumber, $stepCount) ?>
+                                    </span>
+                                <?php else: ?>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm et-step-prev"
+                                            data-et-target="#etStepCollapse<?= $stepNumber - 1 ?>">
+                                        <i class="fas fa-chevron-up me-1"></i><?= __('Previous') ?>
+                                    </button>
+                                <?php endif; ?>
+
+                                <?php if (!$isLast): ?>
+                                    <button type="button" class="btn btn-primary btn-sm et-step-next"
+                                            data-et-target="#etStepCollapse<?= $stepNumber + 1 ?>">
+                                        <?= __('Next') ?><i class="fas fa-chevron-down ms-1"></i>
+                                    </button>
+                                <?php else: ?>
+                                    <span class="text-muted" style="font-size:.75rem;">
+                                        <?= __('Last step — create the event below.') ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+
+        <?php
+        /* The step counter and the status line are both filled in by the user-form
+         * script, so they are handed over raw. */
+        $footerMeta = sprintf(
+            '<span id="et-step-progress" data-et-label="%s" data-et-total="%d">%s</span>'
+                . '<span id="et-user-form-status" class="ms-2"></span>',
+            h(__('Step %1$s of %2$s')),
+            $stepCount,
+            $stepCount > 0 ? h(__('Step %1$s of %2$s', 1, $stepCount)) : ''
+        );
+        echo $this->element('genericElementsBS5/Forms/modal_footer', [
+            'metaHtml' => $footerMeta,
+            'cancel' => $isModal ? [] : [
+                'label' => $isPreview ? __('Back to template') : __('Cancel'),
+                'href' => $isPreview
+                    ? $baseurl . '/event_templates/view/' . $templateId
+                    : $baseurl . '/event_templates/index',
+                'attrs' => [],
+            ],
+            'submit' => $isPreview ? [
+                'label' => __('Create event (disabled in preview)'),
+                'icon' => 'fas fa-bolt',
+                'type' => 'button',
+                'class' => 'btn-secondary',
+                'disabled' => true,
+            ] : [
+                'label' => __('Create event'),
+                'icon' => 'fas fa-bolt',
+                'id' => 'et-user-form-submit',
+                'type' => 'button',
+                'class' => 'btn-primary',
+            ],
+        ]);
+        ?>
     </form>
 </div>
-
-<div id="et-tag-picker-modal" class="modal hide fade" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-header">
-        <button type="button" class="close" data-dismiss="modal" aria-hidden="true">×</button>
-        <h3><?php echo __('Select tags'); ?></h3>
-    </div>
-    <div class="modal-body">
-        <div id="et-tag-picker-restriction-hint" style="color:#666; font-size:11px; margin-bottom:6px;"></div>
-        <input type="text" id="et-tag-picker-search" class="input-block-level"
-               placeholder="<?php echo __('Filter by tag name…'); ?>">
-        <div id="et-tag-picker-loading" style="color:#888; padding:10px;">
-            <?php echo __('Loading tags…'); ?>
-        </div>
-        <div id="et-tag-picker-list" style="max-height:420px; overflow-y:auto; border:1px solid #eee; border-radius:3px;">
-        </div>
-    </div>
-    <div class="modal-footer">
-        <button type="button" class="btn" data-dismiss="modal">
-            <?php echo __('Cancel'); ?>
-        </button>
-        <button type="button" class="btn btn-primary" id="et-tag-picker-apply">
-            <?php echo __('Apply'); ?>
-        </button>
-    </div>
-</div>
-
-<style>
-#et-tag-picker-modal { width: 560px; }
-#et-tag-picker-modal label.et-tag-picker-item {
-    display: block;
-    padding: 5px 10px;
-    border-bottom: 1px solid #f3f3f3;
-    margin: 0;
-    cursor: pointer;
-}
-#et-tag-picker-modal label.et-tag-picker-item:hover { background: #f0f8ff; }
-#et-tag-picker-modal label.et-tag-picker-item input[type=checkbox] { margin-right: 8px; }
-#et-tag-picker-modal .et-tag-swatch {
-    display: inline-block;
-    width: 10px; height: 10px;
-    border: 1px solid rgba(0,0,0,0.15);
-    border-radius: 2px;
-    margin-right: 6px;
-    vertical-align: baseline;
-}
-</style>
-
-<div id="et-galaxy-picker-modal" class="modal hide fade" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-header">
-        <button type="button" class="close" data-dismiss="modal" aria-hidden="true">×</button>
-        <h3><?php echo __('Select galaxy clusters'); ?></h3>
-    </div>
-    <div class="modal-body">
-        <div id="et-galaxy-picker-restriction-hint" style="color:#666; font-size:11px; margin-bottom:6px;"></div>
-        <input type="text" id="et-galaxy-picker-search" class="input-block-level"
-               placeholder="<?php echo __('Type to search clusters by name or description…'); ?>">
-        <div id="et-galaxy-picker-status" style="color:#888; padding:8px 4px; min-height:20px;"></div>
-        <div id="et-galaxy-picker-list" style="max-height:420px; overflow-y:auto; border:1px solid #eee; border-radius:3px;">
-        </div>
-    </div>
-    <div class="modal-footer">
-        <button type="button" class="btn" data-dismiss="modal">
-            <?php echo __('Cancel'); ?>
-        </button>
-        <button type="button" class="btn btn-primary" id="et-galaxy-picker-apply">
-            <?php echo __('Apply'); ?>
-        </button>
-    </div>
-</div>
-
-<style>
-#et-galaxy-picker-modal { width: 560px; }
-#et-galaxy-picker-modal label.et-galaxy-picker-item {
-    display: block;
-    padding: 5px 10px;
-    border-bottom: 1px solid #f3f3f3;
-    margin: 0;
-    cursor: pointer;
-}
-#et-galaxy-picker-modal label.et-galaxy-picker-item:hover { background: #f0f8ff; }
-#et-galaxy-picker-modal label.et-galaxy-picker-item input[type=checkbox] { margin-right: 8px; }
-#et-galaxy-picker-modal .et-galaxy-picker-name { font-weight: 500; }
-#et-galaxy-picker-modal .et-galaxy-picker-type {
-    color: #888; font-size: 11px; margin-left: 6px;
-}
-#et-galaxy-picker-modal .et-galaxy-picker-desc {
-    display: block;
-    color: #666;
-    font-size: 11px;
-    margin-left: 24px;
-    margin-top: 2px;
-    max-height: 3em;
-    overflow: hidden;
-}
-</style>
 
 <?php
     // JSON_HEX_TAG / AMP / APOS / QUOT harden against HTML5 script-data
     // state-machine quirks for any DB-sourced strings landing here.
     $jsonScriptFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
+
+
 <script>
+
     window.ET_USER_FORM_CONFIG = {
-        baseurl:    <?php echo json_encode($baseurl, $jsonScriptFlags); ?>,
-        templateId: <?php echo (int)$templateId; ?>,
-        isPreview:  <?php echo $isPreview ? 'true' : 'false'; ?>,
-        viewMode:   <?php echo json_encode($viewMode, $jsonScriptFlags); ?>
+        baseurl:    <?= json_encode($baseurl, $jsonScriptFlags) ?>,
+        templateId: <?= (int)$templateId ?>,
+        isPreview:  <?= $isPreview ? 'true' : 'false' ?>,
+        eventViewUrl: <?= json_encode($baseurl . '/events/view/', $jsonScriptFlags) ?>,
+        labels: <?= json_encode($labelBrowsers, $jsonScriptFlags | JSON_UNESCAPED_UNICODE) ?>,
+        browserAssets: <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets') ?>,
+        texts: <?= json_encode($texts, $jsonScriptFlags) ?>
     };
 </script>
+
+
+
 <?php
-    echo $this->Html->script('event-templates/user_form');
-    echo $this->element('/genericElements/SideMenu/side_menu', array(
-        'menuList' => 'eventTemplates',
-        'menuItem' => $isPreview ? 'preview' : 'instantiate',
-        'id'       => $templateId,
-    ));
+    echo $this->element('genericElements/assetLoader', [
+        'js' => [
+            'event-templates/user_form',
+            'event-templates/user_form_overmind',
+        ],
+    ]);
 ?>
+
+
+
+<script>
+/*
+ * Step navigation + progress. Bootstrap's accordion already keeps a single step
+ * open (data-bs-parent); this only adds the Previous/Next buttons and the
+ * footer counter. The green tick on a step whose mandatory fields are answered
+ * is user_form_overmind.js's, with the rest of what is missing.
+ */
+(function () {
+    var root = document.querySelector('.event-template-user-form');
+    var accordion = document.getElementById('etStepAccordion');
+    if (!root || !accordion) { return; }
+
+    var items = Array.prototype.slice.call(
+        accordion.querySelectorAll('.et-step-item')
+    );
+    var progress = document.getElementById('et-step-progress');
+    var total = items.length;
+
+    function show(selector) {
+        var target = accordion.querySelector(selector);
+        if (target && window.bootstrap) {
+            bootstrap.Collapse.getOrCreateInstance(target, {toggle: false}).show();
+        }
+    }
+
+    accordion.addEventListener('click', function (e) {
+        var btn = e.target.closest('.et-step-next, .et-step-prev');
+        if (!btn) { return; }
+        show(btn.getAttribute('data-et-target'));
+    });
+
+    function currentStep() {
+        for (var i = 0; i < items.length; i++) {
+            if (items[i].querySelector('.accordion-collapse.show')) { return i + 1; }
+        }
+        return 0;
+    }
+
+    function renderProgress() {
+        if (!progress || !total) { return; }
+        var step = currentStep() || 1;
+        var label = progress.getAttribute('data-et-label') || 'Step %1$s of %2$s';
+        progress.textContent = label
+            .replace('%1$s', step)
+            .replace('%2$s', total);
+    }
+
+    accordion.addEventListener('shown.bs.collapse', renderProgress);
+    accordion.addEventListener('hidden.bs.collapse', renderProgress);
+
+    renderProgress();
+}());
+</script>

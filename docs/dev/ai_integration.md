@@ -14,7 +14,7 @@ how to test without an LLM.
 
 | Action | Input sent | `use_case` | Result | Trigger points |
 |---|---|---|---|---|
-| **Summarise event** (A2) | the full event, REST shape without correlations | `summarization_on_event` | one **new** event report on the event; the event tagged `ai-computer-assisted` | side menu *AI actions* chooser; button next to *Generate report from Event* in the event reports section |
+| **Summarise event** (A2) | the full event, REST shape without correlations | `summarization_on_event` | one **new** event report on the event; the event tagged `ai-computer-assisted` | *AI actions* in the event's action menu; button next to *Generate report from Event* in the event reports section |
 | **Summarise report** (A1) | one event report + its event | `summarization_on_eventReport` | the report's content **overwritten** with the summary block on top; the event tagged | robot icon in the report row; *AI → Summarise report* in the report page menu; the workflow action node |
 | **Recommend tags** (A3) | the full event | `tag_suggest` | tags the user accepts are attached (created when missing); the event tagged when at least one is | *AI actions* chooser; robot button in the event's tag element |
 | **Extract indicators** (A4) | the full event, reports included | `infoextraction` | the module's new attributes and `file` / `vulnerability` objects added to the event, each tagged `ai-computer-assisted` with the source report in its comment | *AI actions* chooser; button next to *Summarise with AI* in the event reports section; *AI → Extract indicators* in the report page menu (that report only); the workflow action node; REST |
@@ -283,13 +283,13 @@ accumulate, so two exclusive tags accepted together yield one refusal.
   confidence threshold, the wait). Its `POST` queries the module while the
   browser waits (`set_time_limit(AI_timeout + 30)`; the module needs seconds
   to a minute per report) and renders `resolved_misp_format` — the review
-  screen import modules use: a page in the legacy theme (native form post),
-  the modal body in Overmind (posted by fetch from the confirmation, swapped
-  into the same modal). The module's rejected candidates are listed on top;
-  the user unticks / removes what is wrong and submits to
+  screen import modules use — as the modal body (posted by fetch from the
+  confirmation, swapped into the same modal). The module's rejected
+  candidates are listed on top; the user unticks / removes what is wrong
+  and submits to
   `POST /events/handleModuleResults/<id>`, unchanged: the save runs as a prio
   job when background jobs are on, tags per element, one unpublish. Nothing
-  new: a flash (legacy) or the message in the modal (Overmind).
+  new: the message in the modal.
 - **REST, direct apply.** `POST /events/aiExtractIndicators/<id>` answers
   `{saved, success, message, job_id}` when background jobs are on
   (`ai_extract_indicators` on the default queue, `cake Event aiSummarize
@@ -301,7 +301,7 @@ accumulate, so two exclusive tags accepted together yield one refusal.
   has no submit.
 - **One report.** `EventReportsController::aiExtractIndicators($reportId)` is the
   same action scoped to the report of the page (*AI → Extract indicators* in
-  the report page menu, both themes): only that report is sent
+  the report page menu): only that report is sent
   (`$onlyReportUuids`), the review and the save are the event's. Over REST it
   applies directly through `EventReport::aiExtractIndicatorsRouter()`
   (`cake Event aiSummarize <user> extractReport <report> [job]`). A deleted
@@ -379,12 +379,12 @@ enable it on the workflow modules page (`toggleModule/ai-extract-indicators/1`).
 | Area | Files |
 |---|---|
 | Family + request | `app/Model/Module.php` |
-| Settings, float type | `app/Model/Server.php`, `app/Model/SystemSetting.php`, `app/Lib/Tools/ServerSettingGroups.php`, `app/Console/Command/AdminShell.php`, `app/View/Servers/*`, `app/View/Elements/healthElements/ai_*.ctp`, `app/View/Themed/Overmind/Elements/healthElementsBS5/ai_*.ctp`, `ServersController::aiDryRun` |
+| Settings, float type | `app/Model/Server.php`, `app/Model/SystemSetting.php`, `app/Lib/Tools/ServerSettingGroups.php`, `app/Console/Command/AdminShell.php`, `app/View/Servers/*`, `app/View/Elements/healthElementsBS5/ai_*.ctp`, `ServersController::aiDryRun` |
 | Role flag | `app/Model/Role.php`, `app/Model/AppModel.php` (case 160), `db_schema.json` |
-| A2 | `EventsController::aiActions/aiSummarize`, `Event::aiSummarizeRouter/aiSummarize/fetchEventForAi`, `EventShell::aiSummarize`, `Events/ajax/aiActions.ctp`, `Events/ajax/aiSummarizeConfirmationForm.ctp` (+ Overmind twins), side menu / `event_actions.ctp`, `EventReports/ajax/indexForEvent.ctp`, Overmind `Elements/EventReports/index.ctp` |
-| A1 | `EventReportsController::aiSummarize`, `EventReport::stripAiSummary/mergeAiSummary/aiSummarize/aiSummarizeRouter`, `EventReports/ajax/aiSummarizeConfirmationForm.ctp` (+ twin), report row + page menu (`event-report.js`, `reportEditor.ctp`, Overmind `eventReport_content.ctp`), `WorkflowModules/action/Module_ai_summarize_report.php` |
-| A3 | `EventsController::aiRecommendTags`, `Event::classifyAiTagSuggestions/aiClassifyTagNames/aiRecommendTags/aiAttachTags/aiTagResultMessage`, `Events/ajax/aiRecommendTags.ctp` (+ twin), `Elements/ajaxTags.ctp`, Overmind `Elements/Events/View/event_tags.ctp` |
-| A4 | `EventsController::aiExtractIndicators`, `EventReportsController::aiExtractIndicators`, `Event::aiExtractIndicators/aiApplyExtraction/aiExtractAndApply/aiExtractIndicatorsRouter/aiExtractionCounts/aiExtractionMessage/aiExtractedReportUuids`, `EventReport::aiExtractIndicatorsRouter`, `EventShell::aiSummarize` (`extract`, `extractReport`), `Events/ajax/aiExtractIndicatorsConfirmationForm.ctp` + `EventReports/ajax/aiExtractIndicatorsConfirmationForm.ctp` (+ Overmind twins, sharing `genericElementsBS5/Modals/ai_extract_submit_script.ctp`), `Events/resolved_misp_format.ctp` (+ twin, `$type = 'AI'`), report page menus (`event-report.js`, `EventReports/view.ctp`, `reportEditor.ctp`, Overmind `eventReport_content.ctp`), `WorkflowModules/action/Module_ai_extract_indicators.php` |
+| A2 | `EventsController::aiActions/aiSummarize`, `Event::aiSummarizeRouter/aiSummarize/fetchEventForAi`, `EventShell::aiSummarize`, `Events/ajax/aiActions.ctp`, `Events/ajax/aiSummarizeConfirmationForm.ctp`, `Elements/Events/View/event_actions.ctp`, `Elements/EventReports/index.ctp` |
+| A1 | `EventReportsController::aiSummarize`, `EventReport::stripAiSummary/mergeAiSummary/aiSummarize/aiSummarizeRouter`, `EventReports/ajax/aiSummarizeConfirmationForm.ctp`, report row + page menu (`Elements/EventReports/index.ctp`, `Elements/EventReports/View/eventReport_content.ctp`), `WorkflowModules/action/Module_ai_summarize_report.php` |
+| A3 | `EventsController::aiRecommendTags`, `Event::classifyAiTagSuggestions/aiClassifyTagNames/aiRecommendTags/aiAttachTags/aiTagResultMessage`, `Events/ajax/aiRecommendTags.ctp`, `Elements/Events/View/overview_context.ctp` |
+| A4 | `EventsController::aiExtractIndicators`, `EventReportsController::aiExtractIndicators`, `Event::aiExtractIndicators/aiApplyExtraction/aiExtractAndApply/aiExtractIndicatorsRouter/aiExtractionCounts/aiExtractionMessage/aiExtractedReportUuids`, `EventReport::aiExtractIndicatorsRouter`, `EventShell::aiSummarize` (`extract`, `extractReport`), `Events/ajax/aiExtractIndicatorsConfirmationForm.ctp` + `EventReports/ajax/aiExtractIndicatorsConfirmationForm.ctp` (sharing `genericElementsBS5/Modals/ai_extract_submit_script.ctp`), `Events/resolved_misp_format.ctp` (`$type = 'AI'`), report page menus (`Elements/EventReports/index.ctp`, `Elements/EventReports/View/eventReport_content.ctp`), `WorkflowModules/action/Module_ai_extract_indicators.php` |
 | Provenance | `Tag::captureAiProvenanceTags`, `Event::splitAiTagNames/aiTagPredicatePrefix/aiAttachResultTags/aiTagsNote`, `Module::AI_PROVENANCE_TAGS` |
-| Test LLM | `ServersController::aiDryRun` (`use_case=ping`), `healthElements/ai_status.ctp`, `healthElementsBS5/ai_status.ctp` |
+| Test LLM | `ServersController::aiDryRun` (`use_case=ping`), `healthElementsBS5/ai_status.ctp`, `healthElementsBS5/ai_dry_run.ctp` |
 | Tests | `tests/ai_fake_module_server.py`, `tests/testlive_ai_ux.py`, `app/Test/*Ai*Test.php`, `app/Test/ServerSettingFloatTypeTest.php` |

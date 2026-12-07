@@ -63,11 +63,13 @@ class GalaxyClusterRelationsController extends AppController
             'conditions' => array(
                 'AND' => array($contextConditions, $searchConditions, $aclConditions)
             ),
-            'contain' => array('SharingGroup', 'SourceCluster' => $sourceContain, 'TargetCluster' => $targetContain, 'GalaxyClusterRelationTag' => array('Tag')),
-            // Post-fetch ACL scrub — the same pruning the legacy index applied.
-            'afterFind' => function (array $data) use ($user) {
-                return $this->GalaxyClusterRelation->removeNonAccessibleTargetCluster($user, $data);
-            },
+            'contain' => array(
+                'SharingGroup',
+                'SourceCluster' => $sourceContain,
+                'TargetCluster' => $this->GalaxyClusterRelation
+                    ->targetClusterContain($user, $targetContain),
+                'GalaxyClusterRelationTag' => array('Tag'),
+            ),
             'limit' => $this->paginate['limit'],
             'maxLimit' => $this->paginate['maxLimit'],
         ]);
@@ -140,11 +142,15 @@ class GalaxyClusterRelationsController extends AppController
                 $this->request->data['GalaxyClusterRelation']['galaxy_cluster_uuid'] = $sourceCluster['uuid'];
             }
             $relation = $this->request->data;
+            $sourceCluster = $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'] ?? null;
+            if (!is_string($sourceCluster) && !is_int($sourceCluster)) {
+                throw new BadRequestException(__('Invalid source galaxy cluster.'));
+            }
             if ($relation['GalaxyClusterRelation']['distribution'] != 4) {
                 $relation['GalaxyClusterRelation']['sharing_group_id'] = null;
             }
 
-            $clusterSource = $this->GalaxyClusterRelation->SourceCluster->fetchIfAuthorized($this->Auth->user(), $relation['GalaxyClusterRelation']['galaxy_cluster_uuid'], array('edit', 'publish'), $throwErrors=false, $full=false);
+            $clusterSource = $this->GalaxyClusterRelation->SourceCluster->fetchIfAuthorized($this->Auth->user(), $sourceCluster, array('edit', 'publish'), $throwErrors=false, $full=false);
             if (isset($clusterSource['authorized']) && !$clusterSource['authorized']) {
                 $errors = array($clusterSource['error']);
             }
@@ -203,7 +209,7 @@ class GalaxyClusterRelationsController extends AppController
         $this->set('initialDistribution', $initialDistribution);
         $this->set('sharingGroups', $sgs);
         $this->set('action', 'add');
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -282,9 +288,6 @@ class GalaxyClusterRelationsController extends AppController
                 } else {
                     return $this->RestResponse->saveFailResponse('GalaxyClusterRelation', 'edit', false, $message, $this->response->type());
                 }
-                if (isset($relation['GalaxyClusterRelation']['distribution']) && $relation['GalaxyClusterRelation']['distribution'] == 4 && !$this->SharingGroup->checkIfAuthorised($user, $relation['GalaxyClusterRelation']['sharing_group_id'])) {
-                    $errors[] = array(__('Galaxy Cluster Relation could not be saved: The user has to have access to the sharing group in order to be able to edit it.'));
-                }
             } else {
                 if (empty($errors)) {
                     $this->Flash->success($message);
@@ -306,7 +309,7 @@ class GalaxyClusterRelationsController extends AppController
         $this->set('initialDistribution', $initialDistribution);
         $this->set('sharingGroups', $sgs);
         $this->set('action', 'edit');
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('add');
@@ -342,9 +345,6 @@ class GalaxyClusterRelationsController extends AppController
      */
     private function __setTagPicker(array $selectedNames)
     {
-        if ($this->theme !== 'Overmind') {
-            return;
-        }
         $this->loadModel('Tag');
         $user = $this->Auth->user();
         $selected = [];
@@ -381,10 +381,10 @@ class GalaxyClusterRelationsController extends AppController
 
     public function delete($id)
     {
-        // Overmind non-POST request: render the themed BS5 confirmation fragment
+        // Non-POST request: render the BS5 confirmation fragment
         // (injected into #mainModalBody by openModal()) instead of the legacy
         // /genericTemplates/delete confirm.
-        if ($this->theme === 'Overmind' && !$this->_isRest()
+        if (!$this->_isRest()
             && !$this->request->is('post') && !$this->request->is('delete')
         ) {
             $relation = $this->GalaxyClusterRelation->fetchRelations($this->Auth->user(), array(

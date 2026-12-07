@@ -1,161 +1,270 @@
 <?php
-    $modelForForm = 'Event';
-    $action = $this->request->params['action'];
-    $offerTemplateAlternative = false;
-    if ($action === 'add'
-        && $this->Acl->canAccess('eventTemplates', 'instantiate')
-    ) {
-        // Count once, server-side, with the same visibility scope
-        // EventTemplatesController::__visibilityConditions enforces:
-        // site admins see everything, everyone else sees their own
-        // org's templates plus community-distributed (distribution = 1).
-        // A single COUNT against an indexed column is cheap; doing this
-        // here lets the callout render in its final state on first
-        // paint with no fetch/reveal flash.
-        App::uses('ClassRegistry', 'Utility');
-        $__et = ClassRegistry::init('EventTemplate');
-        $__conds = array('EventTemplate.active' => 1);
-        if (empty($isSiteAdmin)) {
-            $__conds['OR'] = array(
-                'EventTemplate.org_id' => (int)$me['org_id'],
-                'EventTemplate.distribution' => 1,
-            );
-        }
-        $offerTemplateAlternative = (bool)$__et->find('count', array(
-            'recursive' => -1,
-            'conditions' => $__conds,
-        ));
+$action = $this->request->params['action'];
+$isEdit = $action === 'edit';
+
+App::uses('EventTemplateDependencies', 'Tools');
+
+$offerTemplateAlternative = false;
+if (!$isEdit
+    && !EventTemplateDependencies::missing()
+    && $this->Acl->canAccess('eventTemplates', 'instantiate')
+) {
+    App::uses('ClassRegistry', 'Utility');
+    $__et = ClassRegistry::init('EventTemplate');
+    $__conds = ['EventTemplate.active' => 1];
+    if (empty($isSiteAdmin)) {
+        $__conds['OR'] = [
+            'EventTemplate.org_id' => (int)$me['org_id'],
+            'EventTemplate.distribution' => 1,
+        ];
     }
-    if ($offerTemplateAlternative) {
-        ob_start();
-    }
-    echo $this->element('genericElements/Form/genericForm', array(
-        'form' => $this->Form,
-        'data' => array(
-            'title' => $action === 'add' ? __('Add Event') : __('Edit Event'),
-            'model' => $modelForForm,
-            'fields' => array(
-                array(
-                    'field' => 'date',
-                    'class' => 'datepicker',
-                    'type' => 'text',
-                    'stayInLine' => 1
-                ),
-                array(
-                    'field' => 'distribution',
-                    'class' => 'input',
-                    'options' => $distributionLevels,
-                    'default' => isset($event['Event']['distribution']) ? $event['Event']['distribution'] : $initialDistribution,
-                    'stayInLine' => 1,
-                    'type' => 'dropdown'
-                ),
-                array(
-                    'field' => 'sharing_group_id',
-                    'class' => 'input',
-                    'options' => $sharingGroups,
-                    'label' => __("Sharing Group"),
-                    'type' => 'dropdown',
-                    'required' => false
-                ),
-                array(
-                    'field' => 'threat_level_id',
-                    'class' => 'input',
-                    'options' => $threatLevels,
-                    'default' => Configure::check('MISP.default_event_threat_level') ? Configure::read('MISP.default_event_threat_level') : '4',
-                    'label' => __("Threat Level"),
-                    'stayInLine' => 1,
-                    'type' => 'dropdown'
-                ),
-                array(
-                    'field' => 'analysis',
-                    'class' => 'input',
-                    'options' => $analysisLevels,
-                    'type' => 'dropdown'
-                ),
-                array(
-                    'field' => 'info',
-                    'label' => __('Event Info'),
-                    'class' => 'input span6',
-                    'type' => 'text',
-                    'placeholder' => __('Quick Event Description or Tracking Info')
-                ),
-                array(
-                    'field' => 'extends_uuid',
-                    'class' => 'input span6',
-                    'placeholder' => __('Event UUID or ID. Leave blank if not applicable.'),
-                    'label' => __("Extends Event"),
-                    'default' => isset($extends_uuid) ? $extends_uuid : ''
-                ),
-                array(
-                    'type' => 'div',
-                    'style' => 'width:446px;',
-                    'id' => 'event_preview',
-                    'label' => false
-                )
-            ),
-            'submit' => array(
-                'action' => $action
-            )
-        )
-    ));
-    if ($offerTemplateAlternative) {
-        // Capture genericForm's output and splice the callout in
-        // just before the wrapper's closing </div>, so the callout
-        // ends up inside div.form (or .menuless-form) and shares
-        // the form's float column geometry — no JS relocation, no
-        // first-paint gap from a node moving after layout.
-        $formHtml = ob_get_clean();
-        $title = h(__('Have a template for this report?'));
-        $hint  = h(__('Skip the manual creation and pick a guided event-template walkthrough — pre-filled fields, attached objects, mandatory checks.'));
-        $cta   = h(__('Create event via template instead'));
-        $callout = <<<HTML
-<div id="event-template-callout" style="max-width:600px; margin:18px 0 0 0; padding:12px 14px; border:1px solid #d0d7de; border-radius:5px; background:#f7f8fa;">
-    <div style="display:flex; align-items:center; gap:14px;">
-        <div style="flex:1; line-height:1.4;">
-            <div style="font-weight:600; color:#243447;">{$title}</div>
-            <div style="color:#5a6876; font-size:12px; margin-top:2px;">{$hint}</div>
-        </div>
-        <button type="button" class="btn btn-primary" style="flex-shrink:0; white-space:nowrap;" onclick="event.preventDefault(); openEventTemplatePicker();"><i class="fa fa-bolt"></i> {$cta}</button>
-    </div>
-</div>
-HTML;
-        $insertAt = strrpos($formHtml, '</div>');
-        if ($insertAt !== false) {
-            $formHtml = substr($formHtml, 0, $insertAt)
-                . $callout
-                . substr($formHtml, $insertAt);
-        } else {
-            $formHtml .= $callout;
-        }
-        echo $formHtml;
-    }
-    echo $this->element('/genericElements/SideMenu/side_menu', array(
-        'menuList' => $action === 'add' ? 'event-collection' : 'event',
-        'menuItem' => $action === 'add' ? 'add' : 'editEvent',
-        'event' => isset($event) ? $event : null,
-    ));
+    $offerTemplateAlternative = (bool)$__et->find('count', [
+        'recursive' => -1,
+        'conditions' => $__conds,
+    ]);
+}
+
+$currentDistribution = isset($event['Event']['distribution'])
+    ? (int)$event['Event']['distribution']
+    : (int)$initialDistribution;
+
+$currentThreatLevel = isset($event['Event']['threat_level_id'])
+    ? (int)$event['Event']['threat_level_id']
+    : (int)(Configure::check('MISP.default_event_threat_level')
+        ? Configure::read('MISP.default_event_threat_level')
+        : 3);
+
+$currentAnalysis = isset($event['Event']['analysis'])
+    ? (int)$event['Event']['analysis']
+    : 0;
+
+$currentDate = !empty($event['Event']['date'])
+    ? $event['Event']['date']
+    : date('Y-m-d');
+
+$analystName = !empty($me['email']) ? $me['email'] : '';
+$orgName     = !empty($me['Organisation']['name'])
+    ? $me['Organisation']['name']
+    : '';
+
+echo $this->Form->create('Event', ['id' => 'EventForm', 'novalidate' => true]);
 ?>
-<?php if ($offerTemplateAlternative):
-    // Cake's theme resolution picks the BS5 partial under
-    // Themed/Overmind/Elements/eventTemplates/templatePickerModal.ctp
-    // when the Overmind theme is active; otherwise the default
-    // BS2 partial. Either way the partial exposes
-    // window.openEventTemplatePicker() — the same global the
-    // callout button above invokes.
-    echo $this->element('eventTemplates/templatePickerModal');
-endif; ?>
 
-<script type="text/javascript">
-    $('#EventDistribution').change(function() {
-        checkSharingGroup('Event');
-    });
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'accent' => 'event',
+    'eyebrow' => __('Events'),
+    'title' => $isEdit ? __('Edit Event') : __('Add Event'),
+    'description' => $isEdit ? '' : __('The event created will be visible to the organisations having an account on this platform, but not synchronised to other MISP instances until it is published.'),
+    'icon' => 'misp-icon misp-icon-event misp-simple',
+    'isEdit' => $isEdit,
+]) ?>
 
-    $(function() {
-        checkSharingGroup('Event');
-        $("#EventExtendsUuid").keyup(delay(function() {
-            previewEventBasedOnUuids($(this).val());
-        }, 100));
-        previewEventBasedOnUuids($("#EventExtendsUuid").val());
-    });
+<div class="container-fluid px-4 py-4">
+
+    <div class="d-flex flex-column gap-4 px-2">
+
+        <?php if ($offerTemplateAlternative): ?>
+            <div class="alert alert-light border d-flex align-items-center gap-3 mb-0"
+                 role="alert" style="border-color:var(--primary) !important;">
+                <div class="flex-grow-1">
+                    <div class="fw-semibold" style="font-size:.85rem;">
+                        <?= h(__('Have a template for this report?')) ?>
+                    </div>
+                    <div class="text-muted" style="font-size:.75rem; margin-top:.15rem;">
+                        <?= h(__('Skip the manual creation and pick a guided event-template walkthrough.')) ?>
+                    </div>
+                </div>
+                <button type="button"
+                        class="btn btn-primary btn-sm flex-shrink-0 text-nowrap"
+                        onclick="event.preventDefault(); openEventTemplatePicker();">
+                    <i class="fas fa-bolt me-1"></i>
+                    <?= h(__('Use a template')) ?>
+                </button>
+            </div>
+        <?php endif; ?>
+
+        <!-- ── EVENT INFO (+ EXTENDS, ITS SUB-FIELD) ─────────── -->
+        <div class="w-100">
+            <div class="ov-form-group">
+                <?= $this->element('genericElementsBS5/Forms/section_label', [
+                    'accent' => 'primary',
+                    'label' => __('Event Info'),
+                    'required' => true,
+                    'for' => 'EventInfo',
+                ]) ?>
+                <?= $this->Form->textarea('info', [
+                    'class'             => 'ov-form-line fs-5',
+                    'rows'              => 2,
+                    'placeholder'       => __('Describe the threat event in precise terms…'),
+                    'id'                => 'EventInfo',
+                    'data-required-msg' => __('Please provide a name for the event.'),
+                    'data-max-bytes'    => 65535,
+                    'data-max-bytes-msg' => __('Event info is too long: %s bytes at most (about %s characters of plain text).', 65535, 65535),
+                ]) ?>
+            </div>
+
+            <div class="ov-subfield ms-2">
+                <div class="ov-subfield-row">
+                    <label class="ov-subfield-label" for="EventExtendsUuid"
+                           title="<?= h(__('If this event references another event, enter its ID or UUID here.')) ?>">
+                        <i class="fas fa-code-branch"></i>
+                        <?= __('Extends') ?>
+                    </label>
+                    <div class="ov-form-box ov-subfield-box">
+                        <?= $this->Form->text('extends_uuid', [
+                            'class'       => 'ov-form-bare',
+                            'id'          => 'EventExtendsUuid',
+                            'placeholder' => __('ID or UUID of the event this one extends'),
+                        ]) ?>
+                    </div>
+                </div>
+                <div id="event_preview" class="mt-2 d-none"></div>
+            </div>
+        </div>
+
+
+        <!-- ── DISTRIBUTION / SHARING GROUP ───────────────────── -->
+        <div class="w-100" data-tour="event-distribution">
+            <?= $this->element('genericElementsBS5/Forms/distribution_field', [
+                'value' => $currentDistribution,
+                'id' => 'distribution-select',
+                'sgEmpty' => __('Select a sharing group…'),
+            ]) ?>
+        </div>
+
+
+        <!-- ── ANALYSIS + THREAT ───────────────────────────────
+             Side by side  and each one a slider -->
+        <div class="row g-4 w-100 mx-0">
+
+        <div class="col-md-6 ps-0" data-tour="event-analysis">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Analysis Level'),
+            ]) ?>
+            <?php
+            $analysisMeta = [
+                0 => ['tone' => 'var(--misp-tone-blue-solid, #0d6efd)', 'sub' => __('Raw intelligence')],
+                1 => ['tone' => 'var(--misp-tone-orange-solid, #fd7e14)', 'sub' => __('Under investigation')],
+                2 => ['tone' => 'var(--misp-tone-green-solid, #198754)', 'sub' => __('Verified & closed')],
+            ];
+            $analysisOptions = [];
+            foreach ($analysisLevels as $analysisId => $analysisName) {
+                $analysisOptions[] = ($analysisMeta[$analysisId] ?? [
+                    'tone' => 'var(--misp-tone-gray-solid, #6c757d)',
+                ]) + ['value' => $analysisId, 'title' => $analysisName];
+            }
+            ?>
+            <?= $this->element('genericElementsBS5/Forms/choice_slider', [
+                'field' => 'analysis',
+                'id' => 'EventAnalysisInput',
+                'value' => $currentAnalysis,
+                'ariaLabel' => __('Analysis level'),
+                'options' => $analysisOptions,
+            ]) ?>
+        </div>
+
+
+
+        <div class="col-md-6" data-tour="event-threat">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Threat Level'),
+            ]) ?>
+            <?php
+            $threatMeta = [
+                4 => ['tone' => 'var(--misp-tone-gray-solid, #41464b)', 'sub' => __('No risk')],
+                3 => ['tone' => 'var(--misp-tone-yellow-solid, #ffc107)', 'sub' => __('Opportunistic')],
+                2 => ['tone' => 'var(--misp-tone-orange-solid, #fd7e14)', 'sub' => __('Targeted campaign')],
+                1 => ['tone' => 'var(--misp-tone-red-solid, #dc3545)', 'sub' => __('Active exploitation')],
+            ];
+            $threatOptions = [];
+            foreach ($threatMeta as $threatId => $meta) {
+                if (isset($threatLevels[$threatId])) {
+                    $threatOptions[] = $meta + [
+                        'value' => $threatId,
+                        'title' => $threatLevels[$threatId],
+                    ];
+                }
+            }
+            foreach ($threatLevels as $threatId => $threatName) {
+                if (!isset($threatMeta[$threatId])) {
+                    $threatOptions[] = [
+                        'value' => $threatId,
+                        'title' => $threatName,
+                        'tone' => 'var(--misp-tone-gray-solid, #6c757d)',
+                    ];
+                }
+            }
+            ?>
+            <?= $this->element('genericElementsBS5/Forms/choice_slider', [
+                'field' => 'threat_level_id',
+                'id' => 'EventThreatLevelInput',
+                'value' => $currentThreatLevel,
+                'ariaLabel' => __('Threat level'),
+                'options' => $threatOptions,
+            ]) ?>
+        </div>
+
+        </div><!-- /row: analysis + threat -->
+
+        <!-- ── DATE ───────────────────────────────────────────── -->
+        <div class="w-100 ov-form-group" data-tour="event-date">
+            <?= $this->element('genericElementsBS5/Forms/section_label', [
+                'accent' => 'primary',
+                'label' => __('Event Date (UTC)'),
+                'required' => true,
+                'for' => 'EventDateDisplay',
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Forms/date_field', [
+                'field' => 'date',
+                'id' => 'EventDate',
+                'value' => $currentDate,
+                'required' => true,
+                'requiredMsg' => __('Enter the event date.'),
+                'invalidMsg' => __('Enter the event date as DD/MM/YYYY.'),
+            ]) ?>
+        </div>
+
+    </div>
+
+    <?php
+    $footerMeta = [];
+    if ($analystName) {
+        $footerMeta[] = ['label' => __('Analyst'), 'value' => $analystName];
+        if ($orgName) {
+            $footerMeta[] = ['label' => __('Org'), 'value' => $orgName];
+        }
+    }
+    echo $this->element('genericElementsBS5/Forms/modal_footer', [
+        'isEdit' => $isEdit,
+        'meta' => $footerMeta,
+        'submit' => [
+            'label' => $isEdit ? __('Save Changes') : __('Create Event Entry'),
+            'icon' => 'fas fa-circle-plus',
+            'id' => 'EventSubmitButton',
+            'class' => 'btn-primary',
+        ],
+    ]);
+    ?>
+
+</div>
+
+<?= $this->Form->end() ?>
+
+<?php if ($offerTemplateAlternative): ?>
+    <?= $this->element('eventTemplates/templatePickerModal') ?>
+<?php endif; ?>
+
+<script>
+/* A modal body runs its scripts after the document is ready; a full page load
+ * gets here first. initEventForm() is a no-op the second time either way. */
+(function () {
+    var start = function () { initEventForm(document.getElementById('EventForm')); };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();
 </script>
-<?php echo $this->Js->writeBuffer();

@@ -464,7 +464,7 @@ class CollectionElementsController extends AppController
         ];
         $this->set(compact('dropdownData'));
         $this->set('menuData', array('menuList' => 'collections', 'menuItem' => 'add_element'));
-        if($this->theme === "Overmind"){
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -643,8 +643,8 @@ class CollectionElementsController extends AppController
             throw new NotFoundException(__('Invalid element type.'));
         }
         $column = AnalystData::addressColumn($element_type, 'element');
-        $isOvermind = $this->theme === 'Overmind';
-        if ($isOvermind && $this->request->is('ajax')) {
+        $isUi = !$this->_isRest();
+        if ($isUi && $this->request->is('ajax')) {
             $this->layout = false;
         }
         if ($this->request->is('get')) {
@@ -654,7 +654,7 @@ class CollectionElementsController extends AppController
                 'conditions' => ['Collection.orgc_id' => $this->Auth->user('org_id')],
                 'order' => ['Collection.name' => 'ASC']
             ]);
-            if (empty($validCollections) && !$isOvermind) {
+            if (empty($validCollections) && !$isUi) {
                 if ($this->request->is('ajax')) {
                     return $this->redirect(['controller' => 'collections', 'action' => 'add']);
                 }

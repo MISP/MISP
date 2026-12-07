@@ -2,7 +2,7 @@
 
 This document describes the decomposed event view endpoints. The original monolithic `view()` action has been split into a lightweight metadata shell (`view2`) and several AJAX-loaded endpoints for attributes, objects, related events, and warninglist hits.
 
-Overmind consumes them (`Themed/Overmind/Elements/Attributes/index.ctp`, `Elements/Objects/index.ctp`, `Elements/Events/View/event_related.ctp`, `Elements/Events/View/event_warninglists.ctp`, `webroot/js/mispOvermind.js`). Another consumer calls the same backend endpoints and renders the responses however it sees fit. The "reference template" notes below were written for the EventTest developer theme's templates, removed in 3.0; Overmind ships its own `Events/view_*.ctp` for each endpoint.
+The UI consumes them (`Elements/Attributes/index.ctp`, `Elements/Objects/index.ctp`, `Elements/Events/View/event_related.ctp`, `Elements/Events/View/event_warninglists.ctp`, `webroot/js/mispOvermind.js`). Another consumer calls the same backend endpoints and renders the responses however it sees fit. The "reference template" notes below were written for the EventTest developer theme's templates, removed in 3.0; the UI renders its own `Events/view_*.ctp` for each endpoint, and the classic elements those notes name (`row_attribute.ctp`, `related_event.ctp`) went with the classic event view.
 
 ## Architecture Overview
 
@@ -23,33 +23,25 @@ All endpoints:
 
 ## ACL Requirements
 
-All five endpoints are gated behind the `theming_enabled` dynamic check in `app/Controller/Component/ACLComponent.php`. Overmind is always available, so the check passes whatever `MISP.enable_themes` says; that setting only lets users pick another theme.
+All five endpoints are open to every role in `app/Controller/Component/ACLComponent.php`; what a user sees is decided by the distribution-based ACL in the queries.
 
 The ACL entries are defined in the `$__aclList['events']` array:
 
 ```php
-'view2' => array('theming_enabled'),
-'viewAttributes' => array('theming_enabled'),
-'viewObjects' => array('theming_enabled'),
-'viewRelatedEvents' => array('theming_enabled'),
-'viewWarninglistHits' => array('theming_enabled'),
+'view2' => array('*'),
+'viewAttributes' => array('*'),
+'viewObjects' => array('*'),
+'viewRelatedEvents' => array('*'),
+'viewWarninglistHits' => array('*'),
 ```
 
-The `theming_enabled` dynamic check is registered in `ACLComponent::initialize()`:
-
-```php
-$this->dynamicChecks['theming_enabled'] = function (array $user) {
-    return true;
-};
-```
-
-If you add new endpoints for the decomposed event view, add them to the ACL list with the same `theming_enabled` check. If a different access policy is needed (e.g. restricting to specific themes or roles), create a new dynamic check rather than modifying the existing one.
+If you add new endpoints for the decomposed event view, add them to the ACL list the same way. If a different access policy is needed (e.g. restricting to specific roles), create a dynamic check for it.
 
 ## Endpoints
 
 ### GET /events/view/{id} (view2)
 
-The entry point. `/events/view` dispatches browsers on a theme shipping `Events/view2.ctp` to `view2`; API clients get the full event from `view1`. Loads only event metadata — no attributes or objects.
+The entry point. `/events/view` dispatches browsers to `view2`, which loads only event metadata — no attributes or objects; API clients get the full event from `view1`, and a `HEAD` request only an existence check.
 
 **Named parameters:**
 - `viewAs:{userId}` (site admin only) — view the event as a different user
@@ -133,7 +125,7 @@ warnings[]                     // warninglist matches
 Note[], Opinion[], Relationship[]   // analyst data
 ```
 
-**HTML rendering:** Wraps the existing `row_attribute.ctp` element for each attribute, providing full feature parity with the original event view (actions, tag editing, galaxy display, quick edit, correlation toggle, etc.).
+**HTML rendering:** The reference template wrapped the classic `row_attribute.ctp` element (removed in 3.0) for each attribute, providing full feature parity with the original event view (actions, tag editing, galaxy display, quick edit, correlation toggle, etc.).
 
 The reference template includes a control bar with:
 - Checkbox: "Include object attributes" (toggles `flatten`)
@@ -230,7 +222,7 @@ Event-level correlation summary. Returns the list of events that share correlate
 }
 ```
 
-**HTML rendering:** The reference template reuses the existing `related_event.ctp` element for each entry, wrapped in the standard correlation container with:
+**HTML rendering:** The reference template reused the classic `related_event.ctp` element (removed in 3.0) for each entry, wrapped in the standard correlation container with:
 - Expand/collapse for lists exceeding 10 entries
 - Sort dropdown (by date or by correlation count)
 
@@ -324,7 +316,7 @@ Galaxies are rendered server-side (not via AJAX) since they are part of the enri
 
 ## Reusable Elements
 
-The reference templates reuse these existing elements rather than reimplementing rendering:
+The reference templates reused these elements rather than reimplementing rendering (the first two were removed in 3.0):
 
 | Element | Used by | Purpose |
 |---|---|---|
@@ -339,5 +331,5 @@ The reference templates reuse these existing elements rather than reimplementing
 - All AJAX endpoints set `$this->layout = false` so they return bare HTML fragments without the full page layout.
 - Pagination state is managed client-side. The `loadAttributePage()` / `loadObjectPage()` functions in the reference templates rebuild the URL with named parameters and replace the accordion panel content.
 - The `flatten` toggle and `searchFor` filter reset pagination to page 1 to avoid landing on an out-of-range page.
-- The `__eventViewCommon()` helper (called by `viewAttributes`) sets shared view variables needed by `row_attribute.ctp`: `$attrDescriptions`, `$distributionLevels`, `$shortDist`, `$modules`, `$cortex_modules`, etc.
+- The `__eventViewCommon()` helper (called by `viewAttributes`) sets the shared view variables of the attribute rows: `$attrDescriptions`, `$distributionLevels`, `$shortDist`, `$modules`, `$cortex_modules`, etc.
 - Global view variables like `$me`, `$isSiteAdmin`, `$isAclAdd`, `$hostOrgUser`, `$baseurl` are set by `AppController` and available in all views.

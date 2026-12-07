@@ -1,95 +1,98 @@
 <?php
-$tableData = [
-    ['key' => __('UUID'), 'value' => $event['Event']['uuid'], 'class' => 'quickSelect'],
-    ['key' => Configure::read('MISP.showorgalternate') ? __('Source Organisation') : __('Org'), 'value' => $event['Orgc']['name']],
-];
-if (Configure::read('MISP.tagging')) {
-    ob_start();
-    if (!empty($event['Tag'])): foreach ($event['Tag'] as $tag):
-        $colour = $this->TextColour->validColour($tag['colour'] ?? ''); ?>
-    <span style="padding-right:0;">
-        <span class="tagFirstHalf" style="background-color:<?= $colour ?>;color:<?= $this->TextColour->getTextColour($colour);?>"><?= h($tag['name']); ?></span>
-    </span>
-    <?php endforeach; endif;
-    $tags = ob_get_clean();
+$this->set('headerIdentity', $event['Event']);
+$this->set('headerTimestamps', $event['Event']);
 
-    $tableData[] = ['key' => __('Tags'), 'html' => $tags];
+$feedId = (int)$feed['Feed']['id'];
+$feedName = !empty($feed['Feed']['provider'])
+    ? sprintf('%s (%s)', $feed['Feed']['name'], $feed['Feed']['provider'])
+    : $feed['Feed']['name'];
+
+$eventUuid = $event['Event']['uuid'] ?? '';
+$previewIndexUrl = $baseurl . '/feeds/previewIndex/' . $feedId;
+
+// Fetching is only possible on an enabled feed, and only by a site admin.
+$canFetch = !empty($feed['Feed']['enabled']) && !empty($isSiteAdmin);
+
+echo $this->element('genericElements/assetLoader', [
+    'js' => ['event-overview', 'objects-index'],
+    // attributes-index, objects-index: the Attributes and Objects tabs.
+    'css' => ['event-overview', 'attributes-index', 'objects-index'],
+]);
+
+$this->set('headerTitle', h($event['Event']['info'] ?? ''));
+
+$this->set('headerCountText', '');
+$this->set('headerActions', [
+    [
+        'type' => 'navigate',
+        'label' => __('Back to index'),
+        'icon' => 'arrow-left',
+        'url' => $previewIndexUrl
+    ]
+]);
+
+// rearrangeEventForView() merges attributes/objects/proposals into $event['objects'] (each tagged with objectType) 
+$attributeCount = 0;
+$objectCount = 0;
+foreach ($event['objects'] ?? [] as $previewObject) {
+    $objectType = $previewObject['objectType'] ?? '';
+    if ($objectType === 'attribute') {
+        $attributeCount++;
+    } elseif ($objectType === 'object') {
+        $objectCount++;
+    }
 }
-$tableData[] = ['key' => __('Date'), 'html' => $this->Time->time($event['Event']['date'])];
-$tableData[] = [
-    'key' => __('Threat Level'),
-    'key_title' => $eventDescriptions['threat_level_id']['desc'],
-    'value' => $threatLevels[$event['Event']['threat_level_id']],
-    'value_class' => 'threat-level-' . strtolower($threatLevels[$event['Event']['threat_level_id']]),
-];
-$tableData[] = [
-    'key' => __('Analysis'),
-    'key_title' => $eventDescriptions['analysis']['desc'],
-    'value' => $analysisLevels[$event['Event']['analysis']],
-];
-if ($event['Event']['distribution'] == 4) {
-    $distributionText = $event['SharingGroup']['name'];
-} else {
-    $distributionText = $distributionLevels[$event['Event']['distribution']];
-}
-$tableData[] = [
-    'key' => __('Distribution'),
-    'value' => $distributionText
-];
-$tableData[] = [
-    'key' => __('Published'),
-    'class' => $event['Event']['published'] == 0 ? 'background-red bold not-published' : 'published',
-    'class_value' => $event['Event']['published'] == 0 ? '' : 'green',
-    'html' => $event['Event']['published'] == 0 ? __('No') : sprintf('<span class="green bold">%s</span>', __('Yes')),
-];
-$tableData[] = [
-    'key' => __('Last change'),
-    'html' => $this->Time->time($event['Event']['timestamp']),
-];
 ?>
-<div class="events view">
-    <h4 class="visibleDL notPublished" ><?= __('You are currently viewing an event from a feed (%s by %s)', h($feed['Feed']['name']), h($feed['Feed']['provider']));?></h4>
-    <div class="row-fluid">
-    <div class="span8">
-        <h2 class="overflow"><?= nl2br(h($event['Event']['info']), false); ?></h2>
-        <?= $this->element('genericElements/viewMetaTable', array('table_data' => $tableData)); ?>
-    </div>
-    <?php if (!empty($event['RelatedEvent'])):?>
-    <div class="related span4">
-        <h3><?php echo __('Related Events');?></h3>
-        <ul class="inline">
-            <?php
-                $total = count($event['RelatedEvent']);
-                $display_threshold = 10;
-            ?>
-            <?php foreach ($event['RelatedEvent'] as $i => $relatedEvent): ?>
-            <li class="<?php echo $i > $display_threshold ? 'correlation-expanded-area' : ''; ?>" style="<?php echo $i > $display_threshold ? 'display: none;' : ''; ?>">
-                <?php echo $this->element('/Events/View/related_event', array('related' => $relatedEvent['Event'])); ?>
-            </li>
-            <?php if ($i == $display_threshold+1 && $total > $display_threshold): ?>
-                <div class="no-side-padding correlation-expand-button useCursorPointer linkButton blue"><?php echo __('Show (%s more)', $total - $i);?></div>
-            <?php endif; ?>
-            <?php endforeach; ?>
-            <?php if ($total > $display_threshold): ?>
-                <div class="no-side-padding correlation-collapse-button useCursorPointer linkButton blue" style="display:none;"><?php echo __('Collapse…');?></div>
-            <?php endif; ?>
-        </ul>
-    </div>
-    <?php endif; ?>
-    </div>
-    <br />
-    <div id="attributes_div">
-        <?php echo $this->element('Feeds/eventattribute'); ?>
-    </div>
+
+<div class="container-fluid">
+    <?= $this->element('genericElementsBS5/Layout/remote_notice', [
+        'message' => __('You are currently viewing an event from the feed %s', '<strong>' . h($feedName) . '</strong>'),
+    ]) ?>
 </div>
-<?= $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'feeds', 'menuItem' => 'previewEvent', 'id' => $event['Event']['uuid'])); ?>
-<script>
-// tooltips
-$(function () {
-    $("th, td, dt, div, span, li").tooltip({
-        'placement': 'top',
-        'container' : 'body',
-        delay: { show: 500, hide: 100 }
-        });
-});
-</script>
+
+<?php
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $event,
+    'ownership' => [
+        'orgc' => $event['Orgc'] ?? [],
+        'org' => $event['Org'] ?? [],
+        'distribution' => $event['Event']['distribution'] ?? null,
+        'sharingGroup' => $event['SharingGroup'] ?? [],
+        'markings' => $previewOverview['markings'] ?? [],
+        'link' => false,
+    ],
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'Events/View/overview_band',
+                ['element' => 'Events/View/overview_facts', 'params' => ['overview' => $previewOverview]],
+                ['element' => 'Events/View/overview_details', 'params' => ['activity' => false]],
+            ],
+            'right' => array_values(array_filter([
+                $canFetch ? 'Feeds/View/preview_actions' : null,
+                'Servers/View/preview_related',
+            ])),
+        ],
+        [
+            'id' => 'objects',
+            'title' => __('Objects'),
+            'icon' => 'misp-icon misp-icon-object misp-simple',
+            'count' => $objectCount,
+            'left' => [
+                ['ajax' => $baseurl . '/feeds/previewEventObjects/' . $feedId . '/' . h($eventUuid)],
+            ],
+        ],
+        [
+            'id' => 'attributes',
+            'title' => __('Attributes'),
+            'icon' => 'misp-icon misp-icon-attribute misp-simple',
+            'count' => $attributeCount,
+            'left' => [
+                ['ajax' => $baseurl . '/feeds/previewEventAttributes/' . $feedId . '/' . h($eventUuid)],
+            ],
+        ],
+    ]
+]);

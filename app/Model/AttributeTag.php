@@ -100,6 +100,20 @@ class AttributeTag extends AppModel
     }
 
     /**
+     * A tag id taken from request data, as a positive integer, or false.
+     *
+     * @param mixed $value
+     * @return int|false
+     */
+    public function tagIdFromInput($value)
+    {
+        if (!is_int($value) && !is_string($value)) {
+            return false;
+        }
+        return filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    }
+
+    /**
      * handleAttributeTags
      *
      * @param  array $attribute
@@ -111,6 +125,13 @@ class AttributeTag extends AppModel
     {
         if ($user['Role']['perm_tagger']) {
             if (isset($attribute['Tag'])) {
+                $requestedIds = [];
+                foreach ($attribute['Tag'] as $tag) {
+                    if (isset($tag['id']) && empty($tag['deleted'])) {
+                        $requestedIds[] = $this->tagIdFromInput($tag['id']);
+                    }
+                }
+                $attachable = $this->Tag->attachableTagIdsForUser($user, array_filter($requestedIds));
                 foreach ($attribute['Tag'] as $tag) {
                     if (!isset($tag['id'])) {
                         if ($capture) {
@@ -119,6 +140,12 @@ class AttributeTag extends AppModel
                             $tag_id = $this->Tag->lookupTagIdFromName($tag['name']);
                         }
                         $tag['id'] = $tag_id;
+                    } else if (empty($tag['deleted'])) {
+                        $tagId = $this->tagIdFromInput($tag['id']);
+                        if ($tagId === false || !isset($attachable[$tagId])) {
+                            continue;
+                        }
+                        $tag['id'] = $tagId;
                     }
                     if ($tag['id'] > 0) {
                         $this->handleAttributeTag($attribute['id'], $event_id, $tag);

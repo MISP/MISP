@@ -45,8 +45,7 @@ Arabic, Hebrew and Persian pages emit `dir="rtl"`; the other languages use
 `dir="ltr"`. Regional tags such as `he-IL` and `fa-IR` also receive the correct
 direction.
 `MispLanguage` shares display names and HTML language metadata between the
-settings selector and the default/dashboard layouts for Default, UiBeta and
-Overmind.
+settings selector and the default and dashboard layouts.
 
 ## Catalog compatibility
 
@@ -131,9 +130,9 @@ The PHP smoke check uses the real framework without application configuration,
 a database or cache files. It checks catalog lookup for all language choices,
 shared messages, plural dispatch for counts 0–202 and selected larger values,
 English fallback, percentage formatting, HTML language/direction metadata and
-navbar encoding. It renders the document openings from all six theme/layout
-combinations to check language/direction attributes and retained Overmind rail
-and theme attributes. A fixture with quotes, a newline and a script terminator checks
+navbar encoding. It renders the document openings of the default and dashboard
+layouts to check language/direction attributes and the retained rail and
+bootstrap-theme attributes. A fixture with quotes, a newline and a script terminator checks
 inline script escaping. The optional output directory receives rendered scripts
 for JavaScript syntax checks:
 

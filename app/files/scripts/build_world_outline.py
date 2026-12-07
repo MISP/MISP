@@ -7,7 +7,7 @@ renderer draws its points on, from the same vendored
 `world-110m.geojson` the dashboard's map widgets use. The output is a
 CakePHP element holding one `<symbol>`:
 
-    app/View/Themed/Overmind/Elements/Values/Renderers/world_outline.ctp
+    app/View/Elements/Values/Renderers/world_outline.ctp
 
 **Why a baked path rather than the dashboard's renderer.** The
 dashboard draws maps with ECharts (`charts.module.mjs`, kind `geo`),
@@ -68,8 +68,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, 'webroot', 'js', 'dashboard', 'charts',
                    'vendor', 'world-110m.geojson')
-DST = os.path.join(ROOT, 'View', 'Themed', 'Overmind', 'Elements',
-                   'Values', 'Renderers', 'world_outline.ctp')
+DST = os.path.join(ROOT, 'View', 'Elements', 'Values', 'Renderers',
+                   'world_outline.ctp')
 
 
 def perpendicular(point, start, end):

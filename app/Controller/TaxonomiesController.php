@@ -54,7 +54,7 @@ class TaxonomiesController extends AppController
 
     public function view($id)
     {
-        $taxonomy = $this->Taxonomy->getTaxonomy($id, $this->_isRest() || $this->theme === 'Overmind');
+        $taxonomy = $this->Taxonomy->getTaxonomy($id, true);
         if (empty($taxonomy)) {
             throw new NotFoundException(__('Taxonomy not found.'));
         }
@@ -66,14 +66,12 @@ class TaxonomiesController extends AppController
         $this->set('tag_count', count($taxonomy['entries']));
         $this->set('entries', $taxonomy['entries']);
 
-        if ($this->theme === 'Overmind') {
-            $railCards = new TaxonomyRailCards();
-            $this->set('railCards', RailCard::byId([
-                $railCards->inventory($taxonomy),
-                $railCards->slot('taxonomy-usage', $taxonomy['Taxonomy']['id']),
-                $railCards->freshness($taxonomy, $this->ACL->canUserAccess($this->Auth->user(), 'taxonomies', 'update')),
-            ]));
-        }
+        $railCards = new TaxonomyRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->inventory($taxonomy),
+            $railCards->slot('taxonomy-usage', $taxonomy['Taxonomy']['id']),
+            $railCards->freshness($taxonomy, $this->ACL->canUserAccess($this->Auth->user(), 'taxonomies', 'update')),
+        ]));
         $this->set('taxonomy', $taxonomy['Taxonomy']);
         $this->set('id', $taxonomy['Taxonomy']['id']);
     }
@@ -330,6 +328,9 @@ class TaxonomiesController extends AppController
 
     public function update()
     {
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException('This action is only accessible via POST requests.');
+        }
         $result = $this->Taxonomy->update();
         $fails = 0;
         $successes = 0;
@@ -377,7 +378,7 @@ class TaxonomiesController extends AppController
 
     public function addTag($taxonomy_id = false)
     {
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout=false;
         }
         if ($this->request->is('get')) {
@@ -388,7 +389,7 @@ class TaxonomiesController extends AppController
                 throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
             }
             if (empty($this->request->params['named']['name'])) {
-                if ($this->theme !== 'Overmind') {
+                if ($this->_isRest()) {
                     throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
                 }
                 $taxonomy = $this->Taxonomy->find('first', [
@@ -508,7 +509,7 @@ class TaxonomiesController extends AppController
 
     public function disableTag($taxonomy_id = false)
     {
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout=false;
         }
         if ($this->request->is('get')) {
@@ -525,11 +526,9 @@ class TaxonomiesController extends AppController
                  * question and the creation share this URL, so the confirmation
                  * form carries a token the POST can spend.
                  *
-                 * Only the BS5 index offers it — the legacy one still confirms
-                 * in the browser and has no view here — so any other theme
-                 * keeps the old complaint.
+                 * REST keeps the old complaint.
                  */
-                if ($this->theme !== 'Overmind') {
+                if ($this->_isRest()) {
                     throw new MethodNotAllowedException(__('Taxonomy ID or tag name must be provided.'));
                 }
                 $taxonomy = $this->Taxonomy->find('first', [
@@ -633,7 +632,7 @@ class TaxonomiesController extends AppController
             return $this->RestResponse->saveFailResponse('Taxonomy', 'toggleRequired', $id, 'Invalid Taxonomy', $this->response->type());
         }
         if ($this->request->is('post')) {
-            if ($this->theme !== 'Overmind') {
+            if ($this->_isRest()) {
                 $taxonomy['Taxonomy']['required'] = $this->request->data['Taxonomy']['required'];
             } else {
                 $taxonomy['Taxonomy']['required'] = !$taxonomy['Taxonomy']['required'];
@@ -656,7 +655,7 @@ class TaxonomiesController extends AppController
             }
         }
 
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('required', !$taxonomy['Taxonomy']['required']);
             $this->set('id', $id);
             $this->autoRender = false;
@@ -675,7 +674,7 @@ class TaxonomiesController extends AppController
             return $this->RestResponse->saveFailResponse('Taxonomy', 'toggleHighlighted', $id, 'Invalid Taxonomy', $this->response->type());
         }
         if ($this->request->is('post')) {
-            if ($this->theme !== 'Overmind') {
+            if ($this->_isRest()) {
                 $taxonomy['Taxonomy']['highlighted'] = $this->request->data['Taxonomy']['highlighted'];
             } else {
                 $taxonomy['Taxonomy']['highlighted'] = !$taxonomy['Taxonomy']['highlighted'];
@@ -698,7 +697,7 @@ class TaxonomiesController extends AppController
             }
         }
 
-        if ($this->theme !== 'Overmind') {
+        if ($this->_isRest()) {
             $this->set('highlighted', !$taxonomy['Taxonomy']['highlighted']);
             $this->set('id', $id);
             $this->autoRender = false;

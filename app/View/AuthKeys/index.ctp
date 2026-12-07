@@ -1,127 +1,157 @@
 <?php
-    echo sprintf('<div%s>', empty($ajax) ? ' class="index"' : '');
-    $fields = [
-        [
-            'name' => '#',
-            'sort' => 'AuthKey.id',
-            'data_path' => 'AuthKey.id',
-        ],
-        [
-            'name' => __('User'),
-            'sort' => 'User.email',
-            'data_path' => 'User.email',
-            'element' => empty($user_id) ? 'links' : 'generic_field',
-            'url' => $baseurl . '/users/view',
-            'url_params_data_paths' => ['User.id'],
-            'requirement' => $me['Role']['perm_admin'] || $me['Role']['perm_site_admin'],
-        ],
-        [
-            'name' => __('Auth Key'),
-            'sort' => 'AuthKey.authkey_start',
-            'element' => 'authkey',
-            'data_path' => 'AuthKey',
-        ],
-        [
-            'name' => __('Expiration'),
-            'sort' => 'AuthKey.expiration',
-            'data_path' => 'AuthKey.expiration',
-            'element' => 'expiration'
-        ],
-        [
-            'name' => ('Last used'),
-            'data_path' => 'AuthKey.last_used',
-            'element' => 'datetime',
-            'requirements' => $keyUsageEnabled,
-            'empty' => __('Never'),
-        ],
-        [
-            'name' => __('Comment'),
-            'sort' => 'AuthKey.comment',
-            'data_path' => 'AuthKey.comment',
-        ],
-        [
-            'name' => __('Allowed IPs'),
-            'data_path' => 'AuthKey.allowed_ips',
-        ],
+$seenIpsEnabled = !Configure::read('MISP.disable_seen_ips_authkeys');
+$canModify = !empty($canCreateAuthkey);
+
+// Show the User cloumn only if we are not viewing the main index
+$showUserColumn = empty($user_id) && (!empty($me['Role']['perm_admin']) || !empty($me['Role']['perm_site_admin']));
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'AuthKey.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => 'ID',
+        'sort' => 'AuthKey.id',
+        'data_path' => 'AuthKey.id',
+        'element' => 'id',
+        'url' => $baseurl . '/auth_keys/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('User'),
+        'sort' => 'User.email',
+        'data_path' => 'User.email',
+        'id_path' => 'User.id',
+        'element' => 'user_link',
+        'requirement' => $showUserColumn,
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Auth Key'),
+        'data_path' => 'AuthKey',
+        'element' => 'authkey',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Expiration'),
+        'sort' => 'AuthKey.expiration',
+        'data_path' => 'AuthKey.expiration',
+        'element' => 'expiration',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Last used'),
+        'data_path' => 'AuthKey.last_used',
+        'element' => 'datetime',
+        'empty' => __('Never'),
+        'requirement' => !empty($keyUsageEnabled),
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Allowed IPs'),
+        'data_path' => 'AuthKey.allowed_ips',
+        'element' => 'ip_list',
+        'empty' => __('Any'),
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+];
+
+if ($seenIpsEnabled) {
+    $fields[] = [
+        'name' => __('Seen IPs'),
+        'data_path' => 'AuthKey.unique_ips',
+        'element' => 'ip_list',
+        'card_section' => 'tag',
+        'display_in' => ['table', 'card'],
     ];
-    if(!Configure::read("MISP.disable_seen_ips_authkeys")){
-            $fields[] =[
-                'name' => __('Seen IPs'),
-                'data_path' => 'AuthKey.unique_ips',
-                'element' => 'authkey_pin',
-            ];
-    }
-    echo $this->element('genericElements/IndexTable/index_table', [
+}
+
+$rowActions = [
+    [
+        'type' => 'navigate',
+        'label' => __('View'),
+        'icon' => 'eye',
+        'url' => $baseurl . '/auth_keys/view/%id%',
+    ],
+    [
+        'type' => 'modal',
+        'label' => __('Edit'),
+        'icon' => 'pen-to-square',
+        'url' => $baseurl . '/auth_keys/edit/%id%',
+        'requirement' => $canModify,
+    ],
+    [
+        // Revoking expires the key on the spot. If it is
+        // already expired, the action is hidden.
+        'type' => 'modal',
+        'label' => __('Revoke'),
+        'icon' => 'ban',
+        'class' => 'text-warning-emphasis',
+        'size' => 'md',
+        'url' => $baseurl . '/auth_keys/revoke/%id%',
+        'requirement' => function ($row) use ($canModify) {
+            if (!$canModify) {
+                return false;
+            }
+            $expiration = (int)(Hash::get($row, 'AuthKey.expiration') ?? 0);
+            return $expiration === 0 || $expiration > time();
+        },
+    ],
+    [
+        'type' => 'divider',
+        'requirement' => $canModify,
+    ],
+    [
+        'type' => 'modal',
+        'label' => __('Delete'),
+        'icon' => 'trash',
+        'class' => 'text-danger',
+        'url' => $baseurl . '/auth_keys/deleteSelection/%id%',
+        'requirement' => $canModify,
+    ],
+];
+$fields[] = [
+    'name' => __('Actions'),
+    'element' => 'row_actions',
+    'data_path' => 'AuthKey.id',
+    'card_section' => 'extra',
+    'display_in' => ['table', 'card'],
+    'actions' => $rowActions,
+];
+
+// Filter bar: quick search
+$filterChildren = [];
+$filterChildren[] = [
+    'type' => 'search',
+    'placeholder' => __('Search auth keys'),
+    'name' => 'quickFilter',
+    'mode' => 'quickFilter',
+];
+?>
+
+<?php
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'top_bar' => [
-                'pull' => 'right',
-                'children' => [
-                    [
-                        'type' => 'simple',
-                        'children' => [
-                            'data' => [
-                                'type' => 'simple',
-                                'fa-icon' => 'plus',
-                                'text' => __('Add authentication key'),
-                                'class' => 'btn-primary modal-open',
-                                'url' => "$baseurl/auth_keys/add" . (empty($user_id) ? '' : ('/' . $user_id)),
-                                'requirement' => $canCreateAuthkey
-                            ]
-                        ]
-                    ],
-                    [
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'searchKey' => 'quickFilter',
-                    ]
-                ]
+            'cards_per_row' => 3,
+            'primary_id_path' => 'AuthKey.id',
+            'row_dblclick_url' => $baseurl . '/auth_keys/view/%id%',
+            'filter_bar' => [
+                'children' => $filterChildren,
+                'delete' => $canModify ? '/deleteSelection' : null,
             ],
             'fields' => $fields,
-            'title' => empty($ajax) ? __('Authentication key Index') : false,
-            'description' => empty($ajax) ? __('A list of API keys bound to a user.') : false,
-            'pull' => 'right',
-            'actions' => [
-                [
-                    'url' => $baseurl . '/auth_keys/view',
-                    'url_params_data_paths' => array(
-                        'AuthKey.id'
-                    ),
-                    'icon' => 'eye',
-                    'dbclickAction' => true,
-                    'title' => 'View auth key',
-                ],
-                [
-                    'url' => $baseurl . '/auth_keys/edit',
-                    'url_params_data_paths' => array(
-                        'AuthKey.id'
-                    ),
-                    'icon' => 'edit',
-                    'title' => 'Edit auth key',
-                    'requirement' => $canCreateAuthkey
-                ],
-                [
-                    'class' => 'modal-open',
-                    'url' => "$baseurl/authKeys/delete",
-                    'url_params_data_paths' => ['AuthKey.id'],
-                    'icon' => 'trash',
-                    'title' => __('Delete auth key'),
-                    'requirement' => $canCreateAuthkey
-                ]
-            ]
-        ]
-    ]);
-    echo '</div>';
-    if (empty($ajax)) {
-        echo $this->element('/genericElements/SideMenu/side_menu', $menuData);
-    }
+        ],
+    ],
+    'item_url' => '/auth_keys',
+]);
 ?>
-<script type="text/javascript">
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    $(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter();
-        });
-    });
-</script>

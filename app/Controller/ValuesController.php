@@ -1,6 +1,5 @@
 <?php
 App::uses('AppController', 'Controller');
-App::uses('MispTheme', 'MispTheme');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('ValueLean', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -38,13 +37,6 @@ class ValuesController extends AppController
     // The dictionary API's model; the panels load their own as they land.
     public $uses = array('AttributeValue');
 
-    /**
-     * Where every element this controller renders lives, and the only
-     * place any of them lives: `View/Themed/Overmind/Elements/Values`.
-     * There is no unthemed fallback to fall back to.
-     */
-    const THEME = 'Overmind';
-
     const LIMIT = 60;
 
     const MAX_LIMIT = 1000;
@@ -58,16 +50,11 @@ class ValuesController extends AppController
      *
      * `Router::parseExtensions` accepts `json`, `xml` and `csv` on every
      * route, so any of them could be appended to a panel URL — and
-     * `RequestHandler` also infers one from an `Accept` header. What
-     * came back was a 500: the extension makes `AppController` treat
-     * the request as REST, REST skips the block that sets the theme,
-     * and a themeless render cannot find an element that exists only
-     * under a theme. Every panel threw `MissingViewException`.
+     * `RequestHandler` also infers one from an `Accept` header.
      *
-     * Refusing is the honest answer rather than serving something. A
-     * panel is markup built for one page to inject; there is no JSON
-     * shape of it to define, and `live/00-contract.md` §14.11 puts an
-     * API for this page out of scope.
+     * Refusing is the honest answer rather than serving something: a
+     * panel is markup built for one page to inject, and there is no JSON
+     * shape of it to define.
      *
      * @return void
      * @throws NotFoundException
@@ -190,33 +177,6 @@ class ValuesController extends AppController
             . ' %s representation.',
             strtoupper($extension)
         ));
-    }
-
-    /**
-     * Render under the theme the panels live in, whoever is asking.
-     *
-     * `AppController` sets a theme only for a non-REST request, so a
-     * REST call reaches `render()` with none, and every panel would
-     * throw `MissingViewException`. This page has one implementation
-     * and it is under `Overmind`, so naming it here is a statement of
-     * where the files are rather than a preference overriding the
-     * reader's.
-     *
-     * A theme the user did choose is left alone **only if it carries
-     * these views**. It is a floor, not a ceiling — but the first
-     * version tested for *no theme at all*, and an analyst whose
-     * `ui_theme` is `Default` has a theme, so the floor never fired
-     * and every one of them got a 500 instead of a value page.
-     *
-     * @return void
-     */
-    public function beforeRender()
-    {
-        parent::beforeRender();
-        if (!MispTheme::carries($this->theme, 'Values')) {
-            $this->theme = self::THEME;
-            $this->viewClass = 'Theme';
-        }
     }
 
     /**

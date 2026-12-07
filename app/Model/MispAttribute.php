@@ -824,12 +824,6 @@ class MispAttribute extends AppModel
 
         $attribute = $this->data['Attribute'];
 
-        // add attributeTags via the shorthand ID list
-        if (!empty($attribute['tag_ids'])) {
-            foreach ($attribute['tag_ids'] as $tagId) {
-                $this->AttributeTag->attachTagToAttribute($this->id, $attribute['event_id'], $tagId);
-            }
-        }
         // Let's store all the uuid -> ID lookups so we can extract the IDs after a SaveMany() easily
         $this->updateLookupTable[$attribute['uuid']] = $attribute['id'];
         if (!$this->fast_update) {
@@ -1027,6 +1021,11 @@ class MispAttribute extends AppModel
 
         if (!empty($attribute['object_id']) && empty($attribute['object_relation'])) {
             $this->validationErrors['object_relation'] = ['Object attribute sent, but no object_relation set.'];
+            return false;
+        }
+
+        if (!empty($attribute['_encryptionFailed'])) {
+            $this->validationErrors['data'] = ['Could not create the encrypted malware sample.'];
             return false;
         }
 
@@ -3348,8 +3347,12 @@ class MispAttribute extends AppModel
         }
 
         $result = $this->handleMaliciousRaw($attribute['value'], $content, array('md5'));
-        $attribute['data_raw'] = $result['data_raw'];
         unset($attribute['data']);
+        if (!$result['success']) {
+            $attribute['_encryptionFailed'] = true;
+            return $attribute;
+        }
+        $attribute['data_raw'] = $result['data_raw'];
         $attribute['value'] = $attribute['value'] . '|' . $result['md5'];
         return $attribute;
     }
@@ -3490,6 +3493,9 @@ class MispAttribute extends AppModel
             'comment' => !empty($attribute_settings['comment']) ? $attribute_settings['comment'] : ''
         );
         $result = $this->handleMaliciousRaw($filename, $tmpfile->read(), $hashes);
+        if (!$result['success']) {
+            return false;
+        }
         foreach ($attributes as $k => $v) {
             $attribute = array(
                 'distribution' => 5,
@@ -3593,8 +3599,11 @@ class MispAttribute extends AppModel
         if (!empty($attribute['SharingGroup'])) {
             $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
         } elseif (!empty($attribute['sharing_group_id'])) {
-            if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+            $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+            if ($sharingGroupId === false) {
                 unset($attribute['sharing_group_id']);
+            } else {
+                $attribute['sharing_group_id'] = $sharingGroupId;
             }
         }
         // if breakOnDuplicate=false, try to find the existing attribute by value and set the id and uuid
@@ -3613,18 +3622,29 @@ class MispAttribute extends AppModel
         if (!$savedAttribute) {
             $this->logDropped($user, $attribute);
         } else {
-            if (!empty($attribute['AttributeTag'])) {
+            if (!empty($attribute['AttributeTag']) && is_array($attribute['AttributeTag'])) {
                 $toSave = [];
                 foreach ($attribute['AttributeTag'] as $at) {
+                    $tagId = isset($at['tag_id']) ? $this->AttributeTag->tagIdFromInput($at['tag_id']) : false;
+                    if ($tagId === false) {
+                        continue;
+                    }
                     unset($at['id'], $at[$this->AttributeTag->alias]);
+                    $at['tag_id'] = $tagId;
                     $at['attribute_id'] = $this->id;
                     $at['event_id'] = $eventId;
                     $toSave[] = $at;
                 }
-                if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
-                    $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
-                } else if (!empty($this->AttributeTag->validationErrors)) {
-                    $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                $attachable = $this->AttributeTag->Tag->attachableTagIdsForUser($user, array_column($toSave, 'tag_id'));
+                $toSave = array_values(array_filter($toSave, function ($at) use ($attachable) {
+                    return isset($attachable[$at['tag_id']]);
+                }));
+                if (!empty($toSave)) {
+                    if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
+                        $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
+                    } else if (!empty($this->AttributeTag->validationErrors)) {
+                        $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                    }
                 }
             }
             if (isset($attribute['Tag'])) {
@@ -3730,8 +3750,11 @@ class MispAttribute extends AppModel
             if (!empty($attribute['SharingGroup'])) {
                 $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
             } elseif (!empty($attribute['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+                $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+                if ($sharingGroupId === false) {
                     unset($attribute['sharing_group_id']);
+                } else {
+                    $attribute['sharing_group_id'] = $sharingGroupId;
                 }
             }
             if (empty($attribute['sharing_group_id'])) {

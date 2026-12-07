@@ -494,16 +494,21 @@ class Server extends AppModel
         $existingEvent = $eventModel->find('first', [
             'conditions' => ['Event.uuid' => $event['Event']['uuid']],
             'recursive' => -1,
-            'fields' => ['id', 'locked', 'protected'],
+            'fields' => ['id', 'uuid', 'locked', 'protected'],
             'contain' => ['CryptographicKey']
         ]);
         $passAlong = $server['Server']['id'];
+        $peer = sprintf(
+            'server #%s (%s)',
+            $server['Server']['id'],
+            $server['Server']['name'] ?? ''
+        );
         if (!$existingEvent) {
             // add data for newly imported events
             // An internal link needs no signature
             $fingerprint = true;
             if (!$server['Server']['internal'] && isset($event['Event']['protected']) && $event['Event']['protected']) {
-                $fingerprint = $eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $event, $response->getHeader('x-pgp-signature-v2'));
+                $fingerprint = $eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $event, $response->getHeader('x-pgp-signature-v2'), $peer);
                 if (!$fingerprint) {
                     $fails[$eventId] = __('Event failed the validation checks. The remote instance claims that the event can be signed with a valid key which is sus.');
                     return false;
@@ -526,7 +531,7 @@ class Server extends AppModel
                 $fails[$eventId] = __('Blocked an edit to an event that was created locally. This can happen if a synchronised event that was created on this instance was modified by an administrator on the remote side.');
             } else {
                 if (!$server['Server']['internal'] && $existingEvent['Event']['protected']) {
-                    if (!$eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $existingEvent, $response->getHeader('x-pgp-signature-v2'))) {
+                    if (!$eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $existingEvent, $response->getHeader('x-pgp-signature-v2'), $peer)) {
                         $fails[$eventId] = __('Event failed the validation checks. The remote instance claims that the event can be signed with a valid key which is sus.');
                         return false;
                     }
@@ -1928,12 +1933,6 @@ class Server extends AppModel
         return $languages;
     }
 
-    public function loadAvailableThemes()
-    {
-        $this->UserSetting = ClassRegistry::init('UserSetting');
-        return array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
-    }
-
     public function loadAvailableBootstrapThemes()
     {
         App::uses('MispTheme', 'Lib/MispTheme');
@@ -2053,15 +2052,6 @@ class Server extends AppModel
         };
     }
 
-    public function testTheme($value)
-    {
-        $themes = $this->loadAvailableThemes();
-        if (!isset($themes[$value])) {
-            return __('Invalid theme.');
-        }
-        return true;
-    }
-
     public function testBootstrapTheme($value)
     {
         if ($value === '' || $value === null) {
@@ -2104,7 +2094,7 @@ class Server extends AppModel
     public function testForSessionDefaults($value)
     {
         if (empty($value) || !in_array($value, array('php', 'database', 'cake', 'cache'))) {
-            return 'Please choose a valid session handler. Recommended values: php or database. Alternate options are cake (cakephp file based sessions) and cache.';
+            return 'Please choose a valid session handler. Recommended value: php. Alternate options are cake (cakephp file based sessions) and cache.';
         } else {
             return true;
         }
@@ -2215,6 +2205,18 @@ class Server extends AppModel
             return 'That profile belongs to a user or an organisation.'
                 . ' Only a profile MISP ships or one a site admin shared can'
                 . ' be put in force for the whole instance.';
+        }
+        return true;
+    }
+
+    public function testClientIpHeader($value)
+    {
+        $result = $this->testForEmpty($value);
+        if ($result !== true || trim($value) === 'REMOTE_ADDR') {
+            return $result;
+        }
+        if (empty(ClientIpTool::parseList(Configure::read('MISP.trusted_proxies')))) {
+            return __('MISP.trusted_proxies is empty, so a client that reaches MISP without passing through a proxy that appends to this header chooses the address used for API key IP restrictions, brute-force protection and logs. List your reverse proxies in MISP.trusted_proxies.');
         }
         return true;
     }
@@ -2346,7 +2348,12 @@ class Server extends AppModel
     {
         $check = array_values($check);
         $check = $check[0];
-        return $this->testURL($check);
+        $result = $this->testURL($check);
+        if ($result !== true) {
+            return $result;
+        }
+        App::uses('SyncTool', 'Tools');
+        return SyncTool::syncUrlError($check) ?? true;
     }
 
     public function testBaseURL($value)
@@ -3437,7 +3444,10 @@ class Server extends AppModel
         if (isset($server[0])) {
             $server = $server[0];
         }
-        if ($server['url'] == Configure::read('MISP.baseurl')) {
+        if (empty($server['url']) || !is_string($server['url'])) {
+            return false;
+        }
+        if (self::isLocalInstanceUrl($server['url'])) {
             return 0;
         }
         $existingServer = $this->find('first', array(
@@ -3450,6 +3460,32 @@ class Server extends AppModel
             return false;
         }
         return $existingServer[$this->alias]['id'];
+    }
+
+    /**
+     * Whether a sharing group's server URL names this instance: MISP.baseurl,
+     * or MISP.external_baseurl, which other instances know it by. Case and
+     * trailing slashes are ignored.
+     *
+     * @param mixed $url
+     * @return bool
+     */
+    public static function isLocalInstanceUrl($url)
+    {
+        $url = is_string($url) ? rtrim($url, '/') : '';
+        if ($url === '') {
+            return false;
+        }
+        foreach (['MISP.baseurl', 'MISP.external_baseurl'] as $setting) {
+            $instanceUrl = Configure::read($setting);
+            if (
+                is_string($instanceUrl) &&
+                strcasecmp($url, rtrim($instanceUrl, '/')) === 0
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -5417,27 +5453,6 @@ class Server extends AppModel
                     },
                     'afterHook' => 'cleanCacheFiles'
                 ),
-                'enable_themes' => array(
-                    'level' => 0,
-                    'description' => __('Let users choose a theme other than Overmind, and MISP.default_theme set one for the instance. The classic interface (Default) is only reachable this way, and is deprecated. Overmind is always available, whatever this setting says.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true,
-                    'cli_only' => 1
-                ),
-                'default_theme' => array(
-                    'level' => 2,
-                    'description' => __('The theme pages render with for users who have not chosen one. Only applies when MISP.enable_themes is on; Overmind otherwise, or when unset. Default, the classic interface, is deprecated and will be removed in a future release.'),
-                    'value' => 'Overmind',
-                    'test' => 'testTheme',
-                    'type' => 'string',
-                    'optionsSource' => function () {
-                        return $this->loadAvailableThemes();
-                    },
-                    'null' => true,
-                    'cli_only' => 1
-                ),
                 'default_bootstrap_theme' => array(
                     'level' => 2,
                     'description' => __('The Bootstrap theme pages render with under the Overmind UI, for users who have not chosen one themselves.'),
@@ -5526,14 +5541,6 @@ class Server extends AppModel
                     'description' => __('If an instance has an extremely high number of sightings, including the sightings in the search algorithms can bring an instance to a grinding halt. Enable this setting to temporarily disable the search until the issue is remedied. This setting will also disable sightings from being attached via /events/view API calls.'),
                     'value' => false,
                     'test' => 'testBoolFalse',
-                    'type' => 'boolean',
-                    'null' => true
-                ],
-                'disable_event_locks' => [
-                    'level' => 1,
-                    'description' => __('Disable the event locks that are executed periodically when a user browses an event view. It can be useful to leave event locks enabled to warn users that someone else is editing the same event, but generally it\'s extremely verbose and can cause issues in certain setups, so it\'s recommended to disable this.'),
-                    'value' => false,
-                    'test' => 'testBoolTrue',
                     'type' => 'boolean',
                     'null' => true
                 ],
@@ -5984,14 +5991,6 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ),
-                'full_tags_on_event_index' => array(
-                    'level' => 2,
-                    'description' => __('Show the full tag names on the event index.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                    'options' => array(0 => 'Minimal tags', 1 => 'Full tags', 2 => 'Shortened tags'),
-                ),
                 'disable_taxonomy_consistency_checks' => array(
                     'level' => 0,
                     'description' => __('*WARNING* This will disable taxonomy tags conflict checks when browsing attributes and objects, does not impact checks when adding tags. It can dramatically increase the performance when loading events with lots of tagged attributes or objects.'),
@@ -6149,7 +6148,7 @@ class Server extends AppModel
                     'level' => 1,
                     'description' => __('Customize which header field contains the client\'s IP address. This is generally used when you have a reverse proxy in front of your MISP instance, and applies to every use of the client IP: auth key IP restrictions, brute-force protection and logs. Prepend the variable with "HTTP_", for example "HTTP_X_FORWARDED_FOR". MISP uses the right-most address that does not belong to a trusted proxy, so set MISP.trusted_proxies as well.'),
                     'value' => 'REMOTE_ADDR',
-                    'test' => 'testForEmpty',
+                    'test' => 'testClientIpHeader',
                     'type' => 'string',
                     'null' => true,
                 ),
@@ -6320,14 +6319,6 @@ class Server extends AppModel
                 'enableEventReportImageParsingRule' => array(
                     'level' => 1,
                     'description' => __('When enabled, Image parsing rule will be enabled and picture will be displayed in the rendered markdown. Even though the Content Security Policy directive might block pictures from outside, be carefull with that setting.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true
-                ),
-                'collapse_attribute_in_object' => array(
-                    'level' => 1,
-                    'description' => __('When enabled, all Attributes contained inside an object will be automatically collapsed when viewing an Event.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',
@@ -7107,7 +7098,7 @@ class Server extends AppModel
                 ),
                 'email_otp_enabled' => array(
                     'level' => 2,
-                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. Warning: You cannot use it in combination with external authentication plugins.'),
+                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. It also applies to logins through authentication plugins and to browser sessions opened by CustomAuth or the Apache login; API requests are not affected.'),
                     'value' => false,
                     'test' => 'testBool',
                     'beforeHook' => 'email_otpBeforeHook',
@@ -7286,6 +7277,14 @@ class Server extends AppModel
                     'type' => 'boolean',
                     'null' => true
                 ),
+                'protected_event_require_exact_signature' => array(
+                    'level' => 1,
+                    'description' => __('Accept protected events (sync, feeds, signed uploads) only with a signature over their exact bytes. The older signature leaves whitespace inside values unsigned, so whoever relays an event can change it there; it stays accepted by default, and each use is logged as a notice in debug.log. Enable this once every instance you receive protected events from runs a MISP version that has this setting and every feed with protected events serves <uuid>.v2.asc signature files: protected events signed the older way are refused from then on.'),
+                    'value' => false,
+                    'test' => 'testBool',
+                    'type' => 'boolean',
+                    'null' => true
+                ),
                 'user_monitoring_enabled' => array(
                     'level' => 1,
                     'description' => __('Enables the functionality to monitor users - thereby enabling all logging functionalities for a single user. This functionality is intrusive and potentially heavy on the system - use it with care.'),
@@ -7416,11 +7415,18 @@ class Server extends AppModel
                 ),
                 'defaults' => array(
                     'level' => 0,
-                    'description' => __('The session type used by MISP. The default setting is php, which will use the session settings configured in php.ini for the session data (supported options: php, database). The recommended option is php and setting your PHP up to use redis sessions via your php.ini. Just add \'session.save_handler = redis\' and "session.save_path = \'tcp://localhost:6379\'" (replace the latter with your redis connection) to '),
+                    'description' => __('The session type used by MISP. The default setting is php, which will use the session settings configured in php.ini for the session data (supported options: php, cake, cache). The recommended option is php and setting your PHP up to use redis sessions via your php.ini. Just add \'session.save_handler = redis\' and "session.save_path = \'tcp://localhost:6379\'" (replace the latter with your redis connection) to '),
                     'value' => '',
                     'test' => 'testForSessionDefaults',
                     'type' => 'string',
-                    'options' => array('php' => 'php', 'database' => 'database', 'cake' => 'cake', 'cache' => 'cache'),
+                    'optionsSource' => function () {
+                        $options = ['php' => 'php', 'cake' => 'cake', 'cache' => 'cache'];
+                        // No longer offered, but instances already on it keep it
+                        if (Configure::read('Session.defaults') === 'database') {
+                            $options['database'] = 'database';
+                        }
+                        return $options;
+                    },
                 ),
                 'timeout' => array(
                     'level' => 0,

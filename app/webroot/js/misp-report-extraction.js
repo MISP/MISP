@@ -1,7 +1,6 @@
 /**
- * misp-report-extraction.js — manual entity extraction for the Overmind
- * report editor (Edit Content tab), the counterpart of the stock theme's
- * "Extract entities > Manual extraction".
+ * misp-report-extraction.js — manual entity extraction for the report
+ * editor (Edit Content tab).
  *
  * /eventReports/extractFromReport/<id> lists what the saved report holds:
  *   - values the freetext tool recognises (new attributes),

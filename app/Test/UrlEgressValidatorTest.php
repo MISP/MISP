@@ -208,6 +208,57 @@ class UrlEgressValidatorTest extends TestCase
         }
     }
 
+    public function testTargetsServiceOnLoopbackCatchesEveryLocalSpelling(): void
+    {
+        foreach (['http://127.0.0.1:6666/query', 'http://127.0.0.2:6666/', 'http://[::1]:6666/',
+                  'http://[::ffff:127.0.0.1]:6666/', 'http://0.0.0.0:6666/', 'http://localhost:6666/'] as $url) {
+            $target = UrlEgressValidator::validate($url, UrlEgressValidator::POLICY_RESOLVE_ONLY);
+            $this->assertTrue(UrlEgressValidator::targetsService($target, 'http://127.0.0.1', 6666), $url);
+        }
+    }
+
+    public function testTargetsServiceOnLoopbackCatchesThisHostsOwnAddresses(): void
+    {
+        $own = null;
+        foreach (net_get_interfaces() ?: [] as $interface) {
+            foreach ($interface['unicast'] ?? [] as $unicast) {
+                $address = $unicast['address'] ?? '';
+                if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && strpos($address, '127.') !== 0) {
+                    $own = $own ?? $address;
+                }
+            }
+        }
+        if ($own === null) {
+            $this->markTestSkipped('No non-loopback IPv4 address on this host.');
+        }
+        $target = UrlEgressValidator::validate("http://$own:6666/", UrlEgressValidator::POLICY_RESOLVE_ONLY);
+        $this->assertTrue(UrlEgressValidator::targetsService($target, 'http://127.0.0.1', 6666));
+    }
+
+    public function testTargetsServiceLeavesOtherPortsAndHostsAlone(): void
+    {
+        foreach (['http://127.0.0.1:6667/', 'http://127.0.0.1/', 'http://198.51.100.7:6666/'] as $url) {
+            $target = UrlEgressValidator::validate($url, UrlEgressValidator::POLICY_RESOLVE_ONLY);
+            $this->assertFalse(UrlEgressValidator::targetsService($target, 'http://127.0.0.1', 6666), $url);
+        }
+        $target = UrlEgressValidator::validate('http://127.0.0.1:6666/', UrlEgressValidator::POLICY_RESOLVE_ONLY);
+        $this->assertFalse(UrlEgressValidator::targetsService($target, 'http://198.51.100.3', 6666),
+            'a service on another host is not reached through loopback');
+    }
+
+    public function testTargetsServiceOnAnotherHostMatchesItsAddressOrName(): void
+    {
+        $target = UrlEgressValidator::validate('http://198.51.100.3:6666/query', UrlEgressValidator::POLICY_RESOLVE_ONLY);
+        $this->assertTrue(UrlEgressValidator::targetsService($target, 'http://198.51.100.3', 6666));
+        $this->assertFalse(UrlEgressValidator::targetsService($target, 'http://198.51.100.4', 6666));
+
+        $named = ['scheme' => 'http', 'host' => 'MISP-Modules.', 'port' => 6666, 'ip' => '198.51.100.9', 'ips' => ['198.51.100.9'], 'pin' => true];
+        $this->assertTrue(UrlEgressValidator::targetsService($named, 'http://misp-modules', 6666), 'same name');
+        $other = ['scheme' => 'https', 'host' => 'alias.example.invalid', 'port' => null, 'ip' => '198.51.100.3', 'ips' => ['198.51.100.3'], 'pin' => true];
+        $this->assertTrue(UrlEgressValidator::targetsService($other, 'https://198.51.100.3', 443), 'another name for the same address, default port');
+        $this->assertFalse(UrlEgressValidator::targetsService($other, 'https://198.51.100.3', 6666));
+    }
+
     private function assertRefused($url, $policy, $why): void
     {
         try {

@@ -1,127 +1,308 @@
 <?php
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', [
+$title = __('Imported pictures');
+$unreferencedCount = count(array_filter($data, function (array $entry) {
+    return empty($entry['is_referenced']);
+}));
+
+$this->set('headerTitle', $title);
+$this->set('headerDescription', __('Pictures imported into event reports and stored on this instance. A picture no report references any more can be deleted.'));
+$this->set('headerBreadcrumb', [
+    ['label' => __('Event Reports'), 'url' => ['controller' => 'eventReports', 'action' => 'index']],
+    $title,
+]);
+$this->set('headerCount', count($data));
+
+$headerActions = [];
+if ($isSiteAdmin) {
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Purge unreferenced pictures'),
+        'icon' => 'trash',
+        'class' => 'btn btn-outline-danger',
+        'onClick' => 'mipPurgeUnreferenced',
+    ];
+}
+$this->set('headerActions', $headerActions);
+
+$pictureUrl = function (array $entry) use ($baseurl) {
+    return $baseurl . '/eventReports/viewPicture/' . rawurlencode($entry['filename']);
+};
+
+$fields = [
+    [
+        'name' => __('Picture'),
+        'data_path' => 'filename',
+        'element' => 'custom',
+        'class' => 'mip-col-thumb',
+        'function' => function (array $entry) use ($pictureUrl) {
+            $url = $pictureUrl($entry);
+            return sprintf(
+                '<a href="%s" target="_blank" rel="noopener" class="mip-thumb d-inline-block lh-1 rounded focus-ring" title="%s">'
+                    . '<img src="%s" alt="%s" class="img-thumbnail object-fit-contain" loading="lazy"></a>',
+                h($url),
+                h(__('Open the full picture')),
+                h($url),
+                h($entry['filename'])
+            );
+        },
+    ],
+    [
+        'name' => __('Filename'),
+        'data_path' => 'filename',
+        'element' => 'custom',
+        'function' => function (array $entry) {
+            return '<span class="font-monospace text-break">' . h($entry['filename']) . '</span>';
+        },
+    ],
+    [
+        'name' => __('Alias'),
+        'data_path' => 'alias',
+        'element' => 'custom',
+        'class' => 'mip-col-alias',
+        'function' => function (array $entry) {
+            return sprintf(
+                '<form class="mip-alias input-group input-group-sm flex-nowrap" data-filename="%s" novalidate>'
+                    . '<input type="text" class="form-control" value="%s" placeholder="%s" aria-label="%s">'
+                    . '<button type="submit" class="btn btn-outline-primary"><i class="fas fa-floppy-disk me-1"></i>%s</button>'
+                    . '</form>',
+                h($entry['filename']),
+                h($entry['alias']),
+                h(__('No alias')),
+                h(__('Alias of %s', $entry['filename'])),
+                h(__('Save'))
+            );
+        },
+    ],
+    [
+        'name' => __('Referenced'),
+        'data_path' => 'is_referenced',
+        'element' => 'custom',
+        'class' => 'text-nowrap',
+        'function' => function (array $entry) {
+            if (!empty($entry['is_referenced'])) {
+                return '<span class="badge text-bg-success"><i class="fas fa-link me-1"></i>'
+                    . h(__('Referenced')) . '</span>';
+            }
+            return '<span class="badge text-bg-secondary"><i class="fas fa-link-slash me-1"></i>'
+                . h(__('Unreferenced')) . '</span>';
+        },
+    ],
+    [
+        'name' => __('References'),
+        'data_path' => 'reference_count',
+        'element' => 'count',
+        'class' => 'text-nowrap',
+    ],
+];
+if ($isSiteAdmin) {
+    $fields[] = [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'filename',
+        'actions' => [
+            [
+                'type' => 'js',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'class' => 'text-danger',
+                'onclick' => 'mipConfirmDelete(this)',
+            ],
+        ],
+    ];
+}
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'item_url' => '/eventReports',
+    'scaffold_data' => [
+        'containerId' => 'importedPictures',
         'data' => [
             'data' => $data,
+            'card_view' => false,
             'skip_pagination' => true,
-            'top_bar' => [
-                'pull' => 'right',
-                'children' => [
-                    [
-                        'type' => 'simple',
-                        'children' => [
-                            'data' => [
-                                'type' => 'simple',
-                                'fa-icon' => 'trash',
-                                'text' => __('Purge all Non referenced pictures'),
-                                'class' => 'btn btn-primary',
-                                'onClick' => "purgeUnusedPictures",
-                                'requirement' => $me['Role']['perm_site_admin']
-                            ]
-                        ]
-                    ],
-                ],
-            ],
-            'title' => __('Manage Imported Picture on Instance'),
             'primary_id_path' => 'filename',
-            'fields' => [
-                [
-                    'name' => __('Filename'),
-                    'data_path' => 'filename',
-                ],
-                [
-                    'name' => __('Picture Alias'),
-                    'element' => 'custom',
-                    'data_path' => 'alias',
-                    'function' => function($entry) use ($baseurl) {
-                        return sprintf('<input id="alias_input" value="%s" class="span3" type="text" style="margin-bottom: 0;" /><button class="btn btn-sm" data-filename="%s" onclick="saveAlias(this)">Save</button>', h($entry['alias']), h($entry['filename']));
-                    },
-                ],
-                [
-                    'name' => __('Image'),
-                    'element' => 'custom',
-                    'function' => function($entry) use ($baseurl) {
-                        return sprintf('<img src="%s/eventReports/viewPicture/%s" class="screenshot useCursorPointer" style="display:block; max-width: 250px; max-height:250px;" width=250 height=250>', $baseurl, h($entry['filename']));
-                    },
-                ],
-                [
-                    'name' => __('Is Referenced'),
-                    'data_path' => 'is_referenced',
-                    'sort' => 'is_referenced',
-                    'element' => 'boolean',
-                    'class' => 'short',
-                ],
-                [
-                    'name' => __('Reference Count'),
-                    'data_path' => 'reference_count',
-                ],
-            ],
-            'actions' => [
-                [
-                    'title' => __('Delete'),
-                    'icon' => 'trash',
-                    'url' => $baseurl . '/event_reports/deletePicture',
-                    'url_params_data_paths' => array(
-                        'filename'
-                    ),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Are you sure you want to delete this picture?'),
-                    'requirements' => $me['Role']['perm_site_admin'],
-                ],
-            ]
-        ]
-    ]);
-    echo '</div>';
-    if (empty($ajax)) {
-        echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'eventReports', 'menuItem' => 'managed_imported_pictures'));
-    }
+            'empty_message' => __('No picture has been imported into an event report on this instance.'),
+            'fields' => $fields,
+        ],
+    ],
+]);
 ?>
 
+<?php if ($isSiteAdmin): ?>
+<div class="d-none" aria-hidden="true">
+    <?php foreach ($data as $entry): ?>
+        <?= $this->Form->postLink(
+            '',
+            $baseurl . '/eventReports/deletePicture/' . rawurlencode($entry['filename']),
+            [
+                'data-mip-delete' => $entry['filename'],
+                'data-mip-references' => (int)$entry['reference_count'],
+                'tabindex' => '-1',
+            ]
+        ) ?>
+    <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
+<style>
+    #importedPictures_content .mip-thumb img {
+        width: 8rem;
+        height: 6rem;
+        background: var(--bs-tertiary-bg);
+    }
+
+    #importedPictures_content td.mip-col-thumb {
+        width: 9rem;
+    }
+
+    #importedPictures_content td.mip-col-alias {
+        min-width: 16rem;
+    }
+
+    #importedPictures_content .table-scroll {
+        height: auto;
+    }
+</style>
+
 <script>
-    function purgeUnusedPictures(on, cache) {
-        // POST with the page's CSRF token in the header - the action has no
-        // rendered form, so it rides the _csrfTokenHeaderOnly() idiom.
-        $.ajax({
-            url: baseurl + "/eventReports/purgeUnusedPictures",
-            type: "post",
-            headers: {'X-CSRF-Token': (window.csrfToken || '')},
-            success: function() {
-                showMessage('success', '<?= __('Purged unused images') ?>')
-                window.location.reload()
-            },
-            error: xhrFailCallback
+(function () {
+    var UNREFERENCED = <?= (int)$unreferencedCount ?>;
+    var MSG = <?= json_encode([
+        'cancel' => __('Cancel'),
+        'deleteTitle' => __('Are you sure you want to delete this picture?'),
+        'deleteReferenced' => __('It is still referenced by %s report(s), which will show a broken picture.'),
+        'delete' => __('Delete'),
+        'purgeTitle' => __('Purge unreferenced pictures?'),
+        'purgeBody' => __('%s picture(s) that no event report references will be deleted from this instance.'),
+        'purge' => __('Purge'),
+        'purgeNothing' => __('Every picture is referenced by at least one report: there is nothing to purge.'),
+        'purgeDone' => __('Purged unused images'),
+        'purgeFail' => __('The unreferenced pictures could not be purged.'),
+        'aliasDone' => __('Alias set'),
+        'aliasFail' => __('Error setting alias'),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    function posterFor(filename) {
+        return Array.prototype.find.call(
+            document.querySelectorAll('[data-mip-delete]'),
+            function (el) { return el.dataset.mipDelete === filename; }
+        ) || null;
+    }
+
+    window.mipConfirmDelete = function (trigger) {
+        var row = trigger.closest('tr[data-primary-id]');
+        var poster = row ? posterFor(row.dataset.primaryId) : null;
+        if (!poster) { return; }
+        var references = parseInt(poster.dataset.mipReferences, 10) || 0;
+        showConfirmModal({
+            title: MSG.deleteTitle,
+            body: '<p class="font-monospace text-break mb-0">' + escapeHtml(row.dataset.primaryId) + '</p>'
+                + (references > 0
+                    ? '<p class="text-danger small mt-2 mb-0">'
+                        + escapeHtml(MSG.deleteReferenced.replace('%s', references)) + '</p>'
+                    : ''),
+            confirmLabel: MSG.delete,
+            confirmClass: 'btn-danger',
+            cancelLabel: MSG.cancel,
+            onConfirm: function () { poster.click(); }
         });
-    }
+    };
 
-    function saveAlias(clicked) {
-        const filename = $(clicked).data('filename')
-        const newAlias = $(clicked).parent().find('#alias_input').val()
-        var url = baseurl + "/eventReports/setFileAlias"
-        fetchFormDataAjax(url, function(formHTML) {
-            $('body').append($('<div id="temp" style="display: none"/>').html(formHTML))
-            var $tmpForm = $('#temp form')
-            var formUrl = $tmpForm.attr('action')
-            $tmpForm.find('#EventReportFilename').val(filename)
-            $tmpForm.find('#EventReportAlias').val(newAlias)
-
-            $.ajax({
-                data: $tmpForm.serialize(),
-                success:function(saveResult) {
-                    showMessage('success', 'Alias set');
-                },
-                error: function(jqXHR, textStatus, errorThrown) {
-                    if (jqXHR.responseJSON) {
-                        showMessage('fail', jqXHR.responseJSON.errors);
-                    } else {
-                        showMessage('fail', 'Error setting alias: ' + errorThrown);
+    window.mipPurgeUnreferenced = function () {
+        if (UNREFERENCED === 0) {
+            showToast(MSG.purgeNothing, 'info');
+            return;
+        }
+        showConfirmModal({
+            title: MSG.purgeTitle,
+            body: '<p class="mb-0">' + escapeHtml(MSG.purgeBody.replace('%s', UNREFERENCED)) + '</p>',
+            confirmLabel: MSG.purge,
+            confirmClass: 'btn-danger',
+            cancelLabel: MSG.cancel,
+            onConfirm: function () {
+                // No rendered form behind this action: it takes the CSRF token as a header.
+                fetch(baseurl + '/eventReports/purgeUnusedPictures', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-Token': getCsrfToken()
                     }
-                },
-                complete:function() {
-                    $('#temp').remove();
-                },
-                type:"post",
-                url: formUrl
-            })
+                })
+                    .then(function (r) {
+                        return r.json().catch(function () { return {}; })
+                            .then(function (data) { return { ok: r.ok, data: data }; });
+                    })
+                    .then(function (res) {
+                        if (!res.ok || !res.data.saved) {
+                            showToast(res.data.errors || res.data.message || MSG.purgeFail, 'danger');
+                            return;
+                        }
+                        showToastAfterReload(MSG.purgeDone, 'success');
+                        window.location.reload();
+                    })
+                    .catch(function () { showToast(MSG.purgeFail, 'danger'); });
+            }
+        });
+    };
+
+    // setFileAlias only takes the form it renders, so fetch it for its tokens.
+    function saveAlias(form) {
+        var button = form.querySelector('[type="submit"]');
+        var alias = form.querySelector('input').value;
+        button.disabled = true;
+        fetch(baseurl + '/eventReports/setFileAlias', {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
+            .then(function (r) {
+                if (!r.ok) { throw new Error(r.statusText); }
+                return r.text();
+            })
+            .then(function (html) {
+                var aliasForm = new DOMParser().parseFromString(html, 'text/html').querySelector('form');
+                if (!aliasForm) { throw new Error(MSG.aliasFail); }
+                var params = new URLSearchParams();
+                aliasForm.querySelectorAll('input[name], select[name], textarea[name]').forEach(function (el) {
+                    if (el.type === 'submit' || el.type === 'button'
+                        || ((el.type === 'checkbox' || el.type === 'radio') && !el.checked)) {
+                        return;
+                    }
+                    var value = el.value;
+                    if (el.name === 'data[EventReport][filename]') { value = form.dataset.filename; }
+                    if (el.name === 'data[EventReport][alias]') { value = alias; }
+                    params.append(el.name, value);
+                });
+                return fetch(aliasForm.getAttribute('action'), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    // No JSON Accept: the action renders its form before answering.
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: params.toString()
+                });
+            })
+            .then(function (r) {
+                return r.json().catch(function () { return {}; })
+                    .then(function (data) { return { ok: r.ok, data: data }; });
+            })
+            .then(function (res) {
+                if (!res.ok || !res.data.saved) {
+                    showToast(res.data.errors || res.data.message || MSG.aliasFail, 'danger');
+                    return;
+                }
+                showToast(MSG.aliasDone, 'success');
+            })
+            .catch(function (e) { showToast(MSG.aliasFail + ': ' + e.message, 'danger'); })
+            .finally(function () { button.disabled = false; });
     }
+
+    document.addEventListener('submit', function (e) {
+        var form = e.target.closest && e.target.closest('form.mip-alias');
+        if (!form) { return; }
+        e.preventDefault();
+        saveAlias(form);
+    });
+}());
 </script>

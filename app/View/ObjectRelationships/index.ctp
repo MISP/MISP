@@ -1,124 +1,162 @@
 <?php
-    $fields = [
-        [
-            'name' => __('ID'),
-            'sort' => 'id',
-            'data_path' => 'id',
-        ],
-        [
-            'name' => __('Name'),
-            'sort' => 'name',
-            'data_path' => 'name',
-            'element' => 'custom',
-            'function' => function (array $relationship) {
-                return sprintf('<div style="white-space: nowrap; font-size: 1.15em;"><code>%s</code></div>', 
-                    h($relationship['name']),
-                );
-            }
-        ],
-        [
-            'name' => __('Description'),
-            'sort' => 'description',
-            'data_path' => 'description',
-        ],
-        [
-            'name' => __('Format'),
-            'sort' => 'format',
-            'data_path' => 'format',
-            'element' => 'custom',
-            'function' => function (array $relationship) {
-                return implode(', ', array_map('h', $relationship['format']));
-            }
-        ],
-        [
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('');
 
-            'name' => __('Version'),
-            'sort' => 'version',
-            'data_path' => 'version',
-        ],
-        [
-            'name' => __('Highlighted'),
-            'element' => 'toggle',
-            'url' => $baseurl . '/object_relationships/toggleHighlighted',
-            'url_params_data_paths' => array(
-                'name'
-            ),
-            'sort' => 'highlighted',
-            'class' => 'short',
-            'data_path' => 'highlighted',
-            'disabled' => !$isSiteAdmin,
-        ],
-        [
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
 
-            'name' => __('Usage'),
-            'sort' => 'usage_all',
-            'data_path' => 'usage',
-            'element' => 'custom',
-            'function' => function (array $relationship) {
-                if (empty($relationship['usage'])) {
-                    $relationship['usage']['object_reference'] = 0;
-                    $relationship['usage']['tag_relationship'] = 0;
-                    $relationship['usage']['analyst_relationship'] = 0;
-                }
-                return sprintf(
-                '<div style="white-space: nowrap;">%s%s%s%s%s%s</div>',
-                    sprintf('<span class="%s" style="margin-right: 0.25em;" title="%s"></span>', $this->FontAwesome->getClass('project-diagram'), __('# of Object Reference using this relationship')),
-                    h($relationship['usage']['object_reference'] ?? 0),
-                    sprintf('<span class="%s" style="margin-right: 0.25em; margin-left: 0.5em;" title="%s"></span>', $this->FontAwesome->getClass('tag'), __('# of Tag Relationship using this relationship')),
-                    h($relationship['usage']['tag_relationship'] ?? 0),
-                    sprintf('<span class="%s" style="margin-right: 0.25em; margin-left: 0.5em;" title="%s"></span>', $this->FontAwesome->getClass('arrow-up'), __('# of Analyst Relationship using this relationship')),
-                    h($relationship['usage']['analyst_relationship'] ?? 0),
-                );
-            }
-        ],
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('object_relationships', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add Object Relationship'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/object_relationships/add'
     ];
+}
 
-    echo $this->element('genericElements/IndexTable/scaffold', [
-        'scaffold_data' => [
-            'data' => [
-                'data' => $data,
-                'top_bar' => [
-                    'pull' => 'right',
-                    'children' => [
-                        [
-                            'type' => 'simple',
-                            'children' => [
-                                [
-                                    'text' => __('Add'),
-                                    'fa-icon' => 'plus',
-                                    'url' => $baseurl . '/ObjectRelationships/add',
-                                    'requirement' => $isSiteAdmin,
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'id',
+        'highlight_path' => 'highlighted',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'id',
+        'data_path' => 'id',
+        'element' => 'id',
+        'url' => '#',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'name',
+        'data_path' => 'name, description',
+        'element' => 'name_description',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Version'),
+        'data_path' => 'version',
+        'element' => 'version',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Highlighted'),
+        'sort' => 'highlighted',
+        'data_path' => 'highlighted',
+        'element' => 'highlighted',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Formats'),
+        'data_path' => 'format',
+        'element' => 'format_list',
+        'card_section' => 'tag',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Usage'),
+        'sort' => 'usage_all',
+        'data_path' => 'usage',
+        'element' => 'relationship_usage',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'id',
+        'highlight_path' => 'highlighted',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/object_relationships/edit/%id%',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/object_relationships/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'divider',
+                'url' => '#',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'toggle',
+                'label_on' => __('Remove Highlight'),
+                'label_off' => __('Highlight'),
+                'icon_on' => 'fas fa-down-long text-accent',
+                'icon_off' => 'fas fa-highlighter text-accent',
+                'url' => '/object_relationships/%action%/%name%',
+                'url_params_data_paths' => ['name' => 'name'],
+                'state_path' => 'highlighted',
+                'action_on' => 'toggleHighlighted',
+                'action_off' => 'toggleHighlighted',
+                'requirement' => $isSiteAdmin
+            ]
+        ]
+    ]
+];
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'cards_per_row' => 4,
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => 'Search',
+                        'placeholder' => 'Search by relationship name',
+                        'name'        => 'name',
+                        'mode'        => 'quickFilter',
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => [
+                            [
+                                'type' => 'dropdown',
+                                'label' => __('Highlighted'),
+                                'name' => 'highlighted',
+                                'options' => [
+                                    '' => '',
+                                    '1' => __('Yes'),
+                                    '0' => __('No')
                                 ]
-                            ]
-                        ],
-                        [
-                            'type' => 'search',
-                            'button' => __('Filter'),
-                            'placeholder' => __('Enter value to search'),
-                            'data' => '',
-                            'searchKey' => 'quickFilter'
+                            ],
                         ]
                     ]
                 ],
-                'fields' => $fields,
-                'title' => empty($ajax) ? __('Object Relationship index') : false,
-                'actions' => [
-                    [
-                        'url' => $baseurl . '/ObjectRelationships/edit',
-                        'url_params_data_paths' => ['id'],
-                        'icon' => 'edit'
-                    ],
-                    [
-                        'onclick' => sprintf(
-                            'openGenericModal(\'%s/ObjectRelationships/delete/[onclick_params_data_path]\');',
-                            $baseurl
-                        ),
-                        'onclick_params_data_path' => 'id',
-                        'icon' => 'trash'
-                    ]
-                ]
-            ]
+                'delete' => '/deleteSelection',
+                'highlight' => 1,
+            ],
+            'fields' => $fields,
         ]
-    ]);
-
+    ],
+    'item_url' => '/object_relationships'
+]);
 ?>

@@ -1,4 +1,4 @@
-// correlation-graph.js without jquery
+// The correlation graph, without jQuery
 
 var pinNodes = true;
 

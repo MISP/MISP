@@ -1,49 +1,44 @@
 <?php
-if ($isSiteAdmin) {
-    echo $this->element('/genericElements/SideMenu/side_menu', ['menuList' => 'admin', 'menuItem' => 'eventBlocklistsAdd']);
-} else {
-    echo $this->element('/genericElements/SideMenu/side_menu', ['menuList' => 'event-collection', 'menuItem' => 'eventBlocklistsAdd']);
-}
+$isEdit = $this->request->params['action'] === 'edit';
+$entry = ($isEdit && !empty($blockEntry['EventBlocklist']))
+    ? $blockEntry['EventBlocklist']
+    : [];
 
-echo $this->element('genericElements/Form/genericForm', [
-    'data' => [
-        'title' => __('Add Event Blocklist Entries'),
-        'description' => __('Simply paste a list of all the event UUIDs that you wish to block from being entered.'),
-        'fields' => [
-            [
-                'field' => 'uuids',
-                'label' => __('UUIDs'),
-                'div' => 'input clear',
-                'class' => 'input-xxlarge',
-                'type' => 'textarea',
-                'placeholder' => __('Enter a single or a list of UUIDs'),
-            ],
-            [
-                'field' => 'event_orgc',
-                'label' => __('Creating organisation'),
-                'class' => 'input-xxlarge',
-                'placeholder' => __('(Optional) The organisation that the event is associated with')
-            ],
-            [
-                'field' => 'event_info',
-                'label' => __('Event info'),
-                'type' => 'textarea',
-                'div' => 'input clear',
-                'class' => 'input-xxlarge',
-                'placeholder' => __('(Optional) the event info of the event that you would like to block. It\'s best to leave this empty if you are adding a list of UUIDs.')
-            ],
-            [
-                'field' => 'comment',
-                'label' => __('Comment'),
-                'type' => 'textarea',
-                'div' => 'input clear',
-                'class' => 'input-xxlarge',
-                'placeholder' => __('(Optional) Any comments you would like to add regarding this (or these) entries.')
-            ],
+echo $this->element('genericElementsBS5/Modals/blocklist_form', [
+    'model' => 'EventBlocklist',
+    'isEdit' => $isEdit,
+    'eyebrow' => __('Event Blocklist'),
+    'title' => $isEdit ? __('Edit Blocked Event') : __('Block Events'),
+    'description' => __('An event with a blocklisted UUID is never created on this instance, synchronisation included.'),
+    'icon' => 'misp-icon misp-icon-event misp-simple',
+    'uuidLabel' => __('Event UUIDs'),
+    'uuidValue' => $entry['event_uuid'] ?? '',
+    'entryId' => $entry['id'] ?? null,
+    'fields' => [
+        [
+            'field' => 'event_orgc',
+            'label' => __('Creating organisation'),
+            'placeholder' => __('The organisation the event comes from'),
+            'value' => $entry['event_orgc'] ?? '',
         ],
-        'submit' => [
-            'action' => $this->request->params['action'],
-            'ajaxSubmit' => 'submitGenericFormInPlace();'
-        ]
-    ]
+        [
+            'field' => 'event_info',
+            'label' => __('Event info'),
+            'type' => 'textarea',
+            'rows' => 2,
+            'placeholder' => __('What the blocked event was about'),
+            'value' => $entry['event_info'] ?? '',
+            'hint' => $isEdit
+                ? ''
+                : __('Best left empty when blocking a list of UUIDs — it is stored on every entry.'),
+        ],
+        [
+            'field' => 'comment',
+            'label' => __('Comment'),
+            'type' => 'textarea',
+            'rows' => 2,
+            'placeholder' => __('Why these events are blocked'),
+            'value' => $entry['comment'] ?? '',
+        ],
+    ],
 ]);

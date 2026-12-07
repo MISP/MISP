@@ -5,6 +5,9 @@ App::uses('Sanitize', 'Utility');
 
 class Bruteforce extends AppModel
 {
+    /** users.email and bruteforces.username */
+    const USERNAME_MAX_LENGTH = 255;
+
     /**
      * The one form an address is stored and matched under: MariaDB's LOWER()
      * and PHP's strtolower() disagree beyond ASCII.
@@ -12,6 +15,18 @@ class Bruteforce extends AppModel
     public function usernameKey($username)
     {
         return mb_strtolower(trim($username));
+    }
+
+    /**
+     * Whether a failed login with this name may be stored and logged. Whitespace counts:
+     * the stored key is trimmed, the log title is not.
+     *
+     * @param mixed $username
+     * @return bool
+     */
+    public function acceptsUsername($username)
+    {
+        return is_string($username) && mb_strlen($username, 'UTF-8') <= self::USERNAME_MAX_LENGTH;
     }
 
     public function insert($username)
@@ -30,7 +45,7 @@ class Bruteforce extends AppModel
         $this->save($bruteforceEntry);
         $title = 'Failed login attempt using username ' . $username . ' from IP: ' . $ip . '.';
         $this->UserLoginProfile = ClassRegistry::init('UserLoginProfile');
-        $change = $this->UserLoginProfile->_getUserProfile();
+        $change = $this->UserLoginProfile->profileForLog();
         if ($this->isBlocklisted($username)) {
             $title .= ' Blocked against bruteforcing.';
             $change['details'] = 'This has tripped the bruteforce protection after  ' . $amount . ' failed attempts. The source IP/username is now blocklisted for ' . $expire . ' seconds.';

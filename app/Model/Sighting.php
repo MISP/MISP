@@ -865,7 +865,7 @@ class Sighting extends AppModel
             // `array_column` is much faster than find('list')
             $attributeUuids = array_column(array_column($attributeUuids, 'Attribute'), 'uuid', 'id');
             foreach ($sightings as $k => $sighting) {
-                $sighting['Sighting']['attribute_uuid'] = $attributeUuids[$sighting['Sighting']['attribute_id']];
+                $sighting['Sighting']['attribute_uuid'] = $attributeUuids[$sighting['Sighting']['attribute_id']] ?? null;
                 $sightings[$k] = $sighting;
             }
             unset($attributeUuids);

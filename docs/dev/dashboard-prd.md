@@ -770,6 +770,10 @@ fix-ups happen transparently on their next save.
 
 ## 8. Theming architecture
 
+> **3.0:** MISP 3.0 removed the CakePHP view themes and `app/View/Themed/`;
+> Overmind is the only UI and its templates live in `app/View`. What this
+> section says about `Themed/<Name>/` overrides no longer applies.
+
 The dashboard frame is structured to be theme-able at four escalating
 levels of intensity, matching the spread already present in
 `app/View/Themed/` (see §6.4). A theme author opts into whichever level

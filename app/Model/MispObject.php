@@ -704,6 +704,11 @@ class MispObject extends AppModel
             }
         }
         $object['Object']['event_id'] = $eventId;
+        // A sync account's group check accepts a SharingGroup uuid next to any id
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         if ($breakOnDuplicate) {
             $duplicatedObjectId = null;
             $duplicateObjectUuid = null;
@@ -1854,6 +1859,10 @@ class MispObject extends AppModel
             $object['Object']['distribution'] = $objectToSave['Object']['distribution'];
             if ($object['Object']['distribution'] == 4) {
                 $object['Object']['sharing_group_id'] = $objectToSave['Object']['sharing_group_id'];
+                $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+                    $user,
+                    $object['Object']
+                );
             }
         }
         $time = time();
@@ -2000,6 +2009,11 @@ class MispObject extends AppModel
         if (!isset($object['Object'])) {
             $object = array('Object' => $object);
         }
+        // Event::__captureObjects() checks the group of flat objects only
+        $object['Object'] = $this->SharingGroup->restrictElementToUsableGroup(
+            $user,
+            $object['Object']
+        );
         $duplicationCheckCacheKey = null;
         if (!empty($object['Object']['breakOnDuplicate']) || $breakOnDuplicate) {
             $duplicatedObjectId = null;
@@ -2093,13 +2107,15 @@ class MispObject extends AppModel
     {
         $eventId = $event['Event']['id'];
         $object['event_id'] = $eventId;
-        if (isset($object['distribution']) && $object['distribution'] == 4) {
+        $distributionSent = isset($object['distribution']);
+        if ($distributionSent && $object['distribution'] == 4) {
             if (!empty($object['SharingGroup'])) {
                 $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
             } elseif (!empty($object['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $object['sharing_group_id'])) {
-                    unset($object['sharing_group_id']);
-                }
+                $object['sharing_group_id'] = $this->SharingGroup->authorisedIdFromInput(
+                    $user,
+                    $object['sharing_group_id']
+                );
             }
             if (empty($object['sharing_group_id'])) {
                 $object_short = (isset($object['meta-category']) ? $object['meta-category'] : 'N/A') . '/' . (isset($object['name']) ? $object['name'] : 'N/A') . ' ' . (isset($object['uuid']) ? $object['uuid'] : 'N/A');
@@ -2156,8 +2172,19 @@ class MispObject extends AppModel
         $object['uuid'] = $existingObject['Object']['uuid'];
         $object['event_id'] = $eventId;
         unset($object[$this->alias]);
-        if ($object['distribution'] == 4) {
-            $object['sharing_group_id'] = $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+        // The stored object's distribution skipped the check above
+        if (!$distributionSent && $object['distribution'] == 4) {
+            $sharingGroupId = empty($object['SharingGroup'])
+                ? $this->SharingGroup->authorisedIdFromInput($user, $object['sharing_group_id'])
+                : $this->SharingGroup->captureSG($object['SharingGroup'], $user);
+            if (empty($sharingGroupId)) {
+                $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,
+                    'Object dropped due to invalid sharing group for Event ' . $eventId . ' failed: ' . $object['name'],
+                    'Full Object: ' . json_encode($object)
+                );
+                return 'Invalid sharing group choice.';
+            }
+            $object['sharing_group_id'] = $sharingGroupId;
         }
         if (!$this->save($object)) {
             $this->loadLog()->createLogEntry($user, 'edit', 'MispObject', 0,
@@ -2517,64 +2544,6 @@ class MispObject extends AppModel
             $toReturn['template'] = $newer_template; // bump the template version
         }
         return $toReturn;
-    }
-
-    public function reviseObject($revised_object, $object, $template)
-    {
-        $revised_object_both = array('mergeable' => array(), 'notMergeable' => array());
-
-        // Loop through attributes to inject and perform the correct action
-        // (inject, duplicate, add warnings, ...) when applicable
-        foreach ($revised_object['Attribute'] as $attribute_to_inject) {
-            $flag_no_collision = true;
-            foreach ($object['Attribute'] as $attribute) {
-                if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                    && $attribute['type'] == $attribute_to_inject['type']
-                    && $attribute['value'] !== $attribute_to_inject['value']
-                ) { // Collision on value
-                    $multiple = !empty(Hash::extract($template['ObjectTemplateElement'], sprintf('{n}[object_relation=%s][type=%s][multiple=true]', $attribute['object_relation'], $attribute['type'])));
-                    if ($multiple) { // if multiple is set, check if an entry exists already
-                        $flag_entry_exists = false;
-                        foreach ($object['Attribute'] as $attr) {
-                            if (
-                                $attr['object_relation'] == $attribute_to_inject['object_relation']
-                                && $attr['type'] == $attribute_to_inject['type']
-                                && $attr['value'] === $attribute_to_inject['value']
-                            ) {
-                                $flag_entry_exists = true;
-                                break;
-                            }
-                        }
-                        if (!$flag_entry_exists) { // entry does no exists, can be duplicated
-                            $attribute_to_inject['is_multiple'] = true;
-                            $revised_object_both['mergeable'][] = $attribute_to_inject;
-                            $object['Attribute'][] = $attribute_to_inject;
-                        }
-                    } else { // Collision on value, multiple not set => propose overwrite
-                        $attribute_to_inject['current_value'] = $attribute['value'];
-                        $attribute_to_inject['merge-possible'] = true; // the user can still swap value
-                        $revised_object_both['notMergeable'][] = $attribute_to_inject;
-                    }
-                    $flag_no_collision = false;
-                } else if (
-                    $attribute['object_relation'] == $attribute_to_inject['object_relation']
-                     && $attribute['type'] == $attribute_to_inject['type']
-                     && $attribute['value'] === $attribute_to_inject['value']
-                ) { // all good, they are basically the same, do nothing
-                    $revised_object_both['mergeable'][] = $attribute_to_inject;
-                    $flag_no_collision = false;
-                }
-            }
-            if ($flag_no_collision) { // no collision, nor equalities => inject it straight away
-                $revised_object_both['mergeable'][] = $attribute_to_inject;
-                $object['Attribute'][] = $attribute_to_inject;
-            }
-        }
-        return array(
-            'object' => $object,
-            'revised_object_both' => $revised_object_both
-        );
     }
 
     /**

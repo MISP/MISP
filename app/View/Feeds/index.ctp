@@ -1,322 +1,467 @@
 <?php
-    echo '<div class="index">';
-    echo $this->element('/genericElements/IndexTable/index_table', array(
-        'data' => array(
+$isSiteAdmin = $this->viewVars['isSiteAdmin'] ?? false;
+$distributionLevels = $this->viewVars['distributionLevels'] ?? [];
+
+$headerActions = [];
+if ($this->Acl->canAccess('feeds', 'searchCaches')) {
+    $headerActions[] = [
+        'type' => 'navigate',
+        'label' => __('Search Feed Caches'),
+        'icon' => 'magnifying-glass',
+        'url' => $baseurl . '/feeds/searchCaches',
+        'primary' => true,
+    ];
+}
+if ($this->Acl->canAccess('feeds', 'compareFeeds')) {
+    $headerActions[] = [
+        'type' => 'navigate',
+        'label' => __('Feed overlap analysis'),
+        'icon' => 'table-cells',
+        'url' => $baseurl . '/feeds/compareFeeds',
+        'standalone' => true,
+    ];
+}
+$headerActions[] = [
+    'type' => 'navigate',
+    'label' => __('Export Feed settings'),
+    'icon' => 'file-export',
+    'url' => $baseurl . '/feeds/index.json',
+    'download' => 'feed_index.json',
+];
+if ($isSiteAdmin) {
+    /*
+     * Instance-wide feed operations, grouped so they don't crowd the header.
+     * All of them are POSTed rather than linked: they enqueue background jobs or
+     * write feed definitions, so they have no business being reachable by GET.
+     * Fetching every feed goes through the same confirmation modal as the row
+     * and toolbar actions, with `all` standing in for the selection.
+     */
+    $headerActions[] = [
+        'type' => 'dropdown',
+        'label' => __('Feed operations'),
+        'icon' => 'gears',
+        'children' => [
+            [
+                'type' => 'action',
+                'label' => __('Load default feed metadata'),
+                'icon' => 'download',
+                'url' => $baseurl . '/feeds/loadDefaultFeeds',
+                'confirm' => __('Add the feed definitions shipped with MISP? Existing feeds are left untouched.'),
+            ],
+            ['type' => 'divider'],
+            [
+                'type' => 'modal',
+                'label' => __('Enable caching for all feeds'),
+                'icon' => 'toggle-on',
+                'url' => $baseurl . '/feeds/toggleSelected/1/1/all',
+                'size' => 'md',
+            ],
+            [
+                'type' => 'action',
+                'label' => __('Cache all feeds'),
+                'icon' => 'bolt',
+                'url' => $baseurl . '/feeds/cacheFeeds/all',
+            ],
+            [
+                'type' => 'action',
+                'label' => __('Cache freetext/CSV feeds'),
+                'icon' => 'bolt',
+                'url' => $baseurl . '/feeds/cacheFeeds/freetext',
+            ],
+            [
+                'type' => 'action',
+                'label' => __('Cache MISP feeds'),
+                'icon' => 'bolt',
+                'url' => $baseurl . '/feeds/cacheFeeds/misp',
+            ],
+            ['type' => 'divider'],
+            [
+                'type' => 'modal',
+                'label' => __('Fetch and store all feed data'),
+                'icon' => 'circle-arrow-down',
+                'url' => $baseurl . '/feeds/fetchSelectedFeeds/all',
+                'size' => 'md',
+            ],
+        ],
+    ];
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Import JSON'),
+        'icon' => 'file-import',
+        'url' => $baseurl . '/feeds/importFeeds',
+    ];
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add Feed'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/feeds/add',
+    ];
+}
+$this->set('headerTitle', __('Feeds'));
+$this->set('headerDescription', __('Feed sources that can be pulled into this instance as events/attributes or cached for correlation.'));
+$this->set('headerActions', $headerActions);
+
+
+$yesNoOptions = ['' => '', '1' => __('Yes'), '0' => __('No')];
+
+$filterChildren = [
+    [
+        'type' => 'search',
+        'button' => __('Search'),
+        'placeholder' => __('Search by name, URL, provider or format'),
+        'mode' => 'quickFilter',
+    ],
+    [
+        'type' => 'more_filters',
+        'label' => __('More filters'),
+        'children' => [
+            [
+                'type' => 'dropdown',
+                'label' => __('Enabled'),
+                'name' => 'enabled',
+                'options' => $yesNoOptions,
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Caching enabled'),
+                'name' => 'caching_enabled',
+                'options' => $yesNoOptions,
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Source format'),
+                'name' => 'source_format',
+                'separator' => '||',
+                'options' => ['' => ''] + ($feedTypeOptions ?? []),
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Input source'),
+                'name' => 'input_source',
+                'separator' => '||',
+                'options' => ['' => ''] + ($inputSourceOptions ?? []),
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Distribution'),
+                'name' => 'distribution',
+                'separator' => '||',
+                'options' => ['' => ''] + $distributionLevels,
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Default feed'),
+                'name' => 'default',
+                'options' => $yesNoOptions,
+            ],
+            [
+                'type' => 'dropdown',
+                'label' => __('Visible to all orgs'),
+                'name' => 'lookup_visible',
+                'options' => $yesNoOptions,
+            ],
+        ],
+    ],
+];
+
+/*
+ * Provider and creator org are data-driven, so they are only offered when the
+ * visible feeds actually give something to choose from — default feeds carry no
+ * orgc_id, which would otherwise leave an empty dropdown on a stock instance.
+ */
+if (!empty($providerOptions)) {
+    $filterChildren[1]['children'][] = [
+        'type' => 'dropdown',
+        'label' => __('Provider'),
+        'name' => 'provider',
+        'separator' => '||',
+        'options' => ['' => ''] + $providerOptions,
+    ];
+}
+if (!empty($orgOptions)) {
+    $filterChildren[1]['children'][] = [
+        'type' => 'dropdown',
+        'label' => __('Creator org'),
+        'name' => 'orgc_id',
+        'separator' => '||',
+        'options' => ['' => ''] + $orgOptions,
+    ];
+}
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Feed.id',
+        'enable_path' => 'Feed.enabled',
+        'cache_path' => 'Feed.caching_enabled',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'Feed.id',
+        'data_path' => 'Feed.id',
+        'element' => 'id',
+        'url' => $baseurl . '/feeds/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Distribution'),
+        'data_path' => 'Feed.distribution',
+        'element' => 'distribution',
+        'card_section' => 'top',
+        'display_in' => ['card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'Feed.name',
+        'data_path' => 'Feed.name',
+        'element' => 'feed_name',
+        'distribution_path' => 'Feed.distribution',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'Feed.enabled',
+        'data_path' => 'Feed.enabled',
+        'element' => 'enabled',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Provider'),
+        'sort' => 'Feed.provider',
+        'data_path' => 'Feed.provider',
+        'card_section' => 'meta',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Org'),
+        'sort' => 'Feed.orgc_id',
+        'data_path' => 'Orgc',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['card'],
+    ],
+    [
+        'name' => __('Source'),
+        'sort' => 'Feed.source_format',
+        'data_path' => 'Feed.source_format',
+        'element' => 'feed_source',
+        'input_source_path' => 'Feed.input_source',
+        'headers_path' => $isSiteAdmin ? 'Feed.headers' : null,
+        'card_section' => 'galaxy',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('URL'),
+        'sort' => 'Feed.url',
+        'data_path' => 'Feed.url',
+        'element' => 'links',
+        'card_section' => 'links',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Target'),
+        'element' => 'custom',
+        // Mirrors genericElements/IndexTable/Fields/target_event.ctp
+        'function' => function (array $row) use ($baseurl) {
+            $feed = $row['Feed'];
+            if (empty($feed['enabled'])) {
+                return __('Feed not enabled');
+            }
+            if (!in_array($feed['source_format'], ['freetext', 'csv'], true)) {
+                return '';
+            }
+            if (empty($feed['fixed_event'])) {
+                return sprintf(
+                    '<span class="text-danger fw-semibold" title="%s">%s</span>',
+                    h(__('New event each pull can lead to potentially endlessly growing correlation tables. Only use this setting if you are sure that the data in the feed will mostly be completely distinct between each individual pull, otherwise use fixed events. Generally this setting is NOT recommended.')),
+                    __('New event each pull')
+                );
+            }
+            if (!empty($feed['event_error'])) {
+                return sprintf('<span class="text-danger fw-semibold">%s</span>', __('Error: Invalid event!'));
+            }
+            if (!empty($feed['event_id'])) {
+                return sprintf(
+                    '<a href="%s/events/view/%s">%s</a>',
+                    h($baseurl),
+                    h($feed['event_id']),
+                    __('Fixed event %s', h($feed['event_id']))
+                );
+            }
+            return __('New fixed event');
+        },
+        'card_section' => 'meta',
+        'display_in' => ['card']
+    ],
+    [
+        'name' => __('Tags'),
+        'data_path' => 'Tag',
+        'tag_collection_path' => 'TagCollection',
+        'element' => 'tag_list',
+        'card_section' => 'tag',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Delta'),
+        'sort' => 'Feed.delta_merge',
+        'data_path' => 'Feed.delta_merge',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Override IDS'),
+        'sort' => 'Feed.ids',
+        'data_path' => 'Feed.ids',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Publish'),
+        'sort' => 'Feed.publish',
+        'data_path' => 'Feed.publish',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Visible'),
+        'sort' => 'Feed.lookup_visible',
+        'data_path' => 'Feed.lookup_visible',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Caching'),
+        'sort' => 'Feed.caching_enabled',
+        'data_path' => 'Feed.caching_enabled',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Caching'),
+        'requirement' => $isSiteAdmin,
+        'element' => 'custom',
+        'function' => function (array $row) {
+            if (empty($row['Feed']['caching_enabled'])) {
+                return '<span class="text-muted">-</span>';
+            }
+            $ts = $row['Feed']['cache_timestamp'] ?? null;
+            if (empty($ts)) {
+                return sprintf('<span class="text-muted">%s</span>', __('Never'));
+            }
+            return sprintf(
+                '<span title="%s">%s</span>',
+                h(date('Y-m-d H:i:s', (int)$ts)),
+                h(date('Y-m-d H:i', (int)$ts))
+            );
+        },
+        'card_section' => 'meta',
+        'display_in' => ['card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'Feed.id',
+        'actions' => array_values(array_filter([
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/feeds/view/%id%',
+            ],
+            [
+                'type' => 'navigate',
+                'label' => __('Explore the events remotely'),
+                'icon' => 'magnifying-glass',
+                'url' => $baseurl . '/feeds/previewIndex/%id%',
+            ],
+            [
+                'type' => 'navigate',
+                'label' => __('Download feed metadata as JSON'),
+                'icon' => 'cloud-arrow-down',
+                'url' => $baseurl . '/feeds/view/%id%.json',
+                'download' => true,
+            ],
+            $isSiteAdmin ? [
+                'type' => 'toggle',
+                'label_on' => __('Disable'),
+                'label_off' => __('Enable'),
+                'icon_on' => 'fas fa-stop text-danger',
+                'icon_off' => 'fas fa-play text-success',
+                'url' => $baseurl . '/feeds/%action%/%id%',
+                'state_path' => 'Feed.enabled',
+                'action_on' => 'disable',
+                'action_off' => 'enable',
+            ] : null,
+            $isSiteAdmin ? [
+                'type' => 'modal',
+                'label' => __('Fetch all events'),
+                'icon' => 'circle-arrow-down',
+                'url' => $baseurl . '/feeds/fetchSelectedFeeds/%id%',
+                'size' => 'md',
+                'requirement' => function (array $row) {
+                    return !empty($row['Feed']['enabled']);
+                },
+            ] : null,
+            $isSiteAdmin ? [
+                'type' => 'postLink',
+                'label' => __('Cache feed'),
+                'icon' => 'bolt',
+                'url' => $baseurl . '/feeds/cacheFeeds/%id%',
+                'requirement' => function (array $row) {
+                    return !empty($row['Feed']['caching_enabled']);
+                },
+            ] : null,
+            $isSiteAdmin ? [ 'type' => 'divider'] : null,
+            $isSiteAdmin ? [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/feeds/edit/%id%',
+            ] : null,
+            $isSiteAdmin ? [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/feeds/deleteSelection/%id%',
+                'class' => 'text-danger',
+            ] : null,
+        ])),
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card']
+    ],
+];
+
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
             'data' => $data,
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => $filterChildren,
+                'delete' => '/deleteSelection',
+                'fetch' => $isSiteAdmin ? '/fetchSelectedFeeds' : null,
+                'enable' => $isSiteAdmin ? true : null,
+                'enable_url' => '/feeds/toggleSelected/1/0',
+                'disable_url' => '/feeds/toggleSelected/0/0',
+                'cache' => $isSiteAdmin ? true : null,
+                'cache_enable_url' => '/feeds/toggleSelected/1/1',
+                'cache_disable_url' => '/feeds/toggleSelected/0/1',
+            ],
+            'fields' => $fields,
             'primary_id_path' => 'Feed.id',
-            'top_bar' => array(
-                'children' => array(
-                    array(
-                        'children' => array(
-                            array(
-                                'class' => 'hidden mass-select',
-                                'text' => __('Enable selected'),
-                                'onClick' => "multiSelectToggleFeeds",
-                                'onClickParams' => array('1', '0')
-                            ),
-                            array(
-                                'class' => 'hidden mass-select',
-                                'text' => __('Disable selected'),
-                                'onClick' => "multiSelectToggleFeeds",
-                                'onClickParams' => array('0', '0')
-                            ),
-                            array(
-                                'class' => 'hidden mass-select',
-                                'text' => __('Enable caching for selected'),
-                                'onClick' => "multiSelectToggleFeeds",
-                                'onClickParams' => array('1', '1')
-                            ),
-                            array(
-                                'class' => 'hidden mass-select',
-                                'text' => __('Disable caching for selected'),
-                                'onClick' => "multiSelectToggleFeeds",
-                                'onClickParams' => array('0', '1')
-                            )
-                        )
-                    ),
-                    array(
-                        'children' => array(
-                            array(
-                                'url' => $baseurl . '/feeds/index/scope:default',
-                                'text' => __('Default feeds'),
-                                'active' => $scope === 'default',
-                                'style' => 'display:inline;'
-                            ),
-                            array(
-                                'url' => $baseurl . '/feeds/index/scope:custom',
-                                'text' => __('Custom feeds'),
-                                'active' => $scope === 'custom',
-                                'style' => 'display:inline;'
-                            ),
-                            array(
-                                'url' => $baseurl . '/feeds/index/scope:all',
-                                'text' => __('All feeds'),
-                                'active' => $scope === 'all',
-                                'style' => 'display:inline;'
-                            ),
-                            array(
-                                'url' => $baseurl . '/feeds/index/scope:enabled',
-                                'text' => __('Enabled feeds'),
-                                'active' => $scope === 'enabled',
-                                'style' => 'display:inline;'
-                            )
-                        )
-                    ),
-                    array(
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'quickFilter'
-                    )
-                )
-            ),
-            'fields' => array(
-                array(
-                    'element' => 'selector',
-                    'class' => 'short',
-                    'data' => array(
-                        'id' => array(
-                            'value_path' => 'Feed.id'
-                        )
-                    )
-                ),
-                array(
-                    'name' => __('ID'),
-                    'sort' => 'Feed.id',
-                    'class' => 'short',
-                    'data_path' => 'Feed.id',
-                ),
-                array(
-                    'name' => __('Enabled'),
-                    'sort' => 'Feed.enabled',
-                    'title' => __('Enable pulling the feed into your MISP as events/attributes.'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'data_path' => 'Feed.enabled',
-                    'rule_path' => 'Feed.rules'
-                ),
-                array(
-                    'name' => __('Caching'),
-                    'sort' => 'Feed.caching_enabled',
-                    'title' => __('Enable caching the feed into Redis - allowing for correlations to the feed to be shown.'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'data_path' => 'Feed.caching_enabled',
-                ),
-                array(
-                    'name' => __('Name'),
-                    'class' => 'shortish',
-                    'data_path' => 'Feed.name',
-                    'sort' => 'Feed.name',
-                ),
-                array(
-                    'name' => __('Format'),
-                    'class' => 'short',
-                    'sort' => 'Feed.source_format',
-                    'data_path' => 'Feed.source_format'
-                ),
-                array(
-                    'name' => __('Provider'),
-                    'class' => 'short',
-                    'data_path' => 'Feed.provider',
-                    'sort' => 'Feed.provider'
-                ),
-                array(
-                    'name' => __('Org'),
-                    'class' => 'short',
-                    'data_path' => 'Orgc',
-                    'sort' => 'Feed.Orgc',
-                    'element' => 'org'
-                ),
-                array(
-                    'name' => __('Source'),
-                    'class' => 'short',
-                    'data_path' => 'Feed.input_source',
-                    'sort' => 'Feed.input_source'
-                ),
-                array(
-                    'name' => __('URL'),
-                    'class' => 'shortish',
-                    'data_path' => 'Feed.url',
-                    'sort' => 'Feed.url'
-                ),
-                array(
-                    'name' => __('Headers'),
-                    'class' => 'shortish',
-                    'data_path' => 'Feed.headers',
-                    'requirement' => $isSiteAdmin
-                ),
-                array(
-                    'name' => __('Target'),
-                    'class' => 'short',
-                    'data_path' => array(
-                        'Feed.fixed_event',
-                        'Feed.source_format',
-                        'Feed.event_error',
-                        'Feed.event_id',
-                        'Feed.enabled'
-                    ),
-                    'element' => 'target_event'
-                ),
-                array(
-                    'name' => __('Publish'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'sort' => 'Feed.publish',
-                    'data_path' => 'Feed.publish'
-                ),
-                array(
-                    'name' => __('Delta'),
-                    'title' => __('Delta Merge strategy - align the local feed with the remote state'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'sort' => 'Feed.delta_merge',
-                    'data_path' => 'Feed.delta_merge'
-                ),
-                array(
-                    'name' => __('Override'),
-                    'title' => __('Override the IDS flags and set all derived attribute to IDS off'),
-                    'class' => 'short',
-                    'element' => 'boolean',
-                    'sort' => 'Feed.ids',
-                    'data_path' => 'Feed.ids'
-                ),
-                array(
-                    'name' => __('Distribution'),
-                    'class' => 'short',
-                    'data_path' => 'Feed.distribution',
-                    'element' => 'distribution_levels'
-                ),
-                array(
-                    'name' => __('Tag'),
-                    'class' => 'short',
-                    'data_path' => 'Tag',
-                    'element' => 'tags',
-                    'scope' => 'feeds',
-                    'includeTagCollection' => true,
-                ),
-                array(
-                    'name' => __('Visible'),
-                    'class' => 'short',
-                    'data_path' => 'Feed.lookup_visible',
-                    'element' => 'boolean',
-                    'sort' => 'Feed.lookup_visible'
-                ),
-                array(
-                    'name' => __('Caching'),
-                    'class' => 'short',
-                    'data_path' => 'Feed.cache_timestamp',
-                    'enabled_path' => 'Feed.caching_enabled',
-                    'element' => 'caching',
-                    'sort' => 'Feed.cache_timestamp',
-                    'requirement' => $isSiteAdmin,
-                )
-            ),
-            'title' => __('Feeds'),
-            'description' => __('Generate feed lookup caches or fetch feed data (enabled feeds only)'),
-            'html' => $isSiteAdmin ? sprintf(
-                '<div class="toggleButtons">%s%s%s%s%s</div><br>',
-                $this->Form->postButton(
-                    __('Load default feed metadata'),
-                    array('controller' => 'feeds', 'action' => 'loadDefaultFeeds'),
-                    array(
-                        'class' => 'qet btn btn-inverse',
-                        'div' => false,
-                        'style' => 'margin-right:20px;'
-                    )
-                ),
-                $this->Form->postLink(
-                    __('Cache all feeds'),
-                    $baseurl . '/feeds/cacheFeeds/all',
-                    array('class' => 'toggle-left qet btn btn-inverse')
-                ),
-                $this->Form->postLink(
-                    __('Cache freetext/CSV feeds'),
-                    $baseurl . '/feeds/cacheFeeds/freetext',
-                    array('class' => 'toggle qet btn btn-inverse')
-                ),
-                $this->Form->postLink(
-                    __('Cache MISP feeds'),
-                    $baseurl . '/feeds/cacheFeeds/misp',
-                    array('class' => 'toggle-right qet btn btn-inverse')
-                ),
-                $this->Form->postLink(
-                    __('Fetch and store all feed data'),
-                    $baseurl . '/feeds/fetchFromAllFeeds',
-                    array('class' => 'btn btn-primary qet', 'style' => 'margin-left:20px;')
-                )
-            ) : '',
-            'actions' => array(
-                array(
-                    'url' => $baseurl . '/feeds/previewIndex',
-                    'url_params_data_paths' => 'Feed.id',
-                    'icon' => 'search',
-                    'title' => __('Explore the events remotely')
-                ),
-                array(
-                    'url' => $baseurl . '/feeds/fetchFromFeed',
-                    'url_params_data_paths' => 'Feed.id',
-                    'icon' => 'arrow-circle-down',
-                    'title' => __('Fetch all events'),
-                    'postLink' => true,
-                    'postLinkConfirm' => __('Fetch and store all events from this feed?'),
-                    'requirement' => $isSiteAdmin,
-                    'complex_requirement' => array(
-                        'options' => array(
-                            'datapath' => array(
-                                'event_error' => 'Feed.event_error',
-                                'enabled' => 'Feed.enabled'
-                            ),
-                        ),
-                        'function' => function($row, $options) {
-                            if (!empty($options['datapath']['event_error'])) {
-                                return false;
-                            }
-                            if (empty($options['datapath']['enabled'])) {
-                                return false;
-                            }
-                            return true;
-                        }
-                    )
-                ),
-                array(
-                    'url' => $baseurl . '/feeds/edit',
-                    'url_params_data_paths' => 'Feed.id',
-                    'icon' => 'edit',
-                    'title' => __('Edit'),
-                    'requirement' => $isSiteAdmin
-                ),
-                array(
-                    'url' => $baseurl . '/feeds/delete',
-                    'url_params_data_paths' => 'Feed.id',
-                    'icon' => 'trash',
-                    'title' => __('Delete'),
-                    'postLink' => 1,
-                    'postLinkConfirm' => __('Are you sure you want to permanently remove the feed?'),
-                    'requirement' => $isSiteAdmin
-                ),
-                array(
-                    'url' => $baseurl . '/feeds/view',
-                    'url_params_data_paths' => 'Feed.id',
-                    'url_extension' => 'json',
-                    'icon' => 'cloud-download-alt',
-                    'title' => __('Download feed metadata as JSON')
-                ),
-            )
-        )
-    ));
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'feeds', 'menuItem' => 'index'));
-?>
-<script type="text/javascript">
-    $(function() {
-        popoverStartup();
-        $('.select').on('change', function() {
-            listCheckboxesChecked();
-        });
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter();
-        });
-    });
-</script>
+            'row_dblclick_url' => $baseurl . '/feeds/view/%id%',
+        ],
+    ],
+    'item_url' => '/feeds',
+]);

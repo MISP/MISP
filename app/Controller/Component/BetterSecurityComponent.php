@@ -66,8 +66,10 @@ class BetterSecurityComponent extends SecurityComponent
     }
 
     /**
-     * PHP discards a body larger than post_max_size, form token included, so
-     * without this an oversized upload is reported as a CSRF failure.
+     * PHP leaves $_POST and $_FILES empty for a form body larger than
+     * post_max_size, form token included, so without this an oversized upload
+     * is reported as a CSRF failure. Other bodies (JSON, XML) still reach
+     * php://input whole and are left alone.
      *
      * @return void
      * @throws HttpException
@@ -75,7 +77,7 @@ class BetterSecurityComponent extends SecurityComponent
     private function __rejectBodyOverPostMaxSize()
     {
         $length = (int)env('CONTENT_LENGTH');
-        if ($length <= 0) {
+        if ($length <= 0 || !self::__isFormBody()) {
             return;
         }
         $limit = $this->_postMaxSize();
@@ -87,6 +89,18 @@ class BetterSecurityComponent extends SecurityComponent
             round($length / 1048576, 1),
             ini_get('post_max_size')
         ), 413);
+    }
+
+    /**
+     * @return bool true for the two body types PHP parses into $_POST/$_FILES
+     */
+    private static function __isFormBody()
+    {
+        $type = explode(';', (string)env('CONTENT_TYPE'), 2)[0];
+        return in_array(strtolower(trim($type)), array(
+            'multipart/form-data',
+            'application/x-www-form-urlencoded',
+        ), true);
     }
 
     /**

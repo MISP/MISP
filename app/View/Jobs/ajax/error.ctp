@@ -1,55 +1,48 @@
-<div class="confirmation">
-    <legend><?php echo __('Background Job Error Browser');?></legend>
-    <div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
-        <div>
-            <?php
-                if (!empty($response)):
-                    $stackTrace = "";
-                    if (isset($response['backtrace']) && !empty($response['backtrace'])) {
-                        foreach ($response['backtrace'] as $line) {
-                            $stackTrace .= h($line) . '<br>';
-                        }
-                    }
-                    foreach ($fields as $name => $content):
-                        if (isset($response[$content])):
-            ?>
-                            <span class="bold red"><?php echo h($name); ?></span>: <?php echo h($response[$content]); ?><br />
-            <?php
-                        endif;
-                    endforeach;
-            ?>
-                    <a href="#" id="show_stacktrace">(<?php echo __('Click to show stack trace');?>)</a>
-                    <a href="#" id="hide_stacktrace" class="hidden">(<?php echo __('Click to hide stack trace');?>)</a>
-                    <div id="stacktrace" class="hidden">
-                        <?php echo $stackTrace; ?>
-                    </div>
-            <?php
-                else:
-            ?>
-                <p><?php echo __('No error data found. Generally job error data is purged from Redis after 24 hours, however, you can still view the errors in the log files in "/app/tmp/logs".');?></p>
-            <?php
-                endif;
-            ?>
-        </div>
-        <span role="button" tabindex="0" aria-label="<?php echo __('Cancel');?>" title="<?php echo __('Cancel');?>" class="btn btn-inverse" id="PromptNoButton" onClick="cancelPopoverForm();"><?php echo __('Close');?></span>
+<?php
+// Overmind BS5 stacktrace fragment injected into #mainModalBody by openModal()
+// from the Jobs index (failed-job magnifier). BS5 re-skin of the legacy
+// app/View/Jobs/ajax/error.ctp. The controller (getError) sets $fields
+// (label => response key) and $response ('error' + 'backtrace').
+$hasData = !empty($response);
+$backtrace = '';
+if (!empty($response['backtrace'])) {
+    $backtrace = implode("\n", array_filter($response['backtrace'], function ($l) {
+        return $l !== '';
+    }));
+}
+?>
+<div class="card shadow-sm">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h4 class="card-title mb-0">
+            <i class="fas fa-triangle-exclamation me-2 text-danger"></i><?= __('Background Job Error Browser') ?>
+        </h4>
+        <button type="button" class="btn btn-outline-secondary btn-sm"
+            onclick="bootstrap.Modal.getInstance(document.getElementById('mainModal')).hide();">
+            <i class="fas fa-xmark me-1"></i><?= __('Close') ?>
+        </button>
+    </div>
+    <div class="card-body">
+        <?php if ($hasData): ?>
+            <table class="table table-striped table-bordered align-middle">
+                <tbody>
+                    <?php foreach ($fields as $name => $content): ?>
+                        <?php if (isset($response[$content]) && $response[$content] !== ''): ?>
+                            <tr>
+                                <th class="w-25 text-danger"><?= h($name) ?></th>
+                                <td><?= h($response[$content]) ?></td>
+                            </tr>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php if ($backtrace !== ''): ?>
+                <h5 class="mb-2"><?= __('Stack trace') ?></h5>
+                <pre class="bg-body-tertiary border p-3 rounded small mb-0" style="max-height:320px; overflow:auto;"><?= h($backtrace) ?></pre>
+            <?php endif; ?>
+        <?php else: ?>
+            <p class="mb-0 text-muted">
+                <?= __('No error data found. Generally job error data is purged from Redis after 24 hours, however, you can still view the errors in the log files in "/app/tmp/logs".') ?>
+            </p>
+        <?php endif; ?>
     </div>
 </div>
-<script type="text/javascript">
-    $("#show_stacktrace").click(function() {
-        $("#show_stacktrace").hide();
-        $("#hide_stacktrace").show();
-        $("#stacktrace").show();
-    });
-    $("#hide_stacktrace").click(function() {
-        $("#hide_stacktrace").hide();
-        $("#show_stacktrace").show();
-        $("#stacktrace").hide();
-    });
-    $(document).ready(function() {
-        resizePopoverBody();
-    });
-
-    $(window).resize(function() {
-        resizePopoverBody();
-    });
-</script>

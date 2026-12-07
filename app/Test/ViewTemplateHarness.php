@@ -7,8 +7,20 @@
  */
 
 if (!function_exists('h')) {
+    // Shapes as Cake's h(): arrays keep their keys, booleans pass through, null is ''.
     function h($text, $double = true, $charset = null)
     {
+        if (is_array($text)) {
+            return array_map(function ($t) use ($double) {
+                return h($t, $double);
+            }, $text);
+        }
+        if (is_bool($text)) {
+            return $text;
+        }
+        if ($text === null) {
+            return '';
+        }
         return htmlspecialchars((string)$text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $double);
     }
 }
@@ -113,6 +125,26 @@ class ViewTemplateHarness
     {
         $this->elements[] = array($name, $data);
         return '';
+    }
+
+    /** @var array what the template passed to set() */
+    public $vars = array();
+
+    public function set($name, $value = null)
+    {
+        $this->vars[$name] = $value;
+    }
+
+    public function append($name, $value = null)
+    {
+    }
+
+    public function start($name)
+    {
+    }
+
+    public function end()
+    {
     }
 
     public function fetch($name)

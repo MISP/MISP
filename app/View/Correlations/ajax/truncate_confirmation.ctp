@@ -1,25 +1,12 @@
-<div class="confirmation">
-    <?php
-    echo $this->Form->create('Correlation', ['style' => 'margin:0px;', 'id' => 'PromptForm', 'url' => $baseurl . '/correlations/truncate/' . urlencode($engine)]);
-    $message = __('Truncate database of the associated correlation engine');
-    $buttonTitle = __('Truncate');
-    ?>
-    <legend><?= $message ?></legend>
-    <div style="padding-left:5px;padding-right:5px;padding-bottom:5px;">
-        <?php
-            echo '<p>' . __('Are you sure you want to truncate the correlation table (' . h($table_name) . ') used by the disabled correlation engine ' . h($engine) . '?') . '</p>';
-        ?>
-        <table>
-            <tr>
-                <td style="vertical-align:top">
-                    <button role="button" tabindex="0" aria-label="<?= $buttonTitle ?>" title="<?= $buttonTitle ?>" id="PromptYesButton" class="btn btn-primary"><?= __('Yes') ?></button>
-                </td>
-                <td style="width:100%;"></td>
-                <td style="vertical-align:top;">
-                    <span role="button" tabindex="0" aria-label="<?= __('Cancel');?>" title="<?= __('Cancel');?>" class="btn btn-inverse" id="PromptNoButton" onclick="cancelPrompt()"><?= __('No');?></span>
-                </td>
-            </tr>
-        </table>
-    </div>
-    <?= $this->Form->end(); ?>
-</div>
+<?php
+echo $this->element('genericElementsBS5/Modals/confirmation_form', array(
+    'title' => __('Truncate the correlation table'),
+    'model' => 'Correlation',
+    'url' => $baseurl . '/correlations/truncate/' . urlencode($engine),
+    'hiddenField' => false,
+    'message' => __('Empty "%s", the table of the dormant "%s" engine?', $table_name, $engine),
+    'warning' => __('Every correlation stored for that engine is dropped. Should you activate it again, the instance has to be recorrelated from scratch.'),
+    'submitLabel' => __('Truncate'),
+    'submitClass' => 'btn btn-danger',
+    'submitIcon' => 'eraser',
+));

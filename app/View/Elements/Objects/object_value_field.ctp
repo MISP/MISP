@@ -1,85 +1,71 @@
+<?php
+if (empty($action)) $action = 'add';
+?>
 <div class="object_value_field">
-  <?php
-    if ($element['type'] === 'malware-sample' || $element['type'] === 'attachment'):
-      if ($action != 'edit'):
-        echo $this->Form->file('Attribute.' . $k . '.Attachment', array(
-          'class' => 'Attribute_attachment'
-        ));
-      else:
-          if (empty($element['value'])):
-              echo $this->Form->file('Attribute.' . $k . '.Attachment', array(
-                'class' => 'Attribute_attachment'
-              ));
-          else:
-            echo h($element['value']);
-            echo $this->Form->input('Attribute.' . $k . '.value', array(
-              'type' => 'textarea',
-              'required' => false,
-              'allowEmpty' => true,
-              'style' => 'height:20px;width:400px;display:none;',
-              'label' => false,
-              'div' => false,
-              'value' => empty($element['value']) ? '' : $element['value']
-            ));
-          endif;
-      endif;
+<?php
+if ($element['type'] === 'malware-sample' || $element['type'] === 'attachment'):
+    if ($action !== 'edit' || empty($element['value'])):
+        echo $this->Form->file('Attribute.' . $k . '.Attachment', [
+            'class' => 'form-control form-control-sm Attribute_attachment',
+        ]);
     else:
-      if (empty($element['values_list']) && empty($element['sane_default'])):
-        echo $this->Form->input('Attribute.' . $k . '.value', array(
-          'type' => 'textarea',
-          'required' => false,
-          'allowEmpty' => true,
-          'style' => 'height:20px;width:400px;',
-          'label' => false,
-          'div' => false,
-          'value' => empty($element['value']) ? '' : $element['value']
-        ));
-      else:
-        if (empty($element['values_list'])) {
-          $list = $element['sane_default'];
-          $list[] = 'Enter value manually';
-        } else {
-          $list = $element['values_list'];
-        }
-        $list = array_combine($list, $list);
-  ?>
-        <div class="value_select_with_manual_entry">
-  <?php
-          $choice = '';
-          if (!empty($element['value'])) {
-            if (in_array($element['value'], $list)) {
-              $choice = $element['value'];
-            } else {
-              $choice = 'Enter value manually';
-            }
-          }
-
-          echo $this->Form->input('Attribute.' . $k . '.value_select', array(
-            'class' => 'Attribute_value_select',
-            'style' => 'width:414px;margin-bottom:0px;',
-            'options' => array_combine($list, $list),
-            'empty' => __('-- Select an option --'),
-            'label' => false,
-            'div' => false,
-            'value' => $choice
-          ));
-  ?>
-    <br />
-  <?php
-          echo $this->Form->input('Attribute.' . $k . '.value', array(
-            'class' => 'Attribute_value',
-            'type' => 'textarea',
-            'required' => false,
+        echo '<span class="text-muted ov-obj-row-desc">' . h($element['value']) . '</span>';
+        echo $this->Form->textarea('Attribute.' . $k . '.value', [
+            'class'      => 'form-control form-control-sm Attribute_value d-none',
+            'required'   => false,
             'allowEmpty' => true,
-            'style' => 'height:20px;width:400px;' . (($choice == 'Enter value manually') ? '' : 'display:none;'),
-            'label' => false,
-            'div' => false,
-            'value' => empty($element['value']) ? '' : $element['value']
-          ));
-  ?>
-        </div>
-  <?php
-      endif;
+            'value'      => $element['value'],
+            'label'      => false,
+            'div'        => false,
+        ]);
     endif;
-  ?>
+elseif (empty($element['values_list']) && empty($element['sane_default'])):
+    echo $this->Form->textarea('Attribute.' . $k . '.value', [
+        'class'      => 'form-control form-control-sm Attribute_value',
+        'required'   => false,
+        'allowEmpty' => true,
+        'value'      => empty($element['value']) ? '' : $element['value'],
+        'rows'       => 1,
+        'label'      => false,
+        'div'        => false,
+    ]);
+else:
+    if (empty($element['values_list'])) {
+        $list   = $element['sane_default'];
+        $list[] = 'Enter value manually';
+    } else {
+        $list = $element['values_list'];
+    }
+    $list = array_combine($list, $list);
+
+    $choice = '';
+    if (!empty($element['value'])) {
+        $choice = in_array($element['value'], $list)
+            ? $element['value']
+            : 'Enter value manually';
+    }
+
+    echo '<div class="value_select_with_manual_entry">';
+    echo $this->Form->select(
+        'Attribute.' . $k . '.value_select',
+        $list,
+        [
+            'class'  => 'form-select form-select-sm Attribute_value_select mb-1',
+            'empty'  => __('-- Select an option --'),
+            'value'  => $choice,
+        ]
+    );
+    echo $this->Form->textarea('Attribute.' . $k . '.value', [
+        'class'      => 'form-control form-control-sm Attribute_value'
+            . (($choice === 'Enter value manually') ? '' : ' d-none'),
+        'required'   => false,
+        'allowEmpty' => true,
+        'value'      => empty($element['value']) ? '' : $element['value'],
+        'rows'       => 1,
+        'label'      => false,
+        'div'        => false,
+    ]);
+    echo '</div>';
+endif;
+?>
 </div>

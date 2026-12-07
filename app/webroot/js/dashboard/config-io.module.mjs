@@ -3,11 +3,8 @@
 // Opens the configure side panel in one of two new modes — "export"
 // and "import" — reusing the panel chrome the same way gallery.module
 // .mjs does (backdrop, ✕, Cancel, ESC, the `hidden`-attribute close
-// signal). This keeps the feature theme-independent: it depends only
-// on the dashboard's own shared markup + CSS, NOT on either theme's
-// global modal (the default theme's jQuery `openGenericModal` and
-// Overmind's `openModal` are mutually incompatible and neither is
-// present on both themes — see DD-08 / the dashboard layouts).
+// signal). This keeps the feature independent of any global modal: it
+// depends only on the dashboard's own shared markup + CSS.
 //
 //   Export — fetches the saved dashboard config from /dashboards/export
 //   (REST), unwraps it to the bare widget array, and shows it pretty-

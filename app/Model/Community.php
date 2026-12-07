@@ -7,9 +7,10 @@ class Community extends AppModel
     /**
      * @param string $context
      * @param string|null $value
+     * @param bool $allContexts list vetted and unvetted communities alike
      * @return array
      */
-    public function getCommunityList($context, $value, $isOvermind = false)
+    public function getCommunityList($context, $value, $allContexts = false)
     {
         try {
             $community_list = FileAccessTool::readJsonFromFile(APP . 'files/community-metadata/defaults.json');
@@ -19,7 +20,7 @@ class Community extends AppModel
 
         $fieldsToCheck = ['name', 'uuid', 'description', 'url', 'sector', 'nationality', 'type', 'org_uuid', 'org_name'];
         foreach ($community_list as $k => $v) {
-            if ($isOvermind || $v['misp_project_vetted'] === ($context === 'vetted')) {
+            if ($allContexts || $v['misp_project_vetted'] === ($context === 'vetted')) {
                 $community_list[$k]['id'] = $k + 1;
                 $community_list[$k]['Org'] = array('uuid' => $v['org_uuid'], 'name' => $v['org_name']);
             } else {

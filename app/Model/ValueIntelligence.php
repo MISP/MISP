@@ -796,8 +796,7 @@ class ValueIntelligence extends AppModel
 
     /**
      * Actions whose `change` blob holds what was taken away rather than
-     * what was put there — the same set `Elements/AuditLog/change.ctp`
-     * keys its own arrow direction off.
+     * what was put there.
      */
     const AUDIT_REMOVES = array(
         'delete',
@@ -6538,7 +6537,7 @@ class ValueIntelligence extends AppModel
             return array('total' => $fetched, 'templates' => array());
         }
         $attributes = $this->model('MispAttribute');
-        $conditions = $attributes->buildConditions($user);
+        $conditions = $this->model('Value')->readConditions($user);
         $conditions['AND'][] = $this->model('Value')
             ->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
@@ -11531,13 +11530,7 @@ class ValueIntelligence extends AppModel
         $rows = $this->auditRowsFor($scope, array(
             'limit' => self::HISTORY_ROW_CAP,
             'window' => $window,
-            /*
-             * The diff, paid for here rather than fetched per row by
-             * `AuditLogsController::fullChange` — which cannot serve
-             * this panel at all, because it applies `__applyAuditAcl`
-             * and would answer 404 for a non-site-admin on rows this
-             * page has just rendered. `27-history.md` §9.
-             */
+            // The diff rides on the row: no second request fetches it.
             'change' => true,
             'actor_scope' => $context['actor_scope'],
         ));
@@ -12371,13 +12364,10 @@ class ValueIntelligence extends AppModel
     /**
      * The diff, in the field/was/is shape the History tab renders.
      *
-     * **The row carries it and no second request fetches it.**
-     * `07-history.md` §10 nominated `AuditLogsController::fullChange`
-     * for this, and that endpoint cannot serve this panel: its first
-     * line is `__applyAuditAcl`, which restricts a non-site-admin to
-     * their own `user_id`, so against an instance where one
-     * organisation wrote 98% of the audit log it answers 404 for almost
-     * every diff the panel has just rendered. `27-history.md` §9.
+     * **The row carries it and no second request fetches it.** The
+     * audit-log endpoints limit anyone below site admin to their own or
+     * their organisation's rows (`__applyAuditAcl`), so they would
+     * refuse almost every diff the panel has just rendered.
      *
      * `AuditLog::afterFind` has already decompressed and JSON-decoded
      * the blob into `field => values`, where `values` is `[was, is]` on
@@ -12444,8 +12434,7 @@ class ValueIntelligence extends AppModel
         if (is_numeric($value)
             && ($field === 'first_seen' || $field === 'last_seen')
         ) {
-            // Microsecond epochs, the same arithmetic
-            // `Elements/AuditLog/change.ctp` does.
+            // Microsecond epochs.
             return gmdate('Y-m-d\TH:i:s', (int)((int)$value / 1000000))
                 . '.' . str_pad((string)((int)$value % 1000000), 6, '0',
                     STR_PAD_LEFT);

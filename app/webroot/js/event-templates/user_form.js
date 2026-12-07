@@ -249,9 +249,9 @@
             $top.appendChild($status);
             $row.appendChild($top);
 
-            // Inline-styled progress bar — works on both themes without
-            // depending on Bootstrap version's progress class. Hidden
-            // once the read completes (✓ status alone reads cleaner).
+            // Inline-styled progress bar, independent of Bootstrap's
+            // progress class. Hidden once the read completes (✓ status
+            // alone reads cleaner).
             if (!f.error && f.data === null) {
                 var $bar = document.createElement('div');
                 $bar.style.cssText =

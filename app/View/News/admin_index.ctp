@@ -1,56 +1,111 @@
 <?php
-$this->set('menuData', ['menuList' => 'news', 'menuItem' => 'admin_index']);
-echo $this->element('genericElements/IndexTable/scaffold', [
+// Header section
+$headerTitle = __('News');
+$headerDescription = __('Announcements shown to users in the News panel of the navbar. New items are highlighted until read.');
+
+$headerActions = [];
+if ($this->Acl->canAccess('news', 'add')) {
+    $headerActions[] = [
+        'type' => 'modal',
+        'label' => __('Add news item'),
+        'icon' => 'plus',
+        'url' => $baseurl . '/news/add'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+$canEdit = $this->Acl->canAccess('news', 'edit');
+$canDelete = $this->Acl->canAccess('news', 'delete');
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'News.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'News.id',
+        'data_path' => 'News.id',
+        'element' => 'id',
+        'url' => '#',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('User'),
+        'sort' => 'User.email',
+        'data_path' => 'User.email',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Title'),
+        'sort' => 'News.title',
+        'data_path' => 'News.title',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Message'),
+        'data_path' => 'News.message',
+        'card_section' => 'links',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Created at'),
+        'sort' => 'News.date_created',
+        'data_path' => 'News.date_created',
+        'element' => 'datetime',
+        'card_section' => 'extra',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'News.id',
+        'card_section' => 'extra',
+        'actions' => array_values(array_filter([
+            $canEdit ? [
+                'type' => 'modal',
+                'label' => __('Edit'),
+                'icon' => 'pen-to-square',
+                'url' => $baseurl . '/news/edit/%id%',
+            ] : null,
+            $canDelete ? [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/news/deleteSelection/%id%',
+                'class' => 'text-danger',
+            ] : null,
+        ]))
+    ]
+];
+
+// NewsController::admin_index() paginates directly and does not build search
+// params (parity with the legacy admin index, which had no search box), so we
+// omit the search child and keep the filter bar only for the view toggle +
+// bulk-delete toolbar.
+$filterBar = [
+    'pull' => 'right',
+    'children' => [],
+];
+if ($canDelete) {
+    $filterBar['delete'] = '/deleteSelection';
+}
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $newsItems,
-            'fields' => [
-                [
-                    'name' => __('ID'),
-                    'sort' => 'id',
-                    'data_path' => 'News.id'
-                ],
-                [
-                    'name' => __('User'),
-                    'sort' => 'email',
-                    'data_path' => 'User.email'
-                ],
-                [
-                    'name' => __('Title'),
-                    'sort' => 'title',
-                    'data_path' => 'News.title'
-                ],
-                [
-                    'name' => __('Message'),
-                    'sort' => 'message',
-                    'data_path' => 'News.message'
-                ],
-                [
-                    'name' => __('Created at'),
-                    'sort' => 'date_created',
-                    'data_path' => 'News.date_created',
-                    'element' => 'datetime'
-                ],
-            ],
-            'title' => empty($ajax) ? __('News') : false,
-            'pull' => 'right',
-            'actions' => [
-                [
-                    'url' => $baseurl . '/news/edit',
-                    'url_params_data_paths' => [
-                        'News.id'
-                    ],
-                    'icon' => 'edit',
-                    'title' => __('Edit News'),
-                ],
-                [
-                    'url' => $baseurl . '/news/delete',
-                    'url_params_data_paths' => ['News.id'],
-                    'class' => 'modal-open',
-                    'icon' => 'trash',
-                    'title' => __('Delete news'),
-                ]
-            ]
+            'filter_bar' => $filterBar,
+            'fields' => $fields,
         ]
-    ]
+    ],
+    'item_url' => '/news'
 ]);
+?>

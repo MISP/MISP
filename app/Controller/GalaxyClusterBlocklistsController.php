@@ -44,10 +44,8 @@ class GalaxyClusterBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function edit($id)
@@ -57,10 +55,8 @@ class GalaxyClusterBlocklistsController extends AppController
         if ($this->_isRest()) {
             return $response;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-            $this->render('add');
-        }
+        $this->layout = false;
+        $this->render('add');
     }
 
     public function deleteSelection($id = null)

@@ -3113,11 +3113,11 @@ body[data-controller="values"] .vp-verdict-act:disabled {
 
     /*
      * The two contradicting types, in the vocabulary MISP already
-     * speaks. `sighting_field.ctp` prints every attribute's sightings
-     * as `(green/red/orange)` — sightings, false positives,
-     * expirations — on the event view, and this chart is the same
-     * three counts. Borrowing the verdict palette instead put a
-     * benign green on false positives and a grey on expirations,
+     * speaks. The classic event view printed every attribute's
+     * sightings as `(green/red/orange)` — sightings, false positives,
+     * expirations — and this chart is the same three counts.
+     * Borrowing the verdict palette instead put a benign green on
+     * false positives and a grey on expirations,
      * which said the opposite of the row above it.
      *
      * The green also failed on measurement rather than only on
