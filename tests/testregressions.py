@@ -10791,5 +10791,98 @@ class LogIndexOrgAdminForeignTargets(unittest.TestCase):
             self.assertTrue(rows, 'site admin does not find the foreign value by %s' % column)
 
 
+class AdminEmailPreviewStaysInOrg(unittest.TestCase):
+    """Contact users: an org admin's recipients are the enabled users of their own organisation,
+    site admins excluded. The preview (admin/users/email/true) took the organisation from the URL
+    and listed the users of any organisation, several at once; the send let a JSON true pass as
+    the own organisation id. Only preview requests are made here: nothing is ever sent.
+    """
+
+    _role = classmethod(AuditIndexOrgAdminForeignTargets._role.__func__)
+    _login = classmethod(AuditIndexOrgAdminForeignTargets._login.__func__)
+
+    @classmethod
+    def _site_admin_role(cls):
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if int(role.get('perm_site_admin', 0) or 0):
+                return int(role['id'])
+        raise unittest.SkipTest('no site admin role')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        try:
+            use_setting(cls, 'MISP.disable_emailing', True)
+            cls.org_b = make_org(cls.admin, 'regression contact own org')
+            cls.created_orgs.append(cls.org_b)
+            cls.org_c = make_org(cls.admin, 'regression contact foreign org')
+            cls.created_orgs.append(cls.org_c)
+            cls.org_admin = make_user(cls.admin, cls.org_b.id, cls._role('Org Admin'))
+            cls.created_users.append(cls.org_admin)
+            cls.user_b = make_user(cls.admin, cls.org_b.id, cls._role('User'))
+            cls.created_users.append(cls.user_b)
+            cls.user_c = make_user(cls.admin, cls.org_c.id, cls._role('User'))
+            cls.created_users.append(cls.user_c)
+            cls.site_admin_b = make_user(cls.admin, cls.org_b.id, cls._site_admin_role())
+            cls.created_users.append(cls.site_admin_b)
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            check_response(cls.admin.update_user(
+                {'password': cls.password, 'confirm_password': cls.password,
+                 'change_pw': 0, 'termsaccepted': 1}, cls.org_admin.id))
+            cls.session = cls._login()
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    def _preview(self, params):
+        """The confirmation popup's request: GET only, it lists the recipients and sends nothing."""
+        response = self.session.get('%s/admin/users/email/true/%s' % (url, params),
+                                    headers={'X-Requested-With': 'XMLHttpRequest'},
+                                    allow_redirects=False)
+        listed = [html.unescape(e) for e in re.findall(r'<option>([^<]*)</option>', response.text)]
+        return response.status_code, listed, response.text
+
+    def test_foreign_org_is_refused(self):
+        status, listed, text = self._preview('recipient:2/orgNameList:%s' % self.org_c.id)
+        self.assertEqual(404, status, text[:300])
+        self.assertNotIn(self.user_c.email, text)
+
+    def test_foreign_org_next_to_the_own_is_refused(self):
+        status, listed, text = self._preview('recipient:2/orgNameList[]:%s/orgNameList[]:%s'
+                                             % (self.org_b.id, self.org_c.id))
+        self.assertNotIn(self.user_c.email, text)
+        self.assertEqual(404, status, text[:300])
+
+    def test_own_org_lists_its_users(self):
+        status, listed, text = self._preview('recipient:2/orgNameList:%s' % self.org_b.id)
+        self.assertEqual(200, status, text[:300])
+        self.assertIn(self.org_admin.email, listed)
+        self.assertIn(self.user_b.email, listed)
+        self.assertNotIn(self.user_c.email, text)
+
+    def test_single_user_mode_stays_in_org(self):
+        status, listed, text = self._preview('recipient:0/recipientEmailList:%s' % self.user_c.id)
+        self.assertNotIn(self.user_c.email, text)
+        self.assertEqual([], listed)
+
+    def test_site_admin_of_the_own_org_is_not_listed(self):
+        for params in ('recipient:2/orgNameList:%s' % self.org_b.id, 'recipient:1'):
+            status, listed, text = self._preview(params)
+            self.assertEqual(200, status, text[:300])
+            self.assertIn(self.user_b.email, listed, params)
+            self.assertNotIn(self.site_admin_b.email, text, params)
+            self.assertNotIn(self.user_c.email, text, params)
+
+
 if __name__ == '__main__':
     unittest.main()
