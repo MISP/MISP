@@ -108,6 +108,23 @@ class GalaxiesController extends AppController
                 ],
             ]);
             $this->set('clusterCount', $clusterCount);
+            $this->set('clusterPreview', $this->Galaxy->GalaxyCluster->find('all', [
+                'recursive' => -1,
+                'fields' => [
+                    'GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.default',
+                    'GalaxyCluster.distribution',
+                    'LEFT(GalaxyCluster.description, 120) AS short_description',
+                ],
+                'conditions' => [
+                    'AND' => [
+                        $this->Galaxy->GalaxyCluster->buildConditions($this->Auth->user()),
+                        'GalaxyCluster.galaxy_id' => $id,
+                        'GalaxyCluster.deleted' => false,
+                    ],
+                ],
+                'order' => ['GalaxyCluster.value'],
+                'callbacks' => false,
+            ]));
         }
     }
 
@@ -139,7 +156,8 @@ class GalaxiesController extends AppController
 
         $this->__setDistribution();
         $this->set('action', 'add');
-        if ($this->theme === 'Overmind') {
+
+        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -154,7 +172,16 @@ class GalaxiesController extends AppController
         $this->Galaxy->data['Galaxy']['kill_chain_order'] = JsonTool::encode($this->Galaxy->data['Galaxy']['kill_chain_order'], true);
 
         if ($this->request->is('post') || $this->request->is('put')) {
+            $authorised = $galaxy['Galaxy'];
             $galaxy = $this->request->data;
+            if (!isset($galaxy['Galaxy'])) {
+                $galaxy = ['Galaxy' => $galaxy];
+            }
+            if ($this->__bodyNamesAnotherGalaxy($galaxy, $authorised)) {
+                throw new BadRequestException(__('The galaxy UUID in the request does not match the galaxy being edited.'));
+            }
+            $galaxy['Galaxy']['uuid'] = $authorised['uuid'];
+            $galaxy['Galaxy']['id'] = $authorised['id'];
             $errors = $this->Galaxy->editGalaxy($this->Auth->user(), $galaxy);
             if (!empty($errors)) {
                 $message = implode(', ', $errors);
@@ -183,7 +210,7 @@ class GalaxiesController extends AppController
         $this->set('galaxy', $galaxy);
         $this->set('action', 'edit');
         $this->__setDistribution();
-        if ($this->theme === 'Overmind') {
+        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->render('add');
@@ -196,6 +223,21 @@ class GalaxiesController extends AppController
         unset($distributionLevels[4], $distributionLevels[5]);
         $this->set('distributionLevels', $distributionLevels);
         $this->set('initialDistribution', 0);
+    }
+
+    /**
+     * Galaxy::editGalaxy() saves the galaxy named by the body's uuid, not the one authorised.
+     * @param array $data Request data as ['Galaxy' => [...]]
+     * @param array $galaxy The galaxy the request was authorised for
+     * @return bool
+     */
+    private function __bodyNamesAnotherGalaxy(array $data, array $galaxy)
+    {
+        if (!isset($data['Galaxy']['uuid'])) {
+            return false;
+        }
+        $uuid = $data['Galaxy']['uuid'];
+        return !is_string($uuid) || strtolower($uuid) !== strtolower($galaxy['uuid']);
     }
 
     public function delete($id)
@@ -358,39 +400,80 @@ class GalaxiesController extends AppController
     public function import()
     {
         if ($this->request->is('post') || $this->request->is('put')) {
+            $clusters = null;
             if ($this->_isRest()) {
                 $clusters = $this->request->data;
             } else {
                 $data = $this->request->data['Galaxy'];
-                $text = FileAccessTool::getTempUploadedFile($data['submittedjson'], $data['json']);
+                $text = null;
                 try {
-                    $clusters = JsonTool::decodeArray($text);
+                    $text = FileAccessTool::getTempUploadedFile($data['submittedjson'], $data['json']);
                 } catch (Exception $e) {
-                    throw new BadRequestException(__('Error while decoding JSON'));
+                    $this->Flash->error($e->getMessage());
+                }
+                if ($text !== null) {
+                    if (trim($text) === '') {
+                        $this->Flash->error(__('Nothing to import - paste a galaxy cluster JSON, or pick a file to upload.'));
+                    } else {
+                        try {
+                            $clusters = JsonTool::decodeArray($text);
+                        } catch (Exception $e) {
+                            $this->Flash->error(__('Could not import galaxy clusters. The submitted document is not valid JSON.'));
+                        }
+                    }
                 }
             }
-            $saveResult = $this->Galaxy->importGalaxyAndClusters($this->Auth->user(), $clusters);
-            if ($saveResult['success']) {
-                $message = __('Galaxy clusters imported. %s imported, %s ignored, %s failed. %s', $saveResult['imported'], $saveResult['ignored'], $saveResult['failed'], !empty($saveResult['errors']) ? implode(', ', $saveResult['errors']) : '');
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveSuccessResponse('Galaxy', 'import', false, $this->response->type(), $message);
+            if ($clusters !== null) {
+                $saveResult = $this->Galaxy->importGalaxyAndClusters($this->Auth->user(), $clusters);
+                $counts = __('%s imported, %s ignored, %s failed.', $saveResult['imported'], $saveResult['ignored'], $saveResult['failed']);
+                $errors = $this->__summariseImportErrors($saveResult['errors']);
+                if ($saveResult['success']) {
+                    $message = trim(__('Galaxy clusters imported. ') . $counts . ($errors === '' ? '' : ' ' . $errors));
+                    if ($this->_isRest()) {
+                        return $this->RestResponse->saveSuccessResponse('Galaxy', 'import', false, $this->response->type(), $message);
+                    } else {
+                        $this->Flash->success($message);
+                        $this->redirect(array('controller' => 'galaxies', 'action' => 'index'));
+                    }
                 } else {
-                    $this->Flash->success($message);
-                    $this->redirect(array('controller' => 'galaxies', 'action' => 'index'));
-                }
-            } else {
-                $message = __('Could not import galaxy clusters. %s imported, %s ignored, %s failed. %s', $saveResult['imported'], $saveResult['ignored'], $saveResult['failed'], !empty($saveResult['errors']) ? implode(', ', $saveResult['errors']) : '');
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveFailResponse('Galaxy', 'import', false, $message);
-                } else {
-                    $this->Flash->error($message);
+                    $message = trim(__('Could not import galaxy clusters. ') . $counts . ($errors === '' ? '' : ' ' . $errors));
+                    if ($this->_isRest()) {
+                        return $this->RestResponse->saveFailResponse('Galaxy', 'import', false, $message);
+                    } else {
+                        $this->Flash->error($message);
+                        $this->redirect(array('controller' => 'galaxies', 'action' => 'index'));
+                    }
                 }
             }
         }
         $this->set('action', 'import');
-        if ($this->theme === 'Overmind') {
+        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
             $this->layout = false;
         }
+    }
+
+    /**
+     * One line per distinct complaint, with a count when it repeated
+     *
+     * @param array $errors
+     * @return strings
+     */
+    private function __summariseImportErrors(array $errors)
+    {
+        $flat = [];
+        foreach ($errors as $error) {
+            $flat[] = is_array($error) ? implode(' ', Hash::flatten($error)) : (string)$error;
+        }
+        $summary = [];
+        foreach (array_count_values($flat) as $error => $count) {
+            $summary[] = $count > 1 ? sprintf('%s (x%s)', $error, $count) : $error;
+        }
+        if (count($summary) > 5) {
+            $rest = count($summary) - 5;
+            $summary = array_slice($summary, 0, 5);
+            $summary[] = __('and %s more', $rest);
+        }
+        return implode(', ', $summary);
     }
 
     // Ingests clusters coming from a sync request
@@ -741,7 +824,7 @@ class GalaxiesController extends AppController
                     }
                     $result = $this->Galaxy->attachCluster($user, $target_type, $target, $cluster_id, $local);
                     if ($mirrorOnEventRequested) {
-                        $result = $result && $this->Galaxy->attachCluster($user, 'event', $event_id, $cluster_id, $local);
+                        $result = $result && $this->Galaxy->attachCluster($user, 'event', ['Event' => ['id' => $event_id]], $cluster_id, $local);
                     }
                 }
             }

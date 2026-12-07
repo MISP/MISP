@@ -358,11 +358,11 @@ class DashboardsController extends AppController
      * pattern depends on. The POST therefore stays a normal request (so
      * the token is enforced) and returns JSON explicitly.
      *
-     * Immediate purge of the Redis session keys, NOT MISP's lazy
-     * `force_logout` flag (which only fires on the user's next request
-     * and never clears abandoned sessions). Engine scope is the
-     * SessionStore tool's: PHP→Redis only. Only the user id flows in;
-     * no session token/payload is read.
+     * Immediate purge of the Redis session keys, plus the per-user
+     * session cutoff `admin/users/destroy` sets, so a session the scan
+     * misses (or a running request writes back) ends at its next
+     * request. Engine scope is the SessionStore tool's: PHP→Redis only.
+     * Only the user id flows in; no session token/payload is read.
      */
     public function invalidateUserSessions($userId = null)
     {
@@ -422,6 +422,7 @@ class DashboardsController extends AppController
             )));
             return $this->response;
         }
+        $this->User->setSessionDestroyCutoff($userId, time());
         $killed = $store->destroy($store->keysForUser($userId));
 
         $this->Log = ClassRegistry::init('Log');
@@ -434,7 +435,7 @@ class DashboardsController extends AppController
             'action' => 'logout',
             'user_id' => $this->Auth->user('id'),
             'title' => sprintf(__('Invalidated %d active session(s) for user %s (#%d)'), $killed, $email, $userId),
-            'change' => __('Sessions purged from the dashboard logged-in-users widget.'),
+            'change' => __('Sessions purged from the dashboard logged-in-users widget; session cutoff set.'),
         ));
 
         $this->response->body(json_encode(array(
@@ -912,7 +913,7 @@ class DashboardsController extends AppController
                 'type'  => 'LEFT',
                 'conditions' => [
                     'GalaxyCluster.galaxy_id = Galaxy.id',
-                    'GalaxyCluster.deleted = 0',
+                    'GalaxyCluster.deleted' => false,
                 ],
             ]],
             'conditions' => ['Galaxy.enabled' => 1],
@@ -1453,7 +1454,7 @@ class DashboardsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        $this->set('passedArgs', json_encode($this->passedArgs));
+        $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
 
         // ------------------------------------------------------------
         // Phase 4 — template gallery view (PRD §5.4 / DD-08).

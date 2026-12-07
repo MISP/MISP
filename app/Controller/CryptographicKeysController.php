@@ -39,6 +39,9 @@ class CryptographicKeysController extends AppController
         if (empty($existingEvent)) {
             throw new MethodNotAllowedException(__('Invalid Event.'));
         }
+        $parent_id = (int)$existingEvent['Event']['id'];
+        // A sync user's own key on a protected event would let it sign edits.
+        $this->CryptographicKey->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $existingEvent);
         $params = [
             'beforeSave' => function ($data) use($type, $parent_id) {
                 $data['CryptographicKey']['parent_type'] = $type;
@@ -102,6 +105,9 @@ class CryptographicKeysController extends AppController
                 if (!$user['Role']['perm_site_admin'] && $existingData['Event']['orgc_id'] !== $user['org_id']) {
                     return false;
                 }
+                if ($tempModel->isProtectedFromSyncUser($user, $existingData)) {
+                    return false;
+                }
                 return $data;
            }
         ]);
@@ -162,7 +168,12 @@ class CryptographicKeysController extends AppController
     {
         if ($this->request->is('post')) {
             $data = file_get_contents('php://input');
-            $signature = $this->CryptographicKey->signWithInstanceKey($data);
+            $exact = !empty($this->params['named']['exact']) ||
+                !empty($this->request->query['exact']);
+            $signature = $this->CryptographicKey->signWithInstanceKey(
+                $data,
+                $exact
+            );
             if (!$signature) {
                 throw new Exception('Could not sign data.');
             }
