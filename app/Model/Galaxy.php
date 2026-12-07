@@ -173,10 +173,12 @@ class Galaxy extends AppModel
 
     /**
      * @param bool $force
-     * @return array Galaxy type => Galaxy ID
+     * @param array $otherGalaxyIds Set to the galaxies that were not bundled
+     *  galaxies before this update (ID => ID)
+     * @return array Galaxy type => ID of the bundled galaxy of that type
      * @throws Exception
      */
-    private function __load_galaxies($force = false)
+    private function __load_galaxies($force = false, &$otherGalaxyIds = [])
     {
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'galaxies' . DS . '*.json');
         $galaxies = array();
@@ -184,30 +186,49 @@ class Galaxy extends AppModel
             $galaxies[] = FileAccessTool::readJsonFromFile($file->getPathname());
         }
         $existingGalaxies = $this->find('all', array(
-            'fields' => array('uuid', 'version', 'id', 'icon'),
+            'fields' => array('uuid', 'version', 'id', 'icon', 'default'),
             'recursive' => -1
         ));
         $existingGalaxies = array_column(array_column($existingGalaxies, 'Galaxy'), null, 'uuid');
+        $otherGalaxyIds = array_column($existingGalaxies, 'id', 'id');
+        $bundledIds = [];
         foreach ($galaxies as $galaxy) {
             $galaxy['default'] = true;
             $galaxy['org_id'] = 0;
             $galaxy['orgc_id'] = 0;
             $galaxy['distribution'] = 3;
-            if (isset($existingGalaxies[$galaxy['uuid']])) {
-                if (
-                    $force ||
-                    $existingGalaxies[$galaxy['uuid']]['version'] < $galaxy['version'] ||
-                    (!empty($galaxy['icon']) && ($existingGalaxies[$galaxy['uuid']]['icon'] != $galaxy['icon']))
-                ) {
-                    $galaxy['id'] = $existingGalaxies[$galaxy['uuid']]['id'];
-                    $this->save($galaxy);
-                }
-            } else {
+            if (!isset($existingGalaxies[$galaxy['uuid']])) {
                 $this->create();
-                $this->save($galaxy);
+                if ($this->save($galaxy)) {
+                    $bundledIds[$galaxy['type']] = $this->id;
+                }
+                continue;
             }
+            $existing = $existingGalaxies[$galaxy['uuid']];
+            if ($existing['default']) {
+                unset($otherGalaxyIds[$existing['id']]);
+            } else {
+                $galaxy['enabled'] = true;
+                $galaxy['local_only'] = false;
+            }
+            // A galaxy holding a bundled uuid becomes that bundled galaxy
+            if (
+                $force ||
+                !$existing['default'] ||
+                $existing['version'] < $galaxy['version'] ||
+                (
+                    !empty($galaxy['icon']) &&
+                    $existing['icon'] != $galaxy['icon']
+                )
+            ) {
+                $galaxy['id'] = $existing['id'];
+                if (!$this->save($galaxy) && !$existing['default']) {
+                    continue;
+                }
+            }
+            $bundledIds[$galaxy['type']] = $existing['id'];
         }
-        return $this->find('list', array('recursive' => -1, 'fields' => array('type', 'id')));
+        return $bundledIds;
     }
 
     private function __update_prepare_template(array $cluster_package, array $galaxies)
@@ -231,6 +252,7 @@ class Galaxy extends AppModel
     {
         $temp = $this->GalaxyCluster->find('all', array(
             'conditions' => array(
+                'GalaxyCluster.default' => true,
                 'GalaxyCluster.galaxy_id' => $galaxies[$cluster_package['type']]
             ),
             'recursive' => -1,
@@ -362,9 +384,84 @@ class Galaxy extends AppModel
         return [$elements, $relations];
     }
 
+    /**
+     * Deletes the copies of bundled clusters that earlier updates wrote into
+     * other galaxies, where the bundled galaxy holds the same cluster.
+     *
+     * @param array $galaxies Galaxy type => ID of the bundled galaxy
+     * @param array $otherIds Galaxies that may hold such copies
+     */
+    private function __removeMisplacedClusters(array $galaxies, array $otherIds)
+    {
+        if (empty($galaxies) || empty($otherIds)) {
+            return;
+        }
+        $Cluster = $this->GalaxyCluster;
+        $found = $Cluster->find('all', [
+            'conditions' => [
+                'GalaxyCluster.galaxy_id' => array_values($otherIds),
+                'GalaxyCluster.default' => true,
+                'GalaxyCluster.type' => array_keys($galaxies),
+            ],
+            'fields' => ['id', 'uuid', 'type', 'galaxy_id'],
+            'recursive' => -1,
+        ]);
+        $copies = [];
+        foreach (array_column($found, 'GalaxyCluster') as $cluster) {
+            $bundledId = $galaxies[$cluster['type']] ?? null;
+            if ($bundledId !== null && $bundledId != $cluster['galaxy_id']) {
+                $copies[$bundledId][$cluster['uuid']][] = $cluster['id'];
+            }
+        }
+        $ids = [];
+        foreach ($copies as $bundledId => $copiesByUuid) {
+            $uuids = $Cluster->find('column', [
+                'conditions' => [
+                    'GalaxyCluster.galaxy_id' => $bundledId,
+                    'GalaxyCluster.default' => true,
+                    'GalaxyCluster.uuid' => array_keys($copiesByUuid),
+                ],
+                'fields' => ['GalaxyCluster.uuid'],
+            ]);
+            foreach (array_unique($uuids) as $uuid) {
+                if (isset($copiesByUuid[$uuid])) {
+                    array_push($ids, ...$copiesByUuid[$uuid]);
+                }
+            }
+        }
+        if (empty($ids)) {
+            return;
+        }
+        // By id only: the bundled clusters share the uuids of their copies
+        $Relation = $Cluster->GalaxyClusterRelation;
+        $relationIds = $Relation->find('column', [
+            'conditions' => ['GalaxyClusterRelation.galaxy_cluster_id' => $ids],
+            'fields' => ['GalaxyClusterRelation.id'],
+        ]);
+        if (!empty($relationIds)) {
+            $Relation->GalaxyClusterRelationTag->deleteAll(
+                ['galaxy_cluster_relation_id' => $relationIds],
+                false
+            );
+            $Relation->deleteAll(
+                ['GalaxyClusterRelation.id' => $relationIds],
+                false
+            );
+        }
+        $Relation->updateAll(
+            ['GalaxyClusterRelation.referenced_galaxy_cluster_id' => 0],
+            ['GalaxyClusterRelation.referenced_galaxy_cluster_id' => $ids]
+        );
+        $Cluster->GalaxyElement->deleteAll(
+            ['GalaxyElement.galaxy_cluster_id' => $ids],
+            false
+        );
+        $Cluster->deleteAll(['GalaxyCluster.id' => $ids], false);
+    }
+
     public function update($force = false)
     {
-        $galaxies = $this->__load_galaxies($force);
+        $galaxies = $this->__load_galaxies($force, $otherGalaxyIds);
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
         $force = (bool)$force;
         $allRelations = [];
@@ -390,6 +487,7 @@ class Galaxy extends AppModel
         if (!empty($allRelations)) {
             $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
         }
+        $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // Probably unnecessary anymore
         $this->GalaxyCluster->generateMissingRelations();
         return true;

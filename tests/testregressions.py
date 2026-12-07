@@ -2510,6 +2510,132 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
             self._restore_default()
 
 
+class GalaxyUpdateIgnoresCustomGalaxies(unittest.TestCase):
+    """The misp-galaxy update writes the bundled clusters only into the bundled galaxy, found by
+    the uuid of its galaxy file. A custom galaxy that reuses a bundled galaxy's type gets none.
+
+    The update mapped each cluster file to the newest galaxy of its type: a galaxy editor's
+    custom galaxy received a copy of every bundled cluster of that type, the bundled galaxy no
+    longer got updates, and with distribution 3 every organisation's events showed the bundled
+    cluster under the custom galaxy's name.
+    """
+
+    TYPE = 'cryptominers'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.galaxy_id = None
+        cls.event_id = None
+        cls.event_uuid = None
+        cls.tag_id = None
+        cls.tag_created = False
+        try:
+            bundled = None
+            for entry in send(cls.admin, 'GET', 'galaxies/index'):
+                galaxy = entry['Galaxy'] if 'Galaxy' in entry else entry
+                if (galaxy['type'] == cls.TYPE and int(galaxy['default'])
+                        and int(galaxy['org_id']) == 0):
+                    bundled = galaxy
+                    break
+            if bundled is None:
+                raise unittest.SkipTest('no bundled %s galaxy on this instance' % cls.TYPE)
+            cls.bundled_id = int(bundled['id'])
+            clusters = cls._clusters({'galaxy_id': cls.bundled_id, 'custom': False, 'limit': 1})
+            if not clusters:
+                raise unittest.SkipTest('the bundled %s galaxy has no clusters' % cls.TYPE)
+            cls.cluster = clusters[0]
+            editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
+            member_role = least_privileged_role(cls.admin, 'perm_add', 'perm_tagger')
+            cls.editor_org = make_org(cls.admin, 'regression bundled type editor org')
+            cls.member_org = make_org(cls.admin, 'regression bundled type member org')
+            cls.created_orgs = [cls.editor_org, cls.member_org]
+            users = [make_user(cls.admin, cls.editor_org.id, editor_role),
+                     make_user(cls.admin, cls.member_org.id, member_role)]
+            cls.created_users = users
+            cls.editor, cls.member = [PyMISP(url, u.authkey) for u in users]
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _clusters(cls, filters):
+        response = cls.admin._prepare_request('POST', 'galaxy_clusters/restSearch',
+                                              data=dict(filters, returnFormat='json'))
+        assert response.status_code == 200, 'restSearch failed: %s' % response.text[:300]
+        return [entry['GalaxyCluster'] for entry in response.json()['response']]
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            if cls.galaxy_id is not None:
+                cls.admin._prepare_request('POST', 'galaxies/delete/%d' % cls.galaxy_id)
+            if cls.event_id is not None:
+                cls.admin._prepare_request('POST', 'events/delete/%d' % cls.event_id,
+                                           data={'hard': 1})
+                rows = send(cls.admin, 'GET', 'eventBlocklists/index', check_errors=False)
+                for row in rows or []:
+                    row = row.get('EventBlocklist', row) if isinstance(row, dict) else {}
+                    if row.get('event_uuid') == cls.event_uuid:
+                        send(cls.admin, 'POST', 'eventBlocklists/delete/%s' % row['id'],
+                             check_errors=False)
+            if cls.tag_created and cls.tag_id is not None:
+                cls.admin._prepare_request('POST', 'tags/delete/%d' % cls.tag_id)
+            drop_fixtures(cls.admin, cls.created_orgs, cls.created_users)
+        finally:
+            if cls.galaxy_id is not None:
+                cls.admin._prepare_request('POST', 'galaxies/update')
+
+    def _tag_exists(self, name):
+        tags = send(self.admin, 'GET', 'tags/index', check_errors=False)
+        tags = tags['Tag'] if isinstance(tags, dict) and 'Tag' in tags else tags
+        return any(t.get('Tag', t)['name'] == name for t in tags or [])
+
+    def test_update_leaves_a_custom_galaxy_of_a_bundled_type_alone(self):
+        response = self.editor._prepare_request('POST', 'galaxies/add', data={'Galaxy': {
+            'name': 'regression bundled type %s' % random(), 'type': self.TYPE,
+            'namespace': 'regression', 'description': 'regression', 'distribution': 3}})
+        self.assertEqual(200, response.status_code,
+                         'galaxies/add refused: %s' % response.text[:300])
+        type(self).galaxy_id = int(response.json()['Galaxy']['id'])
+
+        response = self.admin._prepare_request('POST', 'galaxies/update')
+        self.assertEqual(200, response.status_code, 'the update failed: %s' % response.text[:300])
+
+        hits = self._clusters({'uuid': self.cluster['uuid']})
+        self.assertEqual([self.bundled_id], [int(c['galaxy_id']) for c in hits],
+                         'the bundled cluster is not only in the bundled galaxy')
+        self.assertEqual([], self._clusters({'galaxy_id': self.galaxy_id, 'custom': False}),
+                         'the custom galaxy received bundled clusters')
+
+        response = self.member._prepare_request('POST', 'events/add', data={'Event': {
+            'info': 'regression bundled type %s' % random(), 'distribution': 0,
+            'threat_level_id': 4, 'analysis': 0}})
+        self.assertEqual(200, response.status_code, response.text[:300])
+        event = response.json()['Event']
+        type(self).event_id, type(self).event_uuid = int(event['id']), event['uuid']
+        type(self).tag_created = not self._tag_exists(self.cluster['tag_name'])
+        response = self.member._prepare_request(
+            'POST', 'galaxies/attachCluster/%d/event' % self.event_id,
+            data={'Galaxy': {'target_id': int(self.cluster['id'])}})
+        self.assertEqual(200, response.status_code, response.text[:300])
+
+        response = self.member._prepare_request('GET', 'events/view/%d' % self.event_id)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        event = response.json()['Event']
+        for tag in event.get('Tag', []):
+            if tag['name'] == self.cluster['tag_name']:
+                type(self).tag_id = int(tag['id'])
+        shown = [int(g['id']) for g in event.get('Galaxy', [])
+                 if any(c['uuid'] == self.cluster['uuid'] for c in g.get('GalaxyCluster', []))]
+        self.assertEqual([self.bundled_id], shown,
+                         'the event does not show the cluster under the bundled galaxy')
+
+
 class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
     """galaxy_clusters/edit/<id> and galaxies/edit/<id> save the record they authorised, whatever
     uuid the body carries: a body naming another record is refused with a 400.
