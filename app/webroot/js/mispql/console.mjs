@@ -63,6 +63,22 @@ function asCommand(text) {
     return text.trim().replace(/;+$/, '').trim().split(/\s+/).join(' ').toLowerCase();
 }
 
+/** The local commands in `text`: their ranges, and `cut` past the ; closing each. */
+function localStatements(text) {
+    const tokens = T.tokenize(text);
+    const found = [];
+    T.splitStatements(text, tokens).forEach(function (r) {
+        if (!LOCAL_COMMANDS.has(asCommand(text.slice(r.start, r.end)))) {
+            return;
+        }
+        const semi = tokens.find(function (t) {
+            return t.start >= r.end && t.kind === 'symbol' && t.value === ';';
+        });
+        found.push({ start: r.start, end: r.end, cut: semi ? semi.end : r.end });
+    });
+    return found;
+}
+
 /** Where this MISP answers, as an API client reaches it. */
 function publicBase(baseurl) {
     if (/^https?:\/\//i.test(baseurl || '')) {
@@ -108,7 +124,7 @@ function statusLine(target, writer, reply) {
     const st = writer.statementAtCursor();
     const plan = st && st.plan;
     let what = '';
-    if (plan) {
+    if (plan && plan.kind !== 'local') {
         what = '<code>' + esc(plan.request ? plan.request.method + ' ' + plan.request.endpoint : plan.kind.replace('_', ' ')) + '</code>';
     }
     const count = reply.body.statements.length;
@@ -255,7 +271,7 @@ function boot() {
 
     const writer = new MispQLWriter(document.getElementById('wb-writer'), {
         pack: pack,
-        explain: client.explain,
+        explain: explainScript,
         lookup: client.lookup,
         minRows: 6,
         maxRows: 18,
@@ -356,6 +372,35 @@ function boot() {
         });
     }
 
+    /** The writer's explain: MISP checks the script with its local commands blanked out. */
+    function explainScript(text) {
+        const local = localStatements(text);
+        if (!local.length) {
+            return client.explain(text);
+        }
+        const own = local.map(function (l) {
+            return { start: T.indexToCp(text, l.start), end: T.indexToCp(text, l.end), kind: 'local' };
+        });
+        let masked = '';
+        let at = 0;
+        local.forEach(function (l) {
+            // a space per code point: explain's offsets count code points
+            masked += text.slice(at, l.start) + Array.from(text.slice(l.start, l.cut), function () { return ' '; }).join('');
+            at = l.cut;
+        });
+        masked += text.slice(at);
+        if (!masked.trim()) {
+            return Promise.resolve({ status: 200, body: { statements: own } });
+        }
+        return client.explain(masked).then(function (reply) {
+            if (reply.status !== 200 || !reply.body || !reply.body.statements) {
+                return reply;
+            }
+            const statements = reply.body.statements.concat(own).sort(function (a, b) { return a.start - b.start; });
+            return Object.assign({}, reply, { body: Object.assign({}, reply.body, { statements: statements }) });
+        });
+    }
+
     /** A command the page answers itself: nothing is sent, nothing is remembered. */
     function playLocal(load) {
         resetResult();
@@ -397,7 +442,7 @@ function boot() {
 
     /** What the statement compiles to, from explain: nothing runs, nothing is remembered. */
     function explainStatement(st) {
-        if (running || !st || !st.text.trim()) {
+        if (running || !st || !st.text.trim() || LOCAL_COMMANDS.has(asCommand(st.text))) {
             return;
         }
         st = asTable(st);
