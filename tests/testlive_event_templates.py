@@ -1181,39 +1181,41 @@ class EventTemplatesLibraryUpdateTests(unittest.TestCase):
       - The auth key belongs to a site_admin (only site admins can
         trigger update).
 
-    Cleans up its own rows in tearDown so the suite is safe to re-run.
+    Cleans up its own rows in tearDownClass so the suite is safe to re-run.
     """
 
-    def setUp(self) -> None:
-        self._library_uuids: List[str] = []
-        # First call library_status to discover what's on disk; tearDown
-        # uses the list to clean up only those rows.
+    _library_uuids: List[str] = []
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        # library_status lists what's on disk; tearDownClass uses the list
+        # to clean up only those rows.
         r = requests.get(
             f"{URL}/event_templates/library_status",
             headers=_headers(),
             timeout=10,
         )
-        self.assertEqual(
-            r.status_code, 200,
-            f"library_status failed (perhaps non-admin?): {r.text[:200]}",
-        )
-        body = r.json()
-        for entry in body.get("present_in_library", []):
-            self._library_uuids.append(entry["uuid"])
-        self.assertGreater(
-            len(self._library_uuids), 0,
-            "submodule directory has no templates — populate "
-            "app/files/misp-event-templates/templates/ before running",
-        )
-        # The tests expect an uninstalled library, whatever ran before
-        self._uninstall_library()
+        if r.status_code != 200:
+            raise AssertionError(
+                f"library_status failed (perhaps non-admin?): {r.text[:200]}"
+            )
+        cls._library_uuids = [
+            entry["uuid"] for entry in r.json().get("present_in_library", [])
+        ]
+        if not cls._library_uuids:
+            raise AssertionError(
+                "submodule directory has no templates — populate "
+                "app/files/misp-event-templates/templates/ before running"
+            )
 
-    def tearDown(self) -> None:
-        self._uninstall_library()
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._uninstall_library()
 
-    def _uninstall_library(self) -> None:
+    @classmethod
+    def _uninstall_library(cls) -> None:
         # Look up the local row id for each library uuid and delete it.
-        for tpl_uuid in self._library_uuids:
+        for tpl_uuid in cls._library_uuids:
             r = requests.get(
                 f"{URL}/event_templates/view/{tpl_uuid}",
                 headers=_headers(),
@@ -1237,6 +1239,9 @@ class EventTemplatesLibraryUpdateTests(unittest.TestCase):
         return r.json()
 
     def test_install_then_idempotent(self) -> None:
+        # The other tests leave the library installed or partly forked
+        self._uninstall_library()
+
         # Run 1: every library template lands in `installed`.
         s1 = self._update()
         installed_uuids = {row["uuid"] for row in s1["installed"]}

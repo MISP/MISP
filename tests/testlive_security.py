@@ -423,8 +423,6 @@ class TestSecurity(unittest.TestCase):
             with self.assertRaises(MISPServerError):
                 logged_in.get_user()
 
-        time.sleep(1)
-
     def test_advanced_authkeys_non_exists_user(self):
         new_auth_key = send(self.admin_misp_connector, "POST", "authKeys/add/9999", check_errors=False)
         self.assertErrorResponse(new_auth_key)
@@ -4559,7 +4557,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
             cls.orgs[label] = record
             if n == 0:
                 cls.org = {"id": org_id}
-                time.sleep(2)
+                time.sleep(1.1)
         o = cls.orgs
         assert o["home"]["date_created"] < o["bravo"]["date_created"], o
         assert o["bravo"]["description"] is None and o["delta"]["description"] is None, o
