@@ -476,7 +476,7 @@ jobs:
           . ../venv/bin/activate
           cp tests/keys.py .
           # 3.0 has no STIX 1 JSON export
-          python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
+          PYMISP_FAST_MODE=1 python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
 
       - name: "Run tests: comprehensive local"
         run: |
