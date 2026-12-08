@@ -394,6 +394,25 @@ jobs:
           python3 tests/value_oracle/lint_value_columns.py --strict
           sudo -u www-data ./app/Vendor/bin/phpunit --verbose app/Test/
 
+      - name: Run DB tests
+        # Each file boots the application, so it gets a process of its own. A
+        # skipped test exits 0 but never ran here, so it fails the step too.
+        run: |
+          files=$(grep -l "getenv('ATTRIBUTE_VALUE_DB_TESTS')" app/Test/*.php)
+          test -n "$files" || { echo "::error::No DB tests found"; exit 1; }
+          failed=
+          for f in $files; do
+            echo "::group::$f"
+            junit=/tmp/$(basename "$f" .php).xml
+            if ! sudo -u www-data env CI="$CI" ATTRIBUTE_VALUE_DB_TESTS=1 \
+                ./app/Vendor/bin/phpunit --verbose --log-junit "$junit" "$f" \
+                || grep -q '<skipped' "$junit"; then
+              failed="$failed $f"
+            fi
+            echo "::endgroup::"
+          done
+          test -z "$failed" || { echo "::error::Failed or skipped:$failed"; exit 1; }
+
       - name: Run offline unit tests
         run: |
           node --version
