@@ -64,38 +64,13 @@ foreach (($metaFacets ?? []) as $key => $facet) {
 $panelFilters = $panelFilters ?? [];
 $facetCounts = $panelFacets['counts'] ?? [];
 $facetLabels = $panelFacets['labels'] ?? ['orgc' => [], 'relatedgalaxy' => []];
+App::uses('GalaxyClusterIndexFilters', 'Tools');
 $facetList = function ($name, $label, $icon, $group, array $labels, array $html = []) use ($facetCounts, $panelFilters) {
-    $counts = [];
-    foreach ($facetCounts[$name] ?? [] as $value => $n) {
-        $counts[(string)$value] = (int)$n;
-    }
-    // Facets with a known set of values read in that order, not by count
-    if (in_array($name, ['origin', 'published', 'distribution', 'relations', 'usage'], true)) {
-        $counts = array_replace(array_intersect_key(array_flip(array_keys($labels)), $counts), $counts);
-    }
-    $set = $panelFilters[$name] ?? null;
-    if (count($counts) < 2 && $set === null) {
-        return null;
-    }
-    $options = ['' => __('Any')];
-    foreach (array_keys($counts) as $value) {
-        $options[$value] = $labels[$value] ?? $value;
-    }
-    if ($set !== null && !isset($options[$set])) {
-        $options[$set] = $labels[$set] ?? $set;
-    }
-    return [
-        'type' => 'dropdown',
-        'display' => 'list',
-        'name' => $name,
-        'label' => $label,
-        'icon' => $icon,
-        'options' => $options,
-        'counts' => $counts,
-        'html' => $html,
-        'fold' => 6,
-        'group' => $group,
-    ];
+    return GalaxyClusterIndexFilters::panelList(
+        $facetCounts[$name] ?? [],
+        $panelFilters[$name] ?? null,
+        compact('name', 'label', 'icon', 'group', 'labels', 'html')
+    );
 };
 $line = function ($icon, $text, $class = '') {
     return '<i class="fa-fw ' . h($icon) . ($class ? ' ' . h($class) : '') . '" aria-hidden="true"></i><span>' . h($text) . '</span>';

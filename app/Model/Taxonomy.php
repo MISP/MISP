@@ -608,6 +608,148 @@ class Taxonomy extends AppModel
         return array_values(array_unique(array_map('mb_strtolower', $namespaces)));
     }
 
+    /**
+     * Sets total_count (the tags a taxonomy defines) and current_count (those
+     * that exist here, not hidden) on taxonomies found with their
+     * TaxonomyPredicate and TaxonomyEntry values, which are then dropped.
+     *
+     * @param array $taxonomies
+     * @return array
+     */
+    public function attachTagCounts(array $taxonomies)
+    {
+        $tags = [];
+        $prefixes = [];
+        foreach ($taxonomies as $taxonomyPos => $taxonomy) {
+            $prefixes[mb_strtolower($taxonomy['Taxonomy']['namespace']) . ':'] = true;
+            $total = 0;
+            foreach ($taxonomy['TaxonomyPredicate'] as $predicate) {
+                if (!empty($predicate['TaxonomyEntry'])) {
+                    foreach ($predicate['TaxonomyEntry'] as $entry) {
+                        $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value'] . '="' . $entry['value'] . '"');
+                        $tags[$tag] = $taxonomyPos;
+                        $total++;
+                    }
+                } else {
+                    $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value']);
+                    $tags[$tag] = $taxonomyPos;
+                    $total++;
+                }
+            }
+            $taxonomies[$taxonomyPos]['total_count'] = $total;
+            $taxonomies[$taxonomyPos]['current_count'] = 0;
+            unset($taxonomies[$taxonomyPos]['TaxonomyPredicate']);
+        }
+        if (empty($tags)) {
+            return $taxonomies;
+        }
+
+        // A prefix range per namespace on the name index, not an IN of every tag name
+        $Tag = ClassRegistry::init('Tag');
+        $byPrefix = [];
+        foreach (array_keys($prefixes) as $prefix) {
+            $byPrefix[] = $Tag->nameCondition(addcslashes($prefix, '\\%_') . '%', 'LIKE');
+        }
+        $existingTags = $Tag->find('column', [
+            'fields' => ['Tag.name'],
+            'conditions' => ['OR' => $byPrefix, 'Tag.hide_tag' => 0],
+        ]);
+        foreach ($existingTags as $existingTag) {
+            $existingTag = mb_strtolower($existingTag);
+            if (isset($tags[$existingTag])) {
+                $taxonomies[$tags[$existingTag]]['current_count']++;
+            }
+        }
+        return $taxonomies;
+    }
+
+    /**
+     * What the Filters panel of the taxonomies index (TaxonomyIndexFilters)
+     * reads off each taxonomy the conditions keep.
+     *
+     * @param array $conditions
+     * @return array taxonomy id => facet => string[]
+     */
+    public function indexFilterRows(array $conditions)
+    {
+        $taxonomies = $this->find('all', [
+            'recursive' => -1,
+            'fields' => [
+                'Taxonomy.id',
+                'Taxonomy.namespace',
+                'Taxonomy.enabled',
+                'Taxonomy.required',
+                'Taxonomy.highlighted',
+                'Taxonomy.exclusive',
+            ],
+            'conditions' => $conditions,
+            'callbacks' => false,
+        ]);
+        if (empty($taxonomies)) {
+            return [];
+        }
+        // Containable is slow on the ~10^4 entries of the whole library
+        $predicates = $this->TaxonomyPredicate->find('all', [
+            'recursive' => -1,
+            'fields' => ['id', 'taxonomy_id', 'value', 'exclusive'],
+            'conditions' => ['taxonomy_id' => array_column(array_column($taxonomies, 'Taxonomy'), 'id')],
+            'callbacks' => false,
+        ]);
+        $entries = [];
+        if (!empty($predicates)) {
+            $rows = $this->TaxonomyPredicate->TaxonomyEntry->find('all', [
+                'recursive' => -1,
+                'fields' => ['taxonomy_predicate_id', 'value'],
+                'conditions' => ['taxonomy_predicate_id' => array_column(array_column($predicates, 'TaxonomyPredicate'), 'id')],
+                'callbacks' => false,
+            ]);
+            foreach ($rows as $row) {
+                $entries[$row['TaxonomyEntry']['taxonomy_predicate_id']][] = $row['TaxonomyEntry'];
+            }
+        }
+        $positions = array_flip(array_column(array_column($taxonomies, 'Taxonomy'), 'id'));
+        foreach ($taxonomies as $pos => $taxonomy) {
+            $taxonomies[$pos]['TaxonomyPredicate'] = [];
+        }
+        foreach ($predicates as $predicate) {
+            $predicate = $predicate['TaxonomyPredicate'];
+            $predicate['TaxonomyEntry'] = $entries[$predicate['id']] ?? [];
+            $taxonomies[$positions[$predicate['taxonomy_id']]]['TaxonomyPredicate'][] = $predicate;
+        }
+        $exclusive = [];
+        foreach ($taxonomies as $taxonomy) {
+            $id = (int)$taxonomy['Taxonomy']['id'];
+            if (!empty($taxonomy['Taxonomy']['exclusive'])) {
+                $exclusive[$id] = 'taxonomy';
+            } elseif (array_filter(array_column($taxonomy['TaxonomyPredicate'], 'exclusive'))) {
+                $exclusive[$id] = 'predicates';
+            } else {
+                $exclusive[$id] = 'none';
+            }
+        }
+        $rows = [];
+        foreach ($this->attachTagCounts($taxonomies) as $taxonomy) {
+            $t = $taxonomy['Taxonomy'];
+            $id = (int)$t['id'];
+            $tags = [];
+            if ($taxonomy['total_count'] > 0) {
+                if ($taxonomy['current_count'] >= $taxonomy['total_count']) {
+                    $tags[] = 'all';
+                } else {
+                    $tags[] = $taxonomy['current_count'] > 0 ? 'some' : 'none';
+                }
+            }
+            $rows[$id] = [
+                'enabled' => [empty($t['enabled']) ? '0' : '1'],
+                'required' => [empty($t['required']) ? '0' : '1'],
+                'highlighted' => [empty($t['highlighted']) ? '0' : '1'],
+                'exclusive' => [$exclusive[$id]],
+                'tags' => $tags,
+            ];
+        }
+        return $rows;
+    }
+
     private function cleanupCache()
     {
         RedisTool::deleteKeysByPattern(RedisTool::init(), "misp:taxonomies_cache:*");

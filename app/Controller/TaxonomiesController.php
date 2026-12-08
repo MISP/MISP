@@ -30,6 +30,18 @@ class TaxonomiesController extends AppController
             $conditions['Taxonomy.id'] = $this->__search($this->passedArgs['value']);
         }
 
+        // The Filters panel: each facet's values counted beside the other filters
+        App::uses('TaxonomyIndexFilters', 'Tools');
+        $panelFilters = TaxonomyIndexFilters::fromParams($this->params['named']);
+        if (!empty($panelFilters) || !$this->IndexFilter->isRest()) {
+            $panel = TaxonomyIndexFilters::apply($this->Taxonomy->indexFilterRows($conditions), $panelFilters);
+            if ($panel['ids'] !== null) {
+                $conditions['AND'][] = ['Taxonomy.id' => $panel['ids'] ?: [-1]];
+            }
+            $this->set('panelCounts', $panel['counts']);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         $params = [
             'filters' => ['enabled', 'namespace', 'description'],
             'quickFilters' => ['namespace', 'description'],
@@ -41,7 +53,7 @@ class TaxonomiesController extends AppController
                 ]
             ],
             'afterFind' => function ($taxonomies) {
-                return $this->__tagCount($taxonomies);
+                return $this->Taxonomy->attachTagCounts($taxonomies);
             }
         ];
         $this->CRUD->index($params);
@@ -405,7 +417,7 @@ class TaxonomiesController extends AppController
                     throw new NotFoundException(__('Taxonomy not found.'));
                 }
                 // Same counter as the index cell, so the two never disagree.
-                $counted = $this->__tagCount([$taxonomy])[0];
+                $counted = $this->Taxonomy->attachTagCounts([$taxonomy])[0];
                 $this->set('taxonomy', $counted['Taxonomy']);
                 $this->set('currentCount', $counted['current_count']);
                 $this->set('totalCount', $counted['total_count']);
@@ -544,7 +556,7 @@ class TaxonomiesController extends AppController
                     throw new NotFoundException(__('Taxonomy not found.'));
                 }
                 // Same counter as the index cell, so the two never disagree.
-                $counted = $this->__tagCount([$taxonomy])[0];
+                $counted = $this->Taxonomy->attachTagCounts([$taxonomy])[0];
                 $this->set('taxonomy', $counted['Taxonomy']);
                 $this->set('currentCount', $counted['current_count']);
                 $this->set('totalCount', $counted['total_count']);
@@ -719,52 +731,6 @@ class TaxonomiesController extends AppController
         /** @var Log $log */
         $log = ClassRegistry::init('Log');
         $log->createLogEntry($this->Auth->user(), $action, 'Taxonomy', $modelId, $title, $change);
-    }
-
-    /**
-     * Attach tag counts.
-     * @param array $taxonomies
-     * @return array
-     */
-    private function __tagCount(array $taxonomies)
-    {
-        $tags = [];
-        foreach ($taxonomies as $taxonomyPos => $taxonomy) {
-            $total = 0;
-            foreach ($taxonomy['TaxonomyPredicate'] as $predicate) {
-                if (isset($predicate['TaxonomyEntry']) && !empty($predicate['TaxonomyEntry'])) {
-                    foreach ($predicate['TaxonomyEntry'] as $entry) {
-                        $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value'] . '="' . $entry['value'] . '"');
-                        $tags[$tag] = $taxonomyPos;
-                        $total++;
-                    }
-                } else {
-                    $tag = mb_strtolower($taxonomy['Taxonomy']['namespace'] . ':' . $predicate['value']);
-                    $tags[$tag] = $taxonomyPos;
-                    $total++;
-                }
-            }
-            $taxonomies[$taxonomyPos]['total_count'] = $total;
-            $taxonomies[$taxonomyPos]['current_count'] = 0;
-            unset($taxonomies[$taxonomyPos]['TaxonomyPredicate']);
-        }
-
-        $this->loadModel('Tag');
-        $existingTags = $this->Tag->find('column', [
-            'fields' => ['Tag.name'],
-            'conditions' => $this->Tag->nameCondition(array_keys($tags)) + [
-                'hide_tag' => 0
-            ],
-        ]);
-
-        foreach ($existingTags as $existingTag) {
-            $existingTag = mb_strtolower($existingTag);
-            if (isset($tags[$existingTag])) {
-                $taxonomies[$tags[$existingTag]]['current_count']++;
-            }
-        }
-
-        return $taxonomies;
     }
 
     private function __search($value)

@@ -237,6 +237,18 @@
         (row || bar).insertAdjacentElement('afterend', alert);
     }
 
+    function ownPanel(scope) {
+        var hit = null;
+        scope.querySelectorAll('.ifp-panel').forEach(function (el) {
+            if (!hit && scopeOf(el) === scope) { hit = el; }
+        });
+        return hit;
+    }
+
+    function swapKeys(root) {
+        return Array.prototype.map.call(root.querySelectorAll('[data-ifp-swap]'), swapKey).join('\n');
+    }
+
     function swapIn(bar, doc) {
         var scope = scopeOf(bar);
         var key = scope.getAttribute('data-ifp-scope');
@@ -265,6 +277,15 @@
             if (el.contains(document.activeElement)) { refocus = k; }
             el.replaceWith(document.importNode(next, true));
         });
+        // Node by node, a panel would keep the lists the fresh page dropped and miss the new ones.
+        var panel = panelOf(bar);
+        var freshPanel = ownPanel(fresh);
+        if (panel && freshPanel && swapKeys(panel) !== swapKeys(freshPanel)) {
+            if (open && panel.contains(open.picker)) { closePicker(false); }
+            panel.replaceChildren.apply(panel, Array.prototype.map.call(freshPanel.childNodes, function (node) {
+                return document.importNode(node, true);
+            }));
+        }
         if (reopen) {
             openPicker(swapNode(scope, reopen));
         } else if (refocus) {
