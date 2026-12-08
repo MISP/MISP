@@ -700,7 +700,6 @@ class ACLComponent extends Component
             'restSearch' => array('*'),
             'surroundings' => ['*'],
             'proposeObjectsFromAttributes' => array('*'),
-            'groupAttributesIntoObject' => array('perm_add'),
             'similar_objects' => array('perm_add'),
             'view' => array('*'),
             'viewAnalystData' => ['*'],
