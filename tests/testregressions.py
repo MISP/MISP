@@ -32,6 +32,7 @@ import urllib3  # type: ignore
 try:
     from pymisp import (PyMISP, MISPEvent, MISPEventReport, MISPObject, MISPUser,
                         MISPOrganisation, MISPSighting)
+    from misp_connector import CachedPyMISP
 except ImportError:
     if sys.version_info < (3, 6):
         print('This test suite requires Python 3.6+, breaking.')
@@ -138,7 +139,7 @@ class NestedAliasMassAssignment(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.victim_org = make_org(cls.admin, 'regression victim org')
@@ -147,9 +148,9 @@ class NestedAliasMassAssignment(unittest.TestCase):
         cls.victim_user = make_user(cls.admin, cls.victim_org.id, cls.role_id)
         cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, cls.role_id)
         cls.created_users = [cls.victim_user, cls.attacker_user]
-        cls.victim = PyMISP(url, cls.victim_user.authkey)
+        cls.victim = CachedPyMISP(url, cls.victim_user.authkey)
         cls.victim.global_pythonify = True
-        cls.attacker = PyMISP(url, cls.attacker_user.authkey)
+        cls.attacker = CachedPyMISP(url, cls.attacker_user.authkey)
         cls.attacker.global_pythonify = True
 
     @classmethod
@@ -272,7 +273,7 @@ class DelegationRequestRetargeting(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         use_setting(cls, 'MISP.delegation', True)
         cls.role_id = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
@@ -282,9 +283,9 @@ class DelegationRequestRetargeting(unittest.TestCase):
         cls.victim_user = make_user(cls.admin, cls.victim_org.id, cls.role_id)
         cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, cls.role_id)
         cls.created_users = [cls.victim_user, cls.attacker_user]
-        cls.victim = PyMISP(url, cls.victim_user.authkey)
+        cls.victim = CachedPyMISP(url, cls.victim_user.authkey)
         cls.victim.global_pythonify = True
-        cls.attacker = PyMISP(url, cls.attacker_user.authkey)
+        cls.attacker = CachedPyMISP(url, cls.attacker_user.authkey)
         cls.attacker.global_pythonify = True
 
     @classmethod
@@ -339,7 +340,7 @@ class DecayingModelImportOwnership(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_decaying')
         cls.created_orgs = []
@@ -352,9 +353,9 @@ class DecayingModelImportOwnership(unittest.TestCase):
             victim_user = make_user(cls.admin, cls.victim_org.id, cls.role_id)
             cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, cls.role_id)
             cls.created_users = [victim_user, cls.attacker_user]
-            cls.attacker = PyMISP(url, cls.attacker_user.authkey)
+            cls.attacker = CachedPyMISP(url, cls.attacker_user.authkey)
             cls.attacker.global_pythonify = True
-            made = send(PyMISP(url, victim_user.authkey), 'POST', 'decayingModel/add', data={
+            made = send(CachedPyMISP(url, victim_user.authkey), 'POST', 'decayingModel/add', data={
                 'name': 'decaying victim model %s' % random(), 'formula': 'polynomial', 'version': '1',
                 'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5, 'default_base_score': 0}})
             model = made['data']['DecayingModel'] if 'data' in made else made['DecayingModel']
@@ -438,7 +439,7 @@ class FlattenedObjectAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression flatten owner org')
@@ -447,9 +448,9 @@ class FlattenedObjectAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
         cls._seed()
 
@@ -531,7 +532,7 @@ class ObjectSearchAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression object search owner org')
@@ -540,9 +541,9 @@ class ObjectSearchAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
         cls._seed()
 
@@ -601,7 +602,7 @@ class SoftDeletedEventTabsAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression deleted tabs owner org')
@@ -610,9 +611,9 @@ class SoftDeletedEventTabsAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
         cls._seed()
 
@@ -706,7 +707,7 @@ class SoftDeletedReportsAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression deleted reports owner org')
@@ -715,9 +716,9 @@ class SoftDeletedReportsAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
 
         event = MISPEvent()
@@ -777,7 +778,7 @@ class EventSearchAttributeAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression event search owner org')
@@ -786,9 +787,9 @@ class EventSearchAttributeAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
         cls.tag_id = cls.cluster_tag_id = cls.galaxy = None
         cls._seed()
@@ -989,7 +990,7 @@ class EventCorrelationsAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.owner_org = make_org(cls.admin, 'regression event correlations owner org')
@@ -998,9 +999,9 @@ class EventCorrelationsAcl(unittest.TestCase):
         cls.owner_user = make_user(cls.admin, cls.owner_org.id, cls.role_id)
         cls.outsider_user = make_user(cls.admin, cls.outsider_org.id, cls.role_id)
         cls.created_users = [cls.owner_user, cls.outsider_user]
-        cls.owner = PyMISP(url, cls.owner_user.authkey)
+        cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
         cls.owner.global_pythonify = True
-        cls.outsider = PyMISP(url, cls.outsider_user.authkey)
+        cls.outsider = CachedPyMISP(url, cls.outsider_user.authkey)
         cls.outsider.global_pythonify = True
         cls._seed()
 
@@ -1133,7 +1134,7 @@ class EventDelegationSharingGroupAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         use_setting(cls, 'MISP.delegation', True)
         cls.role_id = least_privileged_role(cls.admin, 'perm_add', 'perm_delegate')
@@ -1142,7 +1143,7 @@ class EventDelegationSharingGroupAcl(unittest.TestCase):
         cls.created_orgs = [cls.requester_org, cls.recipient_org]
         cls.requester_user = make_user(cls.admin, cls.requester_org.id, cls.role_id)
         cls.created_users = [cls.requester_user]
-        cls.requester = PyMISP(url, cls.requester_user.authkey)
+        cls.requester = CachedPyMISP(url, cls.requester_user.authkey)
         cls.requester.global_pythonify = True
         cls.sharing_groups = []
         token = random()
@@ -1250,7 +1251,7 @@ class UserDeleteRemovesAuthKeys(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.org = make_org(cls.admin, 'regression user keys org')
@@ -1285,7 +1286,7 @@ class UserDeleteRemovesSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.role_id = least_privileged_role(cls.admin, 'perm_add')
         cls.org = make_org(cls.admin, 'regression user settings org')
@@ -1331,7 +1332,7 @@ class SightingsAnonymisedOrgFilter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.previous = {name: send(cls.admin, 'GET', 'servers/getSetting/%s' % name)['value']
                         for name in cls.SETTINGS}
@@ -1347,7 +1348,7 @@ class SightingsAnonymisedOrgFilter(unittest.TestCase):
                 cls.created_orgs.append(org)
                 user = make_user(cls.admin, org.id, role_id)
                 cls.created_users.append(user)
-                connector = PyMISP(url, user.authkey)
+                connector = CachedPyMISP(url, user.authkey)
                 connector.global_pythonify = False
                 cls.orgs[name] = org
                 cls.api[name] = connector
@@ -1451,7 +1452,7 @@ class TagEndpointsHiddenTargets(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -1469,15 +1470,15 @@ class TagEndpointsHiddenTargets(unittest.TestCase):
             owner_user = make_user(cls.admin, owner_org.id, owner_role)
             other_user = make_user(cls.admin, other_org.id, tagger_role)
             cls.created_users = [owner_user, other_user]
-            cls.other = PyMISP(url, other_user.authkey)
+            cls.other = CachedPyMISP(url, other_user.authkey)
             cls.other.global_pythonify = False
             cls.host = None
             if cls.host_org_id:
                 host_user = make_user(cls.admin, cls.host_org_id, tagger_role)
                 cls.created_users.append(host_user)
-                cls.host = PyMISP(url, host_user.authkey)
+                cls.host = CachedPyMISP(url, host_user.authkey)
                 cls.host.global_pythonify = False
-            owner = PyMISP(url, owner_user.authkey)
+            owner = CachedPyMISP(url, owner_user.authkey)
             owner.global_pythonify = False
             token = random()
             cls.tags = {}
@@ -1621,7 +1622,7 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -1649,7 +1650,7 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
                      make_user(cls.admin, cls.outsider_org.id, weak_role),
                      make_user(cls.admin, cls.silent_org.id, full_role)]
             cls.created_users = users
-            cls.owner, cls.outsider, cls.weak, silent = [PyMISP(url, u.authkey) for u in users]
+            cls.owner, cls.outsider, cls.weak, silent = [CachedPyMISP(url, u.authkey) for u in users]
             token = random()
             template = next((t['ObjectTemplate'] for t in send(cls.admin, 'GET', 'objectTemplates/index')
                              if t['ObjectTemplate']['name'] == 'file'), None)
@@ -1803,7 +1804,7 @@ class DelegationRequestVisibility(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -1833,7 +1834,7 @@ class DelegationRequestVisibility(unittest.TestCase):
                 check_response(cls.admin.update_user(
                     {'password': cls.password, 'confirm_password': cls.password,
                      'change_pw': 0, 'termsaccepted': 1}, user.id))
-            cls.requester = PyMISP(url, cls.users['a'].authkey)
+            cls.requester = CachedPyMISP(url, cls.users['a'].authkey)
             cls.requester.global_pythonify = True
             event = make_event(cls.requester, 'regression delegation visibility')
             cls.event = event
@@ -1928,7 +1929,7 @@ class ApiDescriptionDecayingModels(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -1942,8 +1943,8 @@ class ApiDescriptionDecayingModels(unittest.TestCase):
             owner_user = make_user(cls.admin, cls.owner_org.id, decaying_role)
             outsider_user = make_user(cls.admin, cls.outsider_org.id, plain_role)
             cls.created_users = [owner_user, outsider_user]
-            cls.owner = PyMISP(url, owner_user.authkey)
-            cls.outsider = PyMISP(url, outsider_user.authkey)
+            cls.owner = CachedPyMISP(url, owner_user.authkey)
+            cls.outsider = CachedPyMISP(url, outsider_user.authkey)
             cls.private_name = 'regression private %s' % random()
             cls.shared_name = 'regression shared %s' % random()
             cls.private_id = cls._make_model(cls.private_name, 0)
@@ -2027,7 +2028,7 @@ class EventSubviewStatsAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2042,9 +2043,9 @@ class EventSubviewStatsAcl(unittest.TestCase):
             owner_user = make_user(cls.admin, cls.owner_org.id, add_role)
             outsider_user = make_user(cls.admin, cls.outsider_org.id, plain_role)
             cls.created_users = [owner_user, outsider_user]
-            cls.owner = PyMISP(url, owner_user.authkey)
+            cls.owner = CachedPyMISP(url, owner_user.authkey)
             cls.owner.global_pythonify = True
-            cls.outsider = PyMISP(url, outsider_user.authkey)
+            cls.outsider = CachedPyMISP(url, outsider_user.authkey)
             cls.outsider.global_pythonify = True
             token = random()
             group = send(cls.admin, 'POST', 'sharingGroups/add', data={
@@ -2195,7 +2196,7 @@ class GalaxyClusterCaptureUpdateGate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2220,7 +2221,7 @@ class GalaxyClusterCaptureUpdateGate(unittest.TestCase):
                      make_user(cls.admin, cls.other_org.id, editor_role),
                      make_user(cls.admin, cls.sync_org.id, sync_role)]
             cls.created_users = users
-            cls.owner, cls.other, cls.syncer = [PyMISP(url, u.authkey) for u in users]
+            cls.owner, cls.other, cls.syncer = [CachedPyMISP(url, u.authkey) for u in users]
             cls.token = random()
             cls.galaxy_type = 'regression-gate-%s' % cls.token
             cls.galaxy = {'uuid': str(uuidlib.uuid4()), 'type': cls.galaxy_type,
@@ -2327,7 +2328,7 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2354,7 +2355,7 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
                      make_user(cls.admin, cls.other_org.id, editor_role),
                      make_user(cls.admin, cls.sync_org.id, sync_role)]
             cls.created_users = users
-            cls.owner, cls.other, cls.syncer = [PyMISP(url, u.authkey) for u in users]
+            cls.owner, cls.other, cls.syncer = [CachedPyMISP(url, u.authkey) for u in users]
         except BaseException:
             cls.tearDownClass()
             raise
@@ -2526,7 +2527,7 @@ class GalaxyUpdateIgnoresCustomGalaxies(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2558,7 +2559,7 @@ class GalaxyUpdateIgnoresCustomGalaxies(unittest.TestCase):
             users = [make_user(cls.admin, cls.editor_org.id, editor_role),
                      make_user(cls.admin, cls.member_org.id, member_role)]
             cls.created_users = users
-            cls.editor, cls.member = [PyMISP(url, u.authkey) for u in users]
+            cls.editor, cls.member = [CachedPyMISP(url, u.authkey) for u in users]
         except BaseException:
             cls.tearDownClass()
             raise
@@ -2650,7 +2651,7 @@ class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2673,7 +2674,7 @@ class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
             users = [make_user(cls.admin, cls.owner_org.id, editor_role),
                      make_user(cls.admin, cls.sync_org.id, sync_role)]
             cls.created_users = users
-            cls.owner, cls.syncer = [PyMISP(url, u.authkey) for u in users]
+            cls.owner, cls.syncer = [CachedPyMISP(url, u.authkey) for u in users]
             cls.victim_uuid, cls.victim_galaxy = cls._import(
                 cls.owner, 'victim', 0, True,
                 [{'key': 'refs', 'value': 'https://example.com/a'},
@@ -2824,7 +2825,7 @@ class ProtectedEventSyncWrites(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -2875,9 +2876,9 @@ class ProtectedEventSyncWrites(unittest.TestCase):
             if int_role_id is not None:
                 cls.int_user = make_user(cls.admin, cls.corg.id, int_role_id)
                 cls.created_users.append(cls.int_user)
-            cls.org_admin = PyMISP(url, cls.org_admin_user.authkey)
-            cls.ext = PyMISP(url, cls.ext_user.authkey)
-            cls.internal = PyMISP(url, cls.int_user.authkey) if cls.int_user else None
+            cls.org_admin = CachedPyMISP(url, cls.org_admin_user.authkey)
+            cls.ext = CachedPyMISP(url, cls.ext_user.authkey)
+            cls.internal = CachedPyMISP(url, cls.int_user.authkey) if cls.int_user else None
             cls.tag_name = 'regression-protected-%s' % random()
             tag = send(cls.admin, 'POST', 'tags/add', {'name': cls.tag_name})
             cls.tag_id = int(tag['Tag']['id'])
@@ -3105,7 +3106,7 @@ class ObjectReferenceCaptureScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -3119,8 +3120,8 @@ class ObjectReferenceCaptureScope(unittest.TestCase):
             cls.victim_user = make_user(cls.admin, cls.victim_org.id, role)
             cls.attacker_user = make_user(cls.admin, cls.attacker_org.id, role)
             cls.created_users = [cls.victim_user, cls.attacker_user]
-            cls.victim = PyMISP(url, cls.victim_user.authkey)
-            cls.attacker = PyMISP(url, cls.attacker_user.authkey)
+            cls.victim = CachedPyMISP(url, cls.victim_user.authkey)
+            cls.attacker = CachedPyMISP(url, cls.attacker_user.authkey)
             cls.template = None
             for entry in send(cls.admin, 'GET', 'objectTemplates/index'):
                 template = entry['ObjectTemplate'] if 'ObjectTemplate' in entry else entry
@@ -3258,7 +3259,7 @@ class ProposalSyncScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -3283,8 +3284,8 @@ class ProposalSyncScope(unittest.TestCase):
             cls.victim_user = make_user(cls.admin, cls.victim_org.id, role)
             cls.sync_user = make_user(cls.admin, cls.sync_org.id, int(created['id']))
             cls.created_users = [cls.victim_user, cls.sync_user]
-            cls.victim = PyMISP(url, cls.victim_user.authkey)
-            cls.sync = PyMISP(url, cls.sync_user.authkey)
+            cls.victim = CachedPyMISP(url, cls.victim_user.authkey)
+            cls.sync = CachedPyMISP(url, cls.sync_user.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -3477,7 +3478,7 @@ class OrganisationDetailsSyncScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -3547,7 +3548,7 @@ class OrganisationDetailsSyncScope(unittest.TestCase):
     def _sync_user(self, org, role_id):
         user = make_user(self.admin, org.id, role_id)
         self.created_users.append(user)
-        return PyMISP(url, user.authkey)
+        return CachedPyMISP(url, user.authkey)
 
     def _details(self, org_id):
         response = self.admin._prepare_request('GET', 'organisations/view/%s' % org_id)
@@ -3646,7 +3647,7 @@ class ProtectedEventAdd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -3801,7 +3802,7 @@ class ProtectedEventKeyRevocation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -3983,7 +3984,7 @@ class ProtectedEventKeyLifecycle(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4204,7 +4205,7 @@ class ProtectedEventExactSignature(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4355,7 +4356,7 @@ class GalaxyClusterDetachScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4501,7 +4502,7 @@ class CollectionStaleSharingGroup(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4524,8 +4525,8 @@ class CollectionStaleSharingGroup(unittest.TestCase):
             cls.created_users.append(cls.user_a)
             cls.user_b = make_user(cls.admin, cls.org_b.id, int(user_role['id']))
             cls.created_users.append(cls.user_b)
-            cls.connector_a = PyMISP(url, cls.user_a.authkey)
-            cls.connector_b = PyMISP(url, cls.user_b.authkey)
+            cls.connector_a = CachedPyMISP(url, cls.user_a.authkey)
+            cls.connector_b = CachedPyMISP(url, cls.user_b.authkey)
             cls.token = random()
             made = send(cls.admin, 'POST', 'sharingGroups/add', data={
                 'name': 'regression collection group %s' % cls.token, 'releasability': 'x',
@@ -4688,7 +4689,7 @@ class CreatorOrgCapture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4699,7 +4700,7 @@ class CreatorOrgCapture(unittest.TestCase):
             cls.created_orgs = [cls.org_a, cls.org_v]
             cls.user_a = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [cls.user_a]
-            cls.user = PyMISP(url, cls.user_a.authkey)
+            cls.user = CachedPyMISP(url, cls.user_a.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -4944,7 +4945,7 @@ class RestrictedTagAttachById(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -4959,9 +4960,9 @@ class RestrictedTagAttachById(unittest.TestCase):
             user_v = make_user(cls.admin, cls.org_v.id, role)
             user_a = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [user_v, user_a]
-            cls.v = PyMISP(url, user_v.authkey)
+            cls.v = CachedPyMISP(url, user_v.authkey)
             cls.v.global_pythonify = False
-            cls.a = PyMISP(url, user_a.authkey)
+            cls.a = CachedPyMISP(url, user_a.authkey)
             cls.a.global_pythonify = False
             token = random()
             made = send(cls.admin, 'POST', 'tags/add', data={
@@ -5080,7 +5081,7 @@ class RestrictedTagAttachOnCapture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -5096,9 +5097,9 @@ class RestrictedTagAttachOnCapture(unittest.TestCase):
             user_v = make_user(cls.admin, cls.org_v.id, role)
             user_a = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [user_v, user_a]
-            cls.v = PyMISP(url, user_v.authkey)
+            cls.v = CachedPyMISP(url, user_v.authkey)
             cls.v.global_pythonify = False
-            cls.a = PyMISP(url, user_a.authkey)
+            cls.a = CachedPyMISP(url, user_a.authkey)
             cls.a.global_pythonify = False
             token = random()
             cls.open_name = 'regression-capture-open-%s' % token
@@ -5240,7 +5241,7 @@ class GalaxyClusterPublishScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -5273,7 +5274,7 @@ class GalaxyClusterPublishScope(unittest.TestCase):
                      make_user(cls.admin, cls.org_x.id, publisher_role)]
             cls.created_users = users
             (cls.o_publisher, cls.o_plain, cls.x_plain, cls.x_publisher) = [
-                PyMISP(url, u.authkey) for u in users]
+                CachedPyMISP(url, u.authkey) for u in users]
             cls.token = random()
             cls.galaxy_type = 'regression-publish-%s' % cls.token
             cls.galaxy = {'uuid': str(uuidlib.uuid4()), 'type': cls.galaxy_type,
@@ -5379,14 +5380,14 @@ class SharingGroupBlueprintExecuteScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         role = least_privileged_role(cls.admin, 'perm_sharing_group')
         cls.orgs = {n: make_org(cls.admin, 'regression sgbp %s org' % n) for n in 'VAB'}
         cls.users = {n: make_user(cls.admin, cls.orgs[n].id, role) for n in 'VA'}
         cls.api = {}
         for n in 'VA':
-            cls.api[n] = PyMISP(url, cls.users[n].authkey)
+            cls.api[n] = CachedPyMISP(url, cls.users[n].authkey)
             cls.api[n].global_pythonify = False
         cls.sharing_groups = []
         cls.blueprints = []
@@ -5472,7 +5473,7 @@ class BulkSightingsEventScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.orgs, cls.users = [], []
         try:
@@ -5481,7 +5482,7 @@ class BulkSightingsEventScope(unittest.TestCase):
             cls.orgs.append(org)
             user = make_user(cls.admin, org.id, role)
             cls.users.append(user)
-            cls.api = PyMISP(url, user.authkey)
+            cls.api = CachedPyMISP(url, user.authkey)
             cls.api.global_pythonify = False
             cls.events = []
             for i in range(2):
@@ -5541,7 +5542,7 @@ class UserSettingPrefillAccess(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.orgs = []
         cls.users = []
@@ -5643,7 +5644,7 @@ class EventTemplateImportDefaultFlag(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -5654,7 +5655,7 @@ class EventTemplateImportDefaultFlag(unittest.TestCase):
             cls.created_orgs.append(cls.org_a)
             cls.user_a = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users.append(cls.user_a)
-            cls.connector_a = PyMISP(url, cls.user_a.authkey)
+            cls.connector_a = CachedPyMISP(url, cls.user_a.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -5742,7 +5743,7 @@ class ServerAdminActionsRequirePost(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -5878,7 +5879,7 @@ class AuthKeyAddCanonicalUserId(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_keys = []
         cls.users = []
@@ -5903,7 +5904,7 @@ class AuthKeyAddCanonicalUserId(unittest.TestCase):
             created = send(cls.admin, 'POST', 'authKeys/add/%s' % cls.lower,
                            data={'comment': 'regression'})
             cls.created_keys.append(int(created['AuthKey']['id']))
-            cls.lower_client = PyMISP(url, created['AuthKey']['authkey_raw'])
+            cls.lower_client = CachedPyMISP(url, created['AuthKey']['authkey_raw'])
         except BaseException:
             cls.tearDownClass()
             raise
@@ -5976,7 +5977,7 @@ class LoginLockoutCanonicalAddress(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.users = []
         cls.org = None
@@ -6089,7 +6090,7 @@ class AnonymousWritesAreBounded(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = False
         cls.marker = 'regrbound%s' % uuidlib.uuid4().hex[:12]
         use_setting(cls, 'Security.allow_self_registration', True)
@@ -6233,7 +6234,7 @@ class LoginChangeExternalAuth(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.users = []
         cls.org = None
@@ -6246,7 +6247,7 @@ class LoginChangeExternalAuth(unittest.TestCase):
             for name, user in (('org_admin', cls.org_admin), ('plain', cls.plain)):
                 created = send(cls.admin, 'POST', 'authKeys/add/%s' % user.id,
                                data={'comment': 'regression'})
-                cls.clients[name] = PyMISP(url, created['AuthKey']['authkey_raw'])
+                cls.clients[name] = CachedPyMISP(url, created['AuthKey']['authkey_raw'])
         except BaseException:
             cls.tearDownClass()
             raise
@@ -6344,7 +6345,7 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.org = None
         cls.user_ids = []
@@ -6434,7 +6435,7 @@ class FeedHeadersRedacted(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.secret = 'Authorization: Bearer regression-%s%s' % (random(), random())
         cls.feed_id = send(cls.admin, 'POST', 'feeds/add', {'Feed': {
@@ -6450,7 +6451,7 @@ class FeedHeadersRedacted(unittest.TestCase):
         # feeds/view is open to the host organisation's users only
         host_org = cls.admin.get_server_setting('MISP.host_org_id')['value']
         cls.user = make_user(cls.admin, host_org, least_privileged_role(cls.admin))
-        cls.user_api = PyMISP(url, cls.user.authkey)
+        cls.user_api = CachedPyMISP(url, cls.user.authkey)
 
     @classmethod
     def tearDownClass(cls):
@@ -6485,7 +6486,7 @@ class FeedIndexHostOrgUsers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.feed_id = send(cls.admin, 'POST', 'feeds/add', {'Feed': {
             'name': 'regression feed host org %s' % random(),
@@ -6508,7 +6509,7 @@ class FeedIndexHostOrgUsers(unittest.TestCase):
         send(cls.admin, 'POST', 'feeds/delete/%s' % cls.feed_id)
 
     def _listed(self, user):
-        index = send(PyMISP(url, user.authkey), 'GET', 'feeds/index')
+        index = send(CachedPyMISP(url, user.authkey), 'GET', 'feeds/index')
         return int(self.feed_id) in {int(entry['Feed']['id']) for entry in index}
 
     def test_host_org_user_sees_the_feed(self):
@@ -6531,7 +6532,7 @@ class ProposalSelectionIdList(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.event_ids = []
         cls.created_orgs = []
@@ -6544,8 +6545,8 @@ class ProposalSelectionIdList(unittest.TestCase):
             cls.owner_user = make_user(cls.admin, cls.owner_org.id, role)
             cls.proposer_user = make_user(cls.admin, cls.proposer_org.id, role)
             cls.created_users = [cls.owner_user, cls.proposer_user]
-            cls.owner = PyMISP(url, cls.owner_user.authkey)
-            cls.proposer = PyMISP(url, cls.proposer_user.authkey)
+            cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
+            cls.proposer = CachedPyMISP(url, cls.proposer_user.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -6636,7 +6637,7 @@ class AttributeMassEditIdLists(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.event_ids = []
         cls.created_orgs = []
@@ -6659,7 +6660,7 @@ class AttributeMassEditIdLists(unittest.TestCase):
             cls.created_orgs = [cls.org]
             cls.user = make_user(cls.admin, cls.org.id, role)
             cls.created_users = [cls.user]
-            cls.owner = PyMISP(url, cls.user.authkey)
+            cls.owner = CachedPyMISP(url, cls.user.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -6736,7 +6737,7 @@ class GalaxyClusterRelationSourceRecord(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -6753,7 +6754,7 @@ class GalaxyClusterRelationSourceRecord(unittest.TestCase):
             cls.created_orgs = [cls.org_a]
             cls.user_a = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [cls.user_a]
-            cls.attacker = PyMISP(url, cls.user_a.authkey)
+            cls.attacker = CachedPyMISP(url, cls.user_a.authkey)
             cls.victim = cls._new_cluster(cls.admin)
             cls.own1 = cls._new_cluster(cls.attacker)
             cls.own2 = cls._new_cluster(cls.attacker)
@@ -6871,7 +6872,7 @@ class GalaxyClusterRelationHiddenTarget(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -6898,8 +6899,8 @@ class GalaxyClusterRelationHiddenTarget(unittest.TestCase):
                 send(cls.admin, 'POST', 'admin/users/edit/%s' % user.id,
                      data={'password': cls.password, 'confirm_password': cls.password,
                            'change_pw': 0, 'termsaccepted': 1})
-            cls.owner = PyMISP(url, cls.owner_user.authkey)
-            cls.reader = PyMISP(url, cls.reader_user.authkey)
+            cls.owner = CachedPyMISP(url, cls.owner_user.authkey)
+            cls.reader = CachedPyMISP(url, cls.reader_user.authkey)
             cls.marker = 'hiddenmarker%s%s' % (random(), random())
             cls.token = 'relationsource%s%s' % (random(), random())
             # Hidden targets at both ends of the alphabet and a visible one between them.
@@ -7069,7 +7070,7 @@ class SharingGroupApiCreate(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -7080,7 +7081,7 @@ class SharingGroupApiCreate(unittest.TestCase):
             cls.created_orgs = [cls.org]
             user = make_user(cls.admin, cls.org.id, role_id)
             cls.created_users = [user]
-            cls.creator = PyMISP(url, user.authkey)
+            cls.creator = CachedPyMISP(url, user.authkey)
         except BaseException:
             cls.tearDownClass()
             raise
@@ -7125,7 +7126,7 @@ class SyncServerUrlComponents(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.server_ids = []
@@ -7301,7 +7302,7 @@ class SharingGroupImportNeedsSharingGroupPermission(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -7317,9 +7318,9 @@ class SharingGroupImportNeedsSharingGroupPermission(unittest.TestCase):
             manager = make_user(cls.admin, cls.org_a.id, cls.manager_role)
             member = make_user(cls.admin, cls.org_a.id, cls.member_role)
             cls.created_users = [manager, member]
-            cls.manager = PyMISP(url, manager.authkey)
+            cls.manager = CachedPyMISP(url, manager.authkey)
             cls.manager.global_pythonify = False
-            cls.member = PyMISP(url, member.authkey)
+            cls.member = CachedPyMISP(url, member.authkey)
             cls.member.global_pythonify = False
             cls.baseurl = cls.admin.get_server_setting('MISP.baseurl')['value']
             cls.sg_name = 'regression sg import %s' % cls.label
@@ -7493,7 +7494,7 @@ class SharingGroupIdMustBeAnInteger(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -7507,9 +7508,9 @@ class SharingGroupIdMustBeAnInteger(unittest.TestCase):
             cls.created_orgs = [cls.org_x, cls.org_y]
             user = make_user(cls.admin, cls.org_x.id, role)
             cls.created_users = [user]
-            cls.member = PyMISP(url, user.authkey)
+            cls.member = CachedPyMISP(url, user.authkey)
             cls.member.global_pythonify = False
-            cls.admin_raw = PyMISP(url, key)
+            cls.admin_raw = CachedPyMISP(url, key)
             cls.admin_raw.global_pythonify = False
             cls._make_groups()
             for attempt in range(3):
@@ -7710,7 +7711,7 @@ class NestedObjectSharingGroupIsChecked(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -7727,9 +7728,9 @@ class NestedObjectSharingGroupIsChecked(unittest.TestCase):
             member = make_user(cls.admin, cls.org_x.id, role)
             sync = make_user(cls.admin, cls.org_x.id, cls.created_roles[0])
             cls.created_users = [member, sync]
-            cls.member = PyMISP(url, member.authkey)
+            cls.member = CachedPyMISP(url, member.authkey)
             cls.member.global_pythonify = False
-            cls.sync = PyMISP(url, sync.authkey)
+            cls.sync = CachedPyMISP(url, sync.authkey)
             cls.sync.global_pythonify = False
             cls.usable = make_sharing_group(cls.admin, 'regression nested object usable',
                                             cls.org_x)
@@ -7915,7 +7916,7 @@ class SyncSharingGroupBlockDoesNotAuthoriseAnotherGroup(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -7933,7 +7934,7 @@ class SyncSharingGroupBlockDoesNotAuthoriseAnotherGroup(unittest.TestCase):
             cls.created_orgs = [cls.org_x, cls.org_y]
             sync = make_user(cls.admin, cls.org_x.id, cls.created_roles[0])
             cls.created_users = [sync]
-            cls.sync = PyMISP(url, sync.authkey)
+            cls.sync = CachedPyMISP(url, sync.authkey)
             cls.sync.global_pythonify = False
             cls.usable = make_sharing_group(cls.admin, 'regression sync group uuid usable',
                                             cls.org_x)
@@ -8076,9 +8077,9 @@ class ModuleResultsStayInTheirEvent(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
-        cls.admin_raw = PyMISP(url, key)
+        cls.admin_raw = CachedPyMISP(url, key)
         cls.admin_raw.global_pythonify = False
         cls.created_orgs = []
         cls.created_users = []
@@ -8089,14 +8090,14 @@ class ModuleResultsStayInTheirEvent(unittest.TestCase):
             cls.created_orgs = [cls.org_a, cls.org_b]
             user = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [user]
-            cls.user = PyMISP(url, user.authkey)
+            cls.user = CachedPyMISP(url, user.authkey)
             cls.user.global_pythonify = False
             cls.template = cls._template()
             cls.own_event = cls._add_event(cls.user)
             cls.own_object = cls._add_object(cls.own_event)
             owner = make_user(cls.admin, cls.org_b.id, role)
             cls.created_users.append(owner)
-            cls.owner = PyMISP(url, owner.authkey)
+            cls.owner = CachedPyMISP(url, owner.authkey)
             cls.owner.global_pythonify = False
             cls.foreign_event = cls._add_event(cls.owner)
             cls.foreign_object = cls._add_object(cls.foreign_event, cls.owner)
@@ -8221,9 +8222,9 @@ class FreetextImportStaysInScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
-        cls.admin_raw = PyMISP(url, key)
+        cls.admin_raw = CachedPyMISP(url, key)
         cls.admin_raw.global_pythonify = False
         cls.created_orgs = []
         cls.created_users = []
@@ -8236,11 +8237,11 @@ class FreetextImportStaysInScope(unittest.TestCase):
             cls.created_orgs = [cls.org_a, cls.org_b]
             user = make_user(cls.admin, cls.org_a.id, role)
             cls.created_users = [user]
-            cls.user = PyMISP(url, user.authkey)
+            cls.user = CachedPyMISP(url, user.authkey)
             cls.user.global_pythonify = False
             owner = make_user(cls.admin, cls.org_b.id, role)
             cls.created_users.append(owner)
-            cls.owner = PyMISP(url, owner.authkey)
+            cls.owner = CachedPyMISP(url, owner.authkey)
             cls.owner.global_pythonify = False
             cls.usable_group = cls._add_group('usable', cls.org_a)
             cls.foreign_group = cls._add_group('foreign', cls.org_b)
@@ -8372,7 +8373,7 @@ class SaveFreeTextKeepsCsrfUnderCustomAuth(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.org = None
         cls.user_id = None
@@ -8389,7 +8390,7 @@ class SaveFreeTextKeepsCsrfUnderCustomAuth(unittest.TestCase):
             cls.user_id = int(created['User']['id'])
             granted = send(cls.admin, 'POST', 'authKeys/add/%d' % cls.user_id,
                            data={'comment': 'regression'})
-            owner = PyMISP(url, granted['AuthKey']['authkey_raw'])
+            owner = CachedPyMISP(url, granted['AuthKey']['authkey_raw'])
             owner.global_pythonify = False
             made = send(owner, 'POST', 'events/add', data={'Event': {
                 'info': 'regression freetext csrf %s' % random(),
@@ -8507,7 +8508,7 @@ class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -8696,7 +8697,7 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.org = None
         cls.user = None
@@ -8722,8 +8723,8 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
             view = cls._raw('GET', 'authKeys/view/%s' % cls.key_ids[0])
             if not int(view['AuthKey'].get('read_only', 0)):
                 raise unittest.SkipTest('read_only flag did not stick (advanced keys off?)')
-            cls.ro = PyMISP(url, made['ro']['AuthKey']['authkey_raw'])
-            cls.rw = PyMISP(url, made['rw']['AuthKey']['authkey_raw'])
+            cls.ro = CachedPyMISP(url, made['ro']['AuthKey']['authkey_raw'])
+            cls.rw = CachedPyMISP(url, made['rw']['AuthKey']['authkey_raw'])
             cls.gpg_reason = None
             try:
                 cls.gpg_home = tempfile.TemporaryDirectory()
@@ -8842,7 +8843,7 @@ class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -8862,7 +8863,7 @@ class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
                 {'password': cls.password, 'confirm_password': cls.password,
                  'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
             cls.value = 'regression-%s.example.com' % random()
-            response = PyMISP(url, cls.viewer.authkey)._prepare_request(
+            response = CachedPyMISP(url, cls.viewer.authkey)._prepare_request(
                 'POST', 'events/add', data={'Event': {
                     'info': cls.MARKUP + ' %s' % random(), 'distribution': 0,
                     'threat_level_id': 4, 'analysis': 0,
@@ -8948,7 +8949,7 @@ class FeedUpdateOfProtectedEvent(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.event_ids = []
         cls.feed_ids = []
@@ -9079,7 +9080,7 @@ class EventEditBodyMustNameTheEvent(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9113,9 +9114,9 @@ class EventEditBodyMustNameTheEvent(unittest.TestCase):
             cls.user1 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
             cls.user2 = make_user(cls.admin, cls.org.id, cls.created_roles[0])
             cls.created_users = [cls.ext_user, cls.user1, cls.user2]
-            cls.ext = PyMISP(url, cls.ext_user.authkey)
-            cls.own1 = PyMISP(url, cls.user1.authkey)
-            cls.own2 = PyMISP(url, cls.user2.authkey)
+            cls.ext = CachedPyMISP(url, cls.ext_user.authkey)
+            cls.own1 = CachedPyMISP(url, cls.user1.authkey)
+            cls.own2 = CachedPyMISP(url, cls.user2.authkey)
             cls.pgp = cls._make_pgp_key()
         except BaseException:
             cls.tearDownClass()
@@ -9158,7 +9159,7 @@ class EventEditBodyMustNameTheEvent(unittest.TestCase):
             event['locked'] = True
             event['CryptographicKey'] = [{'type': 'pgp', 'key_data': self.pgp['pub'],
                                           'fingerprint': self.pgp['fingerprint']}]
-        connector = PyMISP(url, user_key) if user_key else self.admin
+        connector = CachedPyMISP(url, user_key) if user_key else self.admin
         response = connector._prepare_request('POST', 'events/add', data={'Event': event})
         self.assertEqual(200, response.status_code, response.text[:300])
         stored = self._lookup(uuid)
@@ -9228,7 +9229,7 @@ class GalaxyElementDeleteSelectionScope(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9249,8 +9250,8 @@ class GalaxyElementDeleteSelectionScope(unittest.TestCase):
             cls.created_users.append(cls.user_a)
             cls.user_b = make_user(cls.admin, cls.org_b.id, role)
             cls.created_users.append(cls.user_b)
-            cls.caller = PyMISP(url, cls.user_a.authkey)
-            cls.other = PyMISP(url, cls.user_b.authkey)
+            cls.caller = CachedPyMISP(url, cls.user_a.authkey)
+            cls.other = CachedPyMISP(url, cls.user_b.authkey)
             cls.own_ids = cls._new_cluster(cls.caller, 2)
             cls.foreign_ids = cls._new_cluster(cls.other, 3)
         except BaseException:
@@ -9343,7 +9344,7 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9356,7 +9357,7 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
             check_response(cls.admin.update_user(
                 {'password': cls.password, 'confirm_password': cls.password,
                  'change_pw': 0, 'termsaccepted': 1}, cls.user.id))
-            owner = PyMISP(url, cls.user.authkey)
+            owner = CachedPyMISP(url, cls.user.authkey)
             owner.global_pythonify = True
             event = make_event(owner, 'regression filter rules')
             cls.event = event
@@ -9429,7 +9430,7 @@ class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9523,7 +9524,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9541,7 +9542,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
             check_response(cls.admin.update_user(
                 {'password': cls.password, 'confirm_password': cls.password,
                  'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
-            made = send(PyMISP(url, author.authkey), 'POST', 'decayingModel/add', data={
+            made = send(CachedPyMISP(url, author.authkey), 'POST', 'decayingModel/add', data={
                 'name': 'regression header model %s' % random(), 'formula': 'polynomial',
                 'version': '1', 'description': cls.MARKER, 'all_orgs': True,
                 'parameters': {'threshold': 30, 'lifetime': 30, 'decay_speed': 0.5,
@@ -9549,7 +9550,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
             model = made['data']['DecayingModel'] if 'data' in made else made['DecayingModel']
             cls.model_id = str(model['id'])
             cls.created_models.append(cls.model_id)
-            viewer_api = PyMISP(url, cls.viewer.authkey)
+            viewer_api = CachedPyMISP(url, cls.viewer.authkey)
             viewer_api.global_pythonify = True
             cls.event = make_event(viewer_api, 'regression header event')
             cls.session = cls._login()
@@ -9621,7 +9622,7 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9648,7 +9649,7 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
                  'change_pw': 0, 'termsaccepted': 1}, cls.viewer.id))
             cls.cluster_uuid = str(uuidlib.uuid4())
             cls.cluster_uuids.append(cls.cluster_uuid)
-            response = PyMISP(url, author.authkey)._prepare_request(
+            response = CachedPyMISP(url, author.authkey)._prepare_request(
                 'POST', 'galaxy_clusters/add/%d' % cls.galaxy_id,
                 data={'GalaxyCluster': {'uuid': cls.cluster_uuid,
                                         'value': 'fork preview %s' % random(),
@@ -9717,7 +9718,7 @@ class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9734,9 +9735,9 @@ class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
             user_b = make_user(cls.admin, org_b.id, role)
             cls.created_users = [user_a, user_b]
             cls.user_a = user_a
-            cls.a = PyMISP(url, user_a.authkey)
+            cls.a = CachedPyMISP(url, user_a.authkey)
             cls.a.global_pythonify = False
-            b = PyMISP(url, user_b.authkey)
+            b = CachedPyMISP(url, user_b.authkey)
             b.global_pythonify = False
             cls.password = 'Rg%s-%sAa1!' % (random(), random())
             check_response(cls.admin.update_user(
@@ -9935,7 +9936,7 @@ class AttributeRemoveTagTouchesOnlyTheAuthorisedAttribute(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -9950,9 +9951,9 @@ class AttributeRemoveTagTouchesOnlyTheAuthorisedAttribute(unittest.TestCase):
             user_a = make_user(cls.admin, org_a.id, role)
             user_b = make_user(cls.admin, org_b.id, role)
             cls.created_users = [user_a, user_b]
-            cls.a = PyMISP(url, user_a.authkey)
+            cls.a = CachedPyMISP(url, user_a.authkey)
             cls.a.global_pythonify = False
-            b = PyMISP(url, user_b.authkey)
+            b = CachedPyMISP(url, user_b.authkey)
             b.global_pythonify = False
             token = random()
             cls.tags = {}
@@ -10083,12 +10084,12 @@ class ExternalAuthKeyMasking(unittest.TestCase):
         data.update(extra)
         created = send(cls.admin, 'POST', 'authKeys/add/%s' % user_id, data=data)
         cls.key_ids.append(int(created['AuthKey']['id']))
-        return PyMISP(url, created['AuthKey']['authkey_raw'])
+        return CachedPyMISP(url, created['AuthKey']['authkey_raw'])
 
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.org = None
         cls.user_ids = []
@@ -10219,7 +10220,7 @@ class ImportModuleNeedsAddPermission(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -10240,9 +10241,9 @@ class ImportModuleNeedsAddPermission(unittest.TestCase):
             cls.created_users.append(reader)
             outsider = make_user(cls.admin, cls.org_b.id, role)
             cls.created_users.append(outsider)
-            cls.owner = PyMISP(url, owner.authkey)
-            cls.reader = PyMISP(url, reader.authkey)
-            cls.outsider = PyMISP(url, outsider.authkey)
+            cls.owner = CachedPyMISP(url, owner.authkey)
+            cls.reader = CachedPyMISP(url, reader.authkey)
+            cls.outsider = CachedPyMISP(url, outsider.authkey)
             cls.owner_ro = cls._read_only_key(owner.id)
             made = send(cls.owner, 'POST', 'events/add', data={'Event': {
                 'info': 'regression import module %s' % random(), 'distribution': 3,
@@ -10290,7 +10291,7 @@ class ImportModuleNeedsAddPermission(unittest.TestCase):
         view = send(cls.admin, 'GET', 'authKeys/view/%s' % key_id)
         if not int(view['AuthKey'].get('read_only') or 0):
             return None
-        return PyMISP(url, made['AuthKey']['authkey_raw'])
+        return CachedPyMISP(url, made['AuthKey']['authkey_raw'])
 
     @classmethod
     def _path(cls):
@@ -10371,7 +10372,7 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -10385,10 +10386,10 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
             cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
             cls.user_b = make_user(cls.admin, cls.org_b.id, user_role)
             cls.created_users = [cls.org_admin, cls.user_b]
-            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.oa = CachedPyMISP(url, cls.org_admin.authkey)
             cls.secret = 'regression-secret-%s' % random()
             cls.own = 'regression-own-%s' % random()
-            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+            cls.foreign_event, cls.foreign_attr = cls._event(CachedPyMISP(url, cls.user_b.authkey),
                                                              cls.secret + '-a', 0)
             cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
             cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
@@ -10497,7 +10498,7 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
             return [r for r in (row['AuditLog'] for row in response.json())
                     if r['model'] == 'Attribute' and int(r['model_id']) == self.hidden_from_b]
         self.assertTrue(about_attribute(self.oa), 'the owning organisation sees no row')
-        self.assertEqual([], about_attribute(PyMISP(url, self.user_b.authkey)))
+        self.assertEqual([], about_attribute(CachedPyMISP(url, self.user_b.authkey)))
 
 
 class LogIndexOrgAdminForeignTargets(unittest.TestCase):
@@ -10515,7 +10516,7 @@ class LogIndexOrgAdminForeignTargets(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -10528,10 +10529,10 @@ class LogIndexOrgAdminForeignTargets(unittest.TestCase):
             cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
             cls.user_b = make_user(cls.admin, cls.org_b.id, cls._role('User'))
             cls.created_users = [cls.org_admin, cls.user_b]
-            cls.oa = PyMISP(url, cls.org_admin.authkey)
+            cls.oa = CachedPyMISP(url, cls.org_admin.authkey)
             cls.secret = 'regression-secret-%s' % random()
             cls.own = 'regression-own-%s' % random()
-            cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
+            cls.foreign_event, cls.foreign_attr = cls._event(CachedPyMISP(url, cls.user_b.authkey),
                                                              cls.secret + '-a', 0)
             cls._edit_attribute(cls.foreign_attr, cls.secret + '-b')
             cls.own_event, cls.own_attr = cls._event(cls.admin, cls.own + '-a', 0)
@@ -10606,7 +10607,7 @@ class ValuePagesHideOthersDeletedOccurrences(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
@@ -10620,8 +10621,8 @@ class ValuePagesHideOthersDeletedOccurrences(unittest.TestCase):
             cls.created_users.append(user_a)
             user_b = make_user(cls.admin, org_b.id, user_role)
             cls.created_users.append(user_b)
-            cls.a = PyMISP(url, user_a.authkey)
-            cls.b = PyMISP(url, user_b.authkey)
+            cls.a = CachedPyMISP(url, user_a.authkey)
+            cls.b = CachedPyMISP(url, user_b.authkey)
             cls.live = 'regression-n79-live-%s' % random()
             gone = 'regression-n79-gone-%s' % random()
             event = {'info': 'regression value deleted %s' % random(), 'distribution': 3,
@@ -10704,7 +10705,7 @@ class AdminEmailPreviewStaysInOrg(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        cls.admin = PyMISP(url, key)
+        cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
         cls.created_orgs = []
         cls.created_users = []
