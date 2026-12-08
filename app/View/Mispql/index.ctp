@@ -52,8 +52,8 @@ $asset = function ($path) use ($baseurl, $queryVersion) {
     return $baseurl . '/' . $path . '?v=' . $version;
 };
 $modules = [
-    'client', 'console', 'inplace', 'popover', 'results', 'rewrite', 'selection', 'snippets', 'suggest', 'tokens',
-    'util', 'writer',
+    'client', 'console', 'inplace', 'iocdefender', 'lcd', 'popover', 'results', 'rewrite', 'selection', 'snake',
+    'snippets', 'suggest', 'tokens', 'util', 'writer',
 ];
 $imports = [];
 foreach ($modules as $module) {

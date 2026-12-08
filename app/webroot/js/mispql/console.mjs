@@ -18,6 +18,10 @@ const SESSION_KEEP = 20;
 const HISTORY_KEEP = 50;
 const DRAFT_KEY = 'mispql-console-draft';
 const NARROW = 900;
+const LOCAL_COMMANDS = new Map([
+    ['snake', function () { return import('./snake.mjs'); }],
+    ['ioc defender', function () { return import('./iocdefender.mjs'); }],
+]);
 
 const EXAMPLES = [
     { label: 'Domains seen this month', icon: 'fa-table-cells', tables: ['attributes'], text: "SELECT * FROM attributes\nWHERE type IN ('domain', 'hostname') AND to_ids = TRUE AND timestamp >= '30d'\nORDER BY timestamp DESC\nLIMIT 20" },
@@ -52,6 +56,11 @@ function storage(action, value) {
         // storage refused: the draft lasts as long as the page
     }
     return null;
+}
+
+/** A statement as a console command: case, spacing and a closing ; do not count. */
+function asCommand(text) {
+    return text.trim().replace(/;+$/, '').trim().split(/\s+/).join(' ').toLowerCase();
 }
 
 /** Where this MISP answers, as an API client reaches it. */
@@ -240,6 +249,7 @@ function boot() {
     let tab = 'history';
     let running = false;
     let current = null;
+    let localRun = null;
     let draftTimer = 0;
     let listItems = [];
 
@@ -317,6 +327,11 @@ function boot() {
         if (running || !st || !st.text.trim()) {
             return;
         }
+        const local = LOCAL_COMMANDS.get(asCommand(st.text));
+        if (local) {
+            playLocal(local);
+            return;
+        }
         st = asTable(st);
         const remember = !opts || opts.remember !== false;
         const source = writer.value;
@@ -337,6 +352,30 @@ function boot() {
             drawList();
             if (opts && opts.then) {
                 opts.then();
+            }
+        });
+    }
+
+    /** A command the page answers itself: nothing is sent, nothing is remembered. */
+    function playLocal(load) {
+        resetResult();
+        current = null;
+        drawList();
+        const host = el('div');
+        resultEl.appendChild(host);
+        const done = function () {
+            resetResult();
+            emptyResult();
+            writer.focus();
+        };
+        load().then(function (module) {
+            // the panel moved on while the module loaded
+            if (host.parentNode === resultEl) {
+                localRun = module.play(host, { onLeave: done });
+            }
+        }).catch(function () {
+            if (host.parentNode === resultEl) {
+                done();
             }
         });
     }
@@ -422,6 +461,10 @@ function boot() {
 
     /** The result panel emptied, with the selection bar and what the last result opened. */
     function resetResult() {
+        if (localRun) {
+            localRun.stop();
+            localRun = null;
+        }
         resultEl.classList.remove('is-running');
         resultEl.innerHTML = '';
         if (selection) {
