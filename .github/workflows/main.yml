@@ -32,6 +32,12 @@ jobs:
     services:
       mariadb:
         image: mariadb:10.11
+        # Throwaway database: give up crash safety for bulk-load speed
+        command: >-
+          --innodb-buffer-pool-size=2G
+          --innodb-flush-log-at-trx-commit=0
+          --innodb-doublewrite=0
+          --innodb-log-file-size=512M
         env:
           MARIADB_ROOT_PASSWORD: bar
           MARIADB_DATABASE: misp
@@ -209,6 +215,7 @@ jobs:
 
           # Fill database with basic MISP schema
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SET GLOBAL sql_mode = 'STRICT_ALL_TABLES';"
+          mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SELECT @@innodb_buffer_pool_size, @@innodb_flush_log_at_trx_commit, @@innodb_doublewrite, @@innodb_log_file_size;"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant usage on *.* to misp@'%' identified by 'blah';"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant all privileges on misp.* to misp@'%';"
           mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp < INSTALL/MARIADB.sql
@@ -361,6 +368,14 @@ jobs:
           sudo python3 -m supervisor.supervisord -c /etc/supervisord.conf
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf start all
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf status
+
+      # ~7M of the 7.5M warninglist entries; no test uses these lists
+      - name: Drop the largest warninglists
+        run: |
+          cd app/files/warninglists/lists
+          rm -rf cisco_top1m cloudflare-top100k cloudflare-top1m cloudflare-top200k \
+            cloudflare-top500k google-chrome-crux-1million hetzner netapi-top1m \
+            nioc-filehash tranco windows-binary-hashes
 
       - name: Update JSON
         run: app/Console/cake Admin updateJSON

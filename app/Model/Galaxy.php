@@ -315,6 +315,7 @@ class Galaxy extends AppModel
     {
         $relations = [];
         $elements = [];
+        $saved = 0;
         $this->GalaxyCluster->bulkEntry = true;
 
         // Start transaction
@@ -351,6 +352,7 @@ class Galaxy extends AppModel
                 $this->log("Could not save galaxy cluster with UUID {$cluster_to_save['uuid']}.");
                 continue;
             }
+            $saved++;
             $galaxyClusterId = $this->GalaxyCluster->id;
             if (isset($cluster['meta'])) {
                 foreach ($cluster['meta'] as $key => $value) {
@@ -398,7 +400,7 @@ class Galaxy extends AppModel
         // Commit transaction
         $this->getDataSource()->commit();
 
-        return [$elements, $relations];
+        return [$elements, $relations, $saved];
     }
 
     /**
@@ -482,32 +484,75 @@ class Galaxy extends AppModel
         $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
         $force = (bool)$force;
         $allRelations = [];
-        foreach ($files as $file) {
-            $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
-            if (!isset($galaxies[$cluster_package['type']])) {
-                continue;
-            }
-            $template = $this->__update_prepare_template($cluster_package, $galaxies);
-            $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
-            $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
+        $imported = [];
+        // One summary log entry for the import, not one row per cluster and relation
+        $silenced = $this->__disableRowLogging();
+        try {
+            foreach ($files as $file) {
+                $cluster_package = FileAccessTool::readJsonFromFile($file->getPathname());
+                if (!isset($galaxies[$cluster_package['type']])) {
+                    continue;
+                }
+                $template = $this->__update_prepare_template($cluster_package, $galaxies);
+                $existingClusters = $this->__getPreExistingClusters($galaxies, $cluster_package);
+                $cluster_package = $this->__deleteOutdated($force, $cluster_package, $existingClusters);
 
-            // create all clusters
-            list($elements, $relations) = $this->__createClusters($cluster_package, $template);
-            if (!empty($elements)) {
-                $db = $this->getDataSource();
-                $fields = array('galaxy_cluster_id', 'key', 'value');
-                $db->insertMulti('galaxy_elements', $fields, $elements);
+                // create all clusters
+                list($elements, $relations, $saved) = $this->__createClusters($cluster_package, $template);
+                if ($saved > 0) {
+                    $imported[$cluster_package['type']] = $saved;
+                }
+                if (!empty($elements)) {
+                    $db = $this->getDataSource();
+                    $fields = array('galaxy_cluster_id', 'key', 'value');
+                    $db->insertMulti('galaxy_elements', $fields, $elements);
+                }
+                array_push($allRelations, ...$relations);
             }
-            array_push($allRelations, ...$relations);
-        }
-        // Save relation as last part when all clusters are created
-        if (!empty($allRelations)) {
-            $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
+            // Save relation as last part when all clusters are created
+            if (!empty($allRelations)) {
+                $this->GalaxyCluster->GalaxyClusterRelation->bulkSaveRelations($allRelations);
+            }
+        } finally {
+            foreach ($silenced as list($model, $behavior)) {
+                $model->Behaviors->enable($behavior);
+            }
         }
         $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // The clusters were replaced without callbacks: re-point the relations other galaxies hold towards them
         $this->GalaxyCluster->generateMissingRelations();
+        if (!empty($imported)) {
+            $breakdown = [];
+            foreach ($imported as $type => $count) {
+                $breakdown[] = "$type ($count)";
+            }
+            $this->loadLog()->createLogEntry(
+                'SYSTEM',
+                'update',
+                'Galaxy',
+                0,
+                __('Galaxy update imported %s clusters and %s relations', array_sum($imported), count($allRelations)),
+                implode(', ', $breakdown)
+            );
+        }
         return true;
+    }
+
+    /**
+     * @return array [model, behavior] pairs switched off, for update() to switch back on
+     */
+    private function __disableRowLogging()
+    {
+        $disabled = [];
+        foreach ([$this->GalaxyCluster, $this->GalaxyCluster->GalaxyClusterRelation] as $model) {
+            foreach (['AuditLog', 'SysLogLogable'] as $behavior) {
+                if ($model->Behaviors->enabled($behavior)) {
+                    $model->Behaviors->disable($behavior);
+                    $disabled[] = [$model, $behavior];
+                }
+            }
+        }
+        return $disabled;
     }
 
     /**
