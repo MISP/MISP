@@ -45,6 +45,7 @@ if (!class_exists('StubCakeRequest', false)) {
         public $headers = [];
         public $body = [];
         public $data = [];
+        public $params = ['action' => 'enable'];
 
         public function header($name)
         {
@@ -92,6 +93,7 @@ if (!class_exists('Controller', false)) {
     {
         public $here = '/feeds/enable/2';
         public $request;
+        public $IndexFilter;
 
         public function __construct()
         {
@@ -112,6 +114,7 @@ if (!class_exists('SecurityComponent', false)) {
         public $logged = [];
         public $csrfUseOnce = true;
         public $parentCsrfReached = false;
+        public $unlockedActions = [];
 
         /** @var StubSessionComponent */
         public $Session;
@@ -132,10 +135,26 @@ if (!class_exists('SecurityComponent', false)) {
         {
             $this->logged[] = $message;
         }
+
+        public function blackHole(Controller $controller, $error = '', ?SecurityException $exception = null)
+        {
+            return 'blackholed';
+        }
+    }
+}
+
+if (!class_exists('StubIndexFilter', false)) {
+    class StubIndexFilter
+    {
+        public function isRest()
+        {
+            return false;
+        }
     }
 }
 
 require_once __DIR__ . '/../Lib/Tools/DecompressTool.php';
+require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 require_once __DIR__ . '/../Controller/Component/BetterSecurityComponent.php';
 
 /**
@@ -147,6 +166,11 @@ class TestableBetterSecurityComponent extends BetterSecurityComponent
     public function callValidateCsrf(Controller $controller)
     {
         return $this->_validateCsrf($controller);
+    }
+
+    public function callRequestDiagnostics()
+    {
+        return $this->_requestDiagnostics();
     }
 }
 
@@ -181,10 +205,13 @@ class BetterSecurityComponentTest extends TestCase
     protected function setUp(): void
     {
         $_POST = [];
+        $_FILES = [];
         unset(
             $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'],
             $_SERVER['CONTENT_LENGTH'],
-            $_SERVER['CONTENT_TYPE']
+            $_SERVER['CONTENT_TYPE'],
+            $_SERVER['HTTP_TRANSFER_ENCODING'],
+            $_SERVER['HTTP_USER_AGENT']
         );
         $this->component = new BetterSecurityComponent();
         $this->controller = new Controller();
@@ -193,10 +220,13 @@ class BetterSecurityComponentTest extends TestCase
     protected function tearDown(): void
     {
         $_POST = [];
+        $_FILES = [];
         unset(
             $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'],
             $_SERVER['CONTENT_LENGTH'],
-            $_SERVER['CONTENT_TYPE']
+            $_SERVER['CONTENT_TYPE'],
+            $_SERVER['HTTP_TRANSFER_ENCODING'],
+            $_SERVER['HTTP_USER_AGENT']
         );
     }
 
@@ -455,5 +485,117 @@ class BetterSecurityComponentTest extends TestCase
         $this->assertCount(1, $this->component->logged);
         $this->assertStringContainsString('/feeds/enable/2', $this->component->logged[0]);
         $this->assertStringContainsString('GET', $this->component->logged[0]);
+    }
+
+    private function diagnosticsComponent(?array $sessionToken = null): TestableBetterSecurityComponent
+    {
+        $component = new TestableBetterSecurityComponent();
+        $component->Session = new StubSessionComponent();
+        if ($sessionToken !== null) {
+            $component->Session->store['_Token'] = $sessionToken;
+        }
+        return $component;
+    }
+
+    public function testDiagnosticsDescribeAParsedMultipartUpload(): void
+    {
+        $_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=----WebKitFormBoundaryX';
+        $_SERVER['CONTENT_LENGTH'] = '29811';
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0';
+        $_POST = [
+            '_method' => 'POST',
+            'data' => [
+                '_Token' => ['key' => 'k', 'fields' => 'f', 'unlocked' => ''],
+                'Event' => ['source' => '1'],
+            ],
+        ];
+        $_FILES = ['data' => [
+            'name' => ['Event' => ['fileupload' => 'capture.pcap']],
+            'error' => ['Event' => ['fileupload' => 0]],
+        ]];
+        $component = $this->diagnosticsComponent(['csrfTokens' => ['a' => 1, 'b' => 2]]);
+        $this->assertSame([
+            'content_type' => 'multipart/form-data',
+            'boundary' => true,
+            'content_length' => 29811,
+            'transfer_encoding' => null,
+            'post_fields' => 5,
+            'files' => [0],
+            'session_tokens' => 2,
+            'user_agent' => 'Mozilla/5.0',
+        ], $component->callRequestDiagnostics());
+    }
+
+    /**
+     * PHP-FPM reads exactly CONTENT_LENGTH bytes, so a chunked body leaves
+     * $_POST and $_FILES empty, token included.
+     */
+    public function testDiagnosticsShowABodyPhpDidNotRead(): void
+    {
+        $_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=x';
+        $_SERVER['HTTP_TRANSFER_ENCODING'] = 'chunked';
+        $diagnostics = $this->diagnosticsComponent()->callRequestDiagnostics();
+        $this->assertNull($diagnostics['content_length']);
+        $this->assertSame('chunked', $diagnostics['transfer_encoding']);
+        $this->assertSame(0, $diagnostics['post_fields']);
+        $this->assertSame([], $diagnostics['files']);
+        $this->assertNull($diagnostics['session_tokens']);
+        $this->assertNull($diagnostics['user_agent']);
+    }
+
+    public function testDiagnosticsFlagAMultipartTypeWithoutBoundary(): void
+    {
+        $_SERVER['CONTENT_TYPE'] = 'Multipart/Form-Data';
+        $diagnostics = $this->diagnosticsComponent()->callRequestDiagnostics();
+        $this->assertSame('multipart/form-data', $diagnostics['content_type']);
+        $this->assertFalse($diagnostics['boundary']);
+    }
+
+    public function testDiagnosticsOmitBoundaryForOtherTypes(): void
+    {
+        $_SERVER['CONTENT_TYPE'] = 'application/json; charset=utf-8';
+        $diagnostics = $this->diagnosticsComponent()->callRequestDiagnostics();
+        $this->assertSame('application/json', $diagnostics['content_type']);
+        $this->assertArrayNotHasKey('boundary', $diagnostics);
+    }
+
+    public function testDiagnosticsListTopLevelFileFields(): void
+    {
+        $_FILES = ['file' => ['name' => '', 'error' => 4]];
+        $diagnostics = $this->diagnosticsComponent()->callRequestDiagnostics();
+        $this->assertSame([4], $diagnostics['files']);
+    }
+
+    public function testBlackHoleLogsTheDiagnostics(): void
+    {
+        $_SERVER['CONTENT_TYPE'] = 'multipart/form-data; boundary=x';
+        $_SERVER['CONTENT_LENGTH'] = '29811';
+        $this->controller->IndexFilter = new StubIndexFilter();
+        $component = $this->diagnosticsComponent();
+        $result = $component->blackHole(
+            $this->controller,
+            'auth',
+            new SecurityException("'_Token' was not found in request data.")
+        );
+        $this->assertSame('blackholed', $result);
+        $this->assertCount(1, $component->logged);
+        $this->assertStringContainsString("'_Token' was not found in request data. Request: {", $component->logged[0]);
+        $this->assertStringContainsString('"content_length":29811', $component->logged[0]);
+        $this->assertStringContainsString('"post_fields":0', $component->logged[0]);
+    }
+
+    /**
+     * The user agent is the client's to choose: it must neither break the log
+     * line nor start a new one.
+     */
+    public function testHostileUserAgentStaysOnOneLogLine(): void
+    {
+        $_SERVER['HTTP_USER_AGENT'] = "curl\xff\nForged entry" . str_repeat('A', 400);
+        $this->controller->IndexFilter = new StubIndexFilter();
+        $component = $this->diagnosticsComponent();
+        $component->blackHole($this->controller, 'auth', new SecurityException('x'));
+        $this->assertCount(1, $component->logged);
+        $this->assertStringNotContainsString("\n", $component->logged[0]);
+        $this->assertSame(256, strlen($component->callRequestDiagnostics()['user_agent']));
     }
 }
