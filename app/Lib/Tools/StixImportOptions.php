@@ -199,7 +199,7 @@ class StixImportOptions
     private static function encodeDocument($rawBody, array $document)
     {
         try {
-            $body = JsonTool::decode($rawBody, false);
+            $body = json_decode($rawBody, false, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $e) {
             // Form fields or XML, decoded by the request handler
             return JsonTool::encode($document);
