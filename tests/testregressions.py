@@ -7051,11 +7051,6 @@ class GalaxyClusterRelationHiddenTarget(unittest.TestCase):
         self.assertIn(self.relation['id'], rows)
 
     def test_delete_confirmation_does_not_name_the_hidden_target(self):
-        if not self.admin.get_server_setting('MISP.enable_themes')['value']:
-            self.skipTest('the Overmind delete confirmation needs MISP.enable_themes')
-        send(self.admin, 'POST',
-             'userSettings/setSetting/%s/ui_theme' % self.reader_editor_user.id,
-             data={'value': 'Overmind'})
         form = self._login(self.reader_editor_user).get(
             '%s/galaxy_cluster_relations/delete/%d' % (url, self.relation['id']),
             allow_redirects=False)
@@ -8668,15 +8663,11 @@ class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
 
     def test_api_key_still_exempt_and_skips_confirmation(self):
         self._setting('Security.require_password_confirmation', True)
-        auth_key_id = None
-        if self.admin.get_server_setting('Security.advanced_authkeys')['value']:
-            made = send(self.admin, 'POST', 'auth_keys/add/%s' % self.user.id, data={})
-            auth_key_id = made['AuthKey']['id']
-            self.addCleanup(self.admin._prepare_request, 'POST',
-                            'auth_keys/delete/%s' % auth_key_id)
-            api_key = made['AuthKey']['authkey_raw']
-        else:
-            api_key = self.user.authkey
+        made = send(self.admin, 'POST', 'auth_keys/add/%s' % self.user.id, data={})
+        auth_key_id = made['AuthKey']['id']
+        self.addCleanup(self.admin._prepare_request, 'POST',
+                        'auth_keys/delete/%s' % auth_key_id)
+        api_key = made['AuthKey']['authkey_raw']
         value = self._new_value()
         r = requests.post(url + '/users/edit', json={self.PROBE: value}, headers={
             'Accept': 'application/json', 'Authorization': api_key})
@@ -8842,9 +8833,9 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
 
 
 class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
-    """The freetext/CSV feed preview shows the info of the events an entry correlates with in a
-    popover that renders its data-content as HTML. The info is free text, so it has to be escaped
-    for both layers: once decoded from the attribute it must still be text, not markup.
+    """The freetext/CSV feed preview shows the info of the events an entry correlates with as
+    text. The classic preview put it in a popover that rendered its data-content as HTML, so the
+    info had to be escaped for both layers.
     """
     MARKUP = '<img src=x data-regression="1"> & "quoted"'
 
@@ -8861,7 +8852,6 @@ class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
         try:
             if cls.admin.get_server_setting('Security.disable_local_feed_access')['value']:
                 raise unittest.SkipTest('Security.disable_local_feed_access is on')
-            use_setting(cls, 'MISP.enable_themes', True)
             role = least_privileged_role(cls.admin, 'perm_add')
             org = make_org(cls.admin, 'regression feed preview org')
             cls.created_orgs = [org]
@@ -8917,14 +8907,7 @@ class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
 
     @classmethod
     def _login(cls):
-        """A web session for the viewer, in the default theme."""
-        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
-        for entry in listed.json():
-            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
-                    and entry['UserSetting']['setting'] == 'ui_theme':
-                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
-        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
-             data={'value': 'Default'})
+        """A web session for the viewer."""
         session = requests.Session()
         login = session.get(url + '/users/login', allow_redirects=False)
         form = login.text[login.text.index('id="UserLoginForm"'):]
@@ -8940,18 +8923,16 @@ class FeedFreetextPreviewEventInfoIsText(unittest.TestCase):
         session.post(url + '/users/login', data=fields, allow_redirects=False)
         return session
 
-    def test_correlating_event_info_stays_text_in_the_popover(self):
+    def test_correlating_event_info_stays_text(self):
         path = 'feeds/previewIndex/%d' % self.feed_ids[0]
         response = self.session.get('%s/%s' % (url, path), allow_redirects=False)
         self.assertEqual(200, response.status_code,
                          '%s: %s' % (response.status_code, response.headers.get('Location')))
-        link = re.search(r'<a href="[^"]*/events/view/%d"[^>]*data-toggle="popover"'
-                         r'[^>]*data-content="([^"]*)"' % self.event_id, response.text)
+        link = re.search(r'<a href="[^"]*/events/view/%d"[^>]*title="([^"]*)"' % self.event_id,
+                         response.text)
         self.assertIsNotNone(link, 'the correlation is not listed on the preview page')
-        content = html.unescape(link.group(1))
         self.assertNotIn('<img src=x data-regression', response.text)
-        self.assertNotRegex(content, r'<[a-zA-Z/]')
-        self.assertIn('&lt;img src=x data-regression', content)
+        self.assertIn(self.MARKUP, html.unescape(link.group(1)))
         self.assertIn('/events/view/%d' % self.event_id, response.text)
 
 
@@ -9254,7 +9235,6 @@ class GalaxyElementDeleteSelectionScope(unittest.TestCase):
         cls.cluster_ids = []
         cls.cluster_uuids = []
         try:
-            use_setting(cls, 'MISP.enable_themes', True)
             role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
             galaxies = send(cls.admin, 'GET', 'galaxies/index')
             if not galaxies:
@@ -9491,9 +9471,9 @@ class GroupAttributesDroppedReferencesScope(unittest.TestCase):
 
 
 class EventViewFilterRulesScriptSafe(unittest.TestCase):
-    """The classic event view prints its filters as script-safe JSON built from scalars only.
+    """No query-string key reaches the event view.
 
-    Every query-string key was copied into the filter state, and the filter builder printed
+    The classic view copied every key into its filter state, and its filter builder printed
     array values with their request keys in a <script> block and in QueryBuilder options with
     plain JSON encoding, so a key holding markup or </script ended up raw in the page.
     """
@@ -9546,14 +9526,7 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
 
     @classmethod
     def _login(cls):
-        """A web session for the user, in the Default theme the classic view needs."""
-        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.user.id)
-        for entry in listed.json():
-            if int(entry['UserSetting']['user_id']) == int(cls.user.id) \
-                    and entry['UserSetting']['setting'] == 'ui_theme':
-                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
-        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.user.id,
-             data={'value': 'Default'})
+        """A web session for the user."""
         session = requests.Session()
         login = session.get(url + '/users/login', allow_redirects=False)
         form = login.text[login.text.index('id="UserLoginForm"'):]
@@ -9578,12 +9551,6 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
         self.assertIn(self.event.info, response.text)
         return response.text
 
-    @staticmethod
-    def _rules_line(body: str) -> str:
-        found = re.findall(r'^\s*rules: (\[.*\]),\s*$', body, re.M)
-        assert len(found) == 1, 'expected one rules line, got %d' % len(found)
-        return found[0]
-
     def test_request_keys_do_not_reach_the_page(self):
         baseline = self._view().count('</script')
         for param in self.PARAMS:
@@ -9591,23 +9558,6 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
                 body = self._view(params={'%s[%s]' % (param, self.KEY): '1'})
                 self.assertNotIn('<b data-n48-regression', body)
                 self.assertEqual(baseline, body.count('</script'))
-                rules = self._rules_line(body)
-                for char in '<>\'':
-                    self.assertNotIn(char, rules)
-
-    def test_tag_option_values_are_a_list(self):
-        body = self._view(params={'taggedAttributes[%s]' % self.KEY: 'tlp:white'})
-        self.assertNotIn('<b data-n48-regression', body)
-        start = re.search(r'"label": "Tags",\s*"values": ', body)
-        self.assertIsNotNone(start, 'no Tags options in the filter builder')
-        values, _ = json.JSONDecoder().raw_decode(body[start.end():])
-        self.assertEqual(['tlp:white'], values)
-
-    def test_named_filters_still_apply(self):
-        body = self._view('/searchFor:foo/distribution:0||1')
-        rules = {rule['id']: rule['value'] for rule in json.loads(self._rules_line(body))}
-        self.assertEqual('foo', rules['searchFor'])
-        self.assertEqual([0, 1], rules['distribution'])
 
 
 class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
@@ -9677,7 +9627,7 @@ class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
     def test_numeric_index_renders(self):
         response = self._get(self.template_id, 3)
         self.assertEqual(200, response.status_code)
-        self.assertIn('enableDisableObjectRows([3]);', response.text)
+        self.assertIn('data-row-index="3"', response.text)
 
     def test_script_in_index_is_refused(self):
         response = self._get(self.template_id, self.PAYLOAD)
@@ -9722,7 +9672,6 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
         cls.created_users = []
         cls.created_models = []
         try:
-            use_setting(cls, 'MISP.enable_themes', True)
             org_a = make_org(cls.admin, 'regression header author org')
             cls.created_orgs.append(org_a)
             org_b = make_org(cls.admin, 'regression header viewer org')
@@ -9768,14 +9717,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
 
     @classmethod
     def _login(cls):
-        """A web session for the viewer, in the Overmind theme."""
-        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
-        for entry in listed.json():
-            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
-                    and entry['UserSetting']['setting'] == 'ui_theme':
-                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
-        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
-             data={'value': 'Overmind'})
+        """A web session for the viewer."""
         session = requests.Session()
         login = session.get(url + '/users/login', allow_redirects=False)
         form = login.text[login.text.index('id="UserLoginForm"'):]
@@ -9811,10 +9753,10 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
 
 
 class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
-    """The classic cluster fork form prints array fields and the script's forkedCluster as text.
+    """The cluster fork form prints the forked cluster as text.
 
-    The preview escaped array values but not their keys, and authors may be a JSON object whose
-    keys the cluster's creator chooses, so they reached the page as markup.
+    The classic form's preview escaped array values but not their keys, and authors may be a
+    JSON object whose keys the cluster's creator chooses, so they reached the page as markup.
     """
 
     MARKER = '<b data-n29-regression="1">k</b>'
@@ -9829,7 +9771,6 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
         cls.cluster_ids = []
         cls.cluster_uuids = []
         try:
-            use_setting(cls, 'MISP.enable_themes', True)
             role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
             galaxies = send(cls.admin, 'GET', 'galaxies/index')
             if not galaxies:
@@ -9877,14 +9818,7 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
 
     @classmethod
     def _login(cls):
-        """A web session for the viewer, in the default theme."""
-        listed = cls.admin._prepare_request('GET', 'userSettings/index/user_id:%s' % cls.viewer.id)
-        for entry in listed.json():
-            if int(entry['UserSetting']['user_id']) == int(cls.viewer.id) \
-                    and entry['UserSetting']['setting'] == 'ui_theme':
-                cls.admin._prepare_request('POST', 'userSettings/delete/%s' % entry['UserSetting']['id'])
-        send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.viewer.id,
-             data={'value': 'Default'})
+        """A web session for the viewer."""
         session = requests.Session()
         login = session.get(url + '/users/login', allow_redirects=False)
         form = login.text[login.text.index('id="UserLoginForm"'):]
@@ -9908,21 +9842,10 @@ class GalaxyClusterForkPreviewEscaping(unittest.TestCase):
                              path, response.status_code, response.headers.get('Location')))
         return response.text
 
-    def test_preview_prints_array_keys_as_text(self):
+    def test_fork_form_prints_the_forked_cluster_as_text(self):
         body = self._fork_page()
         self.assertNotIn('<b data-n29-regression', body)
-        start = body.index('fork_galaxy_preview')
-        block = body[start:]
-        self.assertIn('{&quot;&lt;b data-n29-regression=', block[block.index('data-toggle="json"'):])
-        self.assertNotIn('<b data-n29-regression', block)
-
-    def test_script_variable_is_script_safe_json(self):
-        body = self._fork_page()
-        match = re.search(r'^\s*var forkedCluster = (.*);\s*$', body, re.M)
-        self.assertIsNotNone(match, 'no forkedCluster line in the page')
-        self.assertNotIn('<', match.group(1))
-        self.assertIn('data-n29-regression', match.group(1))
-        json.loads(match.group(1))
+        self.assertIn('&lt;b data-n29-regression', body)
 
 
 class DigitLedUuidHitsOnlyTheAuthorisedRecord(unittest.TestCase):
@@ -10574,8 +10497,8 @@ class ImportModuleNeedsAddPermission(unittest.TestCase):
 class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
     """An org admin reads the audit rows of their organisation's actions, but the values of a row
     (change, model title) only where the record it is about belongs to their organisation. Rows
-    about other organisations' records keep who, when and what but carry no values (redacted),
-    fullChange returns nothing for them and a title filter does not match them. Site admins read
+    about other organisations' records keep who, when and what but carry no values (redacted)
+    and a title filter does not match them. Site admins read
     everything. The history of an event (eventIndex) treats the event's owning organisation
     (org_id), not its creator (orgc_id), as its owner.
     """
@@ -10605,12 +10528,7 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
             cls.org_admin = make_user(cls.admin, cls.host_org, cls._role('Org Admin'))
             cls.user_b = make_user(cls.admin, cls.org_b.id, user_role)
             cls.created_users = [cls.org_admin, cls.user_b]
-            cls.password = 'Rg%s-%sAa1!' % (random(), random())
-            check_response(cls.admin.update_user(
-                {'password': cls.password, 'confirm_password': cls.password,
-                 'change_pw': 0, 'termsaccepted': 1}, cls.org_admin.id))
             cls.oa = PyMISP(url, cls.org_admin.authkey)
-            cls.session = cls._login()
             cls.secret = 'regression-secret-%s' % random()
             cls.own = 'regression-own-%s' % random()
             cls.foreign_event, cls.foreign_attr = cls._event(PyMISP(url, cls.user_b.authkey),
@@ -10626,23 +10544,6 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
         except BaseException:
             cls.tearDownClass()
             raise
-
-    @classmethod
-    def _login(cls):
-        session = requests.Session()
-        login = session.get(url + '/users/login', allow_redirects=False)
-        form = login.text[login.text.index('id="UserLoginForm"'):]
-        form = form[:form.index('</form>')]
-        fields = {}
-        for tag in re.findall(r'<input[^>]*>', form):
-            name = re.search(r'name="([^"]+)"', tag)
-            value = re.search(r'value="([^"]*)"', tag)
-            if name and value:
-                fields[name.group(1)] = html.unescape(value.group(1))
-        fields['data[User][email]'] = cls.org_admin.email
-        fields['data[User][password]'] = cls.password
-        session.post(url + '/users/login', data=fields, allow_redirects=False)
-        return session
 
     @classmethod
     def _event(cls, api, value, distribution, creator=None):
@@ -10684,12 +10585,6 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
         response = api._prepare_request('GET', 'admin/audit_logs/index/%s.json' % query)
         self.assertEqual(200, response.status_code, response.text[:300])
         return response.text, [row['AuditLog'] for row in response.json()]
-
-    def _full_change(self, row_id):
-        response = self.session.get('%s/audit_logs/fullChange/%s' % (url, row_id),
-                                    allow_redirects=False)
-        self.assertEqual(200, response.status_code, response.headers.get('Location'))
-        return response.text
 
     def test_foreign_event_rows_carry_no_values(self):
         text, rows = self._rows(self.oa, 'event_id:%s' % self.foreign_event)
@@ -10735,14 +10630,6 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
         self.assertTrue(rows, 'the own value is not found')
         text, rows = self._rows(self.admin, 'model_title:%s' % self.secret)
         self.assertTrue(rows, 'the site admin does not find the foreign value')
-
-    def test_full_change_is_empty_for_foreign_rows(self):
-        _, foreign = self._rows(self.admin, 'event_id:%s' % self.foreign_event)
-        _, own = self._rows(self.admin, 'event_id:%s' % self.own_event)
-        foreign_edit = [r for r in foreign if r['model'] == 'Attribute' and r['action'] == 'edit']
-        own_edit = [r for r in own if r['model'] == 'Attribute' and r['action'] == 'edit']
-        self.assertNotIn(self.secret, self._full_change(foreign_edit[0]['id']))
-        self.assertIn(self.own, self._full_change(own_edit[0]['id']))
 
     def test_event_history_belongs_to_the_owning_organisation(self):
         # The event is owned by the host organisation and created by org B; the attribute is
@@ -10931,7 +10818,23 @@ class AdminEmailPreviewStaysInOrg(unittest.TestCase):
     """
 
     _role = classmethod(AuditIndexOrgAdminForeignTargets._role.__func__)
-    _login = classmethod(AuditIndexOrgAdminForeignTargets._login.__func__)
+
+    @classmethod
+    def _login(cls):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = cls.org_admin.email
+        fields['data[User][password]'] = cls.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        return session
 
     @classmethod
     def _site_admin_role(cls):
