@@ -1,6 +1,7 @@
-// openModalPostChained() (mispOvermind.js) hides the open modal before it
-// posts. A post that gets no answer, such as an upload the browser abandons,
-// must not leave the user with a closed modal and nothing else.
+// The #mainModal loaders in mispOvermind.js fetch() their content. A request
+// that gets no answer, such as an upload the browser abandons, must be
+// reported: openModalPostChained() has already hidden the open modal by then,
+// and openModal() would otherwise leave the page as if nothing was clicked.
 //
 // Run with:
 //   node --test app/Test/js/ModalNoAnswer.test.mjs
@@ -78,4 +79,18 @@ test('an answer still replaces the modal content', async () => {
     assert.deepEqual(state.rendered, ['<p>results</p>']);
     assert.equal(state.shown, 1);
     assert.deepEqual(state.toasts, []);
+});
+
+test('a modal that gets no answer reports the error', async () => {
+    const toasts = [];
+    const code = lines('mispOvermind.js', 'function openModal(', '}') + '\nthis.openModal = openModal;';
+    const context = run(code, {
+        setModalSize: () => {},
+        fetch: networkError,
+        showToast: (message, variant) => toasts.push({ message, variant }),
+    });
+    context.openModal('/events/populateFrom/56');
+    await settled();
+    assert.deepEqual(toasts.map(toast => toast.variant), ['danger']);
+    assert.match(toasts[0].message, /^No answer came back from the server \(NetworkError when attempting to fetch resource\.\)\.$/);
 });

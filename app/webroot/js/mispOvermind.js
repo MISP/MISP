@@ -168,6 +168,8 @@ function openModal(url, size = 'xl') {
             // while a modal is already open must not spawn a second Bootstrap.Modal instance
             let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
             modal.show();
+        }, error => {
+            showToast('No answer came back from the server (' + error.message + ').', 'danger');
         });
 }
 
