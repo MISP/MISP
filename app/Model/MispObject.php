@@ -2397,61 +2397,6 @@ class MispObject extends AppModel
         return $this->ObjectTemplate->fetchPossibleTemplatesBasedOnTypes($attributeTypes);
     }
 
-    public function groupAttributesIntoObject(array $user, $event_id, array $object, $template, array $selected_attribute_ids, array $selected_object_relation_mapping, $hard_delete_attribute)
-    {
-        $saved_object_id = $this->saveObject($object, $event_id, $template, $user);
-        if (!is_numeric($saved_object_id)) {
-            return $saved_object_id;
-        }
-
-        $existing_attributes = $this->Attribute->fetchAttributes($user, array('conditions' => array(
-            'Attribute.id' => $selected_attribute_ids,
-            'Attribute.event_id' => $event_id,
-            'Attribute.object_id' => 0
-        )));
-
-        if (empty($existing_attributes)) {
-            return __('Selected Attributes do not exist.');
-        }
-        $event = array('Event' => $existing_attributes[0]['Event']);
-
-        // Duplicate the attribute and its context, otherwise connected instances will drop the duplicated UUID
-        foreach ($existing_attributes as $existing_attribute) {
-            if (isset($selected_object_relation_mapping[$existing_attribute['Attribute']['id']])) {
-                $sightings = $this->Event->Sighting->attachToEvent($event, $user, $existing_attribute['Attribute']['id']);
-                $object_relation = $selected_object_relation_mapping[$existing_attribute['Attribute']['id']];
-                $created_attribute = $existing_attribute['Attribute'];
-                $original_id = $created_attribute['id'];
-                unset($created_attribute['timestamp']);
-                unset($created_attribute['id']);
-                unset($created_attribute['uuid']);
-                $created_attribute['object_relation'] = $object_relation;
-                $created_attribute['object_id'] = $saved_object_id;
-                if (isset($existing_attribute['AttributeTag'])) {
-                    $created_attribute['AttributeTag'] = $existing_attribute['AttributeTag'];
-                }
-                if (!empty($sightings)) {
-                    $created_attribute['Sighting'] = $sightings;
-                }
-                // The copy is the same record, so it keeps the original's creation time.
-                $this->Attribute->carryCreated = isset($existing_attribute['Attribute']['created'])
-                    ? (int)$existing_attribute['Attribute']['created']
-                    : null;
-                try {
-                    $saved_attribute = $this->Attribute->captureAttribute($created_attribute, $event_id, $user, $saved_object_id);
-                } finally {
-                    $this->Attribute->carryCreated = null;
-                }
-                if (!empty($saved_attribute)) {
-                    $new_id = $this->Attribute->id;
-                    $this->loadAttachmentTool()->changeID($saved_attribute['event_id'], $original_id, $new_id);
-                    $this->Attribute->deleteAttribute($existing_attribute['Attribute']['id'], $user, $hard_delete_attribute);
-                }
-            }
-        }
-        return $saved_object_id;
-    }
-
     public function resolveUpdatedTemplate($template, $object, $update_template_available = false)
     {
         $toReturn = array(
