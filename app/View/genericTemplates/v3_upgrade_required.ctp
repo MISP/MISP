@@ -26,8 +26,8 @@ $hostSteps = [
         'note' => __('Restart whichever runs PHP for MISP: Apache with mod_php, or PHP-FPM, whose service name carries your PHP version. This clears the PHP caches that still hold the old database layout; until then, pages can fail and some changes are not saved.'),
     ],
 ];
-// The image's shell is root, which runUpgrade refuses: it needs MISP.osuser.
-$dockerCake = 'docker exec -it -u www-data <container_name> /var/www/MISP/app/Console/cake';
+// No -u: the image runs as its own (on OpenShift arbitrary) UID, which MISP.osuser matches.
+$dockerCake = 'docker exec -it <container_name> /var/www/MISP/app/Console/cake';
 $dockerSteps = [
     [
         'title' => __('Review what will run'),
