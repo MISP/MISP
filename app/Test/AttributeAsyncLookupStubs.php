@@ -408,7 +408,11 @@ class AsyncLookupTestDatasource
         } else {
             $start = strpos($sql, 'FROM (') + 6;
             $derived = substr($sql, $start, strrpos($sql, ') `Input`') - $start);
-            preg_match_all('/`Attribute`.`(value[12])` = `Input`.`v(\d)`/', $sql, $on, PREG_SET_ORDER);
+            preg_match_all('/`Attribute`.`(value[12])` = (?:CONVERT\()?`Input`.`v(\d)`/', $sql, $on,
+                PREG_SET_ORDER);
+            if (!$on) {
+                throw new LogicException('Join without a value condition: ' . $sql);
+            }
             foreach (explode(' UNION ALL ', $derived) as $select) {
                 preg_match('/^SELECT (\d+) AS `fid`/', $select, $fid);
                 $values = self::literals($select);

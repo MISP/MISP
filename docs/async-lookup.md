@@ -126,7 +126,8 @@ Containment:
 
 - IP addresses also match the `ip-src`, `ip-dst`, `ip-*|port` and
   `domain|ip` CIDR attributes that contain them, IPv4 and IPv6, host bits
-  ignored.
+  ignored. These CIDR attributes are read once per job, under the owner's
+  visibility, for a site administrator through the `type` index.
 - CIDRs also match the stored CIDRs of those types that overlap them, and
   the stored addresses of those types inside them (the address part of the
   composite types), host bits ignored. A `/32` or `/128` is an address, as
@@ -135,7 +136,7 @@ Containment:
 - Stored addresses are found through prefix ranges of the value indexes
   (`LIKE '10.1.%'`, the whole address for /27 to /31, the leading IPv6 groups
   in compressed form; on MySQL and MariaDB with an index hint, dropped for
-  the run when the `value1`/`value2` indexes are missing) and checked
+  the run, like the `type` hint, when an index is missing) and checked
   numerically, so they must be stored in
   MISP's spelling (dotted IPv4, compressed IPv6). A submitted CIDR reads at
   most 10000 visible stored values, and 10000 stored networks, inside its

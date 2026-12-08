@@ -1120,6 +1120,43 @@ class AttributeAsyncLookupTest extends TestCase
         $this->assertStringContainsString('Index hint dropped', implode("\n", $this->logged));
     }
 
+    public function testOnlyASiteAdminLoadsNetworksThroughTheTypeIndex(): void
+    {
+        $this->attribute->add(1, 'ip-dst', '10.0.0.0/8');
+        $this->attribute->add(2, 'domain|ip', 'evil.com', '172.16.0.0/12', ['orgs' => [8]]);
+        $admin = ['id' => 9, 'org_id' => 1, 'Role' => ['perm_site_admin' => true]];
+        $loader = function ($id) use ($admin) {
+            return [9 => $admin, self::OWNER['id'] => self::OWNER][$id] ?? null;
+        };
+        $loads = function () {
+            return array_values(array_filter($this->attribute->db->queries, function ($sql) {
+                return strpos($sql, "LIKE '%/%'") !== false;
+            }));
+        };
+        foreach ([[self::OWNER, ['uuid-1'], 0], [$admin, ['uuid-1', 'uuid-2'], 2]] as [$user, $want, $hinted]) {
+            $this->attribute->db->queries = [];
+            $jobId = $this->submit(['10.1.2.3', '172.16.0.1'], null, $user);
+            $this->assertSame('done', $this->tool($loader)->run($jobId));
+            $lines = $this->lines($jobId, $user);
+            $this->assertSame($want, array_merge(self::matched($lines[0]), self::matched($lines[1])));
+            $this->assertCount($hinted, array_filter($loads(), function ($sql) {
+                return strpos($sql, '`Attribute` FORCE INDEX (`type`)') !== false;
+            }));
+        }
+        $this->attribute->db->queries = [];
+        $this->attribute->db->hook = function ($sql) {
+            if (strpos($sql, 'FORCE INDEX') !== false) {
+                throw new PDOException("SQLSTATE[42000]: Key 'type' doesn't exist");
+            }
+        };
+        $jobId = $this->submit(['10.1.2.3', '172.16.0.1'], null, $admin);
+        $this->assertSame('done', $this->tool($loader)->run($jobId));
+        $lines = $this->lines($jobId, $admin);
+        $this->assertSame(['uuid-1', 'uuid-2'], array_merge(self::matched($lines[0]), self::matched($lines[1])));
+        $this->assertCount(3, $loads(), 'The hinted load is retried once without the hint.');
+        $this->assertStringContainsString('Index hint dropped', implode("\n", $this->logged));
+    }
+
     public function testCidrScansAreScopedToTheOwner(): void
     {
         for ($i = 1; $i <= 150; ++$i) {

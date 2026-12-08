@@ -1012,6 +1012,7 @@ LUA;
             'types' => $types,
             'collations' => $collations,
             'hint' => $mysql,
+            'admin' => !empty($user['Role']['perm_site_admin']),
         ];
     }
 
@@ -1025,12 +1026,17 @@ LUA;
 
     private function literal(string $value, string $column): string
     {
-        $quoted = $this->db->value($value, 'string');
+        return $this->collated($this->db->value($value, 'string'), $column);
+    }
+
+    /** An expression in the column's character set and collation. */
+    private function collated(string $expression, string $column): string
+    {
         $collation = $this->sql['collations'][$column];
         if ($collation === null) {
-            return $quoted;
+            return $expression;
         }
-        return 'CONVERT(' . $quoted . ' USING '
+        return 'CONVERT(' . $expression . ' USING '
             . explode('_', $collation, 2)[0] . ') COLLATE ' . $collation;
     }
 
@@ -1113,7 +1119,7 @@ LUA;
             foreach ($batch as $id => [, $values]) {
                 $parts = [$id . ' AS ' . $db->name('fid')];
                 foreach ($columns as $n => $column) {
-                    $parts[] = $this->literal($values[$n], $column) . ' AS '
+                    $parts[] = $db->value($values[$n], 'string') . ' AS '
                         . $db->name('v' . $n);
                 }
                 $selects[] = 'SELECT ' . implode(', ', $parts);
@@ -1121,7 +1127,7 @@ LUA;
             $on = [];
             foreach ($columns as $n => $column) {
                 $on[] = $db->name('Attribute.' . $column) . ' = '
-                    . $db->name('Input.v' . $n);
+                    . $this->collated($db->name('Input.v' . $n), $column);
             }
             $sql = 'SELECT ' . $db->name('Input.fid') . ' AS '
                 . $db->name('fid') . ', ' . $this->sql['fields']
@@ -1521,22 +1527,43 @@ LUA;
         return $sets;
     }
 
-    /** @return array|false [address length][prefix][network] => ids */
+    /**
+     * A site administrator's networks are read through the type index: the
+     * planner would otherwise read every attribute of every event.
+     * @return array|false [address length][prefix][network] => ids
+     */
     private function loadRanges()
     {
         $ranges = [];
         $count = 0;
         try {
             foreach ($this->values->ipColumns() as $column => $types) {
-                $sql = 'SELECT ' . $this->db->name('Attribute.id') . ' AS '
-                    . $this->db->name('id') . ', '
-                    . $this->db->name('Attribute.' . $column) . ' AS '
-                    . $this->db->name('cidr') . ' FROM ' . $this->sql['table']
-                    . $this->sql['from'] . ' WHERE ' . $this->typeList($types)
-                    . ' AND ' . $this->db->name('Attribute.' . $column)
-                    . " LIKE '%/%' AND " . $this->sql['where']
-                    . ' LIMIT ' . ($this->maxRanges - $count + 1);
-                foreach ($this->rows($sql) as $row) {
+                $sql = function ($hint) use ($column, $types, $count) {
+                    return 'SELECT ' . $this->db->name('Attribute.id') . ' AS '
+                        . $this->db->name('id') . ', '
+                        . $this->db->name('Attribute.' . $column) . ' AS '
+                        . $this->db->name('cidr') . ' FROM '
+                        . $this->sql['table'] . ($hint ? ' FORCE INDEX ('
+                            . $this->db->name('type') . ')' : '')
+                        . $this->sql['from'] . ' WHERE '
+                        . $this->typeList($types) . ' AND '
+                        . $this->db->name('Attribute.' . $column)
+                        . " LIKE '%/%' AND " . $this->sql['where']
+                        . ' LIMIT ' . ($this->maxRanges - $count + 1);
+                };
+                $hint = $this->sql['hint'] && $this->sql['admin'];
+                try {
+                    $rows = $this->rows($sql($hint));
+                } catch (Exception $e) {
+                    if (!$hint) {
+                        throw $e;
+                    }
+                    ($this->logger)($this->jobId, 'Index hint dropped: '
+                        . $e->getMessage());
+                    $this->sql['hint'] = false;
+                    $rows = $this->rows($sql(false));
+                }
+                foreach ($rows as $row) {
                     if (++$count > $this->maxRanges) {
                         return false;
                     }
