@@ -65,15 +65,31 @@ def send(api: PyMISP, request_type: str, url: str, data=None, check_errors: bool
     return response
 
 
+_stock_roles = None
+
+
+def roles(admin: PyMISP) -> list:
+    """The role list, fetched once per run. Lookups want stock roles only; the
+    temporary roles some classes add take their ids from the add response."""
+    global _stock_roles
+    if _stock_roles is None:
+        _stock_roles = send(admin, 'GET', 'roles')
+    return _stock_roles
+
+
+def setUpModule():
+    # Before any class adds a temporary role that the snapshot would keep
+    roles(CachedPyMISP(url, key))
+
+
 def least_privileged_role(admin: PyMISP, *required) -> int:
     """The least privileged non-admin, non-sync role holding every named permission.
 
     Looked up rather than hard-coded, so the suite does not assume a particular role table,
     and so each test runs as the weakest identity that can reach the endpoint at all.
     """
-    roles = send(admin, 'GET', 'roles')
     candidates = []
-    for entry in roles:
+    for entry in roles(admin):
         role = entry['Role'] if 'Role' in entry else entry
         if int(role.get('perm_site_admin', 0)) or int(role.get('perm_sync', 0)):
             continue
@@ -1633,7 +1649,7 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
             cls.previous_hide = send(cls.admin, 'GET', 'servers/getSetting/%s' % cls.SETTING)['value']
             full_role = least_privileged_role(cls.admin, 'perm_add', 'perm_modify', 'perm_sharing_group')
             weak_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if (int(role['perm_add']) and not int(role['perm_sharing_group'])
                         and not int(role['perm_site_admin']) and not int(role['perm_sync'])):
@@ -1859,7 +1875,7 @@ class DelegationRequestVisibility(unittest.TestCase):
     @classmethod
     def _role_without_publish(cls) -> int:
         candidates = []
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if (int(role.get('perm_site_admin', 0)) or int(role.get('perm_sync', 0))
                     or int(role.get('perm_publish', 0))):
@@ -2205,7 +2221,7 @@ class GalaxyClusterCaptureUpdateGate(unittest.TestCase):
         try:
             editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
             sync_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if (int(role['perm_sync']) and int(role['perm_galaxy_editor'])
                         and not int(role['perm_site_admin'])):
@@ -2339,7 +2355,7 @@ class GalaxyCaptureUpdateGate(unittest.TestCase):
         try:
             editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
             sync_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if (int(role['perm_sync']) and int(role['perm_galaxy_editor'])
                         and not int(role['perm_site_admin'])):
@@ -2660,7 +2676,7 @@ class GalaxyClusterEditBodyMustNameTheCluster(unittest.TestCase):
         try:
             editor_role = least_privileged_role(cls.admin, 'perm_galaxy_editor')
             sync_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if (int(role['perm_sync']) and int(role['perm_galaxy_editor'])
                         and not int(role['perm_site_admin'])):
@@ -2840,7 +2856,7 @@ class ProtectedEventSyncWrites(unittest.TestCase):
                                              'perm_tagger')
             ext_role = None
             int_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']) or not int(role['perm_sync']):
                     continue
@@ -2912,7 +2928,7 @@ class ProtectedEventSyncWrites(unittest.TestCase):
         env = dict(os.environ, GNUPGHOME=cls.gnupg_home)
         try:
             subprocess.run(['gpg', '--batch', '--passphrase', '', '--quick-generate-key',
-                            'regression-%s@test.local' % random(), 'rsa2048', 'sign', '1d'],
+                            'regression-%s@test.local' % random(), 'ed25519', 'sign', '1d'],
                            env=env, check=True, capture_output=True, timeout=120)
             exported = subprocess.run(['gpg', '--batch', '--armor', '--export'], env=env,
                                       check=True, capture_output=True, timeout=30)
@@ -3658,7 +3674,7 @@ class ProtectedEventAdd(unittest.TestCase):
         try:
             ext_role = None
             user_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -3700,7 +3716,7 @@ class ProtectedEventAdd(unittest.TestCase):
         os.chmod(home, 0o700)
         env = dict(os.environ, GNUPGHOME=home)
         subprocess.run(['gpg', '--batch', '--pinentry-mode', 'loopback', '--passphrase', '',
-                        '--quick-generate-key', 'regression-%s@test.local' % random(), 'rsa2048',
+                        '--quick-generate-key', 'regression-%s@test.local' % random(), 'ed25519',
                         'sign', '1d'], env=env, check=True, capture_output=True, timeout=120)
         exported = subprocess.run(['gpg', '--batch', '--armor', '--export'], env=env,
                                   check=True, capture_output=True, timeout=30).stdout.decode()
@@ -3811,7 +3827,7 @@ class ProtectedEventKeyRevocation(unittest.TestCase):
         cls.gnupg_homes = []
         try:
             ext_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -3994,7 +4010,7 @@ class ProtectedEventKeyLifecycle(unittest.TestCase):
         cls.now = int(time.time())
         try:
             ext_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -4036,7 +4052,7 @@ class ProtectedEventKeyLifecycle(unittest.TestCase):
             homes.append(dict(os.environ, GNUPGHOME=home))
         env, signer = homes
         cls._gpg(env, '--faked-system-time', '%d!' % (cls.now - age), '--quick-generate-key',
-                 'regression-%s@test.local' % random(), 'rsa2048', 'sign', expiry)
+                 'regression-%s@test.local' % random(), 'ed25519', 'sign', expiry)
         colons = cls._gpg(env, '--with-colons', '--fingerprint').decode().splitlines()
         fingerprint = [line.split(':')[9] for line in colons if line.startswith('fpr:')][0].upper()
         cls._gpg(signer, '--import', stdin=cls._gpg(env, '--export-secret-keys'))
@@ -4214,7 +4230,7 @@ class ProtectedEventExactSignature(unittest.TestCase):
         cls.gnupg_homes = []
         try:
             ext_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -4366,7 +4382,7 @@ class GalaxyClusterDetachScope(unittest.TestCase):
         cls.tag_created = False
         try:
             sync_role = user_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -4510,7 +4526,7 @@ class CollectionStaleSharingGroup(unittest.TestCase):
         cls.sharing_group_id = None
         try:
             user_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if role['name'] == 'User' and int(role['perm_modify']) \
                         and not int(role['perm_site_admin']):
@@ -5257,7 +5273,7 @@ class GalaxyClusterPublishScope(unittest.TestCase):
                 raise unittest.SkipTest('publishing a cluster needs running background workers')
             publisher_role = least_privileged_role(cls.admin, 'perm_galaxy_editor', 'perm_publish')
             plain_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if (int(role['perm_galaxy_editor']) and not int(role['perm_publish'])
                         and not int(role['perm_site_admin']) and not int(role['perm_sync'])):
@@ -5758,7 +5774,7 @@ class ServerAdminActionsRequirePost(unittest.TestCase):
             for _ in range(2):
                 cls.server_ids.append(cls._add_server())
             role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 entry = entry['Role'] if 'Role' in entry else entry
                 if int(entry['perm_site_admin']):
                     role = int(entry['id'])
@@ -5886,7 +5902,7 @@ class AuthKeyAddCanonicalUserId(unittest.TestCase):
         cls.org = None
         try:
             role_id = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if role['name'] == 'User' and int(role['perm_auth']) \
                         and not int(role['perm_site_admin']) and not int(role['perm_admin']):
@@ -6225,7 +6241,7 @@ class LoginChangeExternalAuth(unittest.TestCase):
 
     @classmethod
     def _role(cls, name):
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role['name'] == name:
                 return int(role['id'])
@@ -6324,7 +6340,7 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
 
     @classmethod
     def _role(cls, name):
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role['name'] == name:
                 return int(role['id'])
@@ -7344,7 +7360,7 @@ class SharingGroupImportNeedsSharingGroupPermission(unittest.TestCase):
     @classmethod
     def _member_role(cls):
         best = None
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry.get('Role', entry)
             if int(role.get('perm_site_admin', 0) or 0) or int(role.get('perm_sync', 0) or 0):
                 continue
@@ -8514,7 +8530,7 @@ class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
         cls.created_users = []
         try:
             role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 entry = entry.get('Role', entry)
                 if entry['name'] == 'User':
                     role = int(entry['id'])
@@ -8706,7 +8722,7 @@ class ReadOnlyKeyRecoveryFields(unittest.TestCase):
         cls.gpg_keys = []
         try:
             role = None
-            for entry in cls.admin._check_response(cls.admin._prepare_request('GET', 'roles')):
+            for entry in roles(cls.admin):
                 entry = entry.get('Role', entry)
                 if entry['name'] == 'User':
                     role = int(entry['id'])
@@ -9090,7 +9106,7 @@ class EventEditBodyMustNameTheEvent(unittest.TestCase):
         cls.gnupg_homes = []
         try:
             ext_role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 role = entry['Role'] if 'Role' in entry else entry
                 if int(role['perm_site_admin']):
                     continue
@@ -9376,7 +9392,7 @@ class EventViewFilterRulesScriptSafe(unittest.TestCase):
 
     @classmethod
     def _default_role(cls) -> int:
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role.get('name') == 'User':
                 return int(role['id'])
@@ -9438,7 +9454,7 @@ class ObjectGetRowArgumentsAreNumbers(unittest.TestCase):
             org = make_org(cls.admin, 'regression get_row org')
             cls.created_orgs.append(org)
             role = None
-            for entry in send(cls.admin, 'GET', 'roles'):
+            for entry in roles(cls.admin):
                 row = entry['Role'] if 'Role' in entry else entry
                 if row.get('name') == 'User':
                     role = int(row['id'])
@@ -9567,7 +9583,7 @@ class OvermindHeaderDescriptionIsText(unittest.TestCase):
 
     @classmethod
     def _default_role(cls) -> int:
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role.get('name') == 'User':
                 return int(role['id'])
@@ -10062,7 +10078,7 @@ class ExternalAuthKeyMasking(unittest.TestCase):
 
     @classmethod
     def _role(cls, name):
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role['name'] == name:
                 return int(role['id'])
@@ -10268,7 +10284,7 @@ class ImportModuleNeedsAddPermission(unittest.TestCase):
     def _read_only_role(cls):
         """The least privileged role with API access but without perm_add (stock: Read Only)."""
         candidates = []
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             perms = {k: int(v or 0) for k, v in role.items() if k.startswith('perm_')}
             if (perms.get('perm_site_admin') or perms.get('perm_sync')
@@ -10363,7 +10379,7 @@ class AuditIndexOrgAdminForeignTargets(unittest.TestCase):
 
     @classmethod
     def _role(cls, name):
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if role['name'] == name:
                 return int(role['id'])
@@ -10696,7 +10712,7 @@ class AdminEmailPreviewStaysInOrg(unittest.TestCase):
 
     @classmethod
     def _site_admin_role(cls):
-        for entry in send(cls.admin, 'GET', 'roles'):
+        for entry in roles(cls.admin):
             role = entry['Role'] if 'Role' in entry else entry
             if int(role.get('perm_site_admin', 0) or 0):
                 return int(role['id'])
