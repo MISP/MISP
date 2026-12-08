@@ -474,6 +474,19 @@ class AttributeValidationTool
                     return __('Invalid format. Only values shorter than 256 characters that don\'t include any forward or backward slashes are allowed.');
                 }
                 return true;
+            case 'purl':
+                if (is_string($value) && preg_match('~^pkg:[a-z][a-z0-9.-]*/~i', $value)
+                    && !preg_match('/[\x00-\x20\x7f]|%(?![0-9a-f]{2})/i', $value)) {
+                    if (!class_exists(\PackageUrl\PackageUrl::class)) {
+                        return __('Package URL validation requires the Package URL parser. Ask your MISP administrator to run %s.', 'cd app && composer install');
+                    }
+                    try {
+                        return \PackageUrl\PackageUrl::fromString($value) !== null;
+                    } catch (\DomainException $e) {
+                        // The PURL parser rejected a component of the identifier.
+                    }
+                }
+                return __('Invalid Package URL. Expected a value such as pkg:pypi/jinja2@3.1.4.');
             case 'mutex':
             case 'process-state':
             case 'snort':

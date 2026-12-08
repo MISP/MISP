@@ -25,7 +25,8 @@
         "php-http/message": "*",
         "php-http/message-factory": "*",
         "league/commonmark": "^2.10.2",
-        "justinrainbow/json-schema": "^6.8"
+        "justinrainbow/json-schema": "^6.8",
+        "package-url/packageurl-php": "^1.1.2"
     },
     "_comments": [
         "Browscap-php v6 and v7 are NOT backwards compatible, so needs to test.",
