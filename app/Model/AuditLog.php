@@ -9,6 +9,10 @@ App::uses('LogRedactionTool', 'Tools');
  */
 class AuditLog extends AppModel
 {
+    const RETENTION_SETTING = 'MISP.audit_log_retention_days';
+    const MAX_RETENTION_DAYS = 1825;
+    private const RETENTION_BATCH_SIZE = 10000;
+
     const BROTLI_HEADER = "\xce\xb2\xcf\x81";
     const COMPRESS_MIN_LENGTH = 256;
     const CHANGE_MAX_SIZE = 64 * 1024; // MySQL type blob
@@ -378,6 +382,95 @@ class AuditLog extends AppModel
         }
         if ($this->save(['AuditLog' => $data], ['atomic' => false]) === false) {
             throw new Exception("Could not save audit log because of validation errors: " . JsonTool::encode($this->validationErrors));
+        }
+    }
+
+    /**
+     * Validate the original value without coercion: truncating a decimal or
+     * converting a boolean could silently enable a destructive retention policy.
+     * Zero disables retention; positive values are calendar days (maximum 1825).
+     */
+    public static function parseRetentionDays($value): int
+    {
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]*)\z/', $value)) {
+            $value = (int)$value;
+        }
+        if (!is_int($value) || $value < 0 || $value > self::MAX_RETENTION_DAYS) {
+            throw new InvalidArgumentException(sprintf('Retention must be an integer between 0 and %s days.', self::MAX_RETENTION_DAYS));
+        }
+        return $value;
+    }
+
+    /**
+     * Delete expired audit records using independent batch transactions.
+     */
+    public function enforceRetention($days, ?int &$deleted = null, ?string &$cutoff = null): int
+    {
+        $deleted = 0;
+        $cutoff = null;
+        $days = self::parseRetentionDays($days);
+        if ($days === 0) {
+            return 0;
+        }
+        // Fix the cutoff at local midnight minus the retention period for this run.
+        // Records exactly at the cutoff are retained.
+        $cutoff = (new DateTimeImmutable('today'))->modify("-{$days} days")->format('Y-m-d H:i:s');
+        // Use the model's PDO connection directly so each batch has a real
+        // transaction, rather than relying on CakePHP's nested transaction bookkeeping.
+        $db = $this->getDataSource();
+        $pdo = $db->getConnection();
+        $table = $db->fullTableName($this);
+        // MariaDB/MySQL support bounded DELETE directly. Avoid a subquery that
+        // may scan the entire expired range on each batch on older versions.
+        // PostgreSQL has no DELETE LIMIT, so select the same bounded set by ID.
+        // Lock candidates as they are selected: at READ COMMITTED, rows removed
+        // by a competing transaction are skipped and the limit is filled from
+        // remaining eligible rows, instead of returning a stale empty batch.
+        $batchSize = self::RETENTION_BATCH_SIZE;
+        if ($this->getSqlDialect()->flavour() === SqlDialect::FLAVOUR_MYSQL) {
+            $delete = $pdo->prepare("DELETE FROM {$table} WHERE created < ? ORDER BY created, id LIMIT {$batchSize}");
+            $parameters = [$cutoff];
+        } else {
+            $delete = $pdo->prepare("DELETE FROM {$table} WHERE created < ? AND id IN (
+                SELECT id FROM {$table} WHERE created < ? ORDER BY created, id LIMIT {$batchSize} FOR UPDATE
+            )");
+            $parameters = [$cutoff, $cutoff];
+        }
+        if (!$delete || $pdo->inTransaction()) {
+            throw new RuntimeException('Could not initialise audit log retention.');
+        }
+        try {
+            do {
+                if (!$pdo->beginTransaction()) {
+                    throw new RuntimeException('Could not begin audit log retention transaction.');
+                }
+                try {
+                    if (!$delete->execute($parameters)) {
+                        throw new RuntimeException('Could not delete expired audit logs.');
+                    }
+                    $count = $delete->rowCount();
+                    $delete->closeCursor();
+                    if (!$pdo->commit()) {
+                        throw new RuntimeException('Could not commit audit log retention transaction.');
+                    }
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        try {
+                            if (!$pdo->rollBack()) {
+                                throw new RuntimeException('Rollback returned false.');
+                            }
+                        } catch (Throwable $rollbackError) {
+                            throw new RuntimeException('Deletion failed: ' . $e->getMessage() . '; rollback failed: ' . $rollbackError->getMessage(), 0, $e);
+                        }
+                    }
+                    throw $e;
+                }
+                // Count only committed deletions; earlier batches survive a later failure.
+                $deleted += $count;
+            } while ($count > 0);
+            return $deleted;
+        } catch (Throwable $e) {
+            throw new RuntimeException(sprintf('Audit log retention stopped after %d committed deletions: %s', $deleted, $e->getMessage()), 0, $e);
         }
     }
 

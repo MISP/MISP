@@ -290,10 +290,11 @@ jobs:
           app/Console/cake Admin setSetting "MISP.osuser" $USER
           app/Console/cake Admin runUpdates
           app/Console/cake Admin schemaDiagnostics
-          # A fresh install starts at the current schema: the legacy corpus had nothing
-          # to do, and no migration is pending.
+          # A fresh install reaches the current schema after any pending migrations.
+          # The frozen legacy corpus has nothing to do.
           test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT value FROM admin_settings WHERE setting = 'db_version'" misp)" = "159"
           app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp)" = 1
 
       - name: Legacy upgrade path
         # INSTALL/MYSQL.sql no longer exercises the legacy corpus, so this does: the
@@ -308,6 +309,7 @@ jobs:
           MISP_DB_NAME=misp_legacy app/Console/cake Admin runUpdates
           MISP_DB_NAME=misp_legacy app/Console/cake Admin schemaDiagnostics
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          test "$(mysql -h 127.0.0.1 --port 3306 -u misp -pblah -N -e "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = 'misp_legacy' AND TABLE_NAME = 'audit_logs' AND INDEX_NAME = 'created' AND COLUMN_NAME = 'created' AND SEQ_IN_INDEX = 1 AND NON_UNIQUE = 1" misp_legacy)" = 1
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 
       - name: Configure MISP
@@ -389,9 +391,13 @@ jobs:
           deactivate
 
       - name: Run PHP tests
+        env:
+          MISP_RETENTION_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=misp
+          MISP_RETENTION_TEST_USER: misp
+          MISP_RETENTION_TEST_PASSWORD: blah
         run: |
           ./app/Vendor/bin/parallel-lint --exclude app/Lib/cakephp/ --exclude app/Vendor/ -e php,ctp app/
-          sudo -u www-data ./app/Vendor/bin/phpunit --verbose app/Test/
+          sudo --preserve-env=MISP_RETENTION_TEST_DSN,MISP_RETENTION_TEST_USER,MISP_RETENTION_TEST_PASSWORD -u www-data ./app/Vendor/bin/phpunit -- verbose app/Test/
 
       - name: Run offline unit tests
         run: |
@@ -530,3 +536,36 @@ jobs:
         if: ${{ always() }}
         run: |
           cat `pwd`/app/tmp/logs/error.log
+
+  postgres-retention:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: retention_test
+          POSTGRES_USER: retention
+          POSTGRES_PASSWORD: retention-test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -U retention -d retention_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, mbstring, xml
+          tools: phpunit:8.5
+          coverage: none
+      - name: Verify PostgreSQL audit retention
+        env:
+          MISP_RETENTION_TEST_DSN: pgsql:host=127.0.0.1;port=${{ job.services.postgres.ports[5432] }};dbname=retention_test
+          MISP_RETENTION_TEST_USER: retention
+          MISP_RETENTION_TEST_PASSWORD: retention-test
+        run: |
+          phpunit app/Test/AuditLogRetentionTest.php
+          php tests/test_log_retention_postgresql.php competing-delete
