@@ -25,6 +25,11 @@ $this->set('templateShape', [
     'mandatory' => $mandatoryCount,
     'dependencies' => count($dependencies),
 ]);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Event Templates'),
+            'url' => array('action' => 'index')),
+        __('View'),
+    ));
 
 $tabs = [
     [

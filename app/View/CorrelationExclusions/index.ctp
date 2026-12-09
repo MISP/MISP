@@ -26,10 +26,14 @@ if ($this->Acl->canAccess('correlation_exclusions', 'add')) {
     ];
 }
 
-$this->set('headerTitle', $headerTitle);
+$this->set('headerTitle', __('Correlation Exclusions'));
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
-
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Correlation Exclusions'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 /**
  * ==============================================================

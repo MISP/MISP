@@ -5,6 +5,11 @@ $railCards = $railCards ?? [];
 $this->set('headerIdentity', $group);
 $this->set('headerTitle', $group['name'] ?? '');
 $this->set('headerTimestamps', $group);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Sharing Groups'),
+            'url' => array('action' => 'index')),
+        __('View'),
+    ));
 
 // The ownership card's distribution column says who the group reaches.
 $members = $sg['SharingGroupOrg'] ?? null;

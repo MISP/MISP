@@ -42,6 +42,11 @@ if ($this->Acl->canAccess('eventTemplates', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Event Templates'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 // Only the owning org (or a site admin) may switch a template on or off.
 $mayToggle = $this->Acl->canAccess('eventTemplates', 'enable');

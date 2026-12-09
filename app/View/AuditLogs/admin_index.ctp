@@ -4,8 +4,13 @@
  * (Elements/AuditLogs/log_index).
  */
 
-$this->set('headerTitle', __('Audit logs'));
+$this->set('headerTitle', __('Audit Logs'));
 $this->set('headerDescription', __('Chronological record of changes made to objects across MISP.'));
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Audit Logs'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $actionOptions = ['' => __('All actions')] + (isset($actions) ? $actions : []);
 $modelOptions  = ['' => __('All models')];
