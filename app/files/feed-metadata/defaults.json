@@ -2709,5 +2709,26 @@
       "delete_local_file": false,
       "lookup_visible": false
     }
+  },
+  {
+    "Feed": {
+      "name": "Obstracts",
+      "provider": "dogesec",
+      "url": "https://api.obstracts.com/v1/misp-feed",
+      "rules": "{\"tags\":{\"OR\":[],\"NOT\":[]},\"orgs\":{\"OR\":[],\"NOT\":[]}}",
+      "enabled": false,
+      "distribution": "0",
+      "default": false,
+      "source_format": "misp",
+      "fixed_event": false,
+      "delta_merge": false,
+      "publish": false,
+      "override_ids": false,
+      "settings": "{\"csv\":{\"value\":\"\",\"delimiter\":\"\"},\"common\":{\"excluderegex\":\"\"}}",
+      "input_source": "network",
+      "delete_local_file": false,
+      "lookup_visible": false,
+      "caching_enabled": false
+    }
   }
 ]
