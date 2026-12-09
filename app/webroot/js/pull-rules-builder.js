@@ -138,19 +138,20 @@
     }
 
     // url_params as saved: empty, a JSON object, or something every pull fails on.
+    // A list pulls as before but adds nothing a remote reads: `list` says so.
     function parseUrlParams(raw) {
         if (raw === undefined || raw === null || raw === '') { return {value: {}}; }
-        if (typeof raw !== 'string') {
-            if (Array.isArray(raw)) { return raw.length ? {error: 'not_object'} : {value: {}}; }
-            return isObject(raw) ? {value: raw} : {error: 'not_object'};
+        var v = raw;
+        if (typeof raw === 'string') {
+            if (!raw.trim()) { return {value: {}}; }
+            try { v = JSON.parse(raw); } catch (e) { return {error: 'invalid_json', detail: e.message}; }
         }
-        if (!raw.trim()) { return {value: {}}; }
-        var v;
-        try { v = JSON.parse(raw); } catch (e) { return {error: 'invalid_json', detail: e.message}; }
-        if (Array.isArray(v) && !v.length) { return {value: {}}; }
-        // PHP decodes {"0": …, "1": …} as a list, which the server refuses.
-        var listLike = isObject(v) && Object.keys(v).length && Object.keys(v).every(function (k, i) { return k === String(i); });
-        return isObject(v) && !listLike ? {value: v} : {error: 'not_object'};
+        if (Array.isArray(v)) { return v.length ? {value: v, list: true} : {value: {}}; }
+        if (!isObject(v)) { return {error: 'not_object'}; }
+        // PHP decodes {"0": …, "1": …} as a list too.
+        var keys = Object.keys(v);
+        var listLike = keys.length && keys.every(function (k, i) { return k === String(i); });
+        return listLike ? {value: v, list: true} : {value: v};
     }
 
     function catalogueIndex(cat) {
@@ -246,7 +247,10 @@
             out.push({code: 'not_object', level: 'error', key: null, message: T('lintNotObject')});
             return out;
         }
-        var url = parsed.value;
+        if (parsed.list) {
+            out.push({code: 'list', level: 'warning', key: null, message: T('lintList')});
+        }
+        var url = parsed.list ? {} : parsed.value;
         var listed = ['tags', 'orgs'].some(function (k) {
             var r = (rules || {})[k] || {};
             return (r.OR || []).length || (r.NOT || []).length;
@@ -374,7 +378,6 @@
         var busy = 0;
         var OPEN = null;
         var UNITS = [];
-        var pvTimer = null;
         var pvSeq = 0;
         var catSeq = 0;
         var jsonTimer = null;
@@ -397,7 +400,7 @@
             refused: null,
             flash: {},
             loading: true,
-            pv: {status: 'first'}
+            pv: {status: 'idle'}
         };
 
         /* small things */
@@ -589,9 +592,13 @@
             var t = S.labels.tag[value];
             return t && t.name ? t.name : value;
         }
+        // A galaxy cluster's tag reads as the cluster, never as misp-galaxy:….
+        function isClusterTag(name) { return String(name).indexOf('misp-galaxy:') === 0; }
         function tagHtml(value) {
             var t = S.labels.tag[value];
-            return tagChip(tagName(value), t ? t.colour : null);
+            var name = tagName(value);
+            if (isClusterTag(name)) { return clusterChip(S.labels.galaxy[name] || parseCluster(name)); }
+            return tagChip(name, t ? t.colour : null);
         }
         function clusterHtml(tagName) {
             return clusterChip(S.labels.galaxy[tagName] || parseCluster(tagName));
@@ -635,7 +642,10 @@
         }
         function valueText(f, value) {
             if (f.source === 'org') { return S.labels.org[value] || value; }
-            if (f.source === 'tag') { return tagName(value); }
+            if (f.source === 'tag') {
+                var name = tagName(value);
+                return isClusterTag(name) ? (S.labels.galaxy[name] || parseCluster(name)).label : name;
+            }
             if (f.source === 'galaxy') { return (S.labels.galaxy[value] || parseCluster(value)).label; }
             if (f.source === 'sharinggroup') { return S.labels.sharinggroup[value] || '#' + value; }
             if (f.kind === 'enum' || f.kind === 'bool') { return optionLabel(f, value) || value; }
@@ -800,7 +810,8 @@
                 return;
             }
             S.urlBad = null;
-            S.url = p.value;
+            S.urlList = !!p.list;
+            S.url = p.list ? {} : p.value;
         }
 
         function jsonError(text) {
@@ -945,6 +956,7 @@
             } else if (urlChanged || opts.rewrite) {
                 S.url = next.url;
                 S.urlText = Object.keys(S.url).length ? JSON.stringify(S.url, null, 4) : '';
+                S.urlList = false;
                 S.urlBad = null;
             }
             S.flash = flash;
@@ -957,7 +969,7 @@
             relint();
             render();
             resolveLabels().then(function () { relint(); render(); });
-            schedulePreview();
+            renderPreview();
         }
 
         /* the conditions in force, as chips */
@@ -1127,6 +1139,10 @@
             if (S.urlBad) {
                 html += '<div class="pib-stale" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>'
                     + '<span>' + esc(T('staleJson')) + '</span>'
+                    + '<button type="button" class="pib-link" data-act="json-open">' + esc(T('showJson')) + '</button></div>';
+            } else if (S.urlList) {
+                html += '<div class="pib-stale is-warning" role="status"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>'
+                    + '<span>' + esc(T('lintList')) + '</span>'
                     + '<button type="button" class="pib-link" data-act="json-open">' + esc(T('showJson')) + '</button></div>';
             }
             var clear = '<button type="button" class="pib-clear" data-act="clear">' + esc(T('clearAll')) + '</button>';
@@ -1338,6 +1354,10 @@
                     + (at && S.urlBad.code === 'invalid_json' ? '<b>' + esc(T('lineCol', at.line, at.col)) + '</b> ' : '')
                     + esc(S.urlBad.message) + '</span></div>';
             }
+            if (S.urlList) {
+                return '<div class="pib-jb-status is-warn"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>'
+                    + esc(T('lintList')) + '</span></div>';
+            }
             var n = PUSH ? S.tags.OR.length + S.tags.NOT.length + S.orgs.OR.length + S.orgs.NOT.length
                 : Object.keys(S.url).length;
             return '<div class="pib-jb-status is-ok"><i class="fas fa-circle-check" aria-hidden="true"></i><span>'
@@ -1464,37 +1484,40 @@
 
         /* the preview */
 
-        function schedulePreview(delay) {
-            clearTimeout(pvTimer);
-            pvTimer = setTimeout(function () { pvTimer = null; runPreview(false); }, delay === undefined ? 450 : delay);
+        // Conditions that make the remote scan every attribute (PullRules::HEAVY).
+        function heavyRules() {
+            if (PUSH) { return false; }
+            return Object.keys(S.url).some(function (k) {
+                var v = S.url[k];
+                var key = k.toLowerCase().replace(/^search/, '');
+                return ['attribute', 'value', 'all'].indexOf(key) !== -1
+                    && v !== '' && v !== null && !(Array.isArray(v) && !v.length);
+            });
         }
 
-        function runPreview(heavy) {
-            clearTimeout(pvTimer);
-            pvTimer = null;
-            if (!PUSH && !SID) { pvSeq++; S.pv = {status: 'unsaved'}; renderPreview(); return; }
-            if (!REMOTE.reachable) { pvSeq++; S.pv = {status: 'down', error: REMOTE.error}; renderPreview(); return; }
-            if (S.urlBad) { pvSeq++; S.pv = {status: 'bad', data: S.pv.data}; renderPreview(); return; }
+        // Only when asked: each preview costs the remote (or this instance) a count and a page.
+        function runPreview() {
+            if (!PUSH && !SID) { return; }
+            if (!REMOTE.reachable || S.urlBad || S.loading) { renderPreview(); return; }
             var seq = ++pvSeq;
             var rules = rulesOf(S);
             var key = rulesKey();
-            S.pv = {status: 'loading', data: S.pv.data, heavy: heavy, prev: S.pv.status};
+            var heavy = heavyRules();
+            S.pv = {status: 'loading', data: S.pv.data, key: S.pv.key, heavy: heavy};
             renderPreview();
             call(EP.preview, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf()},
-                body: JSON.stringify(PUSH ? {push_rules: rules} : {pull_rules: rules, run_heavy: !!heavy})
+                body: JSON.stringify(PUSH ? {push_rules: rules} : {pull_rules: rules, run_heavy: heavy})
             }).then(function (res) {
                 if (seq !== pvSeq) { return; }
                 if (res.ok && res.body && res.body.request) { S.lastReq = {key: key, req: res.body.request}; }
                 if (!res.ok || !res.body) {
-                    S.pv = {status: res.status === 502 || res.status === 0 ? 'down' : 'error', error: errorOf(res)};
-                } else if (res.body.deferred) {
-                    S.pv = {status: 'deferred'};
+                    S.pv = {status: 'error', down: res.status === 502 || res.status === 0, error: errorOf(res)};
                 } else if (res.body.count === null || res.body.count === undefined) {
                     S.pv = {status: 'error', error: T('noCountBack')};
                 } else {
-                    S.pv = {status: 'done', data: res.body, heavy: !!heavy};
+                    S.pv = {status: 'done', data: res.body, key: key, heavy: heavy};
                 }
                 renderPreview();
                 renderJson();
@@ -1528,70 +1551,73 @@
             if (!box) { return; }
             var pv = S.pv;
             var info = server();
+            var loading = pv.status === 'loading';
+            var heavy = heavyRules();
+            var data = pv.status === 'done' || loading ? pv.data : null;
+            var stale = !!data && pv.key !== rulesKey();
             var crumb = '<div class="pib-pv-top"><span class="pib-crumb">' + esc(PUSH ? T('thisInstance') : info.name)
                 + '<i class="fas fa-chevron-right" aria-hidden="true"></i>' + esc(T('crumbEvents')) + '</span>';
-            var busyNow = pv.status === 'loading' || pv.status === 'first';
-            crumb += (busyNow ? '<span class="pib-pv-busy"><span class="pib-spin" aria-hidden="true"></span>'
-                + esc(T(pv.heavy ? 'scanning' : 'asking')) + '</span>' : '') + '</div>';
+            if (loading) {
+                crumb += '<span class="pib-pv-busy"><span class="pib-spin" aria-hidden="true"></span>'
+                    + esc(T(pv.heavy ? 'scanning' : 'asking')) + '</span>';
+            } else if (pv.status === 'done' && !stale) {
+                crumb += '<button type="button" class="pib-link" data-act="preview"><i class="fas fa-rotate-right"'
+                    + ' aria-hidden="true"></i>' + esc(T('pvRefresh')) + '</button>';
+            }
+            crumb += '</div>';
+            var heavyNote = heavy ? '<p class="pib-pv-heavy"><i class="fas fa-hourglass-half" aria-hidden="true"></i>'
+                + esc(T('pvHeavyNote')) + '</p>' : '';
+            var askButton = function (label) {
+                return '<button type="button" class="pib-run" data-act="preview"' + (loading || S.loading ? ' disabled' : '') + '>'
+                    + '<i class="fas fa-play" aria-hidden="true"></i>' + esc(label) + '</button>';
+            };
             var count = '';
             var body = '';
-            var data = pv.status === 'done' || pv.status === 'loading' ? pv.data : null;
-            var retry = '<button type="button" class="pib-link pib-retry" data-act="retry">'
-                + '<i class="fas fa-rotate-right" aria-hidden="true"></i>' + esc(T('tryAgain')) + '</button>';
-            if (pv.status === 'first' || (pv.status === 'loading' && !data && ['deferred', 'error', 'down'].indexOf(pv.prev) === -1)) {
-                count = '<div class="pib-pv-count is-skel"><span class="pib-skel" style="width:220px"></span></div>';
-                body = '<table class="pib-pv-table is-skel">' + tableHead() + '<tbody>'
-                    + [62, 48, 70, 40, 55].map(function (w) {
-                        return '<tr><td><span class="pib-skel" style="width:' + w + '%"></span></td>'
-                            + '<td><span class="pib-skel" style="width:60%"></span></td>'
-                            + '<td><span class="pib-skel" style="width:76px"></span></td></tr>';
-                    }).join('') + '</tbody></table>';
+            var blocked = (!PUSH && !SID) ? 'unsaved' : (!S.loading && !REMOTE.reachable ? 'down' : (S.urlBad ? 'bad' : null));
+            if (blocked === 'unsaved') {
+                body = '<div class="pib-pv-none"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>'
+                    + esc(T('pvUnsaved')) + '</span></div>';
+            } else if (blocked === 'down') {
+                body = '<div class="pib-pv-none is-down"><i class="fas fa-link-slash" aria-hidden="true"></i><div><span>'
+                    + esc(T('pvDown')) + '</span><button type="button" class="pib-link pib-retry" data-act="retry">'
+                    + '<i class="fas fa-rotate-right" aria-hidden="true"></i>' + esc(T('tryAgain')) + '</button></div></div>';
+            } else if (blocked === 'bad') {
+                body = '<div class="pib-pv-none is-bad"><i class="fas fa-code" aria-hidden="true"></i><span>'
+                    + esc(T('pvBad')) + '</span></div>';
             } else if (data) {
                 var total = data.total;
-                count = '<div class="pib-pv-count"><b>' + esc(fmt(data.count)) + '</b> '
+                count = '<div class="pib-pv-count' + (stale ? ' is-stale' : '') + '"><b>' + esc(fmt(data.count)) + '</b> '
                     + esc(total === null || total === undefined ? T('matchingEvents')
                         : T(total === 1 ? 'countOfOne' : 'countOf', fmt(total)))
                     + (data.count === total && total ? '<span class="pib-pv-all">' + esc(T('everyOne')) + '</span>' : '')
-                    + (pv.heavy ? '<span class="pib-pv-ondemand"><i class="fas fa-hourglass-half" aria-hidden="true"></i>'
-                        + esc(T('onDemand')) + '</span>'
-                        + '<button type="button" class="pib-link" data-act="run-heavy"' + (pv.status === 'loading' ? ' disabled' : '')
-                        + '><i class="fas fa-rotate-right" aria-hidden="true"></i>' + esc(T('countAgain')) + '</button>' : '')
                     + '</div>';
                 var sample = data.sample || [];
                 if (!sample.length) {
-                    body = '<div class="pib-pv-none"><i class="far fa-folder-open" aria-hidden="true"></i><span>'
+                    body = '<div class="pib-pv-none' + (stale ? ' is-stale' : '') + '"><i class="far fa-folder-open" aria-hidden="true"></i><span>'
                         + esc(T(data.count ? 'pvNoSample' : 'pvNone')) + '</span></div>';
                 } else {
                     var shown = Math.min(5, sample.length);
-                    body = '<table class="pib-pv-table' + (pv.status === 'loading' ? ' is-busy' : '') + '">' + tableHead()
+                    body = '<table class="pib-pv-table' + (stale || loading ? ' is-busy' : '') + '">' + tableHead()
                         + '<tbody>' + rowsHtml(sample) + '</tbody></table>'
                         + '<div class="pib-pv-foot">' + esc(T(data.count > shown ? 'pvFootMore' : 'pvFoot', shown)) + '</div>';
                 }
-            } else if (pv.status === 'deferred' || (pv.status === 'loading' && pv.prev === 'deferred')) {
-                count = '<div class="pib-pv-count is-wait">' + esc(T('notCounted')) + '</div>';
-                body = '<div class="pib-pv-defer"><i class="fas fa-hourglass-half" aria-hidden="true"></i><div><p>'
-                    + esc(T('deferMsg')) + '</p>'
-                    + '<button type="button" class="pib-run" data-act="run-heavy"' + (pv.status === 'loading' ? ' disabled' : '') + '>'
-                    + (pv.status === 'loading' ? '<span class="pib-spin" aria-hidden="true"></span>' + esc(T('running'))
-                        : '<i class="fas fa-play" aria-hidden="true"></i>' + esc(T('runPreview'))) + '</button></div></div>';
-            } else if (pv.status === 'bad') {
-                count = '<div class="pib-pv-count is-wait">' + esc(T('noCount')) + '</div>';
-                body = '<div class="pib-pv-none is-bad"><i class="fas fa-code" aria-hidden="true"></i><span>'
-                    + esc(T('pvBad')) + '</span></div>';
-            } else if (pv.status === 'unsaved') {
-                count = '<div class="pib-pv-count is-wait">' + esc(T('noCount')) + '</div>';
-                body = '<div class="pib-pv-none"><i class="fas fa-floppy-disk" aria-hidden="true"></i><span>'
-                    + esc(T('pvUnsaved')) + '</span></div>';
+                if (stale && !loading) {
+                    count = '<div class="pib-pv-stale"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i>'
+                        + '<span>' + esc(T('pvStale')) + '</span>' + askButton(T('pvRefresh')) + '</div>'
+                        + heavyNote + count;
+                }
+            } else if (pv.status === 'error') {
+                body = '<div class="pib-pv-none ' + (pv.down ? 'is-down' : 'is-bad') + '"><i class="fas '
+                    + (pv.down ? 'fa-link-slash' : 'fa-triangle-exclamation') + '" aria-hidden="true"></i><div><span>'
+                    + esc(T(pv.down ? 'pvDown' : 'pvFailed')) + '</span>'
+                    + (pv.error ? '<code class="pib-pv-err">' + esc(pv.error) + '</code>' : '')
+                    + '<button type="button" class="pib-link pib-retry" data-act="preview"><i class="fas fa-rotate-right"'
+                    + ' aria-hidden="true"></i>' + esc(T('tryAgain')) + '</button></div></div>';
             } else {
-                var down = pv.status === 'down' || (pv.status === 'loading' && pv.prev === 'down');
-                count = '<div class="pib-pv-count is-wait">' + esc(T('noCount')) + '</div>';
-                body = '<div class="pib-pv-none ' + (down ? 'is-down' : 'is-bad') + '"><i class="fas '
-                    + (down ? 'fa-link-slash' : 'fa-triangle-exclamation') + '" aria-hidden="true"></i><div><span>'
-                    + esc(T(down ? 'pvDown' : 'pvFailed')) + '</span>'
-                    + (pv.error && (!down || REMOTE.reachable) ? '<code class="pib-pv-err">' + esc(pv.error) + '</code>' : '')
-                    + (pv.status === 'loading' ? '' : retry) + '</div></div>';
+                body = '<div class="pib-pv-ask"><i class="fas fa-magnifying-glass-chart" aria-hidden="true"></i><div>'
+                    + '<p>' + esc(T('pvAskText')) + '</p>' + askButton(T('pvAskButton')) + heavyNote + '</div></div>';
             }
-            box.setAttribute('aria-busy', String(busyNow));
+            box.setAttribute('aria-busy', String(loading));
             box.innerHTML = crumb + count + body;
         }
 
@@ -1742,7 +1768,11 @@
         function rowValueHtml(f, row) {
             var style = row.style || {};
             if (f.source === 'org') { return orgHtml(row.label); }
-            if (f.source === 'tag') { return tagChip(row.label || row.value, style.colour); }
+            if (f.source === 'tag') {
+                var name = row.label || row.value;
+                if (style.is_galaxy || isClusterTag(name)) { return clusterChip(parseCluster(name)); }
+                return tagChip(name, style.colour);
+            }
             if (f.source === 'galaxy') {
                 return clusterChip({label: row.label, galaxy: style.galaxy || '', icon: style.icon});
             }
@@ -2504,7 +2534,7 @@
                 if (act === 'clear') { clearAll(); return; }
                 if (act === 'undo' && S.undo) { var back = S.undo; S.undo = null; commit(back); return; }
                 if (act === 'json-open') { openJson(); return; }
-                if (act === 'run-heavy') { runPreview(true); return; }
+                if (act === 'preview') { runPreview(); return; }
                 if (act === 'retry') { loadRemote(); return; }
                 if (act === 'import-undo') { undoImport(); return; }
                 if (act === 'import-keep') { S.imported = null; S.importUndo = null; render(); }
@@ -2577,14 +2607,14 @@
                 form.addEventListener('change', function (e) {
                     if (e.target.id === 'ServerInternal') {
                         renderJson();
-                        if (SID && !S.loading) { schedulePreview(); }
+                        renderPreview();
                     }
                 });
                 // Type filtering sends its own keys; mispOvermind.js rewrites their fields after the event.
                 ['change', 'click'].forEach(function (type) {
                     form.addEventListener(type, function (e) {
                         if (e.target.closest && e.target.closest('#typeFilteringSection_pull')) {
-                            setTimeout(renderJson, 0);
+                            setTimeout(function () { renderJson(); renderPreview(); }, 0);
                         }
                     });
                 });
@@ -2734,7 +2764,7 @@
         function loadRemote() {
             var seq = ++catSeq;
             S.loading = true;
-            S.pv = {status: 'first'};
+            S.pv = {status: 'idle'};
             render();
             renderPreview();
             return call(EP.catalogue).then(function (res) {
@@ -2756,7 +2786,7 @@
                     S.importChecked = true;
                     applyImport();
                 }
-                runPreview(false);
+                renderPreview();
             });
         }
 
@@ -2790,7 +2820,7 @@
             onEscape: onEscape,
             resized: resized,
             busy: function () {
-                return busy > 0 || !!pvTimer || !!jsonTimer || !!(OPEN && OPEN.list && OPEN.list.timer) || S.loading;
+                return busy > 0 || !!jsonTimer || !!(OPEN && OPEN.list && OPEN.list.timer) || S.loading;
             }
         };
     }

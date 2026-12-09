@@ -508,6 +508,11 @@
     color: var(--bs-danger-text-emphasis); font-size: .8rem; line-height: 1.4;
 }
 .pib-stale > span { flex: 1 1 320px; min-width: 0; }
+.pib-stale.is-warning {
+    background: color-mix(in srgb, var(--bs-warning) 10%, var(--pib-card)); color: var(--bs-body-color);
+}
+.pib-stale.is-warning > i { color: var(--bs-warning-text-emphasis); }
+.pib-jb-status.is-warn > i { color: var(--bs-warning-text-emphasis); }
 
 /* ── the JSON, behind the bar's last button ────────────────────────── */
 
@@ -609,7 +614,6 @@
 .pib-pv-count b { font-size: 1.55rem; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; color: var(--pib-ink); font-variant-numeric: tabular-nums; }
 .pib-pv-count.is-wait b { color: var(--pib-muted); }
 .pib-pv-count.is-wait { font-size: .9rem; padding-top: 6px; }
-.pib-pv-count.is-skel { padding-top: 10px; padding-bottom: 14px; }
 .pib-pv-all {
     align-self: center; margin-left: 4px; padding: 1px 8px; border-radius: 999px;
     background: var(--pib-soft); border: 1px solid var(--pib-line); font-size: .72rem; color: var(--pib-muted);
@@ -636,34 +640,42 @@
 .pib-pv-info a:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; border-radius: 2px; }
 .pib-pv-org { color: var(--bs-body-color); }
 .pib-pv-date { color: var(--pib-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pib-pv-table.is-skel td { height: 38px; }
 .pib-pv-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 14px 10px; border-top: 1px solid var(--pib-hair); font-size: .74rem; color: var(--pib-muted); }
-.pib-pv-ondemand {
-    align-self: center; display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 1px 8px; border-radius: 999px;
-    background: color-mix(in srgb, var(--bs-warning) 16%, var(--pib-card)); color: var(--bs-warning-text-emphasis);
-    font-size: .72rem; font-weight: 600;
-}
-.pib-pv-ondemand > i { font-size: .62rem; }
-.pib-pv-count > .pib-link { align-self: center; margin-left: 4px; font-size: .76rem; }
 .pib-muted { color: var(--pib-muted); }
-.pib-pv-none, .pib-pv-defer {
+.pib-pv-none {
     display: flex; align-items: flex-start; gap: 12px; margin: 0 14px 14px; padding: 14px;
     border: 1px dashed var(--bs-border-color); border-radius: .5rem;
     color: var(--pib-muted); font-size: .84rem; line-height: 1.45;
 }
-.pib-pv-none > i, .pib-pv-defer > i { flex: none; margin-top: 2px; font-size: 1rem; }
-.pib-pv-none > div, .pib-pv-defer > div { min-width: 0; }
+.pib-pv-none > i { flex: none; margin-top: 2px; font-size: 1rem; }
+.pib-pv-none > div { min-width: 0; }
 .pib-pv-none.is-down > i { color: var(--bs-danger); }
 .pib-pv-none.is-bad > i { color: var(--bs-danger); }
 .pib-pv-none > .fa-floppy-disk { color: var(--pib-muted); }
-.pib-pv-err { display: block; margin-top: 4px; font-size: .72rem; color: var(--pib-muted); white-space: normal; word-break: break-word; }
-.pib-pv-defer {
-    border-style: solid; color: var(--bs-body-color);
-    background: color-mix(in srgb, var(--bs-warning) 7%, var(--pib-card));
-    border-color: color-mix(in srgb, var(--bs-warning) 38%, var(--pib-card));
+.pib-pv-top > .pib-link { font-size: .76rem; }
+.pib-pv-ask {
+    display: flex; align-items: flex-start; gap: 12px; margin: 8px 14px 14px; padding: 14px;
+    border: 1px dashed var(--bs-border-color); border-radius: .5rem;
+    font-size: .84rem; line-height: 1.45; color: var(--bs-body-color);
 }
-.pib-pv-defer > i { color: var(--bs-warning-text-emphasis); }
-.pib-pv-defer p { margin: 0 0 10px; }
+.pib-pv-ask > i { flex: none; margin-top: 2px; font-size: 1rem; color: var(--pib-muted); }
+.pib-pv-ask p { margin: 0 0 10px; color: var(--pib-muted); }
+.pib-pv-ask .pib-pv-heavy { margin: 10px 0 0; }
+.pib-pv-heavy {
+    display: flex; align-items: flex-start; gap: 7px; margin: 0 14px 8px;
+    font-size: .78rem; line-height: 1.4; color: var(--bs-warning-text-emphasis);
+}
+.pib-pv-heavy > i { flex: none; margin-top: 2px; font-size: .7rem; }
+.pib-pv-stale {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 8px 14px 8px; padding: 7px 10px;
+    border-radius: .5rem; background: color-mix(in srgb, var(--bs-primary) 7%, var(--pib-card));
+    font-size: .8rem; line-height: 1.4; color: var(--bs-body-color);
+}
+.pib-pv-stale > i { color: var(--pib-on); }
+.pib-pv-stale > span { flex: 1 1 auto; min-width: 0; }
+.pib-pv-stale .pib-run { height: 28px; padding: 0 12px; }
+.pib-pv-count.is-stale, .pib-pv-none.is-stale { opacity: .5; }
+.pib-pv-err { display: block; margin-top: 4px; font-size: .72rem; color: var(--pib-muted); white-space: normal; word-break: break-word; }
 .pib-run {
     display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px;
     border: 1px solid var(--bs-primary); border-radius: .5rem; background: var(--bs-primary); color: #fff;
@@ -675,19 +687,12 @@
 .pib-run > i { font-size: .66rem; }
 .pib-run .pib-spin { border-color: rgba(255, 255, 255, .35); border-top-color: #fff; }
 
-.pib-skel {
-    display: inline-block; height: 10px; max-width: 100%; border-radius: 5px; vertical-align: middle;
-    background: linear-gradient(90deg, var(--pib-soft) 0%, color-mix(in srgb, var(--bs-body-color) 10%, var(--pib-card)) 50%, var(--pib-soft) 100%);
-    background-size: 200% 100%; animation: pib-shimmer 1.3s linear infinite;
-}
-.pib-pv-count .pib-skel { height: 16px; }
 .pib-spin {
     display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%;
     border: 2px solid color-mix(in srgb, var(--bs-primary) 25%, transparent); border-top-color: var(--bs-primary);
     animation: pib-rot .7s linear infinite;
 }
 @keyframes pib-rot { to { transform: rotate(360deg); } }
-@keyframes pib-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 @media (max-width: 1199.98px) {
     .pib-unit { grid-template-columns: minmax(0, 1fr) auto; }
@@ -695,6 +700,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
     .pib-pop, .pib-refused, .pib-chip.is-new { animation: none; }
-    .pib-spin, .pib-skel { animation-duration: 3s; }
+    .pib-spin { animation-duration: 3s; }
 }
 .pib-pop.is-up { top: auto; bottom: calc(100% + 6px); }
