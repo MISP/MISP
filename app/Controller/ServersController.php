@@ -3102,8 +3102,26 @@ public function updateJSON()
         try {
             switch ($kind) {
                 case 'org':
+                    $orgs = $this->__pullRulesLists($server, $sync)['organisations'] ?? [];
+                    if (empty($orgs)) {
+                        // No organisation at all means the remote hides them from this sync
+                        // user; it still filters on them, so saved values are unchecked.
+                        if ($values !== null) {
+                            return $this->RestResponse->viewData(array_map(function ($value) {
+                                return ['value' => (string)$value, 'label' => (string)$value, 'style' => new stdClass(), 'unverified' => true];
+                            }, $values), 'json');
+                        }
+                        return new CakeResponse([
+                            'body' => JsonTool::encode([
+                                'error' => __('This remote does not list its organisations to the sync user: names cannot be shown or checked. Type an organisation\'s UUID or exact name.'),
+                                'orgs_hidden' => true,
+                            ]),
+                            'status' => 409,
+                            'type' => 'json',
+                        ]);
+                    }
                     $rows = [];
-                    foreach ($this->__pullRulesLists($server, $sync)['organisations'] ?? [] as $org) {
+                    foreach ($orgs as $org) {
                         $rows[] = ['value' => $org['uuid'], 'label' => $org['name'], 'style' => new stdClass()];
                     }
                     break;
