@@ -2,6 +2,7 @@
 App::uses('AppModel', 'Model');
 App::uses('GalaxyMatrixLayout', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
+App::uses('LegacyStixGalaxies', 'Tools');
 App::uses('RedisTool', 'Tools');
 
 /**
@@ -521,6 +522,7 @@ class Galaxy extends AppModel
         $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // The clusters were replaced without callbacks: re-point the relations other galaxies hold towards them
         $this->GalaxyCluster->generateMissingRelations();
+        (new LegacyStixGalaxies())->fold();
         if (!empty($imported)) {
             $breakdown = [];
             foreach ($imported as $type => $count) {
