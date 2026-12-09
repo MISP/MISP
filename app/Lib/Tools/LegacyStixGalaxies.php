@@ -106,6 +106,19 @@ class LegacyStixGalaxies
      */
     public static function stixTagName($name)
     {
+        $parsed = self::parseLegacyTagName($name);
+        return $parsed === null
+            ? null
+            : self::clusterTagName($parsed['type'], $parsed['uuid']);
+    }
+
+    /**
+     * @param string $name A tag name
+     * @return array|null {type, uuid}: the STIX galaxy type and the cluster
+     *   uuid a legacy cluster tag names, null for a tag of any other form
+     */
+    public static function parseLegacyTagName($name)
+    {
         $pattern = sprintf(
             '/^misp-galaxy:stix-(?:%s)-(%s)="(%s)"$/i',
             self::alternatives(self::SPEC_VERSIONS),
@@ -115,7 +128,10 @@ class LegacyStixGalaxies
         if (!is_string($name) || !preg_match($pattern, $name, $matches)) {
             return null;
         }
-        return self::clusterTagName('stix-' . strtolower($matches[1]), $matches[2]);
+        return [
+            'type' => 'stix-' . strtolower($matches[1]),
+            'uuid' => $matches[2],
+        ];
     }
 
     /**
@@ -428,7 +444,7 @@ class LegacyStixGalaxies
      * @param string[] $types STIX galaxy types
      * @return array type => id of the default galaxy of that type
      */
-    private function stixGalaxies(array $types)
+    public function stixGalaxies(array $types)
     {
         $galaxies = $this->model('Galaxy')->find('all', [
             'recursive' => -1,
