@@ -2547,90 +2547,7 @@ function initServerForm(container) {
         }
     });
 
-    /**********************************
-     * Pull rules — fetch remote tags & orgs
-     **********************************/
-    const serverId = form.dataset.serverId || '';
-
-    if (serverId) {
-        fetch(baseurl + '/servers/queryAvailableSyncFilteringRules/' + serverId, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': getCsrfToken(),
-            },
-        })
-            .then(r => r.json())
-            .then(response => {
-                const alertFetching = container.querySelector('.sync-pull-fetching');
-                const alertSuccess  = container.querySelector('.sync-pull-success');
-                const alertError    = container.querySelector('.sync-pull-error');
-
-                if (response.error && response.error.length > 0) {
-                    // We display the error and enable freetext only
-                    if (alertFetching) alertFetching.classList.add('d-none');
-                    if (alertError) {
-                        alertError.classList.remove('d-none');
-                        alertError.querySelector('.sync-pull-error-msg').textContent = response.error;
-                    }
-
-                    container.querySelectorAll('[data-remote="true"]').forEach(sel => {
-                        sel.closest('div.mb-2')?.remove();
-                    });
-                    return;
-                }
-
-                const remoteTags  = response.data.tags          || [];
-                const remoteOrgs  = response.data.organisations || [];
-
-                container.querySelectorAll('[data-remote="true"]').forEach(selectEl => {
-                    const fieldKey  = selectEl.dataset.fieldKey;
-                    const isOrgSel  = fieldKey.includes('_orgs_');
-                    const dataset   = isOrgSel ? remoteOrgs : remoteTags;
-
-                    //  Wait until TomSelect is ready
-                    const waitTs = setInterval(() => {
-                        if (!selectEl.tomselect) return;
-                        clearInterval(waitTs);
-
-                        const ts = selectEl.tomselect;
-                        ts.enable();
-                        ts.clearOptions();
-
-                        dataset.forEach(entry => {
-                            if (entry.uuid !== undefined && entry.name !== undefined) {
-                                ts.addOption({ value: entry.uuid, text: entry.name });
-                            } else {
-                                ts.addOption({ value: entry, text: entry });
-                            }
-                        });
-                        ts.refreshOptions(false);
-
-                        ts.on('item_add', value => {
-                            const opt   = ts.options[value];
-                            const label = opt ? opt.text : value;
-                            _syncRuleAdd(fieldKey, value, label);
-                            ts.removeItem(value, true);
-                        });
-                    }, 50);
-                });
-
-                if (alertFetching) alertFetching.classList.add('d-none');
-                if (alertSuccess)  alertSuccess.classList.remove('d-none');
-            })
-            .catch(err => {
-                const alertFetching = container.querySelector('.sync-pull-fetching');
-                const alertError    = container.querySelector('.sync-pull-error');
-                if (alertFetching) alertFetching.classList.add('d-none');
-                if (alertError) {
-                    alertError.classList.remove('d-none');
-                    alertError.querySelector('.sync-pull-error-msg').textContent =
-                        'Connection error — ' + err.message;
-                }
-            });
-    }
+    // Pull rules are the pull rules builder's (pull-rules-builder.js).
 
     /**********************************
      * Type Filtering Rules
@@ -2724,42 +2641,20 @@ function initServerForm(container) {
 
 
     /**********************************
-     * url_params — JSON validation
-     **********************************/
-    const urlParamsEl  = container.querySelector('#SyncRulePullUrlParams');
-    const urlParamsErr = container.querySelector('#SyncRulePullUrlParamsError');
-
-    if (urlParamsEl) {
-        urlParamsEl.addEventListener('blur', function () {
-            const val = urlParamsEl.value.trim();
-            if (!val) {
-                urlParamsEl.classList.remove('is-invalid', 'is-valid');
-                return;
-            }
-            try {
-                JSON.parse(val);
-                urlParamsEl.classList.remove('is-invalid');
-                urlParamsEl.classList.add('is-valid');
-                if (urlParamsErr) urlParamsErr.textContent = '';
-            } catch (e) {
-                urlParamsEl.classList.remove('is-valid');
-                urlParamsEl.classList.add('is-invalid');
-                if (urlParamsErr) urlParamsErr.textContent = e.message;
-            }
-        });
-    }
-
-
-
-    /**********************************
      * Debug helper
      **********************************/
     //console.log('[initServerForm] initialized');
 }
 
+/*
+ * Always false: the Save button is a submit button and this posts the form
+ * itself once the fields are packed, or not at all when the pull rules
+ * builder refuses (it shows why).
+ */
 function serverSubmitForm(action) {
     const form = document.getElementById('Server' + action + 'Form');
-    if (!form) return;
+    if (!form) return false;
+    if (window.PullRulesBuilder && !window.PullRulesBuilder.beforeSave(form)) return false;
 
     // ── 1. JSON Setup ──────────────────────────────────────────────────
     let ajax = {};
@@ -2823,27 +2718,17 @@ function serverSubmitForm(action) {
         url_params: '',
     };
 
-    // Inject url_params from the textarea (without submitting it directly)
+    // The builder keeps url_params here; the server refuses one that is not a JSON object.
     const urlParamsEl = form.querySelector('#SyncRulePullUrlParams');
     if (urlParamsEl) {
-        const raw = urlParamsEl.value.trim();
-        if (raw) {
-            // Validate that it is valid JSON, but store the raw string
-            try {
-                JSON.parse(raw);
-                pullRules.url_params = raw;
-            } catch {
-                pullRules.url_params = raw;
-            }
-        } else {
-            pullRules.url_params = '';
-        }
+        pullRules.url_params = urlParamsEl.value.trim();
     }
 
     const pullRulesField = form.querySelector('[name="data[Server][pull_rules]"]');
     if (pullRulesField) pullRulesField.value = JSON.stringify(pullRules);
 
     form.submit();
+    return false;
 }
 
 

@@ -488,33 +488,20 @@ echo $this->Form->create('Server', [
                                         role="tabpanel"
                                         aria-labelledby="tab-<?= $direction ?>">
 
+                                        <?php if ($direction === 'pull'): ?>
+                                        <div class="mb-4">
+                                            <?= $this->element('Servers/pull_rules_builder', [
+                                                'serverId' => $edit && !empty($server['Server']['id'])
+                                                    ? $server['Server']['id']
+                                                    : null,
+                                                'rules' => $existingRules['pull'],
+                                                'saveLabel' => $edit ? __('Save Changes') : __('Add Server'),
+                                            ]) ?>
+                                        </div>
+                                        <?php else: ?>
                                         <p class="text-muted mb-3"><?= $directionLabel[1] ?></p>
 
                                         <div class="row g-3 mb-4">
-                                            <?php if ($direction === 'pull'): ?>
-                                                <div id="syncRulePullAlert" class="mb-3">
-                                                    <?php if ($edit && !empty($server['Server']['id'])): ?>
-                                                        <div class="alert alert-info alert-sm d-flex align-items-center gap-2 sync-pull-fetching">
-                                                            <i class="fas fa-spinner fa-spin"></i>
-                                                            <?= __('Fetching tags and organisations from the remote server…') ?>
-                                                        </div>
-                                                        <div class="alert alert-success alert-sm sync-pull-success d-none">
-                                                            <i class="fas fa-check-circle me-1"></i>
-                                                            <?= __('Tags and organisations loaded from remote server.') ?>
-                                                        </div>
-                                                        <div class="alert alert-warning alert-sm sync-pull-error d-none">
-                                                            <i class="fas fa-exclamation-triangle me-1"></i>
-                                                            <span class="sync-pull-error-msg"></span>
-                                                        </div>
-                                                    <?php else: ?>
-                                                        <div class="alert alert-warning alert-sm">
-                                                            <i class="fas fa-exclamation-triangle me-1"></i>
-                                                            <?= __('Save the server first to fetch remote tags and organisations for pull rules.') ?>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php endif; ?>
-
                                             <?php
                                             //Adapts the lists provided by the controller for the select inputs
                                             $tag_list = [];
@@ -623,31 +610,6 @@ echo $this->Form->create('Server', [
                                                 endforeach;
                                             endforeach;
                                             ?>
-                                        </div>
-
-                                        <!-- ===== Additional JSON filter parameters ===== -->
-                                        <?php if ($direction === 'pull'): ?>
-                                        <div class="mb-4">
-                                            <label for="SyncRulePullUrlParams" class="form-label fw-semibold">
-                                                <i class="fas fa-filter me-1"></i>
-                                                <?= __('Additional sync parameters') ?>
-                                            </label>
-                                            <p class="text-muted small mb-2">
-                                                <?= __('Optional JSON filters based on the event index (e.g. %s).', '<code>{"timestamp": "30d"}</code>') ?>
-                                            </p>
-                                            <textarea
-                                                id="SyncRulePullUrlParams"
-                                                class="form-control bg-light"
-                                                rows="4"
-                                                spellcheck="false"><?php
-                                                    $urlParams = $existingRules['pull']['url_params'] ?? '';
-                                                    // url_params is stored as a JSON string in the database
-                                                    if (is_string($urlParams) && !empty($urlParams)) {
-                                                        $decoded = json_decode($urlParams, true);
-                                                        echo $decoded !== null ? json_encode($decoded, JSON_PRETTY_PRINT) : h($urlParams);
-                                                    }
-                                                ?></textarea>
-                                            <div id="SyncRulePullUrlParamsError" class="invalid-feedback"></div>
                                         </div>
                                         <?php endif; ?>
 
@@ -780,10 +742,11 @@ echo $this->Form->create('Server', [
         'meta' => $footerMeta,
         'hint' => __('Connection settings can be tested from the server index once saved.'),
         /* serverSubmitForm() packs the org choice and the sync rules into their
-         * hidden JSON fields, then submits the form itself. */
+         * hidden JSON fields, then submits the form itself, or refuses; either
+         * way it returns false so the button's own submit never goes out. */
         'submit' => [
             'label' => $edit ? __('Save Changes') : __('Add Server'),
-            'attrs' => ['onclick' => sprintf("serverSubmitForm('%s')", $edit ? 'Edit' : 'Add')],
+            'attrs' => ['onclick' => sprintf("return serverSubmitForm('%s')", $edit ? 'Edit' : 'Add')],
         ],
     ]);
     ?>
