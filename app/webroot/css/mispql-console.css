@@ -1975,3 +1975,42 @@
 @media (prefers-reduced-motion: reduce) {
     .mql-pop { animation: none; }
 }
+
+/* A game in the result panel: lcd.mjs sets the colours and the scale */
+.mql-game { display: flex; flex: 1 1 auto; flex-direction: column; }
+.mql-game-stage { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; padding: 24px 8px; }
+.mql-lcd {
+    --mql-lcd-scale: 4;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--mql-lcd-scale) * 3px);
+    border-radius: 8px;
+    background: var(--mql-lcd-bg);
+    color: var(--mql-lcd-fg);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .18);
+    cursor: pointer;
+}
+.mql-lcd canvas {
+    display: block;
+    width: calc(80px * var(--mql-lcd-scale));
+    height: auto;
+    image-rendering: pixelated;
+    outline: none;
+}
+.mql-lcd-status,
+.mql-lcd-message { font: 600 max(11px, calc(var(--mql-lcd-scale) * 3px))/1.3 var(--bs-font-monospace, monospace); }
+.mql-lcd-status { display: flex; justify-content: space-between; padding-bottom: calc(var(--mql-lcd-scale) * 1px); }
+.mql-lcd-message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: .5em 1.25em;
+    border: 2px solid var(--mql-lcd-fg);
+    background: var(--mql-lcd-bg);
+    text-align: center;
+    white-space: pre;
+}
+.mql-lcd-status[hidden],
+.mql-lcd-message[hidden] { display: none; }

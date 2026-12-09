@@ -108,7 +108,9 @@ class SchemaTableBuilder
     /**
      * Drop the table's primary key constraint, keeping its columns. The usual
      * reason is that an id is about to take its place: add a unique index over
-     * the old key column first, so nothing is unconstrained in between.
+     * the old key column first, so nothing is unconstrained in between, and
+     * declare the new key's addColumn() straight after, so that MySQL gets
+     * both in one statement (see SchemaBuilder).
      *
      * @return $this
      */

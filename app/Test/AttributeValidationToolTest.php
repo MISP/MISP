@@ -58,6 +58,19 @@ class AttributeValidationToolTest extends TestCase
         }
     }
 
+    public function testValidatePackageUrl(): void
+    {
+        $this->shouldBeValid('purl', [
+            'pkg:pypi/jinja2',
+            'pkg:npm/%40scope/widget@1.2.3',
+            'pkg:maven/org.example/CaseSensitive@1.0?classifier=sources#src/main',
+        ]);
+        $this->shouldBeInvalid('purl', [
+            'https://example.org/package', 'pkg:/widget', 'pkg:npm/', 'pkg:0bad/name',
+            'pkg:pypi/name with space', 'pkg:npm/%xxscope/widget',
+        ]);
+    }
+
     public function testValidatePort(): void
     {
         $this->assertTrue(AttributeValidationTool::validate('port', '1'));

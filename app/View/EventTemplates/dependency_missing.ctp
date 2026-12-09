@@ -19,8 +19,9 @@ $dockerSteps = [
     [
         'label' => __('Open a root shell in the MISP container.'),
         'cmd' => 'docker exec -it ' . $containerRef . ' bash',
-        'hint' => __('%s is this container\'s id. With docker compose, the service name works too — usually %s.',
-            '<code>' . h($containerRef) . '</code>', '<code>misp-core</code>'),
+        'hint' => __('%s is this container\'s id. With docker compose, %s from the directory that holds your %s works too.',
+            '<code>' . h($containerRef) . '</code>', '<code>docker compose exec misp-core bash</code>',
+            '<code>docker-compose.yml</code>'),
     ],
     [
         'label' => __('The image ships no composer binary — fetch one.'),
