@@ -849,6 +849,13 @@
             };
         }
 
+        // The remote filters on organisations it does not list to the sync user: say so once, check nothing.
+        function hiddenOrgs(message) {
+            S.orgsHidden = true;
+            if (message) { S.orgsHiddenMsg = message; }
+        }
+        function orgsHiddenText() { return S.orgsHiddenMsg || T('orgsHiddenPicker'); }
+
         // Saved by name, not as the rule stores them: a pull reads organisation UUIDs, a push ids.
         function byName(kind, v) {
             if (kind === 'org') { return PUSH ? !/^\d+$/.test(v) && !UUID_RE.test(v) : !UUID_RE.test(v); }
@@ -893,10 +900,18 @@
                             vals.forEach(function (v) { S.asked[kind][v] = 'unknown'; });
                             return;
                         }
-                        res.body.forEach(remember(kind));
                         var got = {};
-                        res.body.forEach(function (r) { got[String(r.value)] = true; });
-                        vals.forEach(function (v) { S.asked[kind][v] = got[v] ? 'found' : 'missing'; });
+                        res.body.forEach(function (r) {
+                            // A remote hiding its organisations cannot confirm them: unchecked, not missing.
+                            if (r.unverified) {
+                                hiddenOrgs();
+                                got[String(r.value)] = 'unverified';
+                                return;
+                            }
+                            remember(kind)(r);
+                            got[String(r.value)] = 'found';
+                        });
+                        vals.forEach(function (v) { S.asked[kind][v] = got[v] || 'missing'; });
                     }));
                 });
             });
@@ -904,7 +919,16 @@
             names.forEach(function (n) {
                 var kind = n[0];
                 var name = n[1];
+                if (kind === 'org' && !PUSH && S.orgsHidden) {
+                    S.asked.org[name] = 'unverified';
+                    return;
+                }
                 jobs.push(call(EP.search + kind + '&limit=10&q=' + encodeURIComponent(name)).then(function (res) {
+                    if (res.body && res.body.orgs_hidden) {
+                        hiddenOrgs(res.body.error);
+                        S.asked[kind][name] = 'unverified';
+                        return;
+                    }
                     if (!res.ok || !Array.isArray(res.body)) { S.asked[kind][name] = 'unknown'; return; }
                     var hit = res.body.filter(function (r) {
                         return String(r.label).toLowerCase() === name.toLowerCase();
@@ -995,6 +1019,10 @@
                             clean.chips.push(chip);
                         }
                     });
+                    // One note for the whole rule, not one per organisation.
+                    if (f.store === 'orgs' && !PUSH && S.orgsHidden && clean.chips.length) {
+                        clean.notes = [{code: 'orgs_hidden', level: 'info', key: null, message: T('orgsHidden')}];
+                    }
                     if (clean.chips.length) { out.splice(at, 0, clean); }
                     return;
                 }
@@ -1731,9 +1759,11 @@
         }
 
         function canSearch() { return canAsk(); }
+        function searchable(f) { return canSearch() && !(f.source === 'org' && !PUSH && S.orgsHidden); }
 
         function listHtml(f, withHelp) {
-            var where = canSearch() ? T('search_' + f.source, server().host) : T(SID ? 'typeOffline' : 'typeUnsaved');
+            var where = searchable(f) ? T('search_' + f.source, server().host)
+                : T(canSearch() ? 'typeOrgHidden' : (SID ? 'typeOffline' : 'typeUnsaved'));
             return '<div class="pib-search"><i class="fas fa-magnifying-glass" aria-hidden="true"></i>'
                 + '<input type="search" class="pib-input" autocomplete="off" spellcheck="false" placeholder="' + esc(where) + '"'
                 + ' aria-label="' + esc(where) + '" role="combobox" aria-expanded="true" aria-autocomplete="list">'
@@ -1789,7 +1819,8 @@
         }
 
         function idleText(f, typed) {
-            if (canSearch()) { return T('statusIdle', MIN_TERM); }
+            if (searchable(f)) { return T('statusIdle', MIN_TERM); }
+            if (canSearch()) { return orgsHiddenText(); }
             var hint = f.source === 'galaxy' ? T('typeGalaxyHint') : (f.source === 'sharinggroup' ? T('typeSgHint') : '');
             var lead = SID ? T(typed ? 'statusOfflineShort' : 'statusOffline') : T(typed ? 'statusUnsavedShort' : 'statusUnsaved');
             return hint && !typed ? lead + ' ' + hint : lead;
@@ -1815,7 +1846,7 @@
             var exact = L.results.concat(vals.map(function (x) { return {value: x.value, label: valueText(f, x.value)}; }))
                 .some(function (r) { return String(r.value).toLowerCase() === lower || String(r.label).toLowerCase() === lower; });
             var typed = typedAllowed(f, term) && !exact
-                && (L.status === 'error' || (L.status === 'done' && !shown.length) || !canSearch());
+                && (L.status === 'error' || (L.status === 'done' && !shown.length) || !searchable(f));
             var status = '';
             if (L.status === 'idle') {
                 status = idleText(f, typed);
@@ -1880,7 +1911,7 @@
             L.shown = null;
             clearTimeout(L.timer);
             L.timer = null;
-            if (term.trim().length < MIN_TERM || !canSearch()) {
+            if (term.trim().length < MIN_TERM || !searchable(OPEN.f)) {
                 L.status = 'idle';
                 L.results = [];
                 renderListBody();
@@ -1897,6 +1928,17 @@
                     + '&limit=' + FETCH_LIMIT;
                 call(path).then(function (res) {
                     if (OPEN !== state || seq !== L.seq) { return; }
+                    if (res.body && res.body.orgs_hidden) {
+                        hiddenOrgs(res.body.error);
+                        L.results = [];
+                        L.status = 'idle';
+                        L.shown = null;
+                        var input = OPEN.pop.querySelector('.pib-search input');
+                        if (input) { input.placeholder = T('typeOrgHidden'); }
+                        renderChips();
+                        renderListBody();
+                        return;
+                    }
                     if (res.ok && Array.isArray(res.body)) {
                         L.results = res.body;
                         L.status = 'done';
@@ -2775,6 +2817,8 @@
                     REMOTE = {reachable: false, version: null, now: Math.floor(Date.now() / 1000), error: errorOf(res)};
                 }
                 S.asked = {org: {}, tag: {}, galaxy: {}, sharinggroup: {}};
+                S.orgsHidden = false;
+                S.orgsHiddenMsg = null;
                 relint();
                 return resolveLabels();
             }).then(function () {
