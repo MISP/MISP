@@ -731,6 +731,9 @@ class ServerSettingGroups
             'icon' => 'gauge-high',
             'accent' => '#d63384',
         ),
+        'ValueIntelligence' => array(
+            'icon' => 'misp-icon misp-icon-value-intelligence misp-simple',
+        ),
     );
 
     /**
@@ -1277,15 +1280,26 @@ class ServerSettingGroups
      */
     private static function subGroupStyle($subGroup)
     {
-        if (isset(self::$subGroupStyles[$subGroup])) {
-            return self::$subGroupStyles[$subGroup];
-        }
-        return array(
+        $fallback = array(
             'title' => $subGroup,
             'description' => __('Settings of the %s plugin', $subGroup),
             'icon' => 'puzzle-piece',
             'accent' => '#6c757d',
         );
+        if (isset(self::$subGroupStyles[$subGroup])) {
+            return array_merge($fallback, self::$subGroupStyles[$subGroup]);
+        }
+        return $fallback;
+    }
+
+    /**
+     * @param string $icon A Font Awesome name, or a full class list
+     *                     (misp-icon …) when it holds a space.
+     * @return string
+     */
+    public static function iconClass($icon)
+    {
+        return strpos($icon, ' ') === false ? 'fas fa-' . $icon : $icon;
     }
 
     /**

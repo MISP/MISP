@@ -18,6 +18,9 @@
  *                             sightings, enrichment hover or picture
  *   locked             bool   a deleted object's attributes: readonly, and
  *                             no tagging or analyst data either
+ *   inlineEdit         bool   the values change in place, for whoever may
+ *                             edit (the event's Objects tab); the category and
+ *                             type come from the template and stay as they are
  *
  * Read from the view: $baseurl, $me.
  */
@@ -29,10 +32,13 @@ $enrichmentEnabled = !empty($enrichmentEnabled);
 $cortexEnabled = !empty($cortexEnabled);
 $readonly = !empty($readonly) || $locked;
 $remote = !empty($remote);
+$inlineEdit = !empty($inlineEdit) && $canEdit && !$readonly && !$remote;
+$attachmentTypes = array_merge(MispAttribute::ZIPPED_DEFINITION, MispAttribute::UPLOAD_DEFINITIONS);
 
 // An attribute's labels as the events index's lanes; adding one goes through
 // the + ending the classification lane.
 App::uses('AttributeLanes', 'Tools/EventOverview');
+App::uses('MispAttribute', 'Model');
 $attrs = AttributeLanes::attach($attrs ?? [], $me);
 $ei = $this->EventIndex;
 $lanes = [
@@ -52,6 +58,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                 <?php if (!$readonly): ?>
                 <th></th>
                 <?php endif; ?>
+                <th title="<?= h(__('Distribution')) ?>"><i class="fas fa-share-nodes"></i></th>
                 <th><?= __('Value') ?></th>
                 <th><?= __('Category') ?></th>
                 <th><?= __('Type') ?></th>
@@ -100,13 +107,29 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                 </td>
                 <?php endif; ?>
 
-                <!-- Value: distribution badge + value + comment via attribute_value -->
+                <!-- Distribution, in a column of its own as in the attribute index -->
+                <td class="idx-col-distribution">
+                    <?= $this->element('genericElementsBS5/IndexTable/Fields/distribution', [
+                        'row' => $attr,
+                        'field' => ['data_path' => 'distribution'],
+                    ]) ?>
+                </td>
+
+                <!-- Value + comment via attribute_value -->
                 <td class="text-break">
                     <?php echo $this->element(
                         'genericElementsBS5/IndexTable/Fields/attribute_value',
                         [
                             'row'   => ['Attribute' => $attr],
-                            'field' => ['data_path' => 'Attribute', 'remote' => $remote],
+                            'field' => [
+                                'data_path' => 'Attribute',
+                                'remote' => $remote,
+                                'show_distribution' => false,
+                                // An attachment keeps its value, as in the edit form.
+                                'edit' => $inlineEdit && empty($attr['deleted'])
+                                    && !in_array($attr['type'] ?? '', $attachmentTypes, true)
+                                    ? $attrId : 0,
+                            ],
                         ]
                     ); ?>
                 </td>

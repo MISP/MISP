@@ -92,6 +92,7 @@ class ACLComponent extends Component
             'enrich' => ['perm_add'],
             'fetchEditForm' => array('perm_add'),
             'fetchViewValue' => array('*'),
+            'fieldOptions' => array('perm_add'),
             'galaxySelection' => array('perm_tagger'),
             'generateCorrelation' => array(),
             'getAttributeByB64Value' => ['*'],

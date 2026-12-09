@@ -2398,6 +2398,76 @@ class AttributesController extends AppController
         $this->render('ajax/attributeEdit' . $fieldURL . 'Form');
     }
 
+    /**
+     * What the event view's inline editors start from, as JSON: for a category
+     * or a type, the values it may take (the categories holding the type, or
+     * those of the category's types that the value fits); for a value, the
+     * value itself, uncut. Locked as the edit form locks them: an object's
+     * attribute keeps its category and type, an attachment its type and value.
+     */
+    public function fieldOptions($id, $field = null)
+    {
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This function can only be accessed via AJAX.'));
+        }
+        if (!in_array($field, ['category', 'type', 'value'], true)) {
+            throw new NotFoundException(__('Invalid field requested.'));
+        }
+        $attribute = $this->MispAttribute->fetchAttributes($this->Auth->user(), [
+            'conditions' => ['Attribute.id' => $id],
+            'fields' => ['id', 'event_id', 'object_id', 'type', 'category', 'value'],
+            'flatten' => 1,
+            'contain' => [
+                'Event' => ['fields' => ['distribution', 'id', 'user_id', 'orgc_id']],
+            ],
+        ]);
+        if (empty($attribute)) {
+            throw new NotFoundException(__('Invalid attribute'));
+        }
+        if (!$this->__canModifyEvent($attribute[0])) {
+            throw new ForbiddenException(__('You do not have permission to do that'));
+        }
+        $attribute = $attribute[0]['Attribute'];
+        if ($field !== 'value' && !empty($attribute['object_id'])) {
+            throw new ForbiddenException(__('Category and type come from the object template and cannot be changed on an attribute that belongs to an object.'));
+        }
+        if ($field !== 'category' && $this->MispAttribute->typeIsAttachment($attribute['type'])) {
+            throw new ForbiddenException(__('The type and value of an attachment cannot be changed.'));
+        }
+        $definitions = $this->MispAttribute->categoryDefinitions;
+        $options = [];
+        if ($field === 'category') {
+            foreach ($definitions as $category => $definition) {
+                if (in_array($attribute['type'], $definition['types'], true)) {
+                    $options[] = [
+                        'value' => $category,
+                        'title' => $definition['desc'] ?? '',
+                    ];
+                }
+            }
+        } elseif ($field === 'type') {
+            $types = $definitions[$attribute['category']]['types'] ?? [];
+            $valid = AttributeValidationTool::validTypesForValue(
+                $types,
+                $this->MispAttribute->getCompositeTypes(),
+                $attribute['value']
+            );
+            foreach ($types as $type) {
+                if ($this->MispAttribute->typeIsAttachment($type)) {
+                    continue;
+                }
+                if ($type === $attribute['type'] || in_array($type, $valid, true)) {
+                    $options[] = ['value' => $type, 'title' => ''];
+                }
+            }
+        }
+        return $this->RestResponse->viewData([
+            'field' => $field,
+            'current' => $attribute[$field],
+            'options' => $options,
+        ], 'json');
+    }
+
 
     public function attributeReplace($id)
     {

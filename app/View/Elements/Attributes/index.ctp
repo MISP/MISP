@@ -79,6 +79,7 @@ $path = function($field) use ($model) {
 
 // The table draws an attribute's labels as the events index's lanes.
 App::uses('AttributeLanes', 'Tools/EventOverview');
+App::uses('MispAttribute', 'Model');
 $attributes = AttributeLanes::attach($attributes ?? [], $me, $model);
 
 $canTagAttr = false;
@@ -167,11 +168,32 @@ $objectField = [
     'card_section' => 'relation',
 ];
 
+// In the event's Attributes tab a row's value, category and type change in
+// place (js/attribute-inline-edit.js), locked as the edit form locks them: an
+// object's attribute keeps its category and type, an attachment its type and
+// value.
+$_inlineEdit = function ($row, $field) use ($inEventView, $model, $_rowMayModify) {
+    $attribute = $model === null ? $row : ($row[$model] ?? []);
+    if (!$inEventView || !$_rowMayModify($attribute)
+        || !empty($attribute['deleted']) || !empty($row['is_proposal'])) {
+        return 0;
+    }
+    if ($field !== 'value' && !empty($attribute['object_id'])) {
+        return 0;
+    }
+    $attachment = array_merge(MispAttribute::ZIPPED_DEFINITION, MispAttribute::UPLOAD_DEFINITIONS);
+    if ($field !== 'category' && in_array($attribute['type'] ?? '', $attachment, true)) {
+        return 0;
+    }
+    return (int)($attribute['id'] ?? 0);
+};
+
 $fields = array_merge($fields, [
     [
         'name' => __('Value'),
         'data_path' => $path(''),
         'element' => 'attribute_value',
+        'edit' => $_inlineEdit,
         'show_distribution' => false,
         // The one cell that wraps, up to about two lines.
         'value_cap' => 128,
@@ -193,6 +215,7 @@ $fields = array_merge($fields, [
         'sort' => $path('category'),
         'data_path' => $path('category'),
         'element' => 'category',
+        'edit' => $_inlineEdit,
         'card_section' => 'category',
         'display_in' => ['table', 'card']
     ],
@@ -201,6 +224,7 @@ $fields = array_merge($fields, [
         'sort' => $path('type'),
         'data_path' => $path('type'),
         'element' => 'type',
+        'edit' => $_inlineEdit,
         'card_section' => 'type',
         'display_in' => ['table', 'card']
     ],
@@ -777,7 +801,7 @@ if (!$inEventView) {
 // The lanes' chips, +N and popover are the events index's.
 echo $this->element('genericElements/assetLoader', [
     'css' => ['events-index-cards', 'events-index-table'],
-    'js' => ['events-index-cards'],
+    'js' => $inEventView ? ['events-index-cards', 'attribute-inline-edit'] : ['events-index-cards'],
 ]);
 echo '<div class="dk-lanes">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [

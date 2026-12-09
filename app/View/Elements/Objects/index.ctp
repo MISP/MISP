@@ -363,6 +363,7 @@ $indexData = ['data' => [
             'mayGraph' => $_mayGraph,
             'enrichmentEnabled' => $_enrichmentEnabled,
             'cortexEnabled' => $_cortexEnabled,
+            'inlineEdit' => true,
         ]);
     },
 ]];
@@ -371,7 +372,7 @@ $indexData = ['data' => [
 <?= $this->element('genericElements/assetLoader', [
     // An object's attribute table draws the events index's lanes (dk-lanes).
     'css' => ['events-index-cards', 'events-index-table'],
-    'js' => ['events-index-cards'],
+    'js' => ['events-index-cards', 'attribute-inline-edit'],
 ]) ?>
 <div id="objectListContainer" class="container-fluid px-0 dk-lanes" data-ifp-scope="<?= h($objectsUrl) ?>">
 

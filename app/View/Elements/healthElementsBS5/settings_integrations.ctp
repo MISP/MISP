@@ -32,7 +32,7 @@ App::uses('ServerSettingGroups', 'Tools');
                href="<?= $baseurl ?>/servers/serverSettings/<?= h($id) ?>" data-ss-nav="<?= h($id) ?>"
                style="--ss-accent: <?= h($entry['accent']) ?>;">
                 <div class="card-body d-flex gap-3">
-                    <span class="ss-section-icon"><i class="fas fa-<?= h($entry['icon']) ?>"></i></span>
+                    <span class="ss-section-icon"><i class="<?= h(ServerSettingGroups::iconClass($entry['icon'])) ?>"></i></span>
                     <div class="flex-grow-1 min-w-0">
                         <div class="fw-semibold"><?= h($entry['title']) ?></div>
                         <div class="text-muted small mb-2"><?= h($entry['description']) ?></div>
