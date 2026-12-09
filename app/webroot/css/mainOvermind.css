@@ -4484,6 +4484,13 @@ tr.evt-extension-row td:first-child { position: relative; }
     font-weight: 600;
 }
 
+.markdown-preview-body h1 { font-size: 1.6rem; }
+.markdown-preview-body h2 { font-size: 1.35rem; }
+.markdown-preview-body h3 { font-size: 1.15rem; }
+.markdown-preview-body h4 { font-size: 1.05rem; }
+.markdown-preview-body h5,
+.markdown-preview-body h6 { font-size: 1rem; }
+
 .markdown-preview-body > :first-child { margin-top: 0; }
 
 .markdown-preview-body p { margin-bottom: .75rem; }

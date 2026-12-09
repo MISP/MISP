@@ -92,7 +92,7 @@ class OvermindPages
             'admin_add', 'admin_quickEmail', 'admin_email', 'totp_new',
             'view_login_history', 'registrations', 'statistics', 'hotp',
             'verifyGPG', 'verifyCertificate', 'viewPeriodicSummary',
-            'notificationSettings'
+            'notificationSettings', 'terms'
         ),
         'auth_keys' => array('index', 'add', 'edit', 'view'),
         'user_settings' => array('index', 'setSetting', 'deleteSelection'),
