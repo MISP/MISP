@@ -579,7 +579,6 @@ class ACLComponent extends Component
             'update' => array(),
             'railCard' => array('*'),
             'view' => array('*'),
-            'viewGraph' => array('*'),
             'viewMatrix' => array('*'),
             'wipe_default' => array(),
         ),

@@ -312,12 +312,6 @@ $fields = [
                 'url' => $baseurl . '/galaxy_clusters/view/%id%',
             ],
             [
-                'type' => 'navigate',
-                'label' => __('View correlation graph'),
-                'icon' => 'share-nodes',
-                'url' => $baseurl . '/galaxies/viewGraph/%id%',
-            ],
-            [
                 'type' => 'modal',
                 'label' => __('Edit'),
                 'icon' => 'pen-to-square',
