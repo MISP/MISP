@@ -70,11 +70,12 @@
 .ix-table tbody tr.is-selected:hover > td,
 .ix-table tbody tr:has(.mass-select:checked):hover > td { background-color: var(--ix-sel-hover); }
 
-.ix-table td.idx-col-id a {
+/* the id, a link or plain text (Fields/id without a url) */
+.ix-table td.idx-col-id :is(a, .idx-id) {
     font-family: var(--bs-font-monospace); font-size: .75rem; font-weight: 400 !important;
     color: var(--bs-secondary-color) !important; text-decoration: none !important; font-variant-numeric: tabular-nums;
 }
-.ix-table tr:hover td.idx-col-id a { color: var(--bs-body-color) !important; }
+.ix-table tr:hover td.idx-col-id :is(a, .idx-id) { color: var(--bs-body-color) !important; }
 
 /* row menu, revealed on hover / focus where there is a pointer to hover with */
 .ix-table td .row-menu-toggle { width: 26px; height: 24px; padding: 0 !important; border: 0; border-radius: 5px; }

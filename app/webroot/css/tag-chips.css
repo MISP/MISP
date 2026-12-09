@@ -666,3 +666,20 @@
     background: hsl(var(--tx-h) 30% 20%); color: hsl(var(--tx-h) 70% 72%);
     box-shadow: inset 0 0 0 1px hsl(var(--tx-h) 60% 70% / .2);
 }
+
+/* A chip renamed where it is drawn (tag_name's `rename`, js/tag-rename.js):
+   a double-click swaps it for its name in a field. */
+.tg-rename { display: inline-flex; max-width: 100%; min-width: 0; }
+.tg-rename.is-editing { display: flex; width: 100%; }
+.tg-rename.is-editing > :not(.tg-rename-form) { display: none !important; }
+.tg-rename-form {
+    position: relative; z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; min-width: 0;
+}
+.tg-rename-form input {
+    flex: 1 1 14rem; min-width: 10rem; max-width: 36rem;
+    font-family: var(--bs-font-monospace); font-size: .78rem;
+}
+.tg-rename-form .btn { flex: none; padding: 2px 8px; font-size: .75rem; line-height: 1.4; }
+.tg-rename-form.is-busy { opacity: .6; pointer-events: none; }
+.tg-rename-error { flex-basis: 100%; font-size: .74rem; color: var(--bs-danger-text-emphasis); }

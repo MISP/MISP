@@ -953,6 +953,7 @@ class ACLComponent extends Component
             'queryDescribe' => array('perm_complex_query'),
             'quickAdd' => array('perm_tag_editor'),
             'removeTagFromObject' => array('perm_tagger'),
+            'rename' => array(),
             'restSearch' => array('perm_complex_query'),
             'search' => array('*'),
             'selectTag' => array('perm_tagger'),

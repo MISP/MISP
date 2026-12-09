@@ -1,63 +1,32 @@
 <?php
+/*
+ * Who may attach a tag: the organisation and the user it is restricted to,
+ * the organisation drawn as every index draws one (Badges/organisation).
+ * `anyone` prints "Anyone" for an unrestricted tag instead of nothing.
+ */
 $organisation = Hash::get($row, 'Organisation', []);
 $user = Hash::get($row, 'User', []);
+$userId = (int)Hash::get($row, 'Tag.user_id', 0);
 
-if (empty($organisation) && empty($user)) {
+if (empty($organisation['name']) && empty($user['email']) && !$userId) {
+    if (!empty($field['anyone'])) {
+        echo '<span class="dk-none">' . h(__('Anyone')) . '</span>';
+    }
     return;
 }
-
-$isCard = isset($viewMode) && $viewMode === 'card';
-
-$items = [];
-
-// Organisation
-if (!empty($organisation['name'])) {
-    $items[] = [
-        'type' => 'link',
-        'url' => ['controller' => 'organisations', 'action' => 'view', $organisation['id']],
-        'icon' => '<span class="misp-icon misp-icon-organisation misp-simple text-muted"></span>',
-        'text' => $organisation['name'],
-        'is_org' => true,
-        'org' => $organisation
-    ];
-}
-
-// User
-if (!empty($user['email'])) {
-    $items[] = [
-        'type' => 'text',
-        'icon' => '<span class="misp-icon misp-icon-user1 misp-simple text-muted"></span>',
-        'text' => $user['email'],
-        'is_org' => false
-    ];
-}
 ?>
-
-<div class="d-flex <?= $isCard ? 'flex-wrap gap-3' : 'flex-column flex-wrap gap-2' ?>">
-    <?php foreach ($items as $item): ?>
-        <?php if ($item['type'] === 'link'): ?>
-            <a class="d-flex align-items-center gap-2 text-decoration-none fw-semibold text-muted"
-               href="<?= $this->Html->url($item['url']) ?>">
-        <?php else: ?>
-            <div class="d-flex align-items-center gap-1 fw-semibold">
-        <?php endif; ?>
-
-                <?= $item['icon'] ?>
-
-                <?php if ($isCard): ?>
-                    <span>Restricted to</span>
-                <?php endif; ?>
-
-                <?php if (!empty($item['is_org'])): ?>
-                    <?= $this->OrgImg->getOrgLogoV2($item['org'], 20, false); ?>
-                <?php endif; ?>
-
-                <span><?= h($item['text']) ?></span>
-
-        <?php if ($item['type'] === 'link'): ?>
-            </a>
-        <?php else: ?>
-            </div>
-        <?php endif; ?>
-    <?php endforeach; ?>
+<div class="d-flex flex-wrap align-items-center gap-2 tag-restriction">
+    <?php if (!empty($organisation['name'])): ?>
+        <?= $this->element('genericElementsBS5/Badges/organisation', [
+            'org' => $organisation,
+            'orgSize' => 20,
+            'orgTitle' => __('Only members of %s can attach it', $organisation['name']),
+        ]) ?>
+    <?php endif; ?>
+    <?php if (!empty($user['email']) || $userId): ?>
+        <span class="d-inline-flex align-items-center gap-1 fw-semibold text-nowrap" title="<?= h(__('Only this user can attach it')) ?>">
+            <i class="fas fa-user text-body-secondary" aria-hidden="true"></i>
+            <span><?= h(($user['email'] ?? '') ?: __('One user')) ?></span>
+        </span>
+    <?php endif; ?>
 </div>
