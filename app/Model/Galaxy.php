@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixGalaxies', 'Tools');
 
 /**
  * @property GalaxyCluster $GalaxyCluster
@@ -504,6 +505,7 @@ class Galaxy extends AppModel
         $this->__removeMisplacedClusters($galaxies, $otherGalaxyIds);
         // Probably unnecessary anymore
         $this->GalaxyCluster->generateMissingRelations();
+        (new LegacyStixGalaxies())->fold();
         if (!empty($imported)) {
             $breakdown = [];
             foreach ($imported as $type => $count) {
