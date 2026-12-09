@@ -932,7 +932,82 @@ class Taxonomy extends AppModel
                 'palette' => $palettes[(int)$t['id']] ?? [],
             ];
         }
+        $imported = array_keys(array_filter($facts, function ($fact) {
+            return $fact['shipped'] === null;
+        }));
+        $importers = $this->importers($imported);
+        // An import nothing recorded stands for this instance: its host organisation
+        $host = count($importers) < count($imported) ? $this->hostOrganisation() : null;
+        foreach ($facts as $id => $fact) {
+            $facts[$id]['importer'] = $importers[$id] ?? ($fact['shipped'] === null ? $host : null);
+            $facts[$id]['importer_known'] = isset($importers[$id]);
+        }
         return $facts;
+    }
+
+    /**
+     * @return array|null the host organisation's id, uuid and name
+     */
+    private function hostOrganisation()
+    {
+        $id = (int)Configure::read('MISP.host_org_id');
+        if (!$id) {
+            return null;
+        }
+        $org = ClassRegistry::init('Organisation')->find('first', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+            'conditions' => ['Organisation.id' => $id],
+            'callbacks' => false,
+        ]);
+        return $org['Organisation'] ?? null;
+    }
+
+    /**
+     * The organisation of the user who imported each taxonomy, as the audit
+     * log recorded it; meant for those the library does not ship.
+     *
+     * @param array $ids
+     * @return array taxonomy id => ['id', 'uuid', 'name'], for those it knows
+     */
+    public function importers(array $ids)
+    {
+        if (empty($ids)) {
+            return [];
+        }
+        $AuditLog = ClassRegistry::init('AuditLog');
+        $orgByTaxonomy = [];
+        foreach ($AuditLog->find('all', [
+            'recursive' => -1,
+            'fields' => ['AuditLog.model_id', 'AuditLog.org_id'],
+            'conditions' => [
+                'AuditLog.model' => 'Taxonomy',
+                'AuditLog.action' => AuditLog::ACTION_ADD,
+                'AuditLog.model_id' => $ids,
+                'AuditLog.org_id >' => 0,
+            ],
+            'order' => ['AuditLog.id' => 'DESC'],
+            'callbacks' => false,
+        ]) as $log) {
+            $orgByTaxonomy += [(int)$log['AuditLog']['model_id'] => (int)$log['AuditLog']['org_id']];
+        }
+        if (empty($orgByTaxonomy)) {
+            return [];
+        }
+        $orgs = ClassRegistry::init('Organisation')->find('all', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+            'conditions' => ['Organisation.id' => array_unique($orgByTaxonomy)],
+            'callbacks' => false,
+        ]);
+        $orgs = array_column(array_column($orgs, 'Organisation'), null, 'id');
+        $importers = [];
+        foreach ($orgByTaxonomy as $taxonomyId => $orgId) {
+            if (isset($orgs[$orgId])) {
+                $importers[$taxonomyId] = $orgs[$orgId];
+            }
+        }
+        return $importers;
     }
 
     /**

@@ -161,10 +161,12 @@ $count = function ($n, $tab, $icon, $title) use ($viewUrl) {
 
     <div class="dk-org">
         <?php if ($isLibrary): ?>
-            <span class="org-id gxk-lib" title="<?= h(__('Shipped with MISP, updated from the galaxy library')) ?>">
-                <span class="org-id-mark"><span class="gxk-lib-mark"><i class="fas fa-box" aria-hidden="true"></i></span></span>
-                <span class="org-id-text"><span class="org-id-name"><?= h(__('MISP galaxy library')) ?></span></span>
-            </span>
+            <?= $this->element('genericElementsBS5/Badges/organisation', [
+                'orgName' => __('MISP galaxy library'),
+                'orgTitle' => __('Shipped with MISP, updated from the galaxy library'),
+                'orgIcon' => 'fas fa-box',
+                'orgAccent' => 'var(--dk-gx-ink)',
+            ]) ?>
         <?php else: ?>
             <?= $this->element('genericElementsBS5/Badges/organisation', [
                 'org' => $row['Orgc'] ?? [],

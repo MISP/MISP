@@ -25,6 +25,7 @@ $id = (int)Hash::get($row, 'Taxonomy.id');
             'row' => $row,
             'field' => $field,
             'viewMode' => $viewMode ?? null,
+            'viewUrl' => $viewUrl ?? null,
         ]) ?>
     </div>
 </div>

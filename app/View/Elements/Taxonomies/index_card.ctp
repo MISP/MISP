@@ -111,7 +111,7 @@ if ($facts['scores'] !== null) {
     ];
 }
 
-// Where it comes from, and whether the library ships a newer version
+// Whether the library ships a newer version
 $shipped = $facts['shipped'];
 $installed = (int)($t['version'] ?? 0);
 $behind = $shipped !== null && $shipped > $installed;
@@ -149,17 +149,11 @@ $behind = $shipped !== null && $shipped > $installed;
     </p>
 
     <div class="dk-org">
-        <?php if ($shipped !== null): ?>
-            <span class="org-id txk-src" title="<?= h(__('Shipped with MISP, updated from the taxonomy library')) ?>">
-                <span class="org-id-mark"><span class="txk-src-mark"><i class="fas fa-box" aria-hidden="true"></i></span></span>
-                <span class="org-id-text"><span class="org-id-name"><?= h(__('MISP taxonomy library')) ?></span></span>
-            </span>
-        <?php else: ?>
-            <span class="org-id txk-src is-local" title="<?= h(__('Not one of the taxonomies shipped with MISP')) ?>">
-                <span class="org-id-mark"><span class="txk-src-mark"><i class="fas fa-file-import" aria-hidden="true"></i></span></span>
-                <span class="org-id-text"><span class="org-id-name"><?= h(__('Imported on this instance')) ?></span></span>
-            </span>
-        <?php endif; ?>
+        <?= $this->element('genericElementsBS5/IndexTable/Fields/taxonomy_source', [
+            'row' => $row,
+            'field' => [],
+            'viewMode' => 'card',
+        ]) ?>
         <span class="dk-marks">
             <?= $field('version', 'Taxonomy.version') ?>
             <?php if ($behind): ?>

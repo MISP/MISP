@@ -107,6 +107,12 @@ $fields = [
         'sort' => 'Taxonomy.namespace',
         'data_path' => 'Taxonomy.namespace, Taxonomy.description',
         'element' => 'taxonomy_name',
+        'link_to_view' => true,
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Provided by'),
+        'element' => 'taxonomy_source',
         'display_in' => ['table'],
     ],
     [
