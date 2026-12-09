@@ -1,14 +1,16 @@
 <?php
 /*
- * The Pull rules tab of the Edit / Add Server modal: the remote's events
- * index filter bar (pull-rules-builder.js). The builder keeps the fields
- * serverSubmitForm() packs into pull_rules current.
+ * A Sync rules tab of the Edit / Add Server modal as a filter bar
+ * (pull-rules-builder.js): on Pull, the remote's events index; on Push, this
+ * instance's events. The builder keeps the fields serverSubmitForm() packs
+ * into pull_rules / push_rules current. The page loads its JS and CSS.
  *
- * Params: $serverId (null before the server is saved), $rules (the decoded
- * pull_rules), $saveLabel (the footer's submit label).
+ * Params: $mode ('pull' or 'push'), $serverId (null before the server is
+ * saved), $rules (the decoded rules), $saveLabel (the footer's submit label).
  */
 App::uses('PullRules', 'Tools');
 
+$mode = ($mode ?? 'pull') === 'push' ? 'push' : 'pull';
 $rules = is_array($rules ?? null) ? $rules : [];
 $listOf = function ($type, $op) use ($rules) {
     $values = $rules[$type][$op] ?? [];
@@ -221,24 +223,68 @@ $strings = $units + [
     'lintByName' => __('Saved by name. The remote knows this organisation: saved by UUID, the rule survives a rename.'),
 ];
 
+// Push rules are checked here: the same words, said of this instance.
+if ($mode === 'push') {
+    $strings = array_merge($strings, [
+        'lede' => __('Filter this instance\'s published events: %s.'),
+        'ledeStrong' => __('what you filter is what is pushed to this server'),
+        'thisInstance' => __('This instance'),
+        'readingRemote' => __('Loading…'),
+        'search_org' => __('Search this instance\'s organisations'),
+        'search_tag' => __('Search this instance\'s tags'),
+        'onHost' => __('On this instance'),
+        'statusIdle' => __('Type %s characters to search this instance.'),
+        'statusSearching' => __('Searching this instance…'),
+        'statusNothing' => __('Nothing on this instance matches “%s”.'),
+        'countOf' => __('of %s published events here would be pushed'),
+        'countOfOne' => __('of %s published event here would be pushed'),
+        'pvAria' => __('What these rules push'),
+        'pvNone' => __('No published event here passes these rules: this server is sent nothing.'),
+        'pvNoSample' => __('Counted, but none listed.'),
+        'pvFootMore' => __('The %s most recently changed. A push sends every matching event.'),
+        'pvFailed' => __('No preview: this instance could not count the events.'),
+        'pvDown' => __('No preview: this instance did not answer.'),
+        'fixUuid' => __('Use the id'),
+        'jsonTitle' => __('The push rules as saved'),
+        'savedUrlParams' => __('Saved push rules'),
+        'savedUrlParamsHelp' => __('Tag and organisation ids, allowed (OR) and blocked (NOT). Edit it here: the bar follows.'),
+        'jsonAria' => __('Saved push rules (JSON)'),
+        'jsonEmpty' => __('Empty: no rule'),
+        'validKey' => __('Valid JSON · %s value'),
+        'validKeys' => __('Valid JSON · %s values'),
+        'staleJson' => __('The JSON has an error. Until it is fixed, the chips show the rules as they last read, and the pickers wait.'),
+        'refused' => __('Fix the error in the push rules, then press %s again.'),
+        'refusedLine' => __('Fix the error in the push rules (line %s), then press %s again.'),
+        'pushJsonKey' => __('"%s" is not part of the push rules: tags and orgs, each with OR and NOT lists of ids.'),
+        'lintInvalidJson' => __('The push rules are not valid JSON (%s).'),
+        'lintNotObject' => __('The push rules must be a JSON object: {"tags": {"OR": [], "NOT": []}, "orgs": {"OR": [], "NOT": []}}.'),
+        'lintNoRules' => __('No rules: every event this instance would push goes to this server.'),
+        'lintNoOrg' => __('Not an organisation on this instance: it matches nothing.'),
+        'lintNoOrgNot' => __('Not an organisation on this instance.'),
+        'lintNoTag' => __('Not a tag on this instance: it matches nothing.'),
+        'lintNoTagNot' => __('Not a tag on this instance.'),
+        'lintByNameOrg' => __('Saved by name: a push matches organisations by id or UUID, so this matches nothing.'),
+        'lintByNameTag' => __('Saved by name: a push matches tags by id, so this matches nothing.'),
+    ]);
+}
+
 $config = [
+    'mode' => $mode,
     'serverId' => $serverId === null ? null : (int)$serverId,
     'saveLabel' => $saveLabel,
-    'catalogue' => PullRules::catalogue(),
+    'catalogue' => $mode === 'push' ? PullRules::pushCatalogue() : PullRules::catalogue(),
     'strings' => $strings,
 ];
 ?>
-<?= $this->element('genericElements/assetLoader', [
-    'css' => ['pull-rules-builder'],
-    'js' => ['pull-rules-builder'],
-]) ?>
-<div class="pib-root" id="pull-rules-builder" data-config="<?= h(json_encode($config)) ?>"></div>
+<div class="pib-root" id="<?= $mode ?>-rules-builder" data-mode="<?= $mode ?>" data-config="<?= h(json_encode($config)) ?>"></div>
 <?php foreach (['tags', 'orgs'] as $type): ?>
 <?php foreach (['allowedlist' => 'OR', 'blockedlist' => 'NOT'] as $list => $op): ?>
-<input type="hidden" id="SyncRuleJson_pull_<?= $type ?>_<?= $list ?>" value="<?= h($listOf($type, $op)) ?>">
+<input type="hidden" id="SyncRuleJson_<?= $mode ?>_<?= $type ?>_<?= $list ?>" value="<?= h($listOf($type, $op)) ?>">
 <?php endforeach; ?>
 <?php endforeach; ?>
+<?php if ($mode === 'pull'): ?>
 <textarea id="SyncRulePullUrlParams" class="d-none" hidden tabindex="-1" aria-hidden="true"><?= h($urlParamsText) ?></textarea>
+<?php endif; ?>
 <script>
 // Re-opened modal: the library is already here. First open: it mounts itself on load.
 if (window.PullRulesBuilder && window.PullRulesBuilder.mountAll) {

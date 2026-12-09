@@ -8,6 +8,10 @@
  * Saving reads the fields kept current here,
  * #SyncRuleJson_pull_{tags,orgs}_{allowedlist,blockedlist} and
  * #SyncRulePullUrlParams; serverSubmitForm() asks beforeSave() first.
+ *
+ * In push mode (the Push tab) only the Tag and Creator organisation pickers
+ * remain, searching this instance; the rules hold ids in
+ * #SyncRuleJson_push_*, and the JSON drawer is those rules themselves.
  */
 (function () {
     'use strict';
@@ -24,10 +28,14 @@
     var LINE_H = 20;
     var URL_FIELD = 'SyncRulePullUrlParams';
     var TYPE_FIELDS = {type_attributes: 'TypeFilterJson_pull_attributes', type_objects: 'TypeFilterJson_pull_objects'};
-    var FIELD_IDS = {
-        tags: {OR: 'SyncRuleJson_pull_tags_allowedlist', NOT: 'SyncRuleJson_pull_tags_blockedlist'},
-        orgs: {OR: 'SyncRuleJson_pull_orgs_allowedlist', NOT: 'SyncRuleJson_pull_orgs_blockedlist'}
-    };
+    function fieldIds(direction) {
+        var id = function (type, list) { return 'SyncRuleJson_' + direction + '_' + type + '_' + list; };
+        return {
+            tags: {OR: id('tags', 'allowedlist'), NOT: id('tags', 'blockedlist')},
+            orgs: {OR: id('orgs', 'allowedlist'), NOT: id('orgs', 'blockedlist')}
+        };
+    }
+    var FIELD_IDS = fieldIds('pull');
     var BAR = [
         {name: 'org', fid: 'orgs', icon: 'misp-icon misp-icon-organisation misp-simple'},
         {name: 'tag', fid: 'tags', icon: 'fas fa-tag'},
@@ -319,22 +327,19 @@
             }
         });
         if (remote.reachable && ctx.lookup) {
-            ['OR', 'NOT'].forEach(function (op) {
-                ((rules.orgs || {})[op] || []).forEach(function (u) {
-                    var found = ctx.lookup('org', String(u));
-                    if (found === 'missing') {
-                        out.push({code: 'unresolved', level: 'info', key: 'orgs', value: u,
-                            message: T(op === 'OR' ? 'lintNoOrg' : 'lintNoOrgNot')});
-                    } else if (isObject(found)) {
-                        out.push({code: 'by_name', level: 'info', key: 'orgs', value: u, uuid: found.uuid,
-                            message: T('lintByName')});
-                    }
-                });
-                ((rules.tags || {})[op] || []).forEach(function (t) {
-                    if (ctx.lookup('tag', String(t)) === 'missing') {
-                        out.push({code: 'unresolved', level: 'info', key: 'tags', value: t,
-                            message: T(op === 'OR' ? 'lintNoTag' : 'lintNoTagNot')});
-                    }
+            [['orgs', 'org', 'Org'], ['tags', 'tag', 'Tag']].forEach(function (s) {
+                ['OR', 'NOT'].forEach(function (op) {
+                    ((rules[s[0]] || {})[op] || []).forEach(function (v) {
+                        var found = ctx.lookup(s[1], String(v));
+                        if (found === 'missing') {
+                            out.push({code: 'unresolved', level: 'info', key: s[0], value: v,
+                                message: T('lintNo' + s[2] + (op === 'OR' ? '' : 'Not'))});
+                        } else if (isObject(found)) {
+                            // A pull reads organisation names; a push matches ids only.
+                            out.push({code: 'by_name', level: ctx.push ? 'warning' : 'info', key: s[0], value: v,
+                                id: found.id, message: T('lintByName' + (ctx.push ? s[2] : ''))});
+                        }
+                    });
                 });
             });
         }
@@ -350,6 +355,18 @@
         var form = root.closest('form');
         var modal = root.closest('.modal');
         var SID = cfg.serverId ? String(cfg.serverId) : null;
+        // Push rules are checked here, against this instance's events: tag and organisation ids, nothing else.
+        var PUSH = cfg.mode === 'push';
+        var FIELDS = PUSH ? fieldIds('push') : FIELD_IDS;
+        var EP = PUSH ? {
+            catalogue: '/servers/pushFilterCatalogue',
+            search: '/servers/localPickerSearch?kind=',
+            preview: '/servers/previewPushRules' + (SID ? '/' + SID : '')
+        } : {
+            catalogue: '/servers/pullFilterCatalogue' + (SID ? '/' + SID : ''),
+            search: '/servers/remotePickerSearch/' + SID + '?kind=',
+            preview: '/servers/previewPullRules/' + SID
+        };
         var CAT = null;
         var BYID = {};
         var BYPARAM = {};
@@ -532,6 +549,7 @@
         // In the order serverSubmitForm() stores them, which is the order a pull sends them.
         function rulesOf(s) {
             var rules = {tags: clone(s.tags), orgs: clone(s.orgs)};
+            if (PUSH) { return rules; }
             Object.keys(TYPE_FIELDS).forEach(function (key) {
                 var el = field(TYPE_FIELDS[key]);
                 var list = [];
@@ -566,9 +584,14 @@
             return TagChips.cluster({value: c.label, galaxy: c.galaxy, iconClass: iconClass(c.icon)},
                 {searchUrl: '', inline: true});
         }
-        function tagHtml(name) {
-            var t = S.labels.tag[name];
-            return tagChip(name, t ? t.colour : null);
+        // Push rules hold tag ids: the label carries the name.
+        function tagName(value) {
+            var t = S.labels.tag[value];
+            return t && t.name ? t.name : value;
+        }
+        function tagHtml(value) {
+            var t = S.labels.tag[value];
+            return tagChip(tagName(value), t ? t.colour : null);
         }
         function clusterHtml(tagName) {
             return clusterChip(S.labels.galaxy[tagName] || parseCluster(tagName));
@@ -612,6 +635,7 @@
         }
         function valueText(f, value) {
             if (f.source === 'org') { return S.labels.org[value] || value; }
+            if (f.source === 'tag') { return tagName(value); }
             if (f.source === 'galaxy') { return (S.labels.galaxy[value] || parseCluster(value)).label; }
             if (f.source === 'sharinggroup') { return S.labels.sharinggroup[value] || '#' + value; }
             if (f.kind === 'enum' || f.kind === 'bool') { return optionLabel(f, value) || value; }
@@ -688,12 +712,13 @@
 
         /* lint and the fields saving reads */
 
+        function canAsk() { return PUSH || !!(SID && REMOTE.reachable); }
         function lookup(kind, value) {
-            if (!REMOTE.reachable || !SID) { return 'unknown'; }
+            if (!canAsk()) { return 'unknown'; }
             return S.asked[kind][value] || 'unknown';
         }
         function relint() {
-            S.lint = lint(rulesOf(S), {T: T, catalogue: CAT, remote: REMOTE, lookup: lookup});
+            S.lint = lint(rulesOf(S), {T: T, catalogue: CAT, remote: REMOTE, lookup: lookup, push: PUSH});
         }
 
         function field(id) { return form ? form.querySelector('#' + id) : document.getElementById(id); }
@@ -701,11 +726,11 @@
         function writeFields() {
             ['tags', 'orgs'].forEach(function (store) {
                 ['OR', 'NOT'].forEach(function (op) {
-                    var el = field(FIELD_IDS[store][op]);
+                    var el = field(FIELDS[store][op]);
                     if (el) { el.value = JSON.stringify(S[store][op]); }
                 });
             });
-            var ta = field(URL_FIELD);
+            var ta = PUSH ? null : field(URL_FIELD);
             if (ta) { ta.value = S.urlText; }
         }
 
@@ -717,15 +742,57 @@
                     return Array.isArray(v) ? v.map(String) : [];
                 } catch (e) { return []; }
             };
-            S.tags = {OR: read(FIELD_IDS.tags.OR), NOT: read(FIELD_IDS.tags.NOT)};
-            S.orgs = {OR: read(FIELD_IDS.orgs.OR), NOT: read(FIELD_IDS.orgs.NOT)};
+            S.tags = {OR: read(FIELDS.tags.OR), NOT: read(FIELDS.tags.NOT)};
+            S.orgs = {OR: read(FIELDS.orgs.OR), NOT: read(FIELDS.orgs.NOT)};
+            if (PUSH) {
+                S.urlText = pushText();
+                S.urlBad = null;
+                return;
+            }
             var ta = field(URL_FIELD);
             var text = ta ? ta.value : '';
             S.urlText = text.trim() ? text.replace(/\s+$/, '') : '';
             parseUrlText();
         }
 
+        /* On push, the JSON drawer is the rules themselves: {tags: {OR, NOT}, orgs: {OR, NOT}}. */
+
+        function pushText() { return pretty({tags: S.tags, orgs: S.orgs}); }
+
+        function parsePush(text) {
+            if (!text.trim()) { return {tags: {OR: [], NOT: []}, orgs: {OR: [], NOT: []}}; }
+            var v;
+            try { v = JSON.parse(text); } catch (e) { return {error: 'invalid_json', message: T('lintInvalidJson', e.message)}; }
+            if (!isObject(v)) { return {error: 'not_object', message: T('lintNotObject')}; }
+            var out = {tags: {OR: [], NOT: []}, orgs: {OR: [], NOT: []}};
+            var bad = null;
+            Object.keys(v).forEach(function (store) {
+                if (bad) { return; }
+                if (store !== 'tags' && store !== 'orgs') { bad = T('pushJsonKey', store); return; }
+                if (!isObject(v[store])) { bad = T('lintNotObject'); return; }
+                Object.keys(v[store]).forEach(function (op) {
+                    var list = v[store][op];
+                    var plain = Array.isArray(list) && list.every(function (x) {
+                        return typeof x === 'string' || typeof x === 'number';
+                    });
+                    if (bad) { return; }
+                    if ((op !== 'OR' && op !== 'NOT') || !plain) { bad = T('pushJsonKey', store + '.' + op); return; }
+                    out[store][op] = list.map(String).filter(Boolean);
+                });
+            });
+            return bad ? {error: 'not_object', message: bad} : out;
+        }
+
         function parseUrlText() {
+            if (PUSH) {
+                var r = parsePush(S.urlText);
+                S.urlBad = r.error ? {code: r.error, message: r.message} : null;
+                if (!r.error) {
+                    S.tags = r.tags;
+                    S.orgs = r.orgs;
+                }
+                return;
+            }
             var p = parseUrlParams(S.urlText);
             if (p.error) {
                 S.urlBad = {code: p.error, message: p.error === 'invalid_json'
@@ -763,7 +830,7 @@
                 var v = String(row.value);
                 var style = row.style || {};
                 if (kind === 'org') { S.labels.org[v] = row.label; }
-                if (kind === 'tag') { S.labels.tag[v] = {colour: style.colour}; }
+                if (kind === 'tag') { S.labels.tag[v] = {colour: style.colour, name: row.label}; }
                 if (kind === 'galaxy') {
                     S.labels.galaxy[v] = {label: row.label, galaxy: style.galaxy || '', icon: style.icon || null};
                 }
@@ -771,15 +838,21 @@
             };
         }
 
+        // Saved by name, not as the rule stores them: a pull reads organisation UUIDs, a push ids.
+        function byName(kind, v) {
+            if (kind === 'org') { return PUSH ? !/^\d+$/.test(v) && !UUID_RE.test(v) : !UUID_RE.test(v); }
+            return PUSH && kind === 'tag' && !/^\d+$/.test(v);
+        }
+
         function resolveLabels() {
-            if (!REMOTE.reachable || !SID) { return Promise.resolve(); }
+            if (!canAsk()) { return Promise.resolve(); }
             var want = {org: [], tag: [], galaxy: [], sharinggroup: []};
             var names = [];
             var add = function (kind, v) {
                 v = String(v);
                 if (S.asked[kind][v] !== undefined || want[kind].indexOf(v) !== -1) { return; }
-                if (kind === 'org' && !UUID_RE.test(v)) {
-                    if (names.indexOf(v) === -1) { names.push(v); }
+                if (byName(kind, v)) {
+                    if (!names.some(function (n) { return n[0] === kind && n[1] === v; })) { names.push([kind, v]); }
                     return;
                 }
                 // The remote's tag list leaves galaxy tags out: nothing to say about them.
@@ -804,7 +877,7 @@
             Object.keys(want).forEach(function (kind) {
                 chunk(want[kind], 40).forEach(function (vals) {
                     var qs = vals.map(function (v) { return '&values[]=' + encodeURIComponent(v); }).join('');
-                    jobs.push(call('/servers/remotePickerSearch/' + SID + '?kind=' + kind + qs).then(function (res) {
+                    jobs.push(call(EP.search + kind + qs).then(function (res) {
                         if (!res.ok || !Array.isArray(res.body)) {
                             vals.forEach(function (v) { S.asked[kind][v] = 'unknown'; });
                             return;
@@ -816,19 +889,20 @@
                     }));
                 });
             });
-            // Organisations typed by name while the remote was away: find their UUID.
-            names.forEach(function (name) {
-                var path = '/servers/remotePickerSearch/' + SID + '?kind=org&limit=10&q=' + encodeURIComponent(name);
-                jobs.push(call(path).then(function (res) {
-                    if (!res.ok || !Array.isArray(res.body)) { S.asked.org[name] = 'unknown'; return; }
+            // Values typed by name (the remote was away, or the old push boxes): find what the rule should store.
+            names.forEach(function (n) {
+                var kind = n[0];
+                var name = n[1];
+                jobs.push(call(EP.search + kind + '&limit=10&q=' + encodeURIComponent(name)).then(function (res) {
+                    if (!res.ok || !Array.isArray(res.body)) { S.asked[kind][name] = 'unknown'; return; }
                     var hit = res.body.filter(function (r) {
                         return String(r.label).toLowerCase() === name.toLowerCase();
                     })[0];
                     if (hit) {
-                        remember('org')(hit);
-                        S.asked.org[name] = {uuid: String(hit.value), label: hit.label};
+                        remember(kind)(hit);
+                        S.asked[kind][name] = {id: String(hit.value), label: hit.label};
                     } else {
-                        S.asked.org[name] = 'missing';
+                        S.asked[kind][name] = 'missing';
                     }
                 }));
             });
@@ -847,6 +921,11 @@
 
         function commit(next, opts) {
             opts = opts || {};
+            // On push the JSON is the rules: a change from the chips would drop the text being fixed.
+            if (PUSH && S.urlBad) {
+                openJson();
+                return;
+            }
             var flash = changedKeys(S.url, next.url);
             ['tags', 'orgs'].forEach(function (store) {
                 ['OR', 'NOT'].forEach(function (op) {
@@ -860,7 +939,10 @@
             if (!opts.keepUndo) { S.undo = null; }
             S.tags = next.tags;
             S.orgs = next.orgs;
-            if (urlChanged || opts.rewrite) {
+            if (PUSH) {
+                S.urlText = pushText();
+                S.urlBad = null;
+            } else if (urlChanged || opts.rewrite) {
                 S.url = next.url;
                 S.urlText = Object.keys(S.url).length ? JSON.stringify(S.url, null, 4) : '';
                 S.urlBad = null;
@@ -975,7 +1057,7 @@
                 aria = T(c.exclude ? 'chipAriaNot' : 'chipAria', c.f.label, said);
             }
             var editTitle = c.raw ? T('showInJson') : T('editThis', c.f.label);
-            var stale = S.urlBad && (c.raw || (c.f.store !== 'tags' && c.f.store !== 'orgs'));
+            var stale = S.urlBad && (PUSH || c.raw || (c.f.store !== 'tags' && c.f.store !== 'orgs'));
             return '<span class="pib-chip' + (c.exclude ? ' is-ex' : '') + (c.raw ? ' is-raw' : '')
                 + (stale ? ' is-stale' : '') + (c.flash ? ' is-new' : '') + '" data-u="' + ui + '" data-c="' + ci + '">'
                 + '<button type="button" class="pib-chip-main" data-act="edit" title="' + esc(editTitle) + '">'
@@ -1000,7 +1082,7 @@
                 return {act: 'rename', to: unknown.suggest, label: T('fixRename', unknown.suggest), icon: 'fa-i-cursor'};
             }
             var byName = first('by_name');
-            if (byName) { return {act: 'uuid', to: byName.uuid, label: T('fixUuid'), icon: 'fa-fingerprint'}; }
+            if (byName) { return {act: 'byid', to: byName.id, label: T('fixUuid'), icon: 'fa-fingerprint'}; }
             if (codes.some(function (c) { return c === 'bad_value' || c === 'bad_time' || c === 'bad_date'; })) {
                 return {act: 'edit', label: T('fixEdit'), icon: 'fa-pen'};
             }
@@ -1139,7 +1221,7 @@
                 var off = null;
                 if (S.loading) { off = T('readingRemote'); }
                 if (b.fid === 'galaxy' && galaxyOff()) { off = T('galaxyOff', REMOTE.version); }
-                var waits = S.urlBad && (b.name === 'galaxy' || b.name === 'time' || b.name === 'more');
+                var waits = S.urlBad && (PUSH || b.name === 'galaxy' || b.name === 'time' || b.name === 'more');
                 btn.disabled = !!off || !!waits;
                 btn.title = off || (waits ? T('fixJsonFirst') : '');
                 flag.hidden = !(b.fid === 'galaxy' && galaxyOff());
@@ -1181,6 +1263,19 @@
             if (v && typeof v === 'object') {
                 var keys = Object.keys(v);
                 if (!keys.length) { return '{}'; }
+                // {"OR": [...], "NOT": [...]} on one line while it is short.
+                var short = keys.every(function (k) {
+                    var x = v[k];
+                    return x === null || typeof x !== 'object' || (Array.isArray(x) && x.every(function (y) {
+                        return y === null || typeof y !== 'object';
+                    }));
+                });
+                var line = '{' + keys.map(function (k) {
+                    var x = v[k];
+                    return JSON.stringify(k) + ': ' + (Array.isArray(x)
+                        ? '[' + x.map(function (y) { return JSON.stringify(y); }).join(', ') + ']' : JSON.stringify(x));
+                }).join(', ') + '}';
+                if (ind && short && line.length + ind.length <= 72) { return line; }
                 return '{\n' + keys.map(function (k) {
                     return next + JSON.stringify(k) + ': ' + pretty(v[k], next);
                 }).join(',\n') + '\n' + ind + '}';
@@ -1243,7 +1338,8 @@
                     + (at && S.urlBad.code === 'invalid_json' ? '<b>' + esc(T('lineCol', at.line, at.col)) + '</b> ' : '')
                     + esc(S.urlBad.message) + '</span></div>';
             }
-            var n = Object.keys(S.url).length;
+            var n = PUSH ? S.tags.OR.length + S.tags.NOT.length + S.orgs.OR.length + S.orgs.NOT.length
+                : Object.keys(S.url).length;
             return '<div class="pib-jb-status is-ok"><i class="fas fa-circle-check" aria-hidden="true"></i><span>'
                 + esc(n ? T(n === 1 ? 'validKey' : 'validKeys', n) : T('jsonEmpty')) + '</span></div>';
         }
@@ -1252,22 +1348,24 @@
             var box = $('.pib-json');
             if (!S.jsonOpen || (S.loading && !S.refused)) { return; }
             if (!box.querySelector('.pib-ta')) {
+                var example = PUSH ? '{"tags": {"OR": ["1"], "NOT": []}, "orgs": {"OR": [], "NOT": []}}' : '{"timestamp": "30d"}';
                 box.innerHTML = '<div class="pib-refused" role="alert" hidden></div>'
-                    + '<div class="pib-json-grid">'
+                    + '<div class="pib-json-grid' + (PUSH ? ' is-single' : '') + '">'
                     + '<section class="pib-jb"><header class="pib-jb-h"><span class="pib-jb-t">'
                     + TH('savedUrlParams', '<code>url_params</code>') + '</span>'
                     + '<span class="pib-jb-s">' + esc(T('savedUrlParamsHelp')) + '</span></header>'
                     + '<div class="pib-code is-edit"><div class="pib-gutter" aria-hidden="true"></div>'
                     + '<div class="pib-code-area"><div class="pib-errline" hidden></div>'
                     + '<textarea class="pib-ta" spellcheck="false" wrap="off" autocomplete="off" autocapitalize="off"'
-                    + ' aria-label="' + esc(T('jsonAria')) + '" placeholder="{&quot;timestamp&quot;: &quot;30d&quot;}">'
+                    + ' aria-label="' + esc(T('jsonAria')) + '" placeholder="' + esc(example) + '">'
                     + '</textarea></div></div>'
                     + '<div class="pib-jb-foot"></div></section>'
-                    + '<section class="pib-jb"><header class="pib-jb-h"><span class="pib-jb-t">' + esc(T('receives')) + '</span>'
-                    + '<span class="pib-jb-s pib-jb-host"></span></header>'
-                    + '<div class="pib-code is-read"><div class="pib-gutter" aria-hidden="true"></div>'
-                    + '<pre class="pib-pre" tabindex="0" aria-label="' + esc(T('receives')) + '"></pre></div>'
-                    + '<div class="pib-jb-foot2"></div></section></div>';
+                    + (PUSH ? '' : '<section class="pib-jb"><header class="pib-jb-h"><span class="pib-jb-t">'
+                        + esc(T('receives')) + '</span><span class="pib-jb-s pib-jb-host"></span></header>'
+                        + '<div class="pib-code is-read"><div class="pib-gutter" aria-hidden="true"></div>'
+                        + '<pre class="pib-pre" tabindex="0" aria-label="' + esc(T('receives')) + '"></pre></div>'
+                        + '<div class="pib-jb-foot2"></div></section>')
+                    + '</div>';
                 var ta = box.querySelector('.pib-ta');
                 ta.value = S.urlText;
                 ta.addEventListener('input', onJsonInput);
@@ -1275,16 +1373,18 @@
             var ta2 = box.querySelector('.pib-ta');
             if (document.activeElement !== ta2 && ta2.value !== S.urlText) { ta2.value = S.urlText; }
             sizeEditor();
-            var rec = receivedHtml();
-            box.querySelector('.pib-jb-host').textContent = T('receivesHelp', server().host);
-            box.querySelector('.is-read .pib-gutter').innerHTML = gutter(rec.lines);
-            box.querySelector('.pib-pre').innerHTML = rec.html;
             box.querySelector('.pib-jb-foot').innerHTML = jsonStatus();
-            var from = !S.urlBad && received().fromServer;
-            box.querySelector('.pib-jb-foot2').innerHTML = '<div class="pib-jb-status">'
-                + '<i class="fas ' + (from ? 'fa-circle-check' : 'fa-circle-info') + '" aria-hidden="true"></i><span>'
-                + TH('mergedNote', '<code>published</code>', '<code>minimal</code>')
-                + (from ? ' ' + esc(T('fromPreview')) : '') + '</span></div>';
+            if (!PUSH) {
+                var rec = receivedHtml();
+                box.querySelector('.pib-jb-host').textContent = T('receivesHelp', server().host);
+                box.querySelector('.is-read .pib-gutter').innerHTML = gutter(rec.lines);
+                box.querySelector('.pib-pre').innerHTML = rec.html;
+                var from = !S.urlBad && received().fromServer;
+                box.querySelector('.pib-jb-foot2').innerHTML = '<div class="pib-jb-status">'
+                    + '<i class="fas ' + (from ? 'fa-circle-check' : 'fa-circle-info') + '" aria-hidden="true"></i><span>'
+                    + TH('mergedNote', '<code>published</code>', '<code>minimal</code>')
+                    + (from ? ' ' + esc(T('fromPreview')) : '') + '</span></div>';
+            }
             var refused = box.querySelector('.pib-refused');
             refused.hidden = !S.refused;
             var where = S.refused ? jsonError(S.urlText) : null;
@@ -1320,10 +1420,18 @@
 
         function applyJson(text) {
             var before = S.url;
+            var was = {tags: clone(S.tags), orgs: clone(S.orgs)};
             S.urlText = text.trim() ? text : '';
             parseUrlText();
             if (!S.urlBad) {
                 S.flash = changedKeys(before, S.url);
+                ['tags', 'orgs'].forEach(function (store) {
+                    ['OR', 'NOT'].forEach(function (op) {
+                        S[store][op].forEach(function (v) {
+                            if (was[store][op].indexOf(v) === -1) { S.flash[store + ':' + v] = true; }
+                        });
+                    });
+                });
                 S.refused = null;
             }
             afterChange();
@@ -1364,7 +1472,7 @@
         function runPreview(heavy) {
             clearTimeout(pvTimer);
             pvTimer = null;
-            if (!SID) { pvSeq++; S.pv = {status: 'unsaved'}; renderPreview(); return; }
+            if (!PUSH && !SID) { pvSeq++; S.pv = {status: 'unsaved'}; renderPreview(); return; }
             if (!REMOTE.reachable) { pvSeq++; S.pv = {status: 'down', error: REMOTE.error}; renderPreview(); return; }
             if (S.urlBad) { pvSeq++; S.pv = {status: 'bad', data: S.pv.data}; renderPreview(); return; }
             var seq = ++pvSeq;
@@ -1372,10 +1480,10 @@
             var key = rulesKey();
             S.pv = {status: 'loading', data: S.pv.data, heavy: heavy, prev: S.pv.status};
             renderPreview();
-            call('/servers/previewPullRules/' + SID, {
+            call(EP.preview, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-CSRF-Token': csrf()},
-                body: JSON.stringify({pull_rules: rules, run_heavy: !!heavy})
+                body: JSON.stringify(PUSH ? {push_rules: rules} : {pull_rules: rules, run_heavy: !!heavy})
             }).then(function (res) {
                 if (seq !== pvSeq) { return; }
                 if (res.ok && res.body && res.body.request) { S.lastReq = {key: key, req: res.body.request}; }
@@ -1394,6 +1502,7 @@
         }
 
         function remoteEventUrl(uuid) {
+            if (PUSH) { return BASE + '/events/view/' + encodeURIComponent(uuid); }
             var url = server().url;
             return url ? url.replace(/\/+$/, '') + '/events/view/' + encodeURIComponent(uuid) : '#';
         }
@@ -1419,7 +1528,7 @@
             if (!box) { return; }
             var pv = S.pv;
             var info = server();
-            var crumb = '<div class="pib-pv-top"><span class="pib-crumb">' + esc(info.name)
+            var crumb = '<div class="pib-pv-top"><span class="pib-crumb">' + esc(PUSH ? T('thisInstance') : info.name)
                 + '<i class="fas fa-chevron-right" aria-hidden="true"></i>' + esc(T('crumbEvents')) + '</span>';
             var busyNow = pv.status === 'loading' || pv.status === 'first';
             crumb += (busyNow ? '<span class="pib-pv-busy"><span class="pib-spin" aria-hidden="true"></span>'
@@ -1595,7 +1704,7 @@
             }
         }
 
-        function canSearch() { return !!(SID && REMOTE.reachable); }
+        function canSearch() { return canAsk(); }
 
         function listHtml(f, withHelp) {
             var where = canSearch() ? T('search_' + f.source, server().host) : T(SID ? 'typeOffline' : 'typeUnsaved');
@@ -1633,7 +1742,7 @@
         function rowValueHtml(f, row) {
             var style = row.style || {};
             if (f.source === 'org') { return orgHtml(row.label); }
-            if (f.source === 'tag') { return tagChip(row.value, style.colour); }
+            if (f.source === 'tag') { return tagChip(row.label || row.value, style.colour); }
             if (f.source === 'galaxy') {
                 return clusterChip({label: row.label, galaxy: style.galaxy || '', icon: style.icon});
             }
@@ -1642,6 +1751,8 @@
 
         function typedAllowed(f, term) {
             if (!term) { return false; }
+            // A push matches ids (and organisation UUIDs): a typed name would match nothing.
+            if (PUSH) { return /^\d+$/.test(term) || (f.source === 'org' && UUID_RE.test(term)); }
             if (f.source === 'galaxy') { return term.indexOf('misp-galaxy:') === 0; }
             if (f.source === 'sharinggroup') { return /^\d+$/.test(term); }
             return true;
@@ -1752,7 +1863,7 @@
             var f = OPEN.f;
             L.timer = setTimeout(function () {
                 L.timer = null;
-                var path = '/servers/remotePickerSearch/' + SID + '?kind=' + f.source + '&q=' + encodeURIComponent(term.trim())
+                var path = EP.search + f.source + '&q=' + encodeURIComponent(term.trim())
                     + '&limit=' + FETCH_LIMIT;
                 call(path).then(function (res) {
                     if (OPEN !== state || seq !== L.seq) { return; }
@@ -2150,9 +2261,9 @@
                 delete d.url[u.key];
             } else if (fix.act === 'rename') {
                 d.url = renameKey(d.url, u.key, fix.to);
-            } else if (fix.act === 'uuid') {
+            } else if (fix.act === 'byid') {
                 ['OR', 'NOT'].forEach(function (op) {
-                    d.orgs[op] = d.orgs[op].map(function (x) { return x === u.value ? fix.to : x; })
+                    d[u.f.store][op] = d[u.f.store][op].map(function (x) { return x === u.value ? fix.to : x; })
                         .filter(function (x, i, all) { return all.indexOf(x) === i; });
                 });
             } else if (fix.act === 'edit') {
@@ -2186,7 +2297,7 @@
         }
 
         function applyImport() {
-            if (!SID) { return; }
+            if (!SID || PUSH) { return; }
             var raw = null;
             try { raw = window.sessionStorage.getItem(IMPORT_KEY); } catch (e) { return; }
             if (!raw) { return; }
@@ -2278,7 +2389,16 @@
             var banner = $('.pib-banners');
             var info = server();
             var html = '';
-            if (S.loading) {
+            if (PUSH) {
+                head.className = 'pib-remote ' + (REMOTE.reachable ? 'is-ok' : 'is-down');
+                head.innerHTML = '<span class="pib-dot" aria-hidden="true"></span><span class="pib-remote-host">'
+                    + esc(T('thisInstance')) + '</span>';
+                if (!REMOTE.reachable && !S.loading) {
+                    html += '<div class="pib-banner is-down"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>'
+                        + esc(REMOTE.error || '') + '<button type="button" class="pib-link pib-retry" data-act="retry">'
+                        + '<i class="fas fa-rotate-right" aria-hidden="true"></i>' + esc(T('tryAgain')) + '</button></div></div>';
+                }
+            } else if (S.loading) {
                 head.className = 'pib-remote is-wait';
                 head.innerHTML = '<span class="pib-spin" aria-hidden="true"></span><span>' + esc(T('reaching', info.host)) + '</span>';
             } else if (!SID) {
@@ -2338,7 +2458,7 @@
                 + '<span class="pib-remote" role="status"></span></div>'
                 + '<div class="pib-banners"></div>'
                 + '<div class="pib-bar"><div class="pib-bar-row"><div class="pib-pickers" role="group" aria-label="' + esc(T('barAria')) + '">'
-                + BAR.map(function (b) { return (b.name === 'more' ? '<span class="pib-bar-sep" aria-hidden="true"></span>' : '') + pickerButton(b); }).join('')
+                + BAR.filter(function (b) { return !PUSH || PICKER_FILTER[b.name] === 'orgs' || PICKER_FILTER[b.name] === 'tags'; }).map(function (b) { return (b.name === 'more' ? '<span class="pib-bar-sep" aria-hidden="true"></span>' : '') + pickerButton(b); }).join('')
                 + '</div><div class="pib-bar-end"><button type="button" class="pib-btn pib-json-btn" aria-expanded="false"'
                 + ' aria-controls="' + root.id + '-json" title="' + esc(T('jsonTitle')) + '">'
                 + '<i class="fas fa-code pib-btn-ico" aria-hidden="true"></i><span class="pib-btn-label">' + esc(T('json')) + '</span>'
@@ -2617,7 +2737,7 @@
             S.pv = {status: 'first'};
             render();
             renderPreview();
-            return call('/servers/pullFilterCatalogue' + (SID ? '/' + SID : '')).then(function (res) {
+            return call(EP.catalogue).then(function (res) {
                 if (seq !== catSeq) { return; }
                 if (res.ok && res.body && Array.isArray(res.body.filters)) {
                     indexCatalogue(res.body);
@@ -2655,7 +2775,7 @@
         function resized() { if (OPEN) { placePop(); } }
 
         indexCatalogue(clone(cfg.catalogue || {filters: [], groups: [], reserved: {}, timePresets: []}));
-        REMOTE = {reachable: false, version: null, now: Math.floor(Date.now() / 1000)};
+        REMOTE = {reachable: PUSH, version: null, now: Math.floor(Date.now() / 1000)};
         root.innerHTML = shell();
         wire();
         readSaved();
@@ -2719,11 +2839,13 @@
         mountAll: mountAll,
         lint: lint,
         request: request,
-        // false when the pull rules in `form` cannot be saved; the builder shows why.
+        // false when the sync rules in `form` cannot be saved; the builder shows why.
         beforeSave: function (form) {
             var ok = true;
             Array.prototype.forEach.call(form.querySelectorAll('.pib-root[data-config]'), function (root) {
                 if (!root.__pullRulesBuilder) {
+                    // Push fields stay as the server rendered them until the builder mounts.
+                    if (root.getAttribute('data-mode') === 'push') { return; }
                     var ta = form.querySelector('#' + URL_FIELD);
                     if (!ta || !parseUrlParams(ta.value).error) { return; }
                     mount(root);

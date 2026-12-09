@@ -2441,7 +2441,6 @@ function initServerForm(container) {
      * Sync Rules
      **********************************/
 
-    const syncRuleStates = {}; // Map<string, string>  (value -> label)
     const typeFilterStates = {}; // direction -> { attributes: Map, objects: Map }
 
     function _renderPills(pillsEl, jsonInputEl, items, badgeClass, onUpdate) {
@@ -2466,88 +2465,7 @@ function initServerForm(container) {
         jsonInputEl.value = JSON.stringify([...items.keys()]);
     }
 
-    function _syncRuleRender(fieldKey) {
-        const pillsEl  = container.querySelector('#SyncRulePills_' + fieldKey);
-        const jsonEl   = container.querySelector('#SyncRuleJson_' + fieldKey);
-        if (!pillsEl || !jsonEl) return;
-        const items      = syncRuleStates[fieldKey] || new Map();
-        const badgeClass = fieldKey.includes('blockedlist') ? 'text-bg-danger' : 'text-bg-success';
-        const updateLabel = () => {
-            const contextLabel = pillsEl.closest('.sync-rule-box')?.querySelector('.sync-rule-label');
-            if (contextLabel) contextLabel.classList.toggle('d-none', items.size === 0);
-        };
-        _renderPills(pillsEl, jsonEl, items, badgeClass, updateLabel);
-        updateLabel();
-    }
-
-
-    function _syncRuleAdd(fieldKey, value, label) {
-        const trimmed = value.trim();
-        if (!trimmed) return;
-        if (!syncRuleStates[fieldKey]) syncRuleStates[fieldKey] = new Map();
-        syncRuleStates[fieldKey].set(trimmed, (label || trimmed).trim());
-        _syncRuleRender(fieldKey);
-    }
-
-
-    // Initializes the states using the existing JSON values (edit mode)
-    container.querySelectorAll('.sync-rule-box').forEach(box => {
-        const fieldKey = `${box.dataset.direction}_${box.dataset.type}_${box.dataset.list}`;
-        const jsonInput = container.querySelector('#SyncRuleJson_' + fieldKey);
-        syncRuleStates[fieldKey] = new Map();
-
-        if (jsonInput && jsonInput.value && jsonInput.value !== '[]') {
-            try {
-                // In edit mode, we only have the IDs, we display the ID while waiting for TomSelect to be ready to resolve the labels
-                const existing = JSON.parse(jsonInput.value);
-                existing.forEach(v => syncRuleStates[fieldKey].set(String(v), String(v)));
-                _syncRuleRender(fieldKey);
-            } catch(e) {}
-        }
-
-        // "+" button and free text
-        const addBtn   = box.querySelector('.sync-rule-add-btn');
-        const freetext = box.querySelector('.sync-rule-freetext');
-
-        if (addBtn && freetext) {
-            addBtn.addEventListener('click', () => {
-                _syncRuleAdd(fieldKey, freetext.value, freetext.value);
-                freetext.value = '';
-            });
-            freetext.addEventListener('keydown', e => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    _syncRuleAdd(fieldKey, freetext.value, freetext.value);
-                    freetext.value = '';
-                }
-            });
-        }
-
-        // TomSelect — retrieves the label from the selected option
-        const selectEl = container.querySelector('#SyncRule_' + fieldKey + '_select');
-        if (selectEl) {
-            const waitForTs = setInterval(() => {
-                if (!selectEl.tomselect) return;
-                clearInterval(waitForTs);
-
-                // Label resolution for preloaded values (edit mode)
-                syncRuleStates[fieldKey].forEach((lbl, val) => {
-                    const opt = selectEl.tomselect.options[val];
-                    if (opt) syncRuleStates[fieldKey].set(val, opt.text);
-                });
-                _syncRuleRender(fieldKey);
-
-                selectEl.tomselect.on('item_add', value => {
-                    const opt   = selectEl.tomselect.options[value];
-                    const label = opt ? opt.text : value;
-                    _syncRuleAdd(fieldKey, value, label);
-                    selectEl.tomselect.removeItem(value, true);
-                });
-            }, 50);
-        }
-    });
-
-    // Pull rules are the pull rules builder's (pull-rules-builder.js).
+    // Tag and organisation rules are the rules builder's (pull-rules-builder.js).
 
     /**********************************
      * Type Filtering Rules
