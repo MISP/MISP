@@ -61,6 +61,7 @@ class ServersController extends AppController
             'aiDryRun',
             'queryAvailableSyncFilteringRules',
             'previewPullRules',
+            'previewPushRules',
             'startZeroMQServer',
             'stopZeroMQServer',
             'changePriority',
@@ -3212,6 +3213,149 @@ public function updateJSON()
             return $this->__pullRulesError(__('Connection failed. Error returned: %s', $e->getMessage()), 502);
         }
         return $this->RestResponse->viewData($result, 'json');
+    }
+
+    /**
+     * The push rule vocabulary: tags and creator organisations, checked here.
+     */
+    public function pushFilterCatalogue()
+    {
+        $this->request->allowMethod(['get']);
+        $catalogue = PullRules::pushCatalogue();
+        $catalogue['remote'] = ['reachable' => true, 'version' => null, 'now' => time(), 'local' => true];
+        return $this->RestResponse->viewData($catalogue, 'json');
+    }
+
+    /**
+     * Suggestions for a push rule, from this instance: organisations and tags
+     * by id, as push rules store them. With `values`, the rows labelling saved
+     * values; organisations saved by UUID are labelled too.
+     */
+    public function localPickerSearch()
+    {
+        $this->request->allowMethod(['get']);
+        $kind = (string)$this->request->query('kind');
+        $term = trim((string)$this->request->query('q'));
+        $limit = min(max((int)$this->request->query('limit') ?: 20, 1), 50);
+        $values = $this->request->query('values');
+        if ($values !== null && !is_array($values)) {
+            $values = explode(',', (string)$values);
+        }
+        if ($kind === 'org') {
+            $this->loadModel('Organisation');
+            $conditions = [];
+            if ($values !== null) {
+                $conditions['OR'] = ['Organisation.uuid' => $values, 'Organisation.id' => array_filter($values, 'ctype_digit')];
+            } elseif (mb_strlen($term) >= 2) {
+                $conditions['LOWER(Organisation.name) LIKE'] = '%' . mb_strtolower($term) . '%';
+            } else {
+                return $this->RestResponse->viewData([], 'json');
+            }
+            $orgs = $this->Organisation->find('all', [
+                'conditions' => $conditions,
+                'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+                'recursive' => -1,
+                'limit' => $values !== null ? null : 500,
+            ]);
+            $rows = [];
+            foreach ($orgs as $org) {
+                $value = (string)$org['Organisation']['id'];
+                if ($values !== null && in_array($org['Organisation']['uuid'], $values, true)) {
+                    $value = $org['Organisation']['uuid'];
+                }
+                $rows[] = ['value' => $value, 'label' => $org['Organisation']['name'], 'style' => new stdClass()];
+            }
+        } elseif ($kind === 'tag') {
+            $this->loadModel('Tag');
+            $conditions = ['Tag.is_galaxy' => 0];
+            if ($values !== null) {
+                $conditions['Tag.id'] = array_filter($values, 'ctype_digit');
+            } elseif (mb_strlen($term) >= 2) {
+                $conditions['Tag.name LIKE'] = '%' . $term . '%';
+            } else {
+                return $this->RestResponse->viewData([], 'json');
+            }
+            $tags = $this->Tag->find('all', [
+                'conditions' => $conditions,
+                'fields' => ['Tag.id', 'Tag.name', 'Tag.colour'],
+                'recursive' => -1,
+                'limit' => $values !== null ? null : 500,
+            ]);
+            $rows = [];
+            foreach ($tags as $tag) {
+                $rows[] = [
+                    'value' => (string)$tag['Tag']['id'],
+                    'label' => $tag['Tag']['name'],
+                    'style' => ['colour' => $tag['Tag']['colour']],
+                ];
+            }
+        } else {
+            return $this->__pullRulesError(__('Unknown kind.'), 400);
+        }
+        if ($values === null) {
+            $rows = PullRules::search($rows, 'label', $term, $limit);
+        }
+        return $this->RestResponse->viewData($rows, 'json');
+    }
+
+    /**
+     * What unsaved push rules let through: how many published events here
+     * would go to this server, and the newest of them. Distribution is
+     * checked as a full push checks it; sharing groups need the server.
+     *
+     * @param int|null $id null while the server is not saved yet
+     */
+    public function previewPushRules($id = null)
+    {
+        $this->request->allowMethod(['post']);
+        $rules = $this->request->data['push_rules'] ?? [];
+        if (!is_array($rules)) {
+            return $this->__pullRulesError(__('push_rules must be an object.'), 400);
+        }
+        $server = $id === null ? null : $this->__pullRulesServer($id);
+        $this->loadModel('Event');
+        $distribution = [
+            'Event.distribution >=' => empty($server['Server']['internal']) ? 2 : 1,
+            'Event.distribution <' => 4,
+        ];
+        $sgIds = [-1];
+        if ($server !== null) {
+            $sharingGroups = $this->Event->SharingGroup->find('all', [
+                'recursive' => -1,
+                'contain' => ['Organisation', 'SharingGroupOrg' => ['Organisation'], 'SharingGroupServer'],
+            ]);
+            foreach ($sharingGroups as $sharingGroup) {
+                if ($this->Event->SharingGroup->checkIfServerInSG($sharingGroup, $server)) {
+                    $sgIds[] = $sharingGroup['SharingGroup']['id'];
+                }
+            }
+        }
+        $base = [
+            'Event.published' => 1,
+            'OR' => [
+                ['AND' => $distribution],
+                ['AND' => ['Event.distribution' => 4, 'Event.sharing_group_id' => $sgIds]],
+            ],
+        ];
+        $conditions = ['AND' => [$base, $this->Event->filterRulesToConditions(JsonTool::encode($rules))]];
+        $count = $this->Event->find('count', ['conditions' => $conditions, 'recursive' => -1]);
+        $total = $this->Event->find('count', ['conditions' => $base, 'recursive' => -1]);
+        $events = $count === 0 ? [] : $this->Event->find('all', [
+            'conditions' => $conditions,
+            'fields' => ['Event.uuid', 'Event.info', 'Event.date', 'Event.timestamp', 'Event.publish_timestamp',
+                'Event.distribution', 'Event.threat_level_id', 'Event.analysis'],
+            'contain' => ['Orgc' => ['fields' => ['Orgc.name', 'Orgc.uuid']], 'EventTag' => ['Tag' => ['fields' => ['Tag.name', 'Tag.colour', 'Tag.is_galaxy']]]],
+            'order' => ['Event.timestamp' => 'DESC'],
+            'limit' => 5,
+        ]);
+        return $this->RestResponse->viewData([
+            'request' => null,
+            'count' => $count,
+            'total' => $total,
+            'sample' => array_map([PullRules::class, 'previewRow'], $events),
+            'deferred' => false,
+            'remote' => ['version' => null, 'local' => true],
+        ], 'json');
     }
 
     private function __pullRulesServer($id)

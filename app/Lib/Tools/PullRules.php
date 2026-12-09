@@ -68,6 +68,35 @@ class PullRules
     }
 
     /**
+     * What push rules can say: this instance checks them against its own
+     * events, on the event's tags (by id) and its creator organisation.
+     *
+     * @return array
+     */
+    public static function pushCatalogue()
+    {
+        $any = ['exclude' => true, 'multi' => true, 'since' => '2.4.0', 'supported' => true];
+        return [
+            'groups' => [
+                ['id' => 'who', 'label' => __('Creator'), 'icon' => 'misp-icon misp-icon-organisation misp-simple'],
+                ['id' => 'content', 'label' => __('Content'), 'icon' => 'fas fa-tag'],
+            ],
+            'filters' => [
+                ['id' => 'orgs', 'param' => 'org', 'store' => 'orgs', 'group' => 'who', 'kind' => 'list', 'source' => 'org',
+                    'label' => __('Creator organisation'),
+                    'help' => __('The organisation that created the event.')] + $any,
+                ['id' => 'tags', 'param' => 'tag', 'store' => 'tags', 'group' => 'content', 'kind' => 'list', 'source' => 'tag',
+                    'label' => __('Tag'),
+                    'help' => __('Tags on the event. A blocked tag also holds back the attributes and reports carrying it.')] + $any,
+            ],
+            'reserved' => [],
+            'timePresets' => [],
+            'readable' => ['org', 'tag'],
+            'everyReadable' => ['org', 'tag'],
+        ];
+    }
+
+    /**
      * Why a url_params text cannot be saved, or null when it can.
      *
      * @param mixed $urlParams the text as stored in pull_rules.url_params
