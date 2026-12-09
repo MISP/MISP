@@ -5995,7 +5995,6 @@ class AuthKeyAddCanonicalUserId(unittest.TestCase):
         self.assertEqual(float(self.upper), float('%.14g' % value))
         before = self._keys_of(self.upper)
         added = self._add(value)
-        print('float user_id %r -> %s %s' % (value, self.last.status_code, self.last.text[:200]))
         self.assertIsNone(added, 'a float user id was accepted')
         self.assertGreaterEqual(self.last.status_code, 400)
         self.assertEqual(before, self._keys_of(self.upper), 'the next user received a key')
@@ -6326,8 +6325,7 @@ class LoginChangeExternalAuth(unittest.TestCase):
             api, path = self.clients['org_admin'], 'admin/users/edit/%s' % self.plain.id
         else:
             api, path = self.admin, 'admin/users/edit/%s' % self.plain.id
-        response = api._prepare_request('POST', path, data={'email': target})
-        print('%s -> %s %s' % (editor, response.status_code, response.text[:120]))
+        api._prepare_request('POST', path, data={'email': target})
         return target, self._email()
 
     def _run(self, editor, external):
