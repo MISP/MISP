@@ -143,7 +143,7 @@ class TagChipHelper extends AppHelper
         $out = '';
         foreach ($groups as $group) {
             $first = $group['rows'][0];
-            $style = sprintf('--hg-h:%d;--hg-s:62%%', $first['hue'] ?? TagChipTool::hue($group['namespace']));
+            $style = $this->groupHue($group)[0];
             if (!empty($options['ownColour']) && !isset($first['hue'])) {
                 $group['ownColour'] = true;
                 $colours = array_unique(array_map(function ($row) {
@@ -221,8 +221,7 @@ class TagChipHelper extends AppHelper
      * A single tag, never grouped.
      *
      * @param array $tag
-     * @param array $options as collection(), plus ownColour: the edge takes
-     *                       the tag's declared colour, whatever its namespace
+     * @param array $options as collection()
      * @return string
      */
     public function chip(array $tag, array $options = [])
@@ -288,37 +287,78 @@ class TagChipHelper extends AppHelper
     }
 
     /**
-     * Hue and saturation for a tag, as CSS custom property values, and the
-     * declared colour when the tag's taxonomy keeps it or $own asks for it.
+     * Hue and saturation for a tag, as CSS custom property values, its
+     * stored colour, and whether its taxonomy wears that colour as a tint
+     * (TLP, PAP...) rather than on the chip's edge only.
      *
      * @param array $parsed
      * @param string $colour
-     * @param bool $own the tag's declared colour, whatever its namespace
-     * @return array{0: int, 1: string, 2: ?string, 3: bool} 3: drawn as
-     *         the chip's edge only, its taxonomy not keeping the colour
+     * @return array{0: int, 1: string, 2: ?string, 3: bool}
      */
-    private function hueOf(array $parsed, $colour, $own = false)
+    private function hueOf(array $parsed, $colour)
     {
-        $valid = (bool)preg_match('/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/', (string)$colour);
         $semantic = $parsed['namespace'] !== null
             && in_array(mb_strtolower($parsed['namespace']), $this->semanticNamespaces(), true);
-        if ($semantic || ($own && $valid)) {
-            if (!$valid) {
-                return [0, '0%', null, false];
-            }
+        if ($this->isHex($colour)) {
             // A grey (tlp:clear is #ffffff) keeps its colour but has no hue
             $declared = TagChipTool::hueSat($colour);
             return [
                 $declared['h'],
                 $declared['s'] < 15 ? '0%' : '62%',
                 strtolower($colour),
-                !$semantic,
+                $semantic,
             ];
         }
-        if ($parsed['namespace'] === null) {
+        if ($parsed['namespace'] === null || $semantic) {
             return [0, '0%', null, false];
         }
         return [TagChipTool::hue($parsed['namespace']), '62%', null, false];
+    }
+
+    /**
+     * A block's hue: its tags' stored colour when they share one hue, else
+     * the namespace's. Varied when its colours tell the tags apart (a
+     * semantic palette, or tags recoloured by hand): each member then keeps
+     * its own edge.
+     *
+     * @param array $group
+     * @return array{0: string, 1: bool} style, varied
+     */
+    private function groupHue(array $group)
+    {
+        $first = $group['rows'][0];
+        if (isset($first['hue'])) {
+            return [sprintf('--hg-h:%d;--hg-s:62%%', $first['hue']), false];
+        }
+        $namespace = (string)$group['namespace'];
+        $varied = in_array(mb_strtolower($namespace), $this->semanticNamespaces(), true);
+        $base = null;
+        $coloured = false;
+        foreach ($group['rows'] as $row) {
+            $colour = $row['tag']['Tag']['colour'] ?? null;
+            if (!$this->isHex($colour)) {
+                continue;
+            }
+            $coloured = true;
+            $c = TagChipTool::hueSat($colour);
+            if ($c['s'] < 15) {
+                continue;
+            }
+            if ($base === null) {
+                $base = $c['h'];
+                continue;
+            }
+            $d = abs($c['h'] - $base) % 360;
+            if (min($d, 360 - $d) > 25) {
+                $varied = true;
+                break;
+            }
+        }
+        if ($base === null && $coloured) {
+            return ['--hg-h:0;--hg-s:0%', $varied];
+        }
+        $hue = $base ?? TagChipTool::hue($namespace);
+        return [sprintf('--hg-h:%d;--hg-s:62%%', $hue), $varied];
     }
 
     /**
@@ -413,9 +453,8 @@ class TagChipHelper extends AppHelper
             if (!isset($tag['Tag']['name']) || trim($tag['Tag']['name']) === '') {
                 continue;
             }
-            if (empty($tag['Tag']['colour'])) {
-                $tag['Tag']['colour'] = '#0088cc';
-            }
+            // No colour (an entry not created yet): the namespace's hue
+            $tag['Tag']['colour'] = $tag['Tag']['colour'] ?? null;
             $rows[] = [
                 'tag' => $tag,
                 'parsed' => TagChipTool::parse($tag['Tag']['name']),
@@ -462,13 +501,9 @@ class TagChipHelper extends AppHelper
         $nv = $hasNv ? $nv + 0 : null;
         $over = $hasNv && ($nv > 100 || $nv < 0);
 
-        list($hue, $sat, $declared, $own) = isset($row['hue'])
+        list($hue, $sat, $declared, $tinted) = isset($row['hue'])
             ? [$row['hue'], '62%', null, false]
-            : $this->hueOf(
-                $p,
-                $tag['Tag']['colour'],
-                $mode === 'flow' && !empty($options['ownColour'])
-            );
+            : $this->hueOf($p, $tag['Tag']['colour'] ?? null);
 
         $classes = ['hg-chip'];
         if ($isLocal) {
@@ -487,7 +522,7 @@ class TagChipHelper extends AppHelper
             $classes[] = 'has-meter';
         }
         if ($declared !== null) {
-            $classes[] = $own ? 'is-own' : 'has-colour';
+            $classes[] = $tinted ? 'has-colour' : 'is-own';
             if ($sat === '0%') {
                 $classes[] = 'is-neutral';
             }
@@ -630,9 +665,10 @@ class TagChipHelper extends AppHelper
         }
         $first = $group['rows'][0];
         $galaxy = $group['galaxy'];
-        // A hand-picked palette keeps a bar on every member, because those
-        // bars differ; a derived one puts its single hue on the block.
-        if ($galaxy === null && in_array(mb_strtolower($group['namespace']), $this->semanticNamespaces(), true)) {
+        // Colours that differ keep a bar on every member; colours sharing
+        // one hue put it on the block.
+        list($style, $varied) = $this->groupHue($group);
+        if ($varied) {
             $classes[] = 'is-varied';
         }
 
@@ -661,10 +697,10 @@ class TagChipHelper extends AppHelper
         }
 
         return sprintf(
-            '<span class="%s" style="--hg-h:%d;--hg-s:62%%%s" title="%s"%s>'
+            '<span class="%s" style="%s%s" title="%s"%s>'
                 . '<span class="hg-head">%s</span><span class="hg-members">%s</span></span>',
             implode(' ', $classes),
-            $first['hue'] ?? TagChipTool::hue($group['namespace']),
+            $style,
             empty($options['track']) ? '' : sprintf(';--hg-colw:%dpx', $options['track']),
             h($group['namespace']),
             $galaxy === null
@@ -702,9 +738,7 @@ class TagChipHelper extends AppHelper
         $count = count($rows);
         $galaxy = $group['galaxy'];
         $first = $rows[0];
-        $varied = $galaxy === null
-            && in_array(mb_strtolower($group['namespace']), $this->semanticNamespaces(), true);
-        $style = sprintf('--hg-h:%d;--hg-s:62%%', $first['hue'] ?? TagChipTool::hue($group['namespace']));
+        $style = $this->groupHue($group)[0];
         $icon = $this->icon($first);
         $label = $galaxy === null ? __('%s tags', $count) : __('%s clusters', $count);
 
@@ -712,8 +746,10 @@ class TagChipHelper extends AppHelper
         foreach (array_chunk(array_slice($rows, 0, 160), 40) as $chunk) {
             $marks .= '<span class="hg-mrow">';
             foreach ($chunk as $row) {
-                $declared = $varied ? $this->hueOf($row['parsed'], $row['tag']['Tag']['colour'])[2] : null;
-                $marks .= $declared === null ? '<i></i>' : sprintf('<i style="--hg-c:%s"></i>', $declared);
+                $colour = $row['tag']['Tag']['colour'] ?? null;
+                $marks .= $this->isHex($colour)
+                    ? sprintf('<i style="--hg-c:%s"></i>', strtolower($colour))
+                    : '<i></i>';
             }
             $marks .= '</span>';
         }

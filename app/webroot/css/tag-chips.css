@@ -4,7 +4,7 @@
  * Chips carry their own surface and neutrals rather than the theme's, so
  * they read the same on every theme; only the mode switches them. A taxonomy
  * whose declared colours are kept (--hg-c) outlines the chip in that colour
- * over a tint of it.
+ * over a tint of it; any other tag wears its stored colour on its edge.
  *
  * The hue is held as plain inheritable values (--hg-h, --hg-s) and the hsl()
  * is composed at each use site. Composing it into a custom property on an
@@ -93,7 +93,7 @@
 .hinge-tags .hg-chip.is-neutral {
     --hg-edge: color-mix(in srgb, var(--hg-c) 35%, var(--hg-muted));
 }
-/* A tag drawn in its own colour (ownColour): the edge only, no tint */
+/* Any other tag wears its stored colour on the edge only, no tint */
 .hinge-tags .hg-chip.is-own,
 .hinge-tags a.hg-chip.is-own:hover,
 .hinge-tags a.hg-chip.is-own:focus-visible {
@@ -102,6 +102,11 @@
 .hinge-tags a.hg-chip.is-own:hover,
 .hinge-tags a.hg-chip.is-own:focus-visible {
     border-color: var(--hg-edge, var(--hg-c));
+}
+/* A dark stored colour would sink into the dark surface */
+[data-misp-mode="dark"] .hinge-tags .hg-chip.is-own:not(.is-neutral),
+[data-theme="midnight"] .hinge-tags .hg-chip.is-own:not(.is-neutral) {
+    --hg-edge: color-mix(in srgb, var(--hg-c) 70%, #fff);
 }
 .hinge-tags .hg-chip.has-colour .hg-path {
     color: color-mix(in srgb, var(--hg-muted) 70%, var(--hg-text));
@@ -132,7 +137,8 @@
     border-width: 1px 1px 1px 4px;
     background: hsl(var(--hg-h, 210) var(--hg-s, 62%) var(--hg-l-mark) / .35);
 }
-.hinge-tags .hg-chip.is-swatch.has-colour {
+.hinge-tags .hg-chip.is-swatch.has-colour,
+.hinge-tags .hg-chip.is-swatch.is-own {
     background: var(--hg-c);
 }
 .hinge-tags .hg-chip.is-local {
@@ -376,6 +382,9 @@
 .hinge-tags .hg-group.is-varied .hg-chip {
     border-left: 4px solid hsl(var(--hg-h, 210) var(--hg-s, 62%) var(--hg-l-mark));
     border-radius: 4px 5px 5px 4px;
+}
+.hinge-tags .hg-group.is-varied .hg-chip.is-own {
+    border-left-color: var(--hg-edge, var(--hg-c));
 }
 .hinge-tags .hg-unit {
     display: inline-flex;

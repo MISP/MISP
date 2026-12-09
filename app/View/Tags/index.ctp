@@ -41,7 +41,6 @@ $fields = [
         'sort' => 'Tag.name',
         'data_path' => 'Tag',
         'element' => 'tag_name',
-        'ownColour' => true,
         'card_section' => 'title',
         'display_in' => ['table', 'card']
     ],

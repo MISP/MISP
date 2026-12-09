@@ -9,7 +9,6 @@
  * - $searchUrl (string) optional link prefix, no link by default
  * - $href (string) optional full link, overrides $searchUrl
  * - $inline (bool) optional, path and value on one row
- * - $ownColour (bool) optional, the edge in the tag's declared colour
  */
 $showFavourite = $showFavourite ?? false;
 $chip = $this->TagChip->chip([
@@ -23,7 +22,6 @@ $chip = $this->TagChip->chip([
     },
     'class' => $hiddenClass ?? '',
     'inline' => !empty($inline),
-    'ownColour' => !empty($ownColour),
 ]);
 if ($showFavourite && !empty($tag['id'])): ?>
 <span class="d-inline-flex align-items-center <?= h($hiddenClass ?? '') ?>">

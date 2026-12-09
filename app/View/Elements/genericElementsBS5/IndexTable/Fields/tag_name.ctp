@@ -24,7 +24,6 @@ echo $this->element('genericElementsBS5/Badges/tag', [
         'hiddenClass' => null,
         'showFavourite' => $showFavourite,
         'href' => $viewUrl ?? null,
-        'ownColour' => !empty($field['ownColour']),
     ]);
 
 $taxonomy = Hash::extract($row, $field['data_path'] . '.Taxonomy');
