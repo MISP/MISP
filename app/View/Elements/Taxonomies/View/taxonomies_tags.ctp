@@ -137,6 +137,14 @@ $actions = [
 // The card view draws its own card (Taxonomies/tag_card).
 $fields = array_values(array_filter([
     [
+        'element' => 'taxonomy_tag_state',
+        'header_html' => '<span class="te-hicon"><i class="fas fa-tag"></i></span>',
+        'header_title' => __('On this instance'),
+        'class' => 'ttk-c-state',
+        'header_class' => 'ttk-c-state',
+        'display_in' => ['table'],
+    ],
+    [
         'name' => __('ID'),
         'data_path' => 'enabled_tag_id',
         'element' => 'id',
@@ -144,14 +152,6 @@ $fields = array_values(array_filter([
         'header_title' => __('The id of the tags that can be attached'),
         'class' => 'ttk-c-id',
         'header_class' => 'ttk-c-id',
-        'display_in' => ['table'],
-    ],
-    [
-        'element' => 'taxonomy_tag_state',
-        'header_html' => '<span class="te-hicon"><i class="fas fa-tag"></i></span>',
-        'header_title' => __('On this instance'),
-        'class' => 'ttk-c-state',
-        'header_class' => 'ttk-c-state',
         'display_in' => ['table'],
     ],
     [
