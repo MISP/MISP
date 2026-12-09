@@ -674,6 +674,7 @@ class ACLComponent extends Component
         ),
         'noticelists' => array(
             'delete' => array(),
+            'deleteSelection' => array(),
             'enableNoticelist' => array(),
             'massEnable' => array('perm_site_admin'),
             'massDisable' => array('perm_site_admin'),

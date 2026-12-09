@@ -26,8 +26,8 @@ if ($this->Acl->canAccess('noticelists', $enabled ? 'massDisable' : 'massEnable'
 
 if ($isSiteAdmin) {
     $actions[] = [
-        'url' => "$baseurl/noticelists/delete/$noticelistId",
-        'onclick' => "event.preventDefault(); openModal('$baseurl/noticelists/delete/$noticelistId', 'md');",
+        'url' => "$baseurl/noticelists/deleteSelection/$noticelistId",
+        'onclick' => "event.preventDefault(); openModal('$baseurl/noticelists/deleteSelection/$noticelistId', 'md');",
         'icon' => 'fas fa-trash',
         'label' => __('Delete Noticelist'),
         'danger' => true,
