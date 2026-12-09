@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 from pymisp import PyMISP, MISPEvent, MISPGalaxyCluster
 
@@ -6,6 +7,18 @@ from pymisp import PyMISP, MISPEvent, MISPGalaxyCluster
 def check_response(response):
     if isinstance(response, dict) and "errors" in response:
         raise Exception(response["errors"])
+
+
+def wait_for_job(queued, timeout=60):
+    """Status of the job a queued pull or push reply names, once it has ended or timed out."""
+    job_id = queued["message"].rsplit("Job ID: ", 1)[1]
+    deadline = time.time() + timeout
+    while True:
+        jobs = pymisp._check_response(pymisp._prepare_request('GET', f'jobs/getGenerateCorrelationProgress/{job_id}'))
+        status = jobs[job_id]["job_status"]
+        if status in ("Completed", "Failed") or time.time() > deadline:
+            return status
+        time.sleep(0.5)
 
 
 # Load access information for env variables
@@ -145,7 +158,8 @@ assert "Pull completed. 0 events pulled, 0 events could not be pulled, 0 proposa
 # Test pull background. Raw POST rather than pymisp.server_pull(): the CI venv
 # installs the PyMISP release pinned in requirements.txt, and no release yet
 # sends POST to the (now POST-only) pull, push and cache actions.
-check_response(pymisp._check_response(pymisp._prepare_request('POST', f'servers/pull/{remote_server["id"]}')))
+pull_queued = pymisp._check_response(pymisp._prepare_request('POST', f'servers/pull/{remote_server["id"]}'))
+check_response(pull_queued)
 
 # Test push
 url = f'servers/push/{remote_server["id"]}/full/disable_background_processing:1'
@@ -154,7 +168,8 @@ check_response(push_response)
 assert "Push complete. 0 events pushed, 0 events could not be pushed." == push_response["message"], push_response["message"]
 
 # Test push background, raw POST for the same reason as the pull above.
-check_response(pymisp._check_response(pymisp._prepare_request('POST', f'servers/push/{remote_server["id"]}')))
+push_queued = pymisp._check_response(pymisp._prepare_request('POST', f'servers/push/{remote_server["id"]}'))
+check_response(push_queued)
 
 # Test caching
 url = f'servers/cache/{remote_server["id"]}/disable_background_processing:1'
@@ -167,6 +182,9 @@ url = f'servers/queryAvailableSyncFilteringRules/{remote_server["id"]}'
 rules_response = pymisp._check_response(pymisp._prepare_request('GET', url))
 check_response(rules_response)
 
+# The queued jobs work on the server and event deleted below
+jobs_status = (wait_for_job(pull_queued), wait_for_job(push_queued))
+
 # Delete server, graphs and test event
 check_response(pymisp.delete_server(remote_server))
 for graph_id in (graph["id"], pushed_graph["id"], batch_graph["id"]):
@@ -175,3 +193,5 @@ for graph_id in (graph["id"], pushed_graph["id"], batch_graph["id"]):
 check_response(pymisp.delete_event(event))
 check_response(pymisp.delete_event_blocklist(event))
 check_response(pymisp.delete_galaxy_cluster(galaxy_cluster))
+
+assert jobs_status == ("Completed", "Completed"), jobs_status
