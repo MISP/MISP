@@ -664,6 +664,278 @@ class Taxonomy extends AppModel
     }
 
     /**
+     * The taxonomy's predicates in their declared order.
+     *
+     * @param int $taxonomyId
+     * @return array value => ['value', 'label', 'description', 'colour', 'exclusive', 'score']
+     */
+    public function predicateList($taxonomyId)
+    {
+        $rows = $this->TaxonomyPredicate->find('all', [
+            'recursive' => -1,
+            'fields' => ['value', 'expanded', 'description', 'colour', 'exclusive', 'numerical_value'],
+            'conditions' => ['taxonomy_id' => $taxonomyId],
+            'order' => ['id' => 'ASC'],
+            'callbacks' => false,
+        ]);
+        $predicates = [];
+        foreach ($rows as $row) {
+            $p = $row['TaxonomyPredicate'];
+            $predicates[(string)$p['value']] = [
+                'value' => (string)$p['value'],
+                'label' => trim((string)$p['expanded']) ?: (string)$p['value'],
+                'description' => trim((string)$p['description']),
+                'colour' => $p['colour'] ?: null,
+                'exclusive' => !empty($p['exclusive']),
+                'score' => is_numeric($p['numerical_value']) ? $p['numerical_value'] + 0 : null,
+            ];
+        }
+        return $predicates;
+    }
+
+    /**
+     * The parts of each entry of getTaxonomy(): its predicate and, for a
+     * two-level tag, its value, both as people read them, and whether its
+     * tag exists on this instance.
+     *
+     * @param array $taxonomy getTaxonomy(), entries resolved
+     * @param array $predicates predicateList()
+     * @return array the entries, each with predicate, value (null for a
+     *               one-level tag), predicate_label, value_label, exclusive
+     *               and state (created, hidden or missing)
+     */
+    public function describeEntries(array $taxonomy, array $predicates)
+    {
+        $offset = strlen($taxonomy['Taxonomy']['namespace']) + 1;
+        $entries = $taxonomy['entries'];
+        foreach ($entries as $k => $entry) {
+            $rest = substr($entry['tag'], $offset);
+            $at = strpos($rest, '="');
+            $predicate = $at === false ? $rest : substr($rest, 0, $at);
+            $value = $at === false ? null : substr($rest, $at + 2, -1);
+            $predicateLabel = $predicates[$predicate]['label'] ?? $predicate;
+            $valueLabel = $value;
+            if ($value !== null && strpos((string)$entry['expanded'], $predicateLabel . ': ') === 0) {
+                $valueLabel = substr($entry['expanded'], strlen($predicateLabel) + 2) ?: $value;
+            }
+            $state = 'missing';
+            if (!empty($entry['existing_tag'])) {
+                $state = empty($entry['existing_tag']['Tag']['hide_tag']) ? 'created' : 'hidden';
+            }
+            $entries[$k] += [
+                'predicate' => $predicate,
+                'value' => $value,
+                'predicate_label' => $predicateLabel,
+                'value_label' => $valueLabel,
+                'exclusive' => !empty($taxonomy['Taxonomy']['exclusive']) || !empty($predicates[$predicate]['exclusive']),
+                'state' => $state,
+            ];
+        }
+        return $entries;
+    }
+
+    /**
+     * @param string $namespace
+     * @return int|null the version the taxonomy library ships, null when it
+     *                  does not ship this namespace
+     */
+    public function shippedVersion($namespace)
+    {
+        $path = APP . 'files' . DS . 'taxonomies' . DS . basename((string)$namespace) . DS . 'machinetag.json';
+        if (!is_readable($path)) {
+            return null;
+        }
+        try {
+            $vocab = FileAccessTool::readJsonFromFile($path);
+        } catch (Exception $e) {
+            return null;
+        }
+        return ($vocab['namespace'] ?? null) === $namespace ? (int)($vocab['version'] ?? 1) : null;
+    }
+
+    /**
+     * The colours the taxonomies declare, in order, for those whose colours
+     * tell their values apart (semanticPaletteNamespaces()): the band of
+     * their tile (Elements/Taxonomies/tile).
+     *
+     * @param array $ids
+     * @param int $limit colours kept per taxonomy
+     * @return array taxonomy id => string[], only for the taxonomies that have one
+     */
+    public function declaredPalettes(array $ids, $limit = 6)
+    {
+        if (empty($ids)) {
+            return [];
+        }
+        $semantic = $this->semanticPaletteNamespaces();
+        $ids = array_keys(array_filter($this->find('list', [
+            'fields' => ['Taxonomy.id', 'Taxonomy.namespace'],
+            'conditions' => ['Taxonomy.id' => $ids],
+        ]), function ($namespace) use ($semantic) {
+            return in_array(mb_strtolower($namespace), $semantic, true);
+        }));
+        if (empty($ids)) {
+            return [];
+        }
+        $predicates = $this->TaxonomyPredicate->find('all', [
+            'recursive' => -1,
+            'fields' => ['id', 'taxonomy_id', 'colour'],
+            'conditions' => ['taxonomy_id' => $ids],
+            'order' => ['id' => 'ASC'],
+            'callbacks' => false,
+        ]);
+        $entryColours = [];
+        foreach ($this->TaxonomyPredicate->TaxonomyEntry->find('all', [
+            'recursive' => -1,
+            'fields' => ['taxonomy_predicate_id', 'colour'],
+            'conditions' => [
+                'taxonomy_predicate_id' => array_column(array_column($predicates, 'TaxonomyPredicate'), 'id'),
+                'colour !=' => '',
+            ],
+            'order' => ['id' => 'ASC'],
+            'callbacks' => false,
+        ]) as $entry) {
+            $entryColours[$entry['TaxonomyEntry']['taxonomy_predicate_id']][] = $entry['TaxonomyEntry']['colour'];
+        }
+        $palettes = [];
+        foreach ($predicates as $predicate) {
+            $predicate = $predicate['TaxonomyPredicate'];
+            foreach (array_merge([$predicate['colour']], $entryColours[$predicate['id']] ?? []) as $colour) {
+                $colour = strtolower((string)$colour);
+                $palette = $palettes[$predicate['taxonomy_id']] ?? [];
+                if (preg_match('/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/', $colour) && count($palette) < $limit && !in_array($colour, $palette, true)) {
+                    $palettes[$predicate['taxonomy_id']][] = $colour;
+                }
+            }
+        }
+        return array_filter($palettes, function ($palette) {
+            return count($palette) > 1;
+        });
+    }
+
+    /**
+     * What a card of the taxonomies index shows of a taxonomy: its predicates
+     * with their value counts, its first tags and whether they exist here,
+     * the range of its scores, its exclusive predicates, the version the
+     * library ships and its declared colours.
+     *
+     * @param array $ids
+     * @param int $sampleSize tags kept per taxonomy
+     * @return array taxonomy id => facts
+     */
+    public function indexCardFacts(array $ids, $sampleSize = 12)
+    {
+        if (empty($ids)) {
+            return [];
+        }
+        $taxonomies = $this->find('all', [
+            'recursive' => -1,
+            'fields' => ['Taxonomy.id', 'Taxonomy.namespace', 'Taxonomy.exclusive'],
+            'conditions' => ['Taxonomy.id' => $ids],
+            'callbacks' => false,
+        ]);
+        $predicates = $this->TaxonomyPredicate->find('all', [
+            'recursive' => -1,
+            'fields' => ['id', 'taxonomy_id', 'value', 'expanded', 'colour', 'exclusive', 'numerical_value'],
+            'conditions' => ['taxonomy_id' => $ids],
+            'order' => ['id' => 'ASC'],
+            'callbacks' => false,
+        ]);
+        $entries = [];
+        if (!empty($predicates)) {
+            $rows = $this->TaxonomyPredicate->TaxonomyEntry->find('all', [
+                'recursive' => -1,
+                'fields' => ['taxonomy_predicate_id', 'value', 'expanded', 'colour', 'numerical_value'],
+                'conditions' => ['taxonomy_predicate_id' => array_column(array_column($predicates, 'TaxonomyPredicate'), 'id')],
+                'order' => ['id' => 'ASC'],
+                'callbacks' => false,
+            ]);
+            foreach ($rows as $row) {
+                $entries[$row['TaxonomyEntry']['taxonomy_predicate_id']][] = $row['TaxonomyEntry'];
+            }
+        }
+        $byTaxonomy = [];
+        foreach ($predicates as $predicate) {
+            $byTaxonomy[$predicate['TaxonomyPredicate']['taxonomy_id']][] = $predicate['TaxonomyPredicate'];
+        }
+
+        // Every tag of these namespaces, hidden ones included
+        $Tag = ClassRegistry::init('Tag');
+        $byPrefix = [];
+        foreach ($taxonomies as $taxonomy) {
+            $prefix = mb_strtolower($taxonomy['Taxonomy']['namespace']) . ':';
+            $byPrefix[] = $Tag->nameCondition(addcslashes($prefix, '\\%_') . '%', 'LIKE');
+        }
+        $existing = [];
+        foreach ($Tag->find('all', [
+            'recursive' => -1,
+            'fields' => ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.hide_tag'],
+            'conditions' => ['OR' => $byPrefix],
+            'callbacks' => false,
+        ]) as $tag) {
+            $existing[mb_strtolower($tag['Tag']['name'])] = $tag['Tag'];
+        }
+
+        $palettes = $this->declaredPalettes($ids);
+        $facts = [];
+        foreach ($taxonomies as $taxonomy) {
+            $t = $taxonomy['Taxonomy'];
+            $namespace = $t['namespace'];
+            $summary = [];
+            $sample = [];
+            $scores = [];
+            $exclusive = 0;
+            $twoLevel = false;
+            foreach ($byTaxonomy[$t['id']] ?? [] as $predicate) {
+                $values = $entries[$predicate['id']] ?? [];
+                $twoLevel = $twoLevel || !empty($values);
+                $exclusive += empty($predicate['exclusive']) ? 0 : 1;
+                $summary[] = [
+                    'value' => $predicate['value'],
+                    'label' => trim((string)$predicate['expanded']) ?: $predicate['value'],
+                    'count' => count($values),
+                    'exclusive' => !empty($predicate['exclusive']),
+                ];
+                $tags = [];
+                if (empty($values)) {
+                    $tags[] = [$namespace . ':' . $predicate['value'], $predicate, null];
+                } else {
+                    foreach ($values as $value) {
+                        $tags[] = [$namespace . ':' . $predicate['value'] . '="' . $value['value'] . '"', $value, $predicate['value']];
+                    }
+                }
+                foreach ($tags as [$name, $source, $under]) {
+                    if (isset($source['numerical_value']) && is_numeric($source['numerical_value'])) {
+                        $scores[] = $source['numerical_value'] + 0;
+                    }
+                    if (count($sample) >= $sampleSize) {
+                        continue;
+                    }
+                    $tag = $existing[mb_strtolower($name)] ?? null;
+                    $sample[] = [
+                        'name' => $name,
+                        'id' => $tag['id'] ?? null,
+                        'value' => $source['value'],
+                        'expanded' => trim((string)$source['expanded']),
+                        'predicate' => $under,
+                        'colour' => $tag['colour'] ?? ($source['colour'] ?: ($predicate['colour'] ?: null)),
+                        'state' => $tag === null ? 'missing' : (empty($tag['hide_tag']) ? 'created' : 'hidden'),
+                    ];
+                }
+            }
+            $facts[(int)$t['id']] = [
+                'predicates' => $twoLevel ? $summary : [],
+                'sample' => $sample,
+                'scores' => $scores ? [min($scores), max($scores)] : null,
+                'exclusive' => !empty($t['exclusive']) ? 'taxonomy' : $exclusive,
+                'shipped' => $this->shippedVersion($namespace),
+                'palette' => $palettes[(int)$t['id']] ?? [],
+            ];
+        }
+        return $facts;
+    }
+
+    /**
      * What the Filters panel of the taxonomies index (TaxonomyIndexFilters)
      * reads off each taxonomy the conditions keep.
      *

@@ -84,6 +84,7 @@ $panelLists = array_values(array_filter([
     ]),
 ]));
 
+// The card view draws its own card (Taxonomies/index_card).
 $fields = [
     [
         'element' => 'checkbox',
@@ -99,53 +100,46 @@ $fields = [
         'data_path' => 'Taxonomy.id',
         'element' => 'id',
         'url' => $baseurl . '/taxonomies/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Namespace'),
         'sort' => 'Taxonomy.namespace',
         'data_path' => 'Taxonomy.namespace, Taxonomy.description',
-        'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'taxonomy_name',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
         'data_path' => 'Taxonomy.version',
         'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'Taxonomy.enabled',
         'data_path' => 'Taxonomy.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Required'),
         'sort' => 'Taxonomy.required',
         'data_path' => 'Taxonomy.required',
         'element' => 'required',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Highlighted'),
         'sort' => 'Taxonomy.highlighted',
         'data_path' => 'Taxonomy.highlighted',
         'element' => 'highlighted',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Active Tags'),
         'element' => 'taxonomy_active_tags',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -207,11 +201,18 @@ $fields = [
     ],
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'taxonomies-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+echo '<div class="dk-index txk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'cards_per_row' => 1,
+            'card_element' => 'Taxonomies/index_card',
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -240,3 +241,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/taxonomies'
 ]);
+echo '</div>';

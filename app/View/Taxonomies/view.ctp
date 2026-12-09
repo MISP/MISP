@@ -1,7 +1,21 @@
 <?php
     $railCards = $railCards ?? [];
     $this->set('headerTitle', $taxonomy['namespace'] ?? '');
+    $this->set('headerTitleHtml', sprintf(
+        '%s<span class="min-w-0">%s</span>',
+        $this->element('Taxonomies/tile', [
+            'namespace' => $taxonomy['namespace'] ?? '',
+            'palette' => $palette ?? [],
+            'size' => '1.4em',
+            'class' => 'align-self-center me-3',
+        ]),
+        h($taxonomy['namespace'] ?? '')
+    ));
     $this->set('headerIdentity', $taxonomy);
+
+    echo $this->element('genericElements/assetLoader', [
+        'css' => ['taxonomy-view'],
+    ]);
 
     echo $this->element('genericElementsBS5/Layout/view_layout',
     [
@@ -13,14 +27,14 @@
                 'icon' => 'fas fa-info-circle',
 
                 // Content
-                'left' => [
-                    'Taxonomies/View/taxonomies_general',
-                    'Taxonomies/View/taxonomies_tags_card',
-                ],
+                'left' => array_merge(
+                    ['Taxonomies/View/taxonomies_general'],
+                    $this->RailCard->rail($railCards, ['taxonomy-vocabulary'], 'general')
+                ),
                 'right' => array_merge([
                     'Taxonomies/View/taxonomies_actions',
                 ], $this->RailCard->rail($railCards, [
-                    'taxonomy-freshness', 'taxonomy-inventory', 'taxonomy-usage',
+                    'taxonomy-freshness', 'taxonomy-usage',
                 ], 'general')),
             ],
             [
@@ -35,7 +49,6 @@
                         'ajax' => sprintf('%s/taxonomies/taxonomy_tags/%s', $baseurl, h($taxonomy['id']))
                     ]
                 ],
-                'right' => $this->RailCard->rail($railCards, ['taxonomy-inventory'], 'tags'),
             ]
         ]
     ]);

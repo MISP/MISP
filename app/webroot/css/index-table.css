@@ -87,3 +87,12 @@
 }
 .ix-table .row-menu-toggle:focus-visible { outline: 2px solid var(--ix-accent); }
 .ix-table .dropdown-menu { font-size: .82rem; }
+
+/* a row with nothing to offer (row_actions `disabled`): the menu greyed,
+   the reason on hover */
+.row-menu-off { display: inline-flex; border-radius: 5px; cursor: not-allowed; }
+.row-menu-off .row-menu-toggle:disabled { pointer-events: none; border: 0; color: var(--bs-tertiary-color); opacity: .45; }
+.ix-table tr:hover .row-menu-off .row-menu-toggle,
+.ix-table tr:focus-within .row-menu-off .row-menu-toggle,
+.dk-card:hover .dk-menu .row-menu-off .row-menu-toggle { opacity: .45; }
+.row-menu-off:focus-visible { outline: 2px solid var(--ix-accent, var(--bs-primary)); }

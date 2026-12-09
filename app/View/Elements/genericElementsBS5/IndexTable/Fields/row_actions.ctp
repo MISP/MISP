@@ -41,9 +41,53 @@ if ($field['data_path'] === 'Event.id') {
     if (!isset($mayModify)){
         $mayModify = $isSiteAdmin ?? false;
 }   }
+
+$canPublish = $canPublish ?? false;
+$isSiteAdmin = $isSiteAdmin ?? false;
+$me = $me ?? [];
+$visible = array_values(array_filter($actions, function ($action) use ($row, $isSiteAdmin, $mayModify, $canPublish, $me) {
+    if (!isset($action['requirement'])) {
+        return true;
+    }
+    if (is_callable($action['requirement'])) {
+        return (bool)call_user_func($action['requirement'], $row);
+    }
+    $requirement = $action['requirement'];
+    if ($requirement === 'check_edit_rights') {
+        return $isSiteAdmin || $mayModify;
+    } elseif ($requirement === 'check_publish_rights') {
+        return $isSiteAdmin || ($mayModify && $canPublish);
+    } elseif ($requirement === 'check_site_admin') {
+        return (bool)$isSiteAdmin;
+    } elseif ($requirement === 'check_edit_warninglists_rights') {
+        return $row['Warninglist']['default'] == 0 && ($me['Role']['perm_warninglist'] || $me['Role']['perm_site_admin']);
+    }
+    return (bool)$requirement;
+}));
+
+/*
+ * `disabled`: why the row offers nothing (a string, or a closure of the row
+ * giving one or null). A menu left with no action says so the same way.
+ */
+$disabled = $field['disabled'] ?? null;
+if ($disabled instanceof Closure) {
+    $disabled = $disabled($row);
+}
+if (empty($disabled) && !array_filter($visible, function ($action) {
+    return $action['type'] !== 'divider';
+})) {
+    $disabled = __('No action available');
+}
 ?>
 
 <div class="d-inline-flex align-items-center checkbox-actions-wrapper checkbox-index">
+    <?php if (!empty($disabled)): ?>
+    <span class="row-menu-off" tabindex="0" title="<?= h($disabled) ?>" aria-label="<?= h($disabled) ?>">
+        <button class="btn btn-sm p-1 row-menu-toggle" type="button" disabled aria-disabled="true" tabindex="-1">
+            <i class="fa-solid fa-ellipsis-vertical fs-5"></i>
+        </button>
+    </span>
+    <?php else: ?>
     <div class="dropdown">
         <button
             class="btn btn-sm p-1 row-menu-toggle"
@@ -55,30 +99,9 @@ if ($field['data_path'] === 'Event.id') {
 
         <ul class="dropdown-menu dropdown-menu-end">
 
-            <?php foreach ($actions as $action): ?>
+            <?php foreach ($visible as $action): ?>
 
                 <?php
-                $showAction = true;
-                if (isset($action['requirement'])) {
-                    if (is_callable($action['requirement'])) {
-                        $showAction = call_user_func($action['requirement'], $row);
-                    } else if ($action['requirement'] === 'check_edit_rights') {
-                        $showAction = $isSiteAdmin || $mayModify;
-                    } else if ($action['requirement'] === 'check_publish_rights') {
-                        $showAction = $isSiteAdmin || ($mayModify && $canPublish);
-                    } else if ($action['requirement'] === 'check_site_admin') {
-                        $showAction = $isSiteAdmin;
-                    } else if ($action['requirement'] === 'check_edit_warninglists_rights') {
-                        $showAction = $row['Warninglist']['default'] == 0 && ($me['Role']['perm_warninglist'] || $me['Role']['perm_site_admin']);
-                    } else {
-                        $showAction = (bool)$action['requirement'];
-                    }
-                }
-
-                if (!$showAction) {
-                    continue;
-                }
-
                 $url = $action['url'] ?? '';
                 if ($url instanceof Closure) {
                     $url = (string)$url($row);
@@ -213,6 +236,7 @@ if ($field['data_path'] === 'Event.id') {
 
         </ul>
     </div>
+    <?php endif; ?>
 
     <span id="<?= $tempboxId ?>" class="d-none"></span>
 </div>

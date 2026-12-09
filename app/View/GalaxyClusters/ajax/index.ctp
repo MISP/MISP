@@ -240,7 +240,7 @@ $fields = [
         'display_in' => ['card'],
     ],
     [
-        'element' => 'cluster_count',
+        'element' => 'usage_count',
         'count' => 'events',
         'header_html' => '<span class="te-hicon"><i class="misp-icon misp-icon-event misp-simple text-event"></i></span>',
         'header_title' => __('Events carrying the cluster'),
@@ -249,7 +249,7 @@ $fields = [
         'display_in' => ['table'],
     ],
     [
-        'element' => 'cluster_count',
+        'element' => 'usage_count',
         'count' => 'attributes',
         'header_html' => '<span class="te-hicon"><i class="misp-icon misp-icon-attribute misp-simple text-attribute"></i></span>',
         'header_title' => __('Attributes carrying the cluster'),
@@ -258,7 +258,7 @@ $fields = [
         'display_in' => ['table'],
     ],
     [
-        'element' => 'cluster_count',
+        'element' => 'usage_count',
         'count' => 'relations',
         'header_html' => '<span class="te-hicon"><i class="fas fa-diagram-project text-galaxy"></i></span>',
         'header_title' => __('Relations to and from other clusters'),

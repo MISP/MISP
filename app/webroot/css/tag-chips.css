@@ -626,3 +626,24 @@
         display: none;
     }
 }
+
+/*
+ * A taxonomy's tile (Elements/Taxonomies/tile): the hue its tags wear, and
+ * the colours it declares as a band under it. Sized by --tx-size; in em it
+ * follows the text around it (the view's header).
+ */
+.tx-tile {
+    --tx-size: 38px;
+    position: relative; flex: none; overflow: hidden;
+    width: var(--tx-size); height: var(--tx-size); border-radius: calc(var(--tx-size) * .24);
+    display: inline-grid; place-items: center; vertical-align: middle;
+    background: hsl(var(--tx-h) 70% 95%); color: hsl(var(--tx-h) 55% 38%);
+    box-shadow: inset 0 0 0 1px hsl(var(--tx-h) 50% 40% / .18);
+}
+.tx-tile > i { font-size: calc(var(--tx-size) * .42); line-height: 1; }
+.tx-band { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tx-size) * .16); }
+[data-misp-mode="dark"] .tx-tile,
+[data-theme="midnight"] .tx-tile {
+    background: hsl(var(--tx-h) 30% 20%); color: hsl(var(--tx-h) 70% 72%);
+    box-shadow: inset 0 0 0 1px hsl(var(--tx-h) 60% 70% / .2);
+}

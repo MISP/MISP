@@ -1,0 +1,83 @@
+/* Taxonomies index (Overmind), card view (Elements/Taxonomies/index_card):
+   the events index's card (events-index-cards.css) and grid, as tall as
+   what the taxonomy carries. */
+
+.dk-index.txk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }
+
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.txk-card { height: 100%; }
+.txk-card .dk-lead > .misp-icon { color: var(--bs-tag); }
+
+/* kicker: Enabled, then Required and Highlighted when they are */
+.txk-state { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; }
+.txk-state .badge { padding: 1px 6px !important; font-size: .68rem; line-height: 16px; }
+
+/* head: the taxonomy's tile (Taxonomies/tile), its name, the form its tags take */
+.txk-head { display: flex; align-items: center; gap: 10px; margin-top: 7px; min-width: 0; }
+.txk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.txk-card .dk-title { margin: 0; height: auto; }
+.txk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txk-form {
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    font-family: var(--bs-font-monospace); font-size: .7rem; line-height: 16px; color: var(--dk-ink3);
+}
+.txk-form i { flex: none; font-size: .62rem; }
+.txk-form-t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.txk-form-t span { font-style: italic; opacity: .6; }
+.txk-desc {
+    margin: 6px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* source line: the library or an import, the version on the right */
+.txk-src-mark {
+    width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: .72rem;
+    color: var(--bs-tag); background: color-mix(in srgb, var(--bs-tag) 10%, var(--dk-surface));
+    border: 1px solid color-mix(in srgb, var(--bs-tag) 30%, var(--dk-surface));
+}
+.txk-src.is-local .txk-src-mark { color: var(--dk-ink2); background: transparent; border-color: var(--dk-line); }
+.txk-src .org-id-name { color: var(--dk-ink); font-weight: 600; }
+.txk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
+.txk-card .dk-marks > * { position: relative; z-index: 2; }
+.txk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }
+.dk-mk.txk-behind {
+    --c: var(--dk-amber-line); align-items: center; gap: 4px; cursor: default;
+    background: var(--dk-amber-bg); color: var(--dk-amber-ink); font-weight: 600;
+}
+.dk-mk.txk-behind i { font-size: .6rem; }
+
+/* rules: exclusivity and scores */
+.txk-rules > span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.txk-rules > .dk-none i { color: var(--dk-ink3); }
+
+/* rows: its first tags, its predicates */
+.dk-rows.txk-rows { grid-template-columns: 6.1rem minmax(0, 1fr); margin: 8px 0 10px; }
+.txk-rows dd { margin: 0; }
+/* the mask makes a stacking context: the lane, not its chips, has to sit
+   above the card's link */
+.txk-lane {
+    position: relative; z-index: 2;
+    display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.txk-lane .dk-chip { flex: none; max-width: 12rem; }
+.txk-tag i { color: var(--dk-ink3); }
+a.txk-tag { text-decoration: none; color: var(--dk-ink); cursor: pointer; }
+a.txk-tag:hover { border-color: var(--tc, var(--dk-accent)); color: var(--dk-accent); }
+.txk-tag.is-missing { border-style: dashed; border-left-width: 1px; padding-left: 7px; background: transparent; color: var(--dk-ink2); }
+.txk-tag.is-hidden { opacity: .6; }
+.txk-pred { gap: 5px; cursor: default; }
+.txk-pred b { font-size: .66rem; font-weight: 650; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
+.txk-pred.is-excl i { color: var(--dk-ink2); }
+
+/* foot: tags and predicates, then how many of its tags exist here */
+.txk-ic-tag { color: var(--bs-tag); }
+.txk-meter { position: relative; z-index: 2; margin-left: auto; display: inline-flex; align-items: center; }
+.txk-meter .btn { font-size: .68rem; }
+
+/* a disabled taxonomy's tags cannot be attached */
+.txk-card.is-off .tx-tile { filter: saturate(.45); opacity: .75; }
+.txk-card.is-off .dk-title a { color: var(--dk-ink2); }

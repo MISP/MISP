@@ -14,7 +14,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/taxonomies/enable/$taxonomyId",
             'id' => $taxonomyId,
             'icon' => 'fas fa-toggle-on',
-            'entity' => 'tag',
+            'entity' => 'success',
             'label' => __('Enable Taxonomy'),
             'short' => __('Enable'),
             'class' => 'text-success'
@@ -25,7 +25,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/taxonomies/disable/$taxonomyId",
             'id' => $taxonomyId,
             'icon' => 'fas fa-toggle-off',
-            'entity' => 'tag',
+            'entity' => 'warning',
             'label' => __('Disable Taxonomy'),
             'short' => __('Disable'),
             'class' => 'text-warning'
@@ -64,7 +64,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/taxonomies/toggleHighlighted/$taxonomyId",
             'id' => $taxonomyId,
             'icon' => 'fas fa-highlighter',
-            'entity' => 'tag',
+            'entity' => 'galaxy',
             'label' => __('Highlight Taxonomy'),
             'short' => __('Highlight'),
             'class' => 'text-success'
@@ -75,7 +75,7 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/taxonomies/toggleHighlighted/$taxonomyId",
             'id' => $taxonomyId,
             'icon' => 'fas fa-down-long',
-            'entity' => 'tag',
+            'entity' => 'galaxy',
             'label' => __('Remove Highlight from Taxonomy'),
             'short' => __('Unhighlight'),
             'class' => 'text-warning'
@@ -94,7 +94,7 @@ if ($enabled && $notEnabled > 0 && $this->Acl->canAccess('taxonomies', 'addTag')
         'url' => "$baseurl/taxonomies/addTag/$taxonomyId",
         'onclick' => "event.preventDefault(); openModal('$baseurl/taxonomies/addTag/$taxonomyId', 'md');",
         'icon' => 'fas fa-tags',
-        'entity' => 'tag',
+        'entity' => 'success',
         'add' => true,
         'label' => __('Enable all tags'),
         'short' => __('Enable tags'),

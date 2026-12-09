@@ -61,6 +61,9 @@ class TaxonomiesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('taxonomies', $this->viewVars['data']);
+        $this->set('taxonomyFacts', $this->Taxonomy->indexCardFacts(
+            Hash::extract($this->viewVars['data'], '{n}.Taxonomy.id')
+        ));
         $this->set('passedArgsArray', $this->passedArgs);
     }
 
@@ -80,12 +83,13 @@ class TaxonomiesController extends AppController
 
         $railCards = new TaxonomyRailCards();
         $this->set('railCards', RailCard::byId([
-            $railCards->inventory($taxonomy),
+            $railCards->vocabulary($taxonomy),
             $railCards->slot('taxonomy-usage', $taxonomy['Taxonomy']['id']),
             $railCards->freshness($taxonomy, $this->ACL->canUserAccess($this->Auth->user(), 'taxonomies', 'update')),
         ]));
         $this->set('taxonomy', $taxonomy['Taxonomy']);
         $this->set('id', $taxonomy['Taxonomy']['id']);
+        $this->set('palette', $this->Taxonomy->declaredPalettes([$taxonomy['Taxonomy']['id']])[$taxonomy['Taxonomy']['id']] ?? []);
     }
 
     /**
@@ -105,8 +109,8 @@ class TaxonomiesController extends AppController
 
     public function taxonomy_tags($id)
     {
-        $urlparams = '';
         App::uses('CustomPaginationTool', 'Tools');
+        App::uses('TaxonomyTagFilters', 'Tools');
         $filter = isset($this->passedArgs['filter']) ? $this->passedArgs['filter'] : false;
         $taxonomy = $this->Taxonomy->getTaxonomy($id, true, $filter);
         if (empty($taxonomy)) {
@@ -114,10 +118,11 @@ class TaxonomiesController extends AppController
         }
         $this->loadModel('EventTag');
         $this->loadModel('AttributeTag');
+        $user = $this->Auth->user();
 
         $tagIds = array_column(array_column(array_column($taxonomy['entries'], 'existing_tag'), 'Tag'), 'id');
-        $eventCount = $this->EventTag->countForTags($tagIds, $this->Auth->user());
-        $attributeTags = $this->AttributeTag->countForTags($tagIds, $this->Auth->user());
+        $eventCount = $this->EventTag->countForTags($tagIds, $user);
+        $attributeTags = $this->AttributeTag->countForTags($tagIds, $user);
 
         foreach ($taxonomy['entries'] as $key => $value) {
             $count = 0;
@@ -130,27 +135,67 @@ class TaxonomiesController extends AppController
             $taxonomy['entries'][$key]['events'] = $count;
             $taxonomy['entries'][$key]['attributes'] = $count_a;
         }
+
+        $isRest = $this->_isRest();
+        $panelFilters = [];
+        $sort = 'tag';
+        if (!$isRest) {
+            // The page reads each entry's parts; it lists them in the
+            // taxonomy's own order unless asked otherwise
+            $predicates = $this->Taxonomy->predicateList($taxonomy['Taxonomy']['id']);
+            $taxonomy['entries'] = $this->Taxonomy->describeEntries($taxonomy, $predicates);
+            foreach ($taxonomy['entries'] as $key => $entry) {
+                $taxonomy['entries'][$key]['position'] = $key;
+            }
+            $sort = 'position';
+            $this->set('predicates', $predicates);
+            $scored = $twoLevel = false;
+            foreach ($taxonomy['entries'] as $entry) {
+                $scored = $scored || (isset($entry['numerical_value']) && is_numeric($entry['numerical_value']));
+                $twoLevel = $twoLevel || $entry['value'] !== null;
+            }
+            $this->set('scored', $scored);
+            $this->set('twoLevel', $twoLevel);
+
+            // The Filters panel: each facet's values counted beside the other filters
+            $panelFilters = TaxonomyTagFilters::fromParams($this->params['named']);
+            $panel = TaxonomyTagFilters::apply(
+                array_map([TaxonomyTagFilters::class, 'row'], $taxonomy['entries']),
+                $panelFilters
+            );
+            if ($panel['ids'] !== null) {
+                $taxonomy['entries'] = array_values(array_intersect_key($taxonomy['entries'], array_flip($panel['ids'])));
+            }
+            $this->set('panelCounts', $panel['counts']);
+        }
+        $this->set('panelFilters', $panelFilters);
+
         $customPagination = new CustomPaginationTool();
         $params = $customPagination->createPaginationRules($taxonomy['entries'], $this->passedArgs, 'TaxonomyEntry');
         if ($params['sort'] == 'id') {
-            $params['sort'] = 'tag';
+            $params['sort'] = $sort;
         }
-        $params['options'] = ['filter' => $filter];
+        $params['options'] = ['filter' => $filter] + $panelFilters;
         $this->params->params['paging'] = array($this->modelClass => $params);
         $params = $customPagination->applyRulesOnArray($taxonomy['entries'], $params, 'taxonomies');
-        if ($this->_isRest()) {
+        if ($isRest) {
             return $this->RestResponse->viewData($taxonomy, $this->response->type());
         }
 
-        if (isset($this->passedArgs['pages'])) {
-            $currentPage = $this->passedArgs['pages'];
-        } else {
-            $currentPage = 1;
+        // When an event the user can see last carried each tag of the page
+        $pageTagIds = [];
+        foreach ($taxonomy['entries'] as $entry) {
+            if (!empty($entry['events'])) {
+                $pageTagIds[] = (int)$entry['existing_tag']['Tag']['id'];
+            }
         }
-        $this->set('page', $currentPage);
+        $last = $this->EventTag->lastEventDateForTags($pageTagIds, $user);
+        foreach ($taxonomy['entries'] as $key => $entry) {
+            $tagId = (int)($entry['existing_tag']['Tag']['id'] ?? 0);
+            $taxonomy['entries'][$key]['last_event'] = isset($last[$tagId]) ? strtotime($last[$tagId]) : null;
+        }
 
         $this->set('entries', $taxonomy['entries']);
-        $this->set('urlparams', $urlparams);
         $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('passedArgsArray', $this->passedArgs);
         $this->set('taxonomy', $taxonomy['Taxonomy']);
