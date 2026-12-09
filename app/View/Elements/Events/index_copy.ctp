@@ -1,6 +1,7 @@
 <?php
 /**
- * The events index's "Copy as…" menu (events-index-copy.js): the page URL,
+ * The events index's "Copy as…" menu, in the foot of the Filters panel
+ * beside the chips it copies (events-index-copy.js): the page URL,
  * the body of a POST /events/index listing the same events, and for site
  * admins the filters as a server's pull rules. What it copies sits in a node
  * the bar swaps on every apply, so it always matches the filters on screen.
@@ -74,7 +75,7 @@ $strings = [
 ];
 ?>
 <div class="dropdown ifp-copy" data-ifp-copy-menu data-ifp-copy-strings="<?= h(json_encode($strings, JSON_UNESCAPED_UNICODE)) ?>">
-    <button type="button" class="ifp-fbtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+    <button type="button" class="btn btn-sm btn-outline-secondary ifp-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
             title="<?= h(__('Copy these filters as a link, an API request or pull rules')) ?>">
         <i class="far fa-copy" aria-hidden="true"></i>
         <span><?= h(__('Copy as…')) ?></span>

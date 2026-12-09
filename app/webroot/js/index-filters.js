@@ -1652,13 +1652,13 @@
             field.select();
             return;
         }
-        // A picker or the column browser open in the panel keeps its own keys.
+        // A picker, a menu or the column browser open in the panel keeps its own keys.
         var btn = openPanel && openPanel.isConnected ? filtersBtnOf(openPanel) : onScreen('[data-ifp-bar] [data-ifp-filters]');
         if (!btn) {
             toggleOwnPanel(event);
             return;
         }
-        if (open || browserOpen()) { return; }
+        if (open || browserOpen() || panelOf(btn.closest('[data-ifp-bar]')).querySelector('.dropdown-menu.show')) { return; }
         var bar = btn.closest('[data-ifp-bar]');
         var panel = panelOf(bar);
         event.preventDefault();

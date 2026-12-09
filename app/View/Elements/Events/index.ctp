@@ -457,6 +457,7 @@ $children[] = [
     'name' => 'relations',
     'label' => __('Proposals & extensions'),
     'icon' => 'fas fa-code-branch',
+    'quick' => true,
     'fields' => [
         ['name' => 'hasproposal', 'label' => __('Proposals'), 'note' => __('open proposals on the event'), 'presets' => [
             ['value' => '1', 'label' => __('Some')],
@@ -679,7 +680,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'delete' => '/delete',
                 'mass_graph' => $canGraph,
                 'count_html' => $countHtml,
-                'end_html' => $copyHtml,
+                'panel_foot_html' => $copyHtml,
             ],
             'fields' => $fields,
             'primary_id_path' => 'Event.id',

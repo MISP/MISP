@@ -1,8 +1,9 @@
 /*
- * The events index's "Copy as…" menu (Elements/Events/index_copy.ctp): the
- * page URL, the API body, and for site admins the filters handed to a
- * server's pull rules builder through sessionStorage. The server renders what
- * each copies into a node the filter bar swaps, so it is read at click time.
+ * The events index's "Copy as…" menu, in the Filters panel's foot
+ * (Elements/Events/index_copy.ctp): the page URL, the API body, and for site
+ * admins the filters handed to a server's pull rules builder through
+ * sessionStorage. The server renders what each copies into a node the filter
+ * bar swaps, so it is read at click time.
  */
 (function () {
     'use strict';
@@ -50,6 +51,10 @@
         menu.querySelectorAll('[data-ifp-copy-view]').forEach(function (view) {
             view.hidden = view.getAttribute('data-ifp-copy-view') !== name;
         });
+        // Placed again for its new height: it flips above when it no longer fits below.
+        var toggle = toggleOf(menu);
+        var dropdown = toggle && window.bootstrap ? bootstrap.Dropdown.getInstance(toggle) : null;
+        if (dropdown) { dropdown.update(); }
         var focus = name === 'servers'
             ? menu.querySelector('[data-ifp-copy-view="servers"] .dropdown-item') || menu.querySelector('[data-ifp-copy-back]')
             : menu.querySelector('[data-ifp-copy-servers]');
@@ -150,6 +155,19 @@
         var server = event.target.closest('[data-ifp-copy-server]');
         if (server) { usePull(menu, server.getAttribute('data-ifp-copy-server')); }
     });
+
+    // Escape closes the menu before the Filters panel around it: the panel
+    // and Bootstrap both listen on document, so this runs first, on window.
+    window.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') { return; }
+        var shown = document.querySelector('[data-ifp-copy-menu] .ifp-copy-menu.show');
+        if (!shown) { return; }
+        var menu = shown.closest('[data-ifp-copy-menu]');
+        event.preventDefault();
+        event.stopPropagation();
+        hide(menu);
+        toggleOf(menu).focus();
+    }, true);
 
     // → opens the server list, ← goes back to the main view.
     document.addEventListener('keydown', function (event) {

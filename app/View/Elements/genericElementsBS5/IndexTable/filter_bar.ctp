@@ -442,6 +442,7 @@ if ($pickerMode) {
             'currentFilters' => $currentFilters,
             'filterId' => $filterId,
             'deferred' => ($filter_bar['apply'] ?? 'close') === 'deferred',
+            'footEnd' => $filter_bar['panel_foot_html'] ?? '',
         ]) ?>
     <?php endif; ?>
 
@@ -484,8 +485,6 @@ if ($pickerMode) {
     <?php endforeach; ?>
 
     <div class="ifp-end" data-tour="index-view">
-        <?php // `end_html`: markup the index has escaped, before its view controls. ?>
-        <?= $filter_bar['end_html'] ?? '' ?>
         <?php foreach ($buttonGroups as $child): ?>
             <div class="ifp-tools" role="group"<?php
                 if (!empty($child['label'])): ?> aria-label="<?= h($child['label']) ?>"<?php

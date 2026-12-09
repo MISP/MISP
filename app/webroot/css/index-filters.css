@@ -124,6 +124,9 @@
 .ifp-panel-body { padding: 14px 16px 16px; }
 .ifp-quicks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .ifp-panel-body > .ifp-quicks:last-child { margin-bottom: 0; }
+/* A picker beside the toggles (`quick`): as tall and as round as they are */
+.ifp-quicks > .ifp-picker { display: flex; }
+.ifp-quicks > .ifp-picker > .ifp-btn { border-radius: .5rem; font-size: .85rem; }
 .ifp-quick {
     display: inline-flex; align-items: center; gap: 9px;
     padding: 5px 12px 5px 10px; font-size: .85rem; color: var(--bs-body-color); text-decoration: none;
@@ -507,7 +510,9 @@ button.ifp-chip-x { appearance: none; border: 0; background: none; padding: 0; }
     border-radius: 50%; background: var(--bs-warning);
 }
 
-/* A bar's Copy as… menu: what each item copies under its name, and a second view for a list */
+/* The Copy as… menu, at the end of the Filters panel's foot: what each item
+   copies under its name, and a second view for a list */
+.ifp-win-foot > .ifp-copy { flex: none; margin-left: auto; }
 .ifp-copy-menu { width: 330px; padding: 6px; }
 .ifp-copy-menu:has([data-ifp-copy-view="servers"]:not([hidden])) { width: auto; min-width: 330px; }
 .ifp-copy-menu .ifp-copy-item {
