@@ -139,7 +139,7 @@
             var p = kit.pivots;
             return [p.relatedClusters(), p.relatingClusters(), relationships(kit), p.taggedEvents(),
                     p.tags(), p.feedEvents(), p.surroundings(), p.cardElements('ids'),
-                    p.cardElements('network'), p.cardElements('all'), p.enrich()].filter(Boolean);
+                    p.cardElements('network'), p.cardElements('all'), p.whereElse(), p.enrich()].filter(Boolean);
         };
     }
 

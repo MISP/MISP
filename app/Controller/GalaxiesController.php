@@ -1065,24 +1065,6 @@ class GalaxiesController extends AppController
         return new CakeResponse(array('body' => json_encode($body), 'status' => 200, 'type' => 'json'));
     }
 
-    public function viewGraph($id)
-    {
-        $cluster = $this->Galaxy->GalaxyCluster->find('first', array(
-            'conditions' => array('GalaxyCluster.id' => $id),
-            'contain' => array('Galaxy'),
-            'recursive' => -1
-        ));
-        if (empty($cluster)) {
-            throw new MethodNotAllowedException('Invalid Galaxy.');
-        }
-        $this->set('cluster', $cluster);
-        $this->set('defaultCluster', $cluster['GalaxyCluster']['default']);
-        $this->set('scope', 'galaxy');
-        $this->set('id', $id);
-        $this->set('galaxy_id', $cluster['Galaxy']['id']);
-        $this->render('/Events/view_graph');
-    }
-
     public function showGalaxies($id, $scope = 'event')
     {
         if ($scope === 'event') {
