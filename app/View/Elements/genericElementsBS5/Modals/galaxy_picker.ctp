@@ -20,6 +20,8 @@
  *   $saveLabel             string  submit label (default "Save Clusters")
  *   $reloadHook            string  window['<hook>' + uid] fn called after save;
  *                                  falls back to the attribute-index reload.
+ *   $subject               string  what is tagged: 'event' (default), 'attribute'
+ *                                  or 'attributes', for the sides' reach lines
  */
 App::uses('IndexPicker', 'Tools');
 
@@ -39,8 +41,6 @@ $browser = [
     'strings' => IndexPicker::browserStrings(),
 ];
 
-$sideHead = 'd-flex align-items-center gap-2 fw-bold text-uppercase mb-2 text-galaxy';
-$sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
 ?>
 
 <?= $this->element('genericElementsBS5/Forms/modal_header', [
@@ -63,27 +63,22 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
         </div>
 
         <div class="d-flex flex-column gap-3">
-            <div data-side="global">
-                <div class="<?= $sideHead ?>" style="<?= $sideHeadStyle ?>">
-                    <i class="fas fa-globe"></i>
-                    <?= __('Global Clusters') ?>
-                    <span class="fw-normal text-body-secondary" data-side-count></span>
-                </div>
-                <div class="d-flex flex-wrap gap-2" data-side-list></div>
-                <div class="text-muted small fst-italic" data-side-empty><?= __('No clusters selected.') ?></div>
-            </div>
-            <div data-side="local">
-                <div class="<?= $sideHead ?>" style="<?= $sideHeadStyle ?>">
-                    <i class="fas fa-user"></i>
-                    <?= __('Local Clusters') ?>
-                    <span class="fw-normal text-body-secondary" data-side-count></span>
-                    <span class="badge bg-warning text-dark fw-normal" style="font-size:.6rem; text-transform:none; letter-spacing:0;">
-                        <?= __('Would not be synchronized with other instances') ?>
-                    </span>
-                </div>
-                <div class="d-flex flex-wrap gap-2" data-side-list></div>
-                <div class="text-muted small fst-italic" data-side-empty><?= __('No clusters selected.') ?></div>
-            </div>
+            <?= $this->element('genericElementsBS5/Modals/picker_side', [
+                'side' => 'global',
+                'label' => __('Global Clusters'),
+                'empty' => __('No clusters selected.'),
+                'tone' => 'galaxy',
+                'subject' => $subject ?? 'event',
+                'listGap' => true,
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Modals/picker_side', [
+                'side' => 'local',
+                'label' => __('Local Clusters'),
+                'empty' => __('No clusters selected.'),
+                'tone' => 'galaxy',
+                'subject' => $subject ?? 'event',
+                'listGap' => true,
+            ]) ?>
         </div>
 
     </div>

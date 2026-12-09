@@ -3478,6 +3478,37 @@ tr.evt-extension-row td:first-child { position: relative; }
 }
 .ov-modal-about-more:hover { text-decoration: underline; }
 
+/* A side of the tag and galaxy pickers (Modals/picker_side): heading, then a
+   line saying where its tags go, set under the label past the glyph. */
+.pk-side-head {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+.pk-side-head > i {
+    width: 1.25em;
+    text-align: center;
+}
+.pk-side-count {
+    font-weight: 400;
+    color: var(--bs-secondary-color);
+}
+.pk-side-reach {
+    margin: .2rem 0 .5rem;
+    padding-left: calc(.65rem * 1.25 + .5rem);
+    font-size: .78rem;
+    color: var(--bs-secondary-color);
+}
+.pk-side-reach a {
+    font-weight: 600;
+    text-decoration: none;
+}
+.pk-side-reach a:hover { text-decoration: underline; }
+
 /* `.ov-form-field` (Forms/input_field) is the date field's box for a text, a
    textarea or a select: the same height, a glyph and a focus ring in the
    modal's accent. A select is TomSelect's wrapper filling the box, with the
