@@ -202,13 +202,34 @@ install_packages ${packages[@]}
 error_check "MariaDB installation"
 
 
-print_status "Installing PHP and the list of required extensions..."
-declare -a packages=( redis-server php8.2 php8.2-cli php8.2-dev php8.2-xml php8.2-mysql php8.2-opcache php8.2-readline php8.2-mbstring php8.2-zip \
-  php8.2-intl php8.2-bcmath php8.2-gd php8.2-redis php8.2-gnupg php8.2-apcu libapache2-mod-php8.2 php8.2-curl );
+# Debian 12 ships PHP 8.2 and MISP 3.0 needs 8.3+: PHP comes from packages.sury.org
+print_status "Adding the packages.sury.org PHP repository..."
+declare -a packages=( ca-certificates curl );
 install_packages ${packages[@]}
-PHP_ETC_BASE=/etc/php/8.2
+sudo curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb &>> $logfile
+sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb &>> $logfile
+sudo tee /etc/apt/sources.list.d/php.sources > /dev/null <<EOF
+Types: deb
+URIs: https://packages.sury.org/php/
+Suites: bookworm
+Components: main
+Signed-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
+EOF
+sudo apt-get update &>> $logfile
+error_check "packages.sury.org PHP repository"
+
+print_status "Installing PHP and the list of required extensions..."
+declare -a packages=( redis-server php8.3 php8.3-cli php8.3-dev php8.3-xml php8.3-mysql php8.3-opcache php8.3-readline php8.3-mbstring php8.3-zip \
+  php8.3-intl php8.3-bcmath php8.3-gd php8.3-redis php8.3-gnupg php8.3-apcu libapache2-mod-php8.3 php8.3-curl );
+install_packages ${packages[@]}
+PHP_ETC_BASE=/etc/php/8.3
 PHP_INI=${PHP_ETC_BASE}/apache2/php.ini
 error_check "PHP and required extensions installation."
+# sury.org's unversioned packages can pull in its newest PHP as well: keep the tools on 8.3
+for tool in php phpize php-config; do
+    sudo update-alternatives --set ${tool} /usr/bin/${tool}8.3 &>> $logfile
+done
+error_check "Pointing php, phpize and php-config at PHP 8.3"
 
 # Install composer and the composer dependencies of MISP
 

@@ -212,7 +212,7 @@ sudo systemctl start mariadb.service &>> $logfile
 error_check "Launching MariaDB"
 
 print_status "Installing PHP and the list of required extensions..."
-dnf module install php:8.2 -y &>> $logfile
+dnf module install php:8.3 -y &>> $logfile
 declare -a packages=( redis php php-devel php-pear php-mysqlnd php-devel php-zip php-gd php-intl php-bcmath php-pecl-apcu);
 install_packages ${packages[@]}
 
