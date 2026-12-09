@@ -17,8 +17,8 @@ def mispevent2yara(event, options={}):
     }
     default_opts.update(options)
     opts = default_opts
-    if not event['Attribute']:
-        return []
+    if not event.get('Attribute'):
+        return [], [], []
     generated, asis_valid, asis_broken = mispattrs2yara(event['Attribute'], opts)
     for rule_index, r in enumerate(generated + asis_valid):
         if not r.loaded_from_source and r.attr_count() > 1:
@@ -35,7 +35,7 @@ def mispobject2yara(obj):
 
 def mispattrs2yara(attrs_array, options={}):
     if not attrs_array:
-        return []
+        return [], [], []
     opts = {
         'chaining_op': 'or',
         'max_attrs_per_rule': 1
