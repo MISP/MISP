@@ -52,9 +52,9 @@
     var FIXED = { sel: true, state: true, dist: true, act: true };
     var WIDTHS_KEY = 'misp.eventIndex.columnWidths';
 
-    function loadWidths() {
+    function loadWidths(key) {
         try {
-            var saved = JSON.parse(localStorage.getItem(WIDTHS_KEY) || '{}');
+            var saved = JSON.parse(localStorage.getItem(key) || '{}');
             var out = {};
             Object.keys(saved).forEach(function (k) {
                 if (COL[k] && !FIXED[k] && saved[k] > 0) out[k] = Math.round(saved[k]);
@@ -76,7 +76,9 @@
         this.queue = Promise.resolve();
         this.dropped = {};
         this.narrow = false;
-        this.widths = loadWidths();
+        // Another index drawn on this table (data-te widthsKey) keeps its own widths.
+        this.widthsKey = cfg.widthsKey || WIDTHS_KEY;
+        this.widths = loadWidths(this.widthsKey);
         this.style = root.previousElementSibling && root.previousElementSibling.matches('style.te-colstyle')
             ? root.previousElementSibling
             : document.head.appendChild(document.createElement('style'));
@@ -294,8 +296,8 @@
 
     Table.prototype.saveWidths = function () {
         try {
-            if (Object.keys(this.widths).length) localStorage.setItem(WIDTHS_KEY, JSON.stringify(this.widths));
-            else localStorage.removeItem(WIDTHS_KEY);
+            if (Object.keys(this.widths).length) localStorage.setItem(this.widthsKey, JSON.stringify(this.widths));
+            else localStorage.removeItem(this.widthsKey);
         } catch (e) { /* kept for this page only */ }
         this.fitCells();
     };

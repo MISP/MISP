@@ -2,7 +2,8 @@
 /*
  * Overmind events index: one context lane — attribution, behaviour or
  * classification (`lane`). The attribution lane also carries the row's
- * popover template.
+ * popover template, headed by the event, or by EventCard.subject (id, info)
+ * for a row that is not one (a tag collection).
  */
 $card = $row['EventCard'] ?? null;
 if ($card === null) {
@@ -16,6 +17,7 @@ if (empty($chips)) {
 } else {
     echo '<div class="te-ctx" data-dk-lane="' . h($lane) . '">' . $ei->chips($lane, $chips) . '</div>';
 }
-if ($lane === 'attribution') {
-    echo $ei->contextTemplate($row['Event'], $card['rows']);
+$subject = $row['Event'] ?? $card['subject'] ?? null;
+if ($lane === 'attribution' && $subject !== null) {
+    echo $ei->contextTemplate($subject, $card['rows']);
 }
