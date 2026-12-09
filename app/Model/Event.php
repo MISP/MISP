@@ -15010,6 +15010,7 @@ class Event extends AppModel
         return [
             'clustered_tags' => $trendAnalysis,
             'clustered_events' => $clusteredTags['eventNumberPerRollingWindow'],
+            'tag_counts' => $clusteredTags['tagsPerRollingWindow'],
             'all_tags' => $clusteredTags['allTagsPerPrefix'],
             'all_timestamps' => array_keys($clusteredTags['eventNumberPerRollingWindow']),
         ];

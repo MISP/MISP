@@ -1054,6 +1054,7 @@ class ACLComponent extends Component
             'notificationSettings' => ['*'],
             'onboarding' => array('*'),
             'onboardingSeen' => array('*'),
+            'periodicSummaryMatrix' => ['*'],
             'password_reset' => ['AND' => ['password_forgotten_enabled', 'password_change_enabled']],
             'register' => array('*'),
             'registrations' => array(),

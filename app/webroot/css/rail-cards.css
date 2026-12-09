@@ -722,6 +722,8 @@ a.rcard-row-label:hover { text-decoration: underline; }
 .rnk-sub b { font-weight: 650; color: var(--bs-emphasis-color); }
 
 .rnk-list { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--bs-border-color-translucent); display: flex; flex-direction: column; gap: 7px; }
+/* Rows alone ($lede false): nothing above them to set them off from */
+.rnk > .rnk-list:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .rnk-row { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
 .rnk-r {
   flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center;
