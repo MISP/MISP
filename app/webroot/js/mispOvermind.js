@@ -68,6 +68,11 @@ function showToast(message, variant = 'success', delay = null) {
     capToasts(stack);
 }
 
+// A fetch() that rejected got no answer at all: say so rather than do nothing
+function showNoAnswerToast(error, hint = '') {
+    showToast('No answer came back from the server (' + error.message + ').' + hint, 'danger');
+}
+
 /*
  * A toast for the next page: a modal flow that ends by reloading or navigating
  * would otherwise lose it along with the page.
@@ -259,7 +264,7 @@ function openModal(url, size = 'xl') {
                 return;
             }
             afterModalClosed(document.getElementById('mainModal'), () => renderModal(html, size));
-        });
+        }, error => showNoAnswerToast(error));
 }
 
 function renderModal(html, size) {
@@ -890,6 +895,7 @@ function renderMainModalContent(html) {
 function openModalPostChained(url, body, size = 'xl') {
     const el = document.getElementById('mainModal');
     const inst = el ? bootstrap.Modal.getInstance(el) : null;
+    const chained = !!(inst && el.classList.contains('show'));
     const run = () => {
         setModalSize(size, el.querySelector('.modal-dialog'));
         fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -897,9 +903,15 @@ function openModalPostChained(url, body, size = 'xl') {
             .then(html => {
                 renderMainModalContent(html);
                 bootstrap.Modal.getOrCreateInstance(el).show();
+            }, error => {
+                // Hiding kept the submitted form in the modal: show it again for a retry
+                if (chained) {
+                    bootstrap.Modal.getOrCreateInstance(el).show();
+                }
+                showNoAnswerToast(error, ' If the form included a file, select it again before retrying.');
             });
     };
-    if (inst && el.classList.contains('show')) {
+    if (chained) {
         el.addEventListener('hidden.bs.modal', function handler() {
             el.removeEventListener('hidden.bs.modal', handler);
             run();
@@ -928,15 +940,18 @@ function openModalPostForm(formId, size = 'lg') {
     }).then(response => {
         if (response.redirected) {
             window.location.href = response.url;
+            return null;
+        }
+        return response.text();
+    }).then(html => {
+        if (html === null) {
             return;
         }
-        return response.text().then(html => {
-            const el = document.getElementById('mainModal');
-            setModalSize(size, el.querySelector('.modal-dialog'));
-            renderMainModalContent(html);
-            bootstrap.Modal.getOrCreateInstance(el).show();
-        });
-    });
+        const el = document.getElementById('mainModal');
+        setModalSize(size, el.querySelector('.modal-dialog'));
+        renderMainModalContent(html);
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }, error => showNoAnswerToast(error));
 }
 
 function multiSelectItems(url, suffixe, size = 'md') {

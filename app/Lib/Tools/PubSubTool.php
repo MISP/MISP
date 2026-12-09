@@ -35,11 +35,8 @@ class PubSubTool
     public function checkIfRunning($pidFilePath = null)
     {
         $pidFile = $pidFilePath ?: self::SCRIPTS_TMP . 'mispzmq.pid';
-        clearstatcache(false, $pidFile);
-        if (!file_exists($pidFile)) {
-            return false;
-        }
-        $pid = file_get_contents($pidFile);
+        // mispzmq.py deletes a stale pid file, so it can go between any check and the read
+        $pid = @file_get_contents($pidFile);
         if ($pid === false || $pid === '') {
             return false;
         }

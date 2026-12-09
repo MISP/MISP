@@ -20,6 +20,7 @@ class JsonDecodeAssocTest extends TestCase
         'Lib/Tools/AnalystProfile/ShippedProfileTool.php::copy' => 1,
         'Lib/Tools/GatheringFeedTool.php::settings' => 1,
         'Lib/Tools/MispQL/MispQLRunner.php::rows' => 1,
+        'Lib/Tools/StixImportOptions.php::encodeDocument' => 1,
         'Model/AnalystProfile.php::__loadShippedProfiles' => 1,
         'Model/Server.php::attachRuleDescriptions' => 1,
         'Model/SharingGroupBlueprint.php::beforeSave' => 1,

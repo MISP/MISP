@@ -52,6 +52,14 @@ App::uses('SchemaTableBuilder', 'Migration');
  *   Splitting costs at most a second rebuild, so the rule splits whenever it
  *   is in doubt.
  *
+ * And one thing keeps operations together that these rules would split: a
+ * dropPrimaryKey() stays in one statement with the operations after it, up
+ * to the addColumn() that brings the new key, because MySQL with
+ * sql_require_primary_key or sql_generate_invisible_primary_key refuses any
+ * statement that leaves a table without a primary key. A new primary key
+ * rebuilds the table, so the whole of it counts as one operation that cannot
+ * be instant.
+ *
  * ## What is already there is left out
  *
  * skipSatisfied() checks the declaration against the live schema before it is
@@ -405,30 +413,98 @@ class SchemaBuilder
         $table = null;
         // Of the open ALTER TABLE; null while none is open.
         $footprint = null;
-        foreach ($this->operations as $index => $operation) {
+        $positions = array_keys($this->operations);
+        $count = count($positions);
+        for ($i = 0; $i < $count; $i++) {
+            $index = $positions[$i];
+            $operation = $this->operations[$index];
             if (!$this->isAlter($operation)) {
                 $batches[$index] = array($operation);
                 $footprint = null;
                 continue;
             }
+            $span = array($operation);
             $next = $this->footprint($grammar, $operation);
+            $end = $this->keySwapEnd($positions, $i);
+            if ($end !== $i) {
+                for ($j = $i + 1; $j <= $end; $j++) {
+                    $span[] = $this->operations[$positions[$j]];
+                    $next = $this->joinFootprints($next, $this->footprint($grammar, $this->operations[$positions[$j]]));
+                }
+                $next['addsOrDropsColumn'] = false;
+                $i = $end;
+            }
             if (
                 $footprint !== null &&
                 $operation['arguments'][0] === $table &&
                 $this->canJoin($footprint, $next)
             ) {
-                $batches[$start][] = $operation;
-                foreach ($next['names'] as $key => $names) {
-                    $footprint['names'][$key] = array_merge($footprint['names'][$key], $names);
-                }
+                $batches[$start] = array_merge($batches[$start], $span);
+                $footprint = $this->joinFootprints($footprint, $next);
                 continue;
             }
-            $batches[$index] = array($operation);
+            $batches[$index] = $span;
             $start = $index;
             $table = $operation['arguments'][0];
             $footprint = $next;
         }
         return $batches;
+    }
+
+    /**
+     * Where the key swap that starts at an operation ends: see "One statement
+     * per table".
+     *
+     * @param array $positions The operations' keys, in order.
+     * @param int $start Offset into $positions.
+     * @return int The offset of the addColumn() that brings the new key, or
+     *   $start itself when the operation does not start a key swap.
+     */
+    private function keySwapEnd(array $positions, $start)
+    {
+        $first = $this->operations[$positions[$start]];
+        if ($first['operation'] !== 'dropPrimaryKey') {
+            return $start;
+        }
+        $count = count($positions);
+        for ($i = $start + 1; $i < $count; $i++) {
+            $operation = $this->operations[$positions[$i]];
+            if (
+                !$this->isAlter($operation) ||
+                in_array($operation['operation'], array('dropPrimaryKey', 'changeOptions'), true) ||
+                $operation['arguments'][0] !== $first['arguments'][0]
+            ) {
+                return $start;
+            }
+            if ($operation['operation'] === 'addColumn' && $this->bringsPrimaryKey($operation)) {
+                return $i;
+            }
+        }
+        return $start;
+    }
+
+    /**
+     * @param array $operation An addColumn().
+     * @return bool
+     */
+    private function bringsPrimaryKey(array $operation)
+    {
+        $options = isset($operation['arguments'][3]) ? $operation['arguments'][3] : array();
+        return $operation['arguments'][2] === 'primary_key' ||
+            (isset($options['key']) && $options['key'] === 'primary');
+    }
+
+    /**
+     * @param array $footprint
+     * @param array $next
+     * @return array $footprint with $next's names added.
+     */
+    private function joinFootprints(array $footprint, array $next)
+    {
+        foreach ($next['names'] as $key => $names) {
+            $footprint['names'][$key] = array_merge($footprint['names'][$key], $names);
+        }
+        return $footprint;
     }
 
     /**

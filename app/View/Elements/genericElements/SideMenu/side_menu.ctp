@@ -1143,7 +1143,7 @@ $divider = '<li class="divider"></li>';
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'viewGraph',
                             'url' => $baseurl . '/tags/viewGraph/' . h($id),
-                            'text' => __('View Correlation Graph')
+                            'text' => __('Pivot Explorer')
                         ));
                     }
                 break;
@@ -1442,7 +1442,7 @@ $divider = '<li class="divider"></li>';
                             'text' => __('Export Galaxy Clusters')
                         ));
                     }
-                    if ($menuItem === 'viewGraph' || $menuItem === 'view_cluster' || $menuItem === 'update_cluster' || $menuItem === 'add_cluster' || $menuItem === 'edit_cluster') {
+                    if ($menuItem === 'view_cluster' || $menuItem === 'update_cluster' || $menuItem === 'add_cluster' || $menuItem === 'edit_cluster') {
                         echo $divider;
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'view',
@@ -1488,12 +1488,6 @@ $divider = '<li class="divider"></li>';
                             }
                         }
                         if ($menuItem !== 'add_cluster') {
-                            echo $divider;
-                            echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                                'element_id' => 'viewGraph',
-                                'url' => $baseurl . '/galaxies/viewGraph/' . h($id),
-                                'text' => __('View Correlation Graph')
-                            ));
                             if ($me['Role']['perm_modify']) {
                                 echo $divider;
                                 echo $this->element('/genericElements/SideMenu/side_menu_link', array(

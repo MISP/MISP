@@ -1890,19 +1890,13 @@ class UsersController extends AppController
 
     public function admin_email($isPreview=false)
     {
-        // An org admin must not be able to target a site admin (e.g. to reset
-        // their password) even one within their own organisation, so exclude
-        // site admin roles from every recipient query below.
-        $siteAdminRoleIds = $this->_isSiteAdmin() ? array() : $this->User->getSiteAdminRoleIds();
-        $conditionsAllowedOrgs = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditionsAllowedOrgs = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditionsAllowedOrgs['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
-        $conditionsAllowedOrgs['User.disabled'] = 0;
-        $temp = $this->User->find('all', array('recursive' => -1, 'fields' => array('id', 'email', 'Organisation.name'), 'order' => array('email ASC'), 'conditions' => $conditionsAllowedOrgs, 'contain' => array('Organisation')));
+        $temp = $this->User->find('all', array(
+            'recursive' => -1,
+            'fields' => array('id', 'email', 'Organisation.name'),
+            'order' => array('email ASC'),
+            'conditions' => $this->__emailRecipientScope(),
+            'contain' => array('Organisation'),
+        ));
         $emails = array();
         $orgName = array();
         // save all the emails of the users and set it for the dropdown list in the form
@@ -1916,37 +1910,23 @@ class UsersController extends AppController
         }
 
         $isPostOrPut = $this->request->is('post') || $this->request->is('put');
-        $conditions = array();
-        if (!$this->_isSiteAdmin()) {
-            $conditions = array('org_id' => $this->Auth->user('org_id'));
-            if (!empty($siteAdminRoleIds)) {
-                $conditions['NOT'] = array('User.role_id' => $siteAdminRoleIds);
-            }
-        }
 
         // harvest parameters
         if ($isPostOrPut) {
-            $recipient = $this->request->data['User']['recipient'];
-            $recipientEmailList = $this->request->data['User']['recipientEmailList'];
-            $orgNameList = $this->request->data['User']['orgNameList'];
+            $posted = $this->request->data['User'];
+            $recipient = $posted['recipient'] ?? null;
+            $recipientEmailList = $posted['recipientEmailList'] ?? null;
+            $orgNameList = $posted['orgNameList'] ?? null;
         } else {
             $recipient = isset($this->params['named']['recipient']) ? $this->params['named']['recipient'] : null;
             $recipientEmailList = isset($this->params['named']['recipientEmailList']) ? $this->params['named']['recipientEmailList'] : null;
             $orgNameList = isset($this->params['named']['orgNameList']) ? $this->params['named']['orgNameList'] : null;
         }
-
-        if (!is_null($recipient) && $recipient == 0) {
-            if (is_null($recipientEmailList)) {
-                throw new NotFoundException(__('Recipient email not provided'));
-            }
-            $conditions['id'] = $recipientEmailList;
-        } elseif (!is_null($recipient) && $recipient == 2) {
-            if (is_null($orgNameList)) {
-                throw new NotFoundException(__('Recipient organisation not provided'));
-            }
-            $conditions['org_id'] = $orgNameList;
-        }
-        $conditions['AND'][] = array('User.disabled' => 0);
+        $conditions = $this->__emailRecipientConditions(
+            $recipient,
+            $recipientEmailList,
+            $orgNameList
+        );
 
         // Allow to mimic real form post
         if ($isPreview) {
@@ -1958,12 +1938,9 @@ class UsersController extends AppController
             $users = $this->User->find('all', array('recursive' => -1, 'order' => array('email ASC'), 'conditions' => $conditions));
             // User has filled in his contact form, send out the email.
             if ($isPostOrPut) {
-
-                // Make sure we're sending a mail to an eligible org
-                if (!in_array($orgNameList, array_keys($orgName))) {
-                    throw new NotFoundException(__('Recipient org not provided'));
-                }
-
+                $action = $this->request->data['User']['action'] ?? null;
+                $replacePassword = (is_int($action) || is_string($action)) &&
+                    in_array((string)$action, array('1', '2'), true);
                 $this->request->data['User']['message'] = $this->__replaceEmailVariables($this->request->data['User']['message']);
                 $failures = '';
                 foreach ($users as $user) {
@@ -1972,7 +1949,7 @@ class UsersController extends AppController
                     $body = str_replace('$username', $user['User']['email'], $body);
                     $result = $this->User->sendEmail($user, $body, false, $this->request->data['User']['subject']);
                     // if sending successful and action was a password change, update the user's password.
-                    if ($result && $this->request->data['User']['action'] != '0') {
+                    if ($result && $replacePassword) {
                         $this->User->id = $user['User']['id'];
                         $this->User->saveField('password', $password);
                         $this->User->saveField('change_pw', '1');
@@ -3872,6 +3849,94 @@ class UsersController extends AppController
         return empty(Configure::read('Security.auth')) &&
             !Configure::read('ApacheSecureAuth.apacheEnv') &&
             !Configure::read('Plugin.CustomAuth_enable');
+    }
+
+    /**
+     * The users the current admin may contact: enabled users, for an org admin
+     * only those of their own organisation and never a site admin (an org
+     * admin could otherwise reset a site admin's password).
+     * @return array
+     */
+    private function __emailRecipientScope()
+    {
+        $scope = array('User.disabled' => 0);
+        if (!$this->_isSiteAdmin()) {
+            $scope['User.org_id'] = $this->Auth->user('org_id');
+            $siteAdminRoleIds = $this->User->getSiteAdminRoleIds();
+            if (!empty($siteAdminRoleIds)) {
+                $scope['NOT'] = array('User.role_id' => $siteAdminRoleIds);
+            }
+        }
+        return $scope;
+    }
+
+    /**
+     * Recipient query of admin_email() for the requested mode: 0 the listed
+     * users, 1 (default) everyone in scope, 2 the listed organisations.
+     * @param mixed $recipient
+     * @param mixed $emailList User ids
+     * @param mixed $orgList Organisation ids
+     * @return array
+     * @throws NotFoundException
+     */
+    private function __emailRecipientConditions(
+        $recipient,
+        $emailList,
+        $orgList
+    ) {
+        if ($recipient === null) {
+            $recipient = '1';
+        }
+        if (!is_int($recipient) && !is_string($recipient)) {
+            throw new NotFoundException(__('Invalid recipient.'));
+        }
+        // The scope stays the first AND term: the mode can only narrow it.
+        $conditions = array('AND' => array($this->__emailRecipientScope()));
+        switch ((string)$recipient) {
+            case '0':
+                $userIds = $this->__emailRecipientIds($emailList);
+                if ($userIds === false) {
+                    throw new NotFoundException(__('Invalid recipient user.'));
+                }
+                $conditions['AND'][] = array('User.id' => $userIds);
+                break;
+            case '1':
+                break;
+            case '2':
+                $orgIds = $this->__emailRecipientIds($orgList);
+                $ownOrg = array((int)$this->Auth->user('org_id'));
+                if (
+                    $orgIds === false ||
+                    (!$this->_isSiteAdmin() && array_diff($orgIds, $ownOrg))
+                ) {
+                    throw new NotFoundException(
+                        __('Invalid recipient organisation.')
+                    );
+                }
+                $conditions['AND'][] = array('User.org_id' => $orgIds);
+                break;
+            default:
+                throw new NotFoundException(__('Invalid recipient.'));
+        }
+        return $conditions;
+    }
+
+    /**
+     * @param mixed $ids An id or a list of ids
+     * @return int[]|false False unless every id is an integer or digits
+     */
+    private function __emailRecipientIds($ids)
+    {
+        $ids = is_array($ids) ? $ids : array($ids);
+        if (empty($ids)) {
+            return false;
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                return false;
+            }
+        }
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /**

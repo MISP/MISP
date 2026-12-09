@@ -138,7 +138,7 @@ $schema->table('event_templates')
 | `dropColumn($name)` | |
 | `addIndex($columns, $options)` | `unique`, `name`, `length`, `fulltext`; where the engines differ, `mysql => false` (PostgreSQL only) and `pgsql => [name, sql, extension]`: PostgreSQL's own name and statement (`%1$s` the index, `%2$s` the table), created after the extension. `createTable()`'s `indexes` take the same |
 | `dropIndex($columnsOrName)` | The column set, or the index's own name |
-| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first |
+| `dropPrimaryKey()` | Drops the constraint, keeps the columns. Add a unique index over the old key column first, and follow it with the `addColumn()` that brings the new key: the two render as one `ALTER TABLE`, because a MySQL server with `sql_require_primary_key` or `sql_generate_invisible_primary_key` on refuses a statement that leaves a table without a key |
 | `changeOptions($options)` | MySQL table options: `engine`, `row_format`, `charset`, `collate` (a token works). A new default charset applies to columns added later; existing ones keep theirs. PostgreSQL renders nothing |
 
 Schema-scoped: `createTable()`, `dropTable()`, `renameTable()`, `rawSql()`,
@@ -199,6 +199,11 @@ else:
   does a new default charset after a column redefined without a charset of its
   own: in one statement that column would take the new default, not the old
   one.
+
+One run stays whole regardless: a `dropPrimaryKey()` and what follows it on the
+same table, up to the `addColumn()` that brings the new key. MySQL with
+`sql_require_primary_key` or `sql_generate_invisible_primary_key` refuses any
+statement that leaves a table without a primary key.
 
 **`changeColumn` is stricter than the rest.** MySQL's `MODIFY` restates the whole
 definition, so anything you leave out is silently dropped — a `MODIFY` that omits
