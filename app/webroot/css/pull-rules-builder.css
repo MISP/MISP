@@ -190,6 +190,8 @@
     animation: pib-pop .14s ease-out;
 }
 .pib-pop[hidden] { display: none; }
+.pib-pop:focus, .pib-opt:focus { outline: 0; }
+.pib-opt:focus-visible { box-shadow: inset 2px 0 0 var(--pib-ring); background: var(--pib-hover-bg); }
 .pib-pop-time { width: 476px; padding: 10px 10px 6px; }
 .pib-pop-more { width: 836px; padding: 0; }
 @keyframes pib-pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -553,6 +555,10 @@
 .pib-pre:focus-visible { outline: 2px solid var(--pib-ring); outline-offset: -2px; }
 .pib-j-line { display: block; min-height: 20px; }
 .pib-j-line.is-forced { margin: 0 -10px; padding: 0 10px; background: color-mix(in srgb, var(--bs-body-color) 5%, transparent); }
+.pib-j-line.is-type {
+    margin: 0 -10px; padding: 0 10px 0 8px; border-left: 2px solid var(--pib-line);
+    background: color-mix(in srgb, var(--bs-body-color) 3%, transparent); opacity: .8;
+}
 .pib-j-line.is-rule {
     margin: 0 -10px; padding: 0 10px 0 8px; border-left: 2px solid color-mix(in srgb, var(--bs-primary) 55%, transparent);
     background: color-mix(in srgb, var(--bs-primary) 6%, transparent);

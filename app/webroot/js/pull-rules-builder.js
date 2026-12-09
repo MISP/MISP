@@ -23,6 +23,7 @@
     var FETCH_LIMIT = 20;
     var LINE_H = 20;
     var URL_FIELD = 'SyncRulePullUrlParams';
+    var TYPE_FIELDS = {type_attributes: 'TypeFilterJson_pull_attributes', type_objects: 'TypeFilterJson_pull_objects'};
     var FIELD_IDS = {
         tags: {OR: 'SyncRuleJson_pull_tags_allowedlist', NOT: 'SyncRuleJson_pull_tags_blockedlist'},
         orgs: {OR: 'SyncRuleJson_pull_orgs_allowedlist', NOT: 'SyncRuleJson_pull_orgs_blockedlist'}
@@ -528,7 +529,18 @@
             return getVals(d, f).length > 0;
         }
 
-        function rulesOf(s) { return {tags: clone(s.tags), orgs: clone(s.orgs), url_params: s.urlText}; }
+        // In the order serverSubmitForm() stores them, which is the order a pull sends them.
+        function rulesOf(s) {
+            var rules = {tags: clone(s.tags), orgs: clone(s.orgs)};
+            Object.keys(TYPE_FIELDS).forEach(function (key) {
+                var el = field(TYPE_FIELDS[key]);
+                var list = [];
+                try { list = el ? JSON.parse(el.value || '[]') : []; } catch (e) { list = []; }
+                rules[key] = {NOT: Array.isArray(list) ? list.map(String) : []};
+            });
+            rules.url_params = s.urlText;
+            return rules;
+        }
 
         /* values, as the rest of Overmind draws them */
 
@@ -1097,7 +1109,7 @@
                 + '<span class="pib-badge" hidden></span>'
                 + '<span class="pib-btn-flag" hidden></span>'
                 + '<i class="fas fa-chevron-down pib-caret" aria-hidden="true"></i></button>'
-                + '<div class="pib-pop" role="dialog" aria-label="' + esc(label) + '" hidden></div></div>';
+                + '<div class="pib-pop" role="dialog" tabindex="-1" aria-label="' + esc(label) + '" hidden></div></div>';
         }
 
         function moreFilters() {
@@ -1191,20 +1203,29 @@
             }
             var text = pretty(received().req);
             var lines = text.split('\n');
-            var inRule = false;
+            // A top-level key's mark carries over the lines of its array.
+            var block = null;
             var html = lines.map(function (line) {
                 var forced = /^ {4}"(minimal|published|include_event_tags_fingerprint)":/.test(line);
-                var fromList = /^ {4}"(tag|org)":/.exec(line);
-                var store = fromList ? S[fromList[1] + 's'] : null;
-                if (store && !store.OR.length && !store.NOT.length) { fromList = null; }
-                var ruled = !!fromList || inRule;
-                if (fromList && /\[$/.test(line)) { inRule = true; } else if (inRule && /^ {4}\],?$/.test(line)) { inRule = false; }
-                return '<span class="pib-j-line' + (forced ? ' is-forced' : '') + (ruled ? ' is-rule' : '') + '">'
-                    + highlight(line)
-                    + (forced ? '<span class="pib-j-tag">' + esc(T('setByPull')) + '</span>' : '')
-                    + (fromList ? '<span class="pib-j-tag is-rule">'
-                        + esc(T('ruleName', T(fromList[1] === 'tag' ? 'ruleTag' : 'ruleOrg'))) + '</span>' : '')
-                    + '</span>';
+                var key = /^ {4}"(tag|org|type_attribute|type_object)":/.exec(line);
+                var mark = null;
+                if (key && (key[1] === 'tag' || key[1] === 'org')) {
+                    var store = S[key[1] + 's'];
+                    mark = store.OR.length || store.NOT.length ? 'rule' : null;
+                } else if (key) {
+                    mark = 'type';
+                }
+                var cls = mark || block;
+                if (mark && /\[$/.test(line)) { block = mark; } else if (block && /^ {4}\],?$/.test(line)) { block = null; }
+                var badge = '';
+                if (forced) { badge = '<span class="pib-j-tag">' + esc(T('setByPull')) + '</span>'; }
+                if (mark === 'rule') {
+                    badge = '<span class="pib-j-tag is-rule">'
+                        + esc(T('ruleName', T(key[1] === 'tag' ? 'ruleTag' : 'ruleOrg'))) + '</span>';
+                }
+                if (mark === 'type') { badge = '<span class="pib-j-tag">' + esc(T('typeIgnored')) + '</span>'; }
+                return '<span class="pib-j-line' + (forced ? ' is-forced' : '') + (cls ? ' is-' + cls : '') + '">'
+                    + highlight(line) + badge + '</span>';
             }).join('');
             return {lines: lines.length, html: html};
         }
@@ -1601,7 +1622,7 @@
                 + ' tabindex="-1" title="' + esc(T(state === 'exclude' ? 'includeInstead' : 'excludeTitle')) + '"'
                 + ' aria-label="' + esc(T(state === 'exclude' ? 'includeThis' : 'excludeThis', text)) + '">'
                 + '<i class="fas fa-ban" aria-hidden="true"></i></button>' : '';
-            return '<li class="pib-opt' + (active ? ' is-active' : '') + (extra.typed ? ' is-typed' : '') + '" role="option"'
+            return '<li class="pib-opt' + (active ? ' is-active' : '') + (extra.typed ? ' is-typed' : '') + '" role="option" tabindex="-1"'
                 + ' data-state="' + state + '" aria-selected="' + (state !== 'none') + '" data-value="' + esc(value) + '"'
                 + (extra.typed ? ' data-typed' : '') + '>'
                 + '<span class="pib-opt-check" aria-hidden="true"><i class="fas ' + (state === 'exclude' ? 'fa-ban' : 'fa-check')
@@ -2439,6 +2460,14 @@
                         if (SID && !S.loading) { schedulePreview(); }
                     }
                 });
+                // Type filtering sends its own keys; mispOvermind.js rewrites their fields after the event.
+                ['change', 'click'].forEach(function (type) {
+                    form.addEventListener(type, function (e) {
+                        if (e.target.closest && e.target.closest('#typeFilteringSection_pull')) {
+                            setTimeout(renderJson, 0);
+                        }
+                    });
+                });
             }
         }
 
@@ -2479,6 +2508,7 @@
             if (t.closest('[data-rm]')) {
                 setVals(OPEN.draft, OPEN.f, getVals(OPEN.draft, OPEN.f).filter(function (x) { return x.value !== value; }));
                 refreshOpen();
+                refocusPicker(value);
                 return;
             }
             if (OPEN.list) { OPEN.list.active = value; }
@@ -2486,11 +2516,19 @@
                 var cur = getOne(OPEN.draft, OPEN.f);
                 setOne(OPEN.draft, OPEN.f, cur !== null && String(cur) === value ? null : value);
                 refreshOpen();
+                refocusPicker(value);
                 return;
             }
             toggleValue(value, !!t.closest('[data-ex]'), row.hasAttribute('data-typed'));
-            var input = OPEN && OPEN.pop.querySelector('.pib-search input');
-            if (input) { input.focus(); }
+            refocusPicker(value);
+        }
+
+        // Re-rendered rows drop the focus: give it to the picker's input, else back to the row.
+        function refocusPicker(value) {
+            if (!OPEN) { return; }
+            var input = OPEN.pop.querySelector('.pib-search input') || OPEN.pop.querySelector('.pib-text-in');
+            var row = OPEN.pop.querySelector('.pib-opt[data-value="' + CSS.escape(value) + '"]');
+            (input || row || OPEN.pop).focus();
         }
 
         function popKey(e) {
@@ -2605,6 +2643,15 @@
         function outside(e) {
             if (OPEN && !OPEN.picker.contains(e.target)) { closePicker(true); }
         }
+        // Focus that strayed to the modal itself: Escape closes the picker, never the modal.
+        function onEscape(e) {
+            if (!OPEN || OPEN.picker.contains(e.target)) { return; }
+            e.preventDefault();
+            e.stopPropagation();
+            var btn = OPEN.btn;
+            closePicker(true);
+            btn.focus();
+        }
         function resized() { if (OPEN) { placePop(); } }
 
         indexCatalogue(clone(cfg.catalogue || {filters: [], groups: [], reserved: {}, timePresets: []}));
@@ -2620,6 +2667,7 @@
             form: form,
             beforeSave: beforeSave,
             outside: outside,
+            onEscape: onEscape,
             resized: resized,
             busy: function () {
                 return busy > 0 || !!pvTimer || !!jsonTimer || !!(OPEN && OPEN.list && OPEN.list.timer) || S.loading;
@@ -2658,6 +2706,9 @@
 
     document.addEventListener('mousedown', function (e) {
         live().forEach(function (inst) { inst.outside(e); });
+    }, true);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { live().forEach(function (inst) { inst.onEscape(e); }); }
     }, true);
     window.addEventListener('resize', function () {
         live().forEach(function (inst) { inst.resized(); });

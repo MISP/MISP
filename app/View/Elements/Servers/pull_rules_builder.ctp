@@ -180,6 +180,7 @@ $strings = $units + [
     'receivesHelp' => __('The body of each pull\'s request to %s/events/index, read-only.'),
     'nothingYet' => __('Nothing yet: the saved url_params has an error.'),
     'setByPull' => __('set by every pull'),
+    'typeIgnored' => __('type filtering, ignored by the remote'),
     'lineCol' => __('Line %s, column %s.'),
     'validKey' => __('Valid JSON · %s key'),
     'validKeys' => __('Valid JSON · %s keys'),
