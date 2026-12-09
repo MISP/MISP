@@ -7271,7 +7271,6 @@ class CspReportBodyLimit(unittest.TestCase):
         path = os.environ.get('MISP_ERROR_LOG')
         if not path:
             return
-        time.sleep(1)
         with open(path, 'rb') as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - 200 * 1024))

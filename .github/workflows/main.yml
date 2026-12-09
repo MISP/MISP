@@ -501,7 +501,7 @@ jobs:
       - name: "Run tests: regressions"
         run: |
           . ./venv/bin/activate
-          python tests/testregressions.py -v
+          MISP_ERROR_LOG=`pwd`/app/tmp/logs/error.log python tests/testregressions.py -v
 
       - name: "Run tests: event addtag"
         run: |
