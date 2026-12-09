@@ -347,6 +347,32 @@ class AdminShell extends AppShell
         $this->Correlation->generateCorrelation($jobId, $eventId);
     }
 
+    /**
+     * Copy the log tables' old rows back after the upgrade swapped them.
+     */
+    public function jobLogTablesUpgrade()
+    {
+        App::uses('LogTableUpgrade', 'Migration');
+        App::uses('SchemaInspector', 'Migration');
+        $jobId = $this->args[0] ?? null;
+        $upgrade = new LogTableUpgrade(new SchemaInspector());
+        if (!$upgrade->lock()) {
+            $this->Job->saveStatus($jobId, true, __('A Console/cake LogTables run is working on the log tables; it copies what this job would have.'));
+            return;
+        }
+        try {
+            $lines = $upgrade->backfill(function ($message, $percent) use ($jobId) {
+                $this->Job->saveProgress($jobId, $message, $percent);
+            });
+        } catch (Exception $e) {
+            $this->Job->saveStatus($jobId, false, __('Stopped: %s Console/cake LogTables upgrade carries on from here.', $e->getMessage()));
+            throw $e;
+        } finally {
+            $upgrade->unlock();
+        }
+        $this->Job->saveStatus($jobId, true, implode(' ', $lines));
+    }
+
     public function jobGenerateOccurrences()
     {
         if (empty($this->args[0])) {
