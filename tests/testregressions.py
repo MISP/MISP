@@ -82,6 +82,14 @@ def setUpModule():
     roles(CachedPyMISP(url, key))
 
 
+def tearDownModule():
+    # Once, after the last setting write: a config.php written outside MISP can stay unseen
+    # for opcache.revalidate_freq, and a MISP write in that window would put the keys back
+    unset = sorted(name for name, found in settings_found.items() if not found)
+    if unset:
+        config_file('unset', unset)
+
+
 def least_privileged_role(admin: PyMISP, *required) -> int:
     """The least privileged non-admin, non-sync role holding every named permission.
 
@@ -135,10 +143,33 @@ def drop_fixtures(admin: PyMISP, orgs, users):
         admin.delete_organisation(org)
 
 
+CONFIG_SCRIPT = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'modify_config.php')
+settings_found = {}
+
+
+def config_file(command: str, data) -> dict:
+    """Runs tests/modify_config.php on this checkout's config.php; returns the file as it was."""
+    r = subprocess.run(['php', CONFIG_SCRIPT, command, json.dumps(data)], capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise Exception([r.returncode, r.stdout, r.stderr])
+    return json.loads(r.stdout)
+
+
+def note_setting(setting: str):
+    """Call before changing a setting. getSetting reports an unset one as its declared default,
+    so writing that back leaves it set; tearDownModule unsets it again."""
+    if setting not in settings_found:
+        node = config_file('modify', {})
+        for part in setting.split('.'):
+            node = node.get(part) if isinstance(node, dict) else None
+        settings_found[setting] = node is not None
+
+
 def use_setting(cls, setting: str, value):
     """Sets a server setting for a test class and puts the previous value back after it."""
     previous = cls.admin.get_server_setting(setting)['value']
     if previous != value:
+        note_setting(setting)
         check_response(cls.admin.set_server_setting(setting, value, force=True))
         cls.addClassCleanup(cls.admin.set_server_setting, setting, previous, force=True)
 
@@ -1350,6 +1381,8 @@ class SightingsAnonymisedOrgFilter(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
         cls.admin = CachedPyMISP(url, key)
         cls.admin.global_pythonify = True
+        for name in cls.SETTINGS:
+            note_setting(name)
         cls.previous = {name: send(cls.admin, 'GET', 'servers/getSetting/%s' % name)['value']
                         for name in cls.SETTINGS}
         cls.created_orgs = []
@@ -1646,6 +1679,7 @@ class HiddenRecordsAnswerLikeMissing(unittest.TestCase):
         cls.sharing_group_ids = []
         cls.previous_hide = None
         try:
+            note_setting(cls.SETTING)
             cls.previous_hide = send(cls.admin, 'GET', 'servers/getSetting/%s' % cls.SETTING)['value']
             full_role = least_privileged_role(cls.admin, 'perm_add', 'perm_modify', 'perm_sharing_group')
             weak_role = None
@@ -4339,6 +4373,7 @@ class ProtectedEventExactSignature(unittest.TestCase):
 
     def test_old_signature_is_refused_when_exact_ones_are_required(self):
         stored = self._fixture()
+        note_setting(self.STRICT)
         previous = self.admin.get_server_setting(self.STRICT)['value']
         check_response(self.admin.set_server_setting(self.STRICT, True, force=True))
         try:
@@ -6225,6 +6260,7 @@ class LoginChangeExternalAuth(unittest.TestCase):
 
     @classmethod
     def _set(cls, name, value):
+        note_setting(name)
         send(cls.admin, 'POST', 'servers/serverSettingsEdit/%s' % name, data={'value': value})
         got = cls._setting(name)
         if got != value:
@@ -8562,6 +8598,7 @@ class SessionApiExemptionNeedsCheckedKey(unittest.TestCase):
     def _setting(self, name, value):
         previous = self.admin.get_server_setting(name)['value']
         if previous != value:
+            note_setting(name)
             check_response(self.admin.set_server_setting(name, value, force=True))
             self.addCleanup(self.admin.set_server_setting, name, previous, force=True)
 
