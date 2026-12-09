@@ -13,6 +13,14 @@ if (!empty($currentController)) {
         }
     }
     $controllerUrl = $this->Html->url('/' . $currentController);
+    // No index at these roots: lead to the page the navbar opens first.
+    $controllerRoots = [
+        'correlations' => '/correlations/top',
+        'api' => '/api/openapi',
+    ];
+    if (isset($controllerRoots[$currentController])) {
+        $controllerUrl = $this->Html->url($controllerRoots[$currentController]);
+    }
     if ($currentController === 'users') {
         if (!empty($me['Role']['perm_site_admin'])) {
             $controllerUrl = $this->Html->url('/admin/' . $currentController);

@@ -7,7 +7,7 @@ $this->set('headerDescription', __('HTTP requests served by this instance, with 
 $this->set('headerCountApprox', false);
 $this->set('headerBreadcrumb', array(
     array('label' => __('Access Logs'),
-            'url' => array('action' => 'index')),
+            'url' => '/admin/access_logs/index'),
         __('Index'),
     ));
 

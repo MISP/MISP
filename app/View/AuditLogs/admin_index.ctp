@@ -8,7 +8,7 @@ $this->set('headerTitle', __('Audit Logs'));
 $this->set('headerDescription', __('Chronological record of changes made to objects across MISP.'));
 $this->set('headerBreadcrumb', array(
     array('label' => __('Audit Logs'),
-            'url' => array('action' => 'index')),
+            'url' => '/admin/audit_logs/index'),
         __('Index'),
     ));
 
