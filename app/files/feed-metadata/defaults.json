@@ -2712,8 +2712,8 @@
   },
   {
     "Feed": {
-      "name": "Obstracts Subscriptions",
-      "provider": "Obstracts",
+      "name": "Obstracts",
+      "provider": "dogesec",
       "url": "https://api.obstracts.com/v1/misp-feed",
       "rules": "{\"tags\":{\"OR\":[],\"NOT\":[]},\"orgs\":{\"OR\":[],\"NOT\":[]}}",
       "enabled": false,
