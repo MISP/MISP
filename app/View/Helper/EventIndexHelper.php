@@ -53,18 +53,20 @@ class EventIndexHelper extends AppHelper
     }
 
     /**
+     * The Attributes tab opens with its Object attributes switch on, so it
+     * lists every attribute the count counts.
+     *
      * @param array $event Event row: id, and uuid when it has one
      * @param string $tab the event view's tab, e.g. 'attributes'
      * @return string
      */
     public function tabUrl(array $event, $tab)
     {
-        return $this->viewUrl($event, '#tab-' . $tab);
+        return $this->viewUrl($event, ($tab === 'attributes' ? '/flatten:1' : '') . '#tab-' . $tab);
     }
 
     /**
-     * Where an event's attribute count leads, and what it says: its Objects
-     * tab when they all sit in objects, since the Attributes tab leaves those out.
+     * Where an event's attribute count leads, and what it says.
      *
      * @param array $event Event row
      * @return array [tab, title]
@@ -73,7 +75,7 @@ class EventIndexHelper extends AppHelper
     {
         $n = (int)($event['attribute_count'] ?? 0);
         if (!empty($event['attributes_in_objects_only'])) {
-            return ['objects', $this->plural($n, '%s attribute, in an object', '%s attributes, all in objects')];
+            return ['attributes', $this->plural($n, '%s attribute, in an object', '%s attributes, all in objects')];
         }
         return ['attributes', $this->plural($n, '%s attribute', '%s attributes')];
     }

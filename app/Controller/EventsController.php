@@ -2172,6 +2172,13 @@ class EventsController extends AppController
         $this->set('attribute_count', array_sum(array_column(
             array_column($withCounts, 'Event'), 'attribute_count_no_objects'
         )));
+        // The Attributes tab opened with its Object attributes switch on counts those too
+        if (!empty($this->request->params['named']['flatten'])) {
+            $this->set('attribute_tab_count', $this->Event->Attribute->find('count', [
+                'conditions' => ['Attribute.event_id' => $extensionSet['ids'], 'Attribute.deleted' => 0],
+                'recursive' => -1,
+            ]));
+        }
 
         $this->loadModel('EventReport');
         $withReportCount = $this->EventReport->attachReportCountsToEvents($user, $countShells);
