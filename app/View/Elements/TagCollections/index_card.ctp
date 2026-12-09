@@ -63,7 +63,7 @@ $galaxies = array_values($card['galaxies'] ?? []);
         <?php if (!empty($org['name'])): ?>
             <?= $this->element('genericElementsBS5/Badges/organisation', ['org' => $org, 'orgTitle' => __('Created by %s', $org['name'])]) ?>
         <?php endif; ?>
-        <span class="dk-marks"><?= $ei->markings($card['markings']) ?></span>
+        <span class="dk-marks"><?= $ei->markings($card['markings'], $markingFilter ?? null) ?></span>
     </div>
     <div class="dk-meta">
         <?php if ($email !== null): ?>

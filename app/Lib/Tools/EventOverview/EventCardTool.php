@@ -398,6 +398,7 @@ class EventCardTool
     {
         $halves = ['source-reliability' => null, 'information-credibility' => null];
         $says = [];
+        $names = [];
         foreach ($items as $item) {
             if (!preg_match('/^admiralty-scale:([a-z-]+)="?([^"]*)"?$/i', trim($item['name']), $m)) {
                 continue;
@@ -408,6 +409,7 @@ class EventCardTool
             }
             $value = $predicate === 'source-reliability' ? strtoupper($m[2]) : $m[2];
             $halves[$predicate] = $value;
+            $names[] = $item['name'];
             $description = $descriptions[$item['name']] ?? [];
             $says[$predicate] = ($description['predicate'] ?? $predicate) . ' ' . $value
                 . (empty($description['entry']) ? '' : ' — ' . $description['entry']);
@@ -420,6 +422,7 @@ class EventCardTool
             'present' => true,
             'kind' => 'admiralty',
             'code' => ($halves['source-reliability'] ?? '·') . ($halves['information-credibility'] ?? '·'),
+            'names' => $names,
             'title' => implode(' · ', array_filter(array_replace(array_fill_keys(array_keys($halves), null), $says))),
         ];
     }

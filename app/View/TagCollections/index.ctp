@@ -49,7 +49,9 @@ $this->set('headerBreadcrumb', array(
  * TagCollectionIndexFilters, worked out in TagCollectionsController.
  */
 App::uses('TagCollectionIndexFilters', 'Tools');
+App::uses('IndexFilterState', 'Tools');
 $ei = $this->EventIndex;
+$filterState = new IndexFilterState($baseurl . '/tag_collections/index', $this->request->params['named'] ?? []);
 
 $panelCounts = $panelCounts ?? [];
 $panelFilters = $panelFilters ?? [];
@@ -165,6 +167,7 @@ $fields = [
         'name' => __('Markings'),
         'header_title' => __('Markings your analyst profile pins'),
         'element' => 'event_markings',
+        'marking_filter' => $filterState,
     ]),
     $lane('attrib', 'attribution'),
     $lane('behav', 'behaviour', __('ATT&CK techniques, then mitigations')),
@@ -229,6 +232,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'data' => $list,
             'cards_per_row' => 1,
             'card_element' => 'TagCollections/index_card',
+            'card_params' => ['markingFilter' => $filterState],
             'empty_message' => __('No tag collection matches these filters.'),
             'filter_bar' => [
                 'pull' => 'right',
@@ -245,6 +249,10 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                         'label' => __('More filters'),
                         'children' => $panelLists,
                     ],
+                ],
+                'chips' => [
+                    'labels' => ['marking' => __('Marking')],
+                    'values' => ['marking' => [$ei, 'markingChip']],
                 ],
                 'delete' => '/deleteSelection'
             ],

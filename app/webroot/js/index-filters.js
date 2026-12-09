@@ -201,6 +201,22 @@
         syncSections(bar);
     }
 
+    // The query a tab was opened with (`?stats=0&strip=date`) is how it draws
+    // the index: links the server built without it keep it.
+    function withOriginQuery(bar, tab, url) {
+        if (cfg(bar).transport === 'query' || !tab.dataset.ifpOrigin) { return url; }
+        var origin = splitUrl(bar, tab.dataset.ifpOrigin).query;
+        var parts = splitUrl(bar, url);
+        var added = false;
+        origin.forEach(function (value, key) {
+            if (!parts.query.has(key)) {
+                parts.query.set(key, value);
+                added = true;
+            }
+        });
+        return added ? formatIndexUrl(parts.base, parts) : url;
+    }
+
     function applyAllTabScopes(root) {
         (root || document).querySelectorAll('[data-ifp-bar]').forEach(applyTabScope);
     }
@@ -340,6 +356,7 @@
         var tab = tabOf(bar);
         if (tab) {
             originKeys(tab);
+            url = withOriginQuery(bar, tab, url);
             rememberPanel(bar, tab);
             var over = tab.__indexFilterOverride;
             if (over && over.reload && over.reload(url)) { return; }

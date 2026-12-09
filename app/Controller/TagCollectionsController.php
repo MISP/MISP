@@ -755,6 +755,15 @@ class TagCollectionsController extends AppController
             'contain' => ['TagCollectionTag' => ['Tag']],
         ]);
         $everything = $this->TagCollection->cullBlockedTags($user, $everything);
+        $marking = $this->request->params['named']['marking'] ?? '';
+        if (is_string($marking) && $marking !== '') {
+            $everything = array_values(array_filter($everything, function ($collection) use ($marking) {
+                return TagCollectionIndexFilters::keepsMarking($collection, $marking);
+            }));
+            $conditions = ['AND' => [$conditions, [
+                'TagCollection.id' => array_column(array_column($everything, 'TagCollection'), 'id') ?: [0],
+            ]]];
+        }
         $profile = ClassRegistry::init('AnalystProfile')->resolveFor($user);
         $cards = $this->TagCollection->indexCards($everything, $user, $profile, ValueLabelPriority::planFor($profile));
 

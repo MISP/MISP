@@ -263,6 +263,59 @@ class EventsController extends AppController
     }
 
     /**
+     * Event-level marking filter, every piece required: a tag name the event
+     * carries, `!name` one it does not, `!namespace` no visible tag of that
+     * namespace at all (the index's absent marking slot).
+     *
+     * @param array $pieces
+     * @return array|false conditions, false when a required tag is unknown
+     */
+    private function __markingFilterConditions(array $pieces)
+    {
+        $Tag = $this->Event->EventTag->Tag;
+        $table = $this->Event->EventTag->table;
+        $conditions = [];
+        foreach ($pieces as $piece) {
+            $piece = trim((string)$piece);
+            $excluded = $piece !== '' && $piece[0] === '!';
+            $name = $excluded ? trim(substr($piece, 1)) : $piece;
+            if ($name === '') {
+                continue;
+            }
+            if (strpos($name, ':') === false) {
+                if (!$excluded) {
+                    continue;
+                }
+                $like = addcslashes(mb_strtolower($name), '%_\\') . ':%';
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['LOWER(Tag.name) LIKE' => $like, 'Tag.hide_tag' => false],
+                    'fields' => ['Tag.id'],
+                ]);
+            } else {
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['Tag.name' => $name],
+                    'fields' => ['Tag.id'],
+                ]);
+            }
+            if (empty($tagIds)) {
+                if (!$excluded) {
+                    return false;
+                }
+                continue;
+            }
+            $conditions[] = sprintf(
+                'Event.id %s (SELECT %s.event_id FROM %s WHERE %s.tag_id IN (%s))',
+                $excluded ? 'NOT IN' : 'IN',
+                $table,
+                $table,
+                $table,
+                implode(',', array_map('intval', $tagIds))
+            );
+        }
+        return $conditions;
+    }
+
+    /**
      * @param string|array $value
      * @return array Event ID that match filter
      */
@@ -899,6 +952,19 @@ class EventsController extends AppController
                         $this->paginate['conditions']['AND'][] = $galaxyCondition;
                     }
                     break;
+                case 'marking':
+                    if ($v === '' || $v === [] || !Configure::read('MISP.tagging')) {
+                        continue 2;
+                    }
+                    $markingConditions = $this->__markingFilterConditions(is_array($v) ? $v : explode('&', $v));
+                    if ($markingConditions === false) {
+                        $nothing = true;
+                        break;
+                    }
+                    foreach ($markingConditions as $markingCondition) {
+                        $this->paginate['conditions']['AND'][] = $markingCondition;
+                    }
+                    break;
                 case 'pending':
                     if ($v === '' || !in_array((string)$v, ['0', '1'], true)) {
                         continue 2;
@@ -992,7 +1058,7 @@ class EventsController extends AppController
         }
         // list the events
         $urlparams = "";
-        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'pending', 'firstpublished');
+        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'marking', 'pending', 'firstpublished');
         $paginationParams = array('limit', 'page', 'sort', 'direction', 'order');
         $passedArgs = $this->passedArgs;
 

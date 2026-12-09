@@ -131,6 +131,9 @@
 .dk-mk.is-clear { --c: var(--dk-mk-clear); background: transparent; }
 .dk-mk.is-none { border: 1px dashed var(--dk-line); background: none; color: var(--dk-ink3); padding: 0 5px; }
 .dk-mk.is-none small { color: var(--dk-ink3); font-weight: 500; }
+/* a marking that narrows the index to it: drawn as before, the table cell clips an outline */
+a.dk-mk-go, a.dk-mk-go:hover { text-decoration: none; cursor: pointer; }
+a.dk-mk-go:focus-visible { box-shadow: inset 0 0 0 1px var(--dk-accent); outline: none; }
 
 /* dates + extension */
 .dk-meta { display: flex; align-items: center; gap: 11px; height: 18px; margin-top: 4px; font-size: .74rem; color: var(--dk-ink2); white-space: nowrap; min-width: 0; }

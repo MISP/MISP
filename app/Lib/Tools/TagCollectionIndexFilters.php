@@ -1,5 +1,6 @@
 <?php
 App::uses('IndexFacetFilters', 'Tools');
+App::uses('IndexFilterState', 'Tools');
 
 /**
  * The Filters panel of the tag collections index (Overmind). A reader sees a
@@ -17,6 +18,40 @@ class TagCollectionIndexFilters extends IndexFacetFilters
         'org' => null,
         'mine' => ['1', '0'],
     ];
+
+    /**
+     * The `marking` filter the markings link to, read as on the events index:
+     * every piece required, `name` a tag the collection holds, `!name` one it
+     * does not, `!namespace` no visible tag of that namespace.
+     *
+     * @param array $collection a TagCollection row, with its TagCollectionTag (each with its Tag)
+     * @param string $value
+     * @return bool
+     */
+    public static function keepsMarking(array $collection, $value)
+    {
+        $names = $namespaces = [];
+        foreach ($collection['TagCollectionTag'] ?? [] as $tct) {
+            if (!empty($tct['Tag']['hide_tag'])) {
+                continue;
+            }
+            $name = trim((string)($tct['Tag']['name'] ?? ''));
+            $names[$name] = true;
+            if (($colon = strpos($name, ':')) > 0) {
+                $namespaces[mb_strtolower(substr($name, 0, $colon))] = true;
+            }
+        }
+        foreach (IndexFilterState::pieces($value, '&') as [$piece, $excluded]) {
+            if (strpos($piece, ':') === false) {
+                if ($excluded && isset($namespaces[mb_strtolower($piece)])) {
+                    return false;
+                }
+            } elseif (isset($names[$piece]) === $excluded) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     /**
      * @param array $collection a TagCollection row, with its TagCollectionTag (each with its Tag)
