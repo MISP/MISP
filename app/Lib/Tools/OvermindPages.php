@@ -86,8 +86,9 @@ class OvermindPages
 
         // Users, roles and organisations
         'users' => array(
-            // The first five are the chrome-less pages, see $authActions.
+            // The first seven are the chrome-less pages, see $authActions.
             'login', 'register', 'forgot', 'change_pw', 'password_reset',
+            'otp', 'email_otp',
             'view', 'admin_view', 'admin_index', 'edit', 'admin_edit',
             'admin_add', 'admin_quickEmail', 'admin_email', 'totp_new',
             'view_login_history', 'registrations', 'statistics', 'hotp',
@@ -173,7 +174,8 @@ class OvermindPages
      * @var array
      */
     private static $authActions = array(
-        'login', 'register', 'forgot', 'change_pw', 'password_reset'
+        'login', 'register', 'forgot', 'change_pw', 'password_reset',
+        'otp', 'email_otp'
     );
 
     /**

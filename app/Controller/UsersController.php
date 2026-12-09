@@ -2090,6 +2090,7 @@ class UsersController extends AppController
         // GET Request or wrong OTP, just show the form
         $this->set('totp', $user['totp']? true : false);
         $this->set('hotp_counter', $user['hotp_counter']);
+        $this->set('otpEmail', $user['email']);
     }
 
     /**
@@ -2402,6 +2403,7 @@ class UsersController extends AppController
                 $this->Flash->error(__("The email couldn't be sent, please reach out to your administrator."));
             }
         }
+        $this->set('otpEmail', $user['email']);
     }
 
     // shows some statistics about the instance
