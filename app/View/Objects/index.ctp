@@ -34,7 +34,10 @@ $fields = [
         'display_in' => ['table'],
         'element' => 'custom',
         'function' => function ($row) {
-            return $this->element('Objects/index_object_cell', ['object' => $row['Object']]);
+            return $this->element('Objects/index_object_cell', [
+                'object' => $row['Object'],
+                'distribution' => false,
+            ]);
         },
     ],
     [

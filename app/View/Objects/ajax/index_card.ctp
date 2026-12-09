@@ -14,6 +14,7 @@ $references = $object['ObjectReference'] ?? [];
         'canTag' => false,
         'showActions' => false,
         'readonly' => true,
+        'distribution' => false,
     ]) ?>
     <?php
     $footContent = '';

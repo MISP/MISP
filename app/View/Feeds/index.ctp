@@ -214,7 +214,6 @@ $fields = [
         'sort' => 'Feed.name',
         'data_path' => 'Feed.name',
         'element' => 'feed_name',
-        'distribution_path' => 'Feed.distribution',
         'card_section' => 'title',
         'display_in' => ['table', 'card'],
     ],
@@ -258,6 +257,13 @@ $fields = [
         'element' => 'links',
         'card_section' => 'links',
         'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Distribution'),
+        'sort' => 'Feed.distribution',
+        'data_path' => 'Feed.distribution',
+        'element' => 'distribution',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Target'),

@@ -210,6 +210,7 @@ $fields = [
             return $this->element('Objects/index_object_cell', [
                 'object' => $row['Object'],
                 'open' => $row['open'],
+                'distribution' => false,
             ]);
         },
     ],
@@ -229,6 +230,14 @@ $fields = [
                 'inbound' => $referencesIn[(int)$object['id']] ?? 0,
             ]);
         },
+    ],
+    [
+        'name' => __('Distribution'),
+        'header_html' => '<i class="fas fa-share-nodes"></i>',
+        'header_title' => __('Distribution'),
+        'data_path' => 'Object.distribution',
+        'element' => 'distribution',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Seen'),

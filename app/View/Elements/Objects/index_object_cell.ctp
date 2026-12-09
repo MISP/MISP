@@ -5,8 +5,11 @@
  * by the objects index and the event's Objects tab.
  *
  * Parameters:
- *   object  array  the row's Object, with its attribute_count and headline
- *   open    bool   drawn open (default false)
+ *   object        array the row's Object, with its attribute_count and headline
+ *   open          bool  drawn open (default false)
+ *   distribution  bool  the distribution leading the header line (default
+ *                       true); false where it has a column of its own or
+ *                       none at all
  */
 $headline = $object['headline'] ?? null;
 $open = !empty($open);
@@ -23,6 +26,7 @@ $open = !empty($open);
             'deleted' => !empty($object['deleted']),
             'firstValue' => $headline === null ? '' : (string)$headline['value'],
             'firstRelation' => $headline === null ? '' : (string)$headline['relation'],
+            'distribution' => $distribution ?? true,
         ],
     ]) ?>
 </div>

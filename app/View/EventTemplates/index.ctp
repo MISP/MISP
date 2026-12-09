@@ -106,6 +106,13 @@ $fields = [
         'display_in' => ['table'],
     ],
     [
+        'name' => __('Distribution'),
+        'sort' => 'EventTemplate.distribution',
+        'data_path' => 'EventTemplate.distribution',
+        'element' => 'distribution',
+        'display_in' => ['table'],
+    ],
+    [
         'name' => __('Enabled'),
         'sort' => 'EventTemplate.active',
         'data_path' => 'EventTemplate.active',

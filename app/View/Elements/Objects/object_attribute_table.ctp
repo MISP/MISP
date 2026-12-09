@@ -21,6 +21,8 @@
  *   inlineEdit         bool   the values change in place, for whoever may
  *                             edit (the event's Objects tab); the category and
  *                             type come from the template and stay as they are
+ *   distribution       bool   the distribution column (default true); the
+ *                             objects index leaves it out
  *
  * Read from the view: $baseurl, $me.
  */
@@ -33,6 +35,7 @@ $cortexEnabled = !empty($cortexEnabled);
 $readonly = !empty($readonly) || $locked;
 $remote = !empty($remote);
 $inlineEdit = !empty($inlineEdit) && $canEdit && !$readonly && !$remote;
+$showDistribution = $distribution ?? true;
 $attachmentTypes = array_merge(MispAttribute::ZIPPED_DEFINITION, MispAttribute::UPLOAD_DEFINITIONS);
 
 // An attribute's labels as the events index's lanes; adding one goes through
@@ -58,7 +61,9 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                 <?php if (!$readonly): ?>
                 <th></th>
                 <?php endif; ?>
+                <?php if ($showDistribution): ?>
                 <th title="<?= h(__('Distribution')) ?>"><i class="fas fa-share-nodes"></i></th>
+                <?php endif; ?>
                 <th><?= __('Value') ?></th>
                 <th><?= __('Category') ?></th>
                 <th><?= __('Type') ?></th>
@@ -107,6 +112,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                 </td>
                 <?php endif; ?>
 
+                <?php if ($showDistribution): ?>
                 <!-- Distribution, in a column of its own as in the attribute index -->
                 <td class="idx-col-distribution">
                     <?= $this->element('genericElementsBS5/IndexTable/Fields/distribution', [
@@ -114,6 +120,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                         'field' => ['data_path' => 'distribution'],
                     ]) ?>
                 </td>
+                <?php endif; ?>
 
                 <!-- Value + comment via attribute_value -->
                 <td class="text-break">
