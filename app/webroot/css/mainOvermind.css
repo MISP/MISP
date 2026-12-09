@@ -511,6 +511,44 @@ html.ig-so-docked:not(.ig-so-left) #flashOverlay {
     background: var(--ov-dist-bg);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ov-dist-ink) 18%, transparent);
 }
+/* In its place where the distribution has a column of its own: the template's
+   framed glyph from the misp-iconify font (IconHelper::objectGlyph), or the
+   generic object glyph in a frame drawn to the font's measures. */
+@font-face {
+    font-family: "MISP Icons";
+    src: url("../webfonts/misp-iconify.woff2") format("woff2");
+    font-display: block;
+}
+.ov-obj-icon {
+    position: relative;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.25rem;
+    line-height: 1;
+    color: var(--bs-secondary-color);
+}
+.ov-obj-icon::before {
+    content: var(--ov-obj-glyph);
+    font-family: "MISP Icons";
+    font-style: normal;
+    font-weight: normal;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+.ov-obj-icon.is-generic::before {
+    content: "";
+    position: absolute;
+    inset: .0325em;
+    border: .0675em solid currentColor;
+    border-radius: .19em;
+}
+.ov-obj-icon.is-generic > .misp-icon {
+    font-size: .58em;
+}
 .ov-obj-title {
     display: flex;
     flex-direction: column;
