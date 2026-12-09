@@ -1975,8 +1975,9 @@ class AttributesController extends AppController
                 $cluster = $clusters[$attributeTag['Tag']['id']];
                 $galaxyId = $cluster['Galaxy']['id'];
                 $cluster['local'] = $attributeTag['local'] ?? false;
+                $cluster['relationship_type'] = $attributeTag['relationship_type'] ?? null;
                 $cluster['attribute_tag_id'] = $attributeTag['id'];
-                if (isset($attribute['Attribute']['Galaxy'][$galaxyId])) {
+                if (isset($galaxies[$galaxyId])) {
                     unset($cluster['Galaxy']);
                     $galaxies[$galaxyId]['GalaxyCluster'][] = $cluster;
                 } else {

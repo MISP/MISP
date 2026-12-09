@@ -29,6 +29,20 @@ $enrichmentEnabled = !empty($enrichmentEnabled);
 $cortexEnabled = !empty($cortexEnabled);
 $readonly = !empty($readonly) || $locked;
 $remote = !empty($remote);
+
+// An attribute's labels as the events index's lanes; adding one goes through
+// the + ending the classification lane.
+App::uses('AttributeLanes', 'Tools/EventOverview');
+$attrs = AttributeLanes::attach($attrs ?? [], $me);
+$ei = $this->EventIndex;
+$lanes = [
+    'attrib' => ['attribution', null],
+    'behav' => ['behaviour', __('ATT&CK techniques, then mitigations')],
+    'classif' => ['classification', __('Markings, other clusters and tags')],
+];
+$laneAdd = function ($attr) use ($canTag, $baseurl) {
+    return $canTag ? AttributeLanes::addMenu($attr, $baseurl) : [];
+};
 ?>
 <?php if (!empty($attrs)): ?>
 <div class="table-responsive">
@@ -41,8 +55,9 @@ $remote = !empty($remote);
                 <th><?= __('Value') ?></th>
                 <th><?= __('Category') ?></th>
                 <th><?= __('Type') ?></th>
-                <th><?= __('Tags') ?></th>
-                <th><?= __('Galaxy') ?></th>
+                <?php foreach ($lanes as $key => [$lane, $title]): ?>
+                <th class="te-lane te-c-<?= $key ?>"><span class="te-lanecap"<?= $title ? ' title="' . h($title) . '"' : '' ?>><?= $ei->laneIcon($lane) ?><span><?= h($ei->laneLabel($lane)) ?></span></span></th>
+                <?php endforeach; ?>
                 <th><?= __('IDS') ?></th>
                 <th><?= __('Correlate') ?></th>
                 <th><?= __('Related Events') ?></th>
@@ -60,7 +75,7 @@ $remote = !empty($remote);
         ): ?>
         <?php // A feed's attributes (a remote preview) have no id. ?>
         <?php $attrId = (int)($attr['id'] ?? 0); ?>
-            <tr data-primary-id="<?= $attrId ?>"<?php if (
+            <tr data-primary-id="<?= $attrId ?>" data-dk-root="1"<?php if (
                 !empty($attr['deleted'])
             ): ?> class="ov-attr-deleted"<?php
             endif; ?>>
@@ -117,42 +132,14 @@ $remote = !empty($remote);
                     ); ?>
                 </td>
 
-                <!-- Tags -->
-                <td>
-                    <?php echo $this->element(
-                        'genericElementsBS5/IndexTable/Fields/tag_list',
-                        [
-                            'row'   => $attr,
-                            'field' => [
-                                'data_path'       => 'AttributeTag',
-                                'add_tag'         => $canTag,
-                                'add_tag_url'     => $baseurl . '/attributes/editAttributeTags/%id%',
-                                'add_tag_id_path' => 'id',
-                                'add_relationship_url' => $baseurl
-                                    . '/attributes/editAttributeTagRelationships/%id%',
-                            ],
-                        ]
-                    ); ?>
+                <?php foreach ($lanes as $key => [$lane, $title]): ?>
+                <td class="te-lane te-c-<?= $key ?>">
+                    <?= $this->element('genericElementsBS5/IndexTable/Fields/event_lane', [
+                        'row' => $attr,
+                        'field' => ['lane' => $lane, 'add' => $lane === 'classification' ? $laneAdd : null],
+                    ]) ?>
                 </td>
-
-
-                <!-- Galaxies -->
-                <td>
-                    <?php echo $this->element(
-                        'genericElementsBS5/IndexTable/Fields/galaxy',
-                        [
-                            'row'   => $attr,
-                            'field' => [
-                                'data_path'          => 'Galaxy',
-                                'add_galaxy'         => $canTag,
-                                'add_galaxy_url'     => $baseurl . '/attributes/editAttributeGalaxies/%id%',
-                                'add_galaxy_id_path' => 'id',
-                                'add_galaxy_relationship_url' => $baseurl
-                                    . '/attributes/editAttributeGalaxyRelationships/%id%',
-                            ],
-                        ]
-                    ); ?>
-                </td>
+                <?php endforeach; ?>
 
                 <!-- IDS (interactive via ids.ctp) -->
                 <td class="text-center">

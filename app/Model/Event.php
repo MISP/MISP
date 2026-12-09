@@ -2519,6 +2519,7 @@ class Event extends AppModel
                 $cluster = $clustersByTagId[$tagId];
                 $galaxyId = $cluster['Galaxy']['id'];
                 $cluster['local'] = $at['local'] ?? false;
+                $cluster['relationship_type'] = $at['relationship_type'] ?? null;
                 $cluster['attribute_tag_id'] = $at['id'] ?? null;
                 if (isset($galaxies[$galaxyId])) {
                     unset($cluster['Galaxy']);

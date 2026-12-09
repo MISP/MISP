@@ -287,3 +287,31 @@
 .ai-table tbody td:not(.idx-col-attribute_value) { white-space: nowrap; }
 .ai-table tbody td:not(.idx-col-attribute_value) .flex-wrap { flex-wrap: nowrap !important; }
 
+/* An attribute's labels in its table, the attribute index's and an object's
+   (Fields/event_lane): the events index's three lanes, one line each, the
+   rest behind +N (events-index-cards.js, .dk-lanes). The classification lane
+   ends in the + adding a tag, a cluster or a relationship (.te-add,
+   events-index-table.css). */
+.dk-lanes .ix-table {
+    --te-lane-line: color-mix(in srgb, var(--ix-line) 55%, transparent);
+}
+.dk-lanes .ix-table > :not(caption) > * > .te-lane {
+    border-left: 1px solid var(--te-lane-line);
+    padding-left: 6px;
+    padding-right: 4px;
+}
+.dk-lanes .ix-table > :not(caption) > * > .te-lane.te-c-classif {
+    border-right: 1px solid var(--te-lane-line);
+}
+/* Sized by the table rather than by their chips: a floor each, then their
+   share of the room left. */
+.dk-lanes .ix-table td.te-lane .te-ctx {
+    contain: inline-size;
+    min-width: 6rem;
+}
+.dk-lanes .ix-table td.te-c-classif .te-ctx {
+    min-width: 8rem;
+}
+.dk-lanes .ix-table tbody tr > td.te-lane.is-popped {
+    background-color: color-mix(in srgb, var(--dk-accent) 7%, var(--ix-bg));
+}

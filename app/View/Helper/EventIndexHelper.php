@@ -363,6 +363,44 @@ class EventIndexHelper extends AppHelper
     }
 
     /**
+     * A + at the end of a lane, its menu adding labels to the row (the
+     * attribute tables). Each item: label, icon, url, opened in a modal; a
+     * null item is a divider.
+     */
+    public function laneAdd(array $items)
+    {
+        $menu = '';
+        foreach ($items as $item) {
+            if ($item === null) {
+                $menu .= '<li><hr class="dropdown-divider"></li>';
+                continue;
+            }
+            $icon = strpos($item['icon'], 'fa-') !== false ? $item['icon'] . ' fa-fw' : $item['icon'];
+            $menu .= sprintf(
+                '<li><a class="dropdown-item" href="%s" onclick="%s"><i class="%s me-2" aria-hidden="true"></i>%s</a></li>',
+                h($item['url']),
+                h('event.preventDefault(); openModal(' . json_encode($item['url']) . ", 'xl');"),
+                h($icon),
+                h($item['label'])
+            );
+        }
+        if ($menu === '') {
+            return '';
+        }
+        // Fixed, the menu leaves the table's scroll box alone.
+        return sprintf(
+            '<div class="dropdown te-add" data-dk-skip><button type="button" class="te-add-btn" data-bs-toggle="dropdown"'
+                . ' data-bs-popper-config="%s" aria-expanded="false" title="%s" aria-label="%s">'
+                . '<i class="fas fa-plus" aria-hidden="true"></i></button>'
+                . '<ul class="dropdown-menu dropdown-menu-end">%s</ul></div>',
+            h(json_encode(['strategy' => 'fixed'])),
+            h(__('Add a tag, a cluster or a relationship')),
+            h(__('Add a tag, a cluster or a relationship')),
+            $menu
+        );
+    }
+
+    /**
      * The event's whole context as the lists its popover shows, one section
      * per lane, in a template the popover clones.
      */

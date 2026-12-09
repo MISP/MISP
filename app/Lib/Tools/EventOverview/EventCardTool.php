@@ -18,14 +18,17 @@ class EventCardTool
      * @param array|null $profile The reader's analyst profile, which ranks
      *                            the classification row's tags and clusters
      *                            together
+     * @param bool $withMarkings no markings column beside the lanes: the
+     *                           markings and pinned taxonomies lead the
+     *                           classification row instead
      * @return array attribution / behaviour / classification chip lists, and
      *               the attribution and technique counts
      */
-    public static function rows(array $context, $profile = null)
+    public static function rows(array $context, $profile = null, $withMarkings = false)
     {
         $rows = ['attribution' => [], 'behaviour' => [], 'classification' => []];
         // Pinned taxonomies have their own slot in the markings.
-        $pinned = array_flip(self::pinned($profile));
+        $pinned = $withMarkings ? [] : array_flip(self::pinned($profile));
         $seen = [];
         $once = function ($key) use (&$seen) {
             if (isset($seen[$key])) {
@@ -143,20 +146,15 @@ class EventCardTool
             if ($item['key'] !== null && isset($pinned[$item['key']])) {
                 continue;
             }
-            $tag = $item['tag']['Tag'] ?? [];
-            $parts = self::tagParts($item['name']);
-            $rows['classification'][] = [
-                'kind' => 'tag',
-                'label' => $parts['value'],
-                'namespace' => $parts['namespace'],
-                'name' => $item['name'],
-                'colour' => $tag['colour'] ?? null,
-                'source' => ['tag' => $item['tag']],
-                'key' => $item['key'],
-                'scope' => ValueLabelPriority::TAXONOMIES,
-            ];
+            $rows['classification'][] = self::tagChip($item);
         }
         $rows['classification'] = ValueLabelPriority::across($rows['classification'], $profile);
+        if ($withMarkings && !empty($context['markings'])) {
+            $rows['classification'] = array_merge(
+                array_map([self::class, 'tagChip'], $context['markings']),
+                $rows['classification']
+            );
+        }
         if ($folded) {
             $rows['classification'][] = ['kind' => 'fold', 'count' => $folded];
         }
@@ -515,6 +513,21 @@ class EventCardTool
             return null;
         }
         return ['id' => $m[2], 'name' => $m[1]];
+    }
+
+    private static function tagChip(array $item)
+    {
+        $parts = self::tagParts($item['name']);
+        return [
+            'kind' => 'tag',
+            'label' => $parts['value'],
+            'namespace' => $parts['namespace'],
+            'name' => $item['name'],
+            'colour' => $item['tag']['Tag']['colour'] ?? null,
+            'source' => ['tag' => $item['tag']],
+            'key' => $item['key'],
+            'scope' => ValueLabelPriority::TAXONOMIES,
+        ];
     }
 
     private static function tagParts($name)

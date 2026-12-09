@@ -47,14 +47,19 @@ class EventCardBatch
      * @param array $user
      * @param array|null $profile the reader's analyst profile
      * @param array $plan ValueLabelPriority::planFor($profile)
+     * @param array $options `permitted`: pivotLabels()' answer, when the
+     *  caller holds it; `withMarkings`: no markings column, the markings lead
+     *  the classification row (EventCardTool::rows())
      * @return array keyed as $items: rows, markings
      */
-    public static function lanes(array $items, array $user, $profile, array $plan)
+    public static function lanes(array $items, array $user, $profile, array $plan, array $options = [])
     {
         if (empty($items)) {
             return [];
         }
-        $permitted = ClassRegistry::init('AnalystProfile')->pivotLabels($user, $plan)['permitted'];
+        $withMarkings = !empty($options['withMarkings']);
+        $permitted = $options['permitted']
+            ?? ClassRegistry::init('AnalystProfile')->pivotLabels($user, $plan)['permitted'];
         $markingNamespaces = ValueLabelPriority::markings($profile);
         $pinned = EventCardTool::pinned($profile);
         $pinnedExtras = array_diff($pinned, $markingNamespaces);
@@ -71,7 +76,7 @@ class EventCardBatch
                 $profile,
                 $permitted
             );
-            foreach ($contexts[$k]['classification'] as $label) {
+            foreach ($withMarkings ? [] : $contexts[$k]['classification'] as $label) {
                 if ($label['kind'] === 'tag' && in_array($label['key'], $pinnedExtras, true)) {
                     $pinnedTagNames[$label['name']] = true;
                 }
@@ -89,8 +94,10 @@ class EventCardBatch
         $lanes = [];
         foreach ($items as $k => $item) {
             $lanes[$k] = [
-                'rows' => EventCardTool::rows($contexts[$k], $profile),
-                'markings' => EventCardTool::markings($contexts[$k], $markingNamespaces, $pinned, $descriptions),
+                'rows' => EventCardTool::rows($contexts[$k], $profile, $withMarkings),
+                'markings' => $withMarkings
+                    ? ['slots' => []]
+                    : EventCardTool::markings($contexts[$k], $markingNamespaces, $pinned, $descriptions),
             ];
         }
         return $lanes;
