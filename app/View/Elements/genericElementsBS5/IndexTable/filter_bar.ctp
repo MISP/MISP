@@ -235,7 +235,7 @@ foreach (($filter_bar['children'] ?? []) as $c) {
         $controlLabels[$c['name']] = $c['chip_label'];
     } elseif ($ctype === 'value' && !empty($c['name'])) {
         $controlLabels[$c['name']] = $c['label'] ?? $c['name'];
-    } elseif ($ctype === 'time') {
+    } elseif ($ctype === 'time' || $ctype === 'choices') {
         foreach ($c['fields'] as $field) {
             $controlLabels[$field['name']] = $controlLabels[$field['name']] ?? $field['label'];
         }
@@ -297,7 +297,7 @@ $activeTotal = count(array_diff_key(
  */
 if ($pickerMode) {
     $keysOf = function (array $child) {
-        if (($child['type'] ?? '') === 'time') {
+        if (in_array($child['type'] ?? '', ['time', 'choices'], true)) {
             $keys = [];
             foreach ($child['fields'] as $field) {
                 $keys = array_merge($keys, [$field['name']], $field['aliases'] ?? []);
@@ -313,7 +313,7 @@ if ($pickerMode) {
     $buttonGroups = [];
     foreach ($filter_bar['children'] as $child) {
         $ctype = $child['type'] ?? '';
-        if (in_array($ctype, ['picker', 'list', 'time', 'value', 'value_match'], true)) {
+        if (in_array($ctype, ['picker', 'list', 'time', 'choices', 'value', 'value_match'], true)) {
             $windowItems[] = $child;
         } elseif ($ctype === 'button' && !empty($child['in_bar'])) {
             // Not a filter but what the list is made of: on the bar, not in the panel or its count
@@ -484,6 +484,8 @@ if ($pickerMode) {
     <?php endforeach; ?>
 
     <div class="ifp-end" data-tour="index-view">
+        <?php // `end_html`: markup the index has escaped, before its view controls. ?>
+        <?= $filter_bar['end_html'] ?? '' ?>
         <?php foreach ($buttonGroups as $child): ?>
             <div class="ifp-tools" role="group"<?php
                 if (!empty($child['label'])): ?> aria-label="<?= h($child['label']) ?>"<?php

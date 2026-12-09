@@ -399,6 +399,7 @@ $children[] = [
     'label' => __('Distribution'),
     'icon' => 'fas fa-share-nodes',
     'options' => $distributionOptions,
+    'exclude' => true,
     'sub' => [
         'option' => '4',
         'name' => 'sharinggroup',
@@ -432,6 +433,7 @@ $timeChild = [
     'label' => __('Time'),
     'icon' => 'far fa-clock',
     'fields' => [
+        ['name' => 'date', 'label' => __('Event date')],
         ['name' => 'timestamp', 'label' => __('Changed')],
         ['name' => 'publish_timestamp', 'label' => __('Published'), 'aliases' => ['publishtimestamp']],
     ],
@@ -440,13 +442,30 @@ $timeChild = [
 // The Event date strip, when the controller drew one (?strip=date).
 $dateStrip = $indexDateStrip ?? null;
 if ($dateStrip !== null) {
-    array_unshift($timeChild['fields'], ['name' => 'date', 'label' => __('Event date')]);
     $timeChild['histograms'] = ['date' => ['histogram' => $dateStrip['histogram'], 'unset' => 0]];
     $timeChild['strip_label'] = __('Event date');
     $timeChild['strip_icon'] = 'far fa-calendar';
     $timeChild['strip_units'] = [__('1 event'), __('%s events')];
 }
 $children[] = $timeChild;
+$yesNo = [
+    ['value' => '1', 'label' => __('Yes')],
+    ['value' => '0', 'label' => __('No')],
+];
+$children[] = [
+    'type' => 'choices',
+    'name' => 'relations',
+    'label' => __('Proposals & extensions'),
+    'icon' => 'fas fa-code-branch',
+    'fields' => [
+        ['name' => 'hasproposal', 'label' => __('Proposals'), 'note' => __('open proposals on the event'), 'presets' => [
+            ['value' => '1', 'label' => __('Some')],
+            ['value' => '0', 'label' => __('None')],
+        ]],
+        ['name' => 'is_extension', 'label' => __('Extension'), 'note' => __('extends another event'), 'presets' => $yesNo],
+        ['name' => 'is_extended', 'label' => __('Extended'), 'note' => __('another event extends it'), 'presets' => $yesNo],
+    ],
+];
 
 if (!empty($show_user_button)) {
     $mine = strtolower((string)$filterState->get('email')) === strtolower($me['email']);
@@ -572,6 +591,18 @@ $chips = [
         'date' => $dateLabel,
     ],
 ];
+// Not on the proposal index: its scope is not a filter a URL or a body can say.
+$copyHtml = $indexAction === 'index' ? $this->element('Events/index_copy', [
+    'state' => $filterState,
+    'labels' => $chips['labels'] + [
+        'tag' => __('Tag'),
+        'galaxy' => __('Galaxy'),
+        'distribution' => __('Distribution'),
+        'published' => __('Published'),
+        'eventid' => __('ID'),
+        'eventinfo' => __('Search'),
+    ],
+]) : '';
 $statsHtml = isset($indexStats) ? $this->element('Events/index_stats', [
     'stats' => $indexStats,
     'state' => $filterState,
@@ -616,7 +647,10 @@ if ($dateStrip !== null) {
 
 echo $this->element('genericElements/assetLoader', [
     'css' => ['events-index-cards', 'events-index-table', 'intel-graph-thumbs'],
-    'js' => ['events-index-cards', 'events-index-table', 'intel-graph-thumb', 'intel-graph-thumbs'],
+    'js' => array_merge(
+        ['events-index-cards', 'events-index-table', 'intel-graph-thumb', 'intel-graph-thumbs'],
+        $copyHtml !== '' ? ['events-index-copy'] : []
+    ),
 ]);
 
 echo $this->OrgGrade->config($orgGrading ?? null);
@@ -645,6 +679,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'delete' => '/delete',
                 'mass_graph' => $canGraph,
                 'count_html' => $countHtml,
+                'end_html' => $copyHtml,
             ],
             'fields' => $fields,
             'primary_id_path' => 'Event.id',

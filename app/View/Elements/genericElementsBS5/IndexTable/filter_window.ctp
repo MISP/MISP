@@ -8,7 +8,7 @@
  * rest as a grid of buttons.
  *
  * @var string $id
- * @var array $items picker, list, time, value and value_match children, in bar order
+ * @var array $items picker, list, time, choices, value and value_match children, in bar order
  * @var array $toggles button children
  * @var IndexFilterState $state
  * @var callable $keysOf child => the unprefixed URL keys it sets
@@ -70,7 +70,7 @@ $section = 0;
                                 'child' => $child,
                                 'state' => $state,
                             ]) ?>
-                        <?php elseif ($child['type'] === 'time'): ?>
+                        <?php elseif ($child['type'] === 'time' || $child['type'] === 'choices'): ?>
                             <?= $this->element('genericElementsBS5/IndexTable/filter_time', [
                                 'child' => $child,
                                 'state' => $state,
