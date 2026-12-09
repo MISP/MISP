@@ -37,7 +37,7 @@
         var p = kit.pivots;
         return [p.taggedEvents(), p.tags(), p.relatedClusters(), p.relatingClusters(), p.feedEvents(),
                 p.surroundings(), p.cardElements('ids'), p.cardElements('network'), p.cardElements('all'),
-                p.enrich()].filter(Boolean);
+                p.whereElse(), p.enrich()].filter(Boolean);
     }
 
     function tagOptions(config) {
