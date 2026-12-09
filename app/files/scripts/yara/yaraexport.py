@@ -33,6 +33,8 @@ def file_is_empty(path):
     return os.stat(path).st_size==0
 
 def output_json(output_path, output_rules):
+    if not output_rules:
+        return
     with open(output_path, 'a+', encoding='utf-8') as f:
         if file_is_empty(output_path):
             pass
