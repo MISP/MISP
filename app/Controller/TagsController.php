@@ -925,21 +925,22 @@ class TagsController extends AppController
 
     public function viewGraph($id)
     {
-        $tag = $this->Tag->find('first', array(
-            'conditions' => array('Tag.id' => $id),
-            'recursive' => -1
-        ));
+        $user = $this->Auth->user();
+        $tag = $this->Tag->find('first', [
+            'conditions' => array_merge(
+                $this->Tag->createConditions($user),
+                ['Tag.id' => $id]
+            ),
+            'recursive' => -1,
+        ]);
         if (empty($tag)) {
-            throw new MethodNotAllowedException('Invalid Tag.');
+            throw new NotFoundException(__('Invalid tag.'));
         }
         $this->loadModel('Taxonomy');
         $taxonomy = $this->Taxonomy->getTaxonomyForTag($tag['Tag']['name']);
-        if (!empty($taxonomy)) {
-            $this->set('taxonomy', $taxonomy);
-        }
-        $this->set('scope', 'tag');
-        $this->set('id', $id);
-        $this->render('/Events/view_graph');
+        $this->set('tag', $tag['Tag']);
+        $this->set('taxonomy', $taxonomy ?: null);
+        $this->set('pivotLabels', ClassRegistry::init('AnalystProfile')->pivotLabels($user));
     }
 
     public function search($tag = false, $strictTagNameOnly = false, $searchIfTagExists = true)

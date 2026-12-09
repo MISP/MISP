@@ -1143,7 +1143,7 @@ $divider = '<li class="divider"></li>';
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'viewGraph',
                             'url' => $baseurl . '/tags/viewGraph/' . h($id),
-                            'text' => __('View Correlation Graph')
+                            'text' => __('Pivot Explorer')
                         ));
                     }
                 break;
