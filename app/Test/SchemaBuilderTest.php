@@ -129,6 +129,89 @@ class SchemaBuilderTest extends TestCase
     }
 
     /**
+     * MySQL with sql_require_primary_key or sql_generate_invisible_primary_key
+     * refuses a statement that leaves a table without a key, so the old key
+     * goes in the statement that brings the new one, with whatever was
+     * declared in between. What comes before the drop stays on its own.
+     */
+    public function testAPrimaryKeySwapIsOneStatementOnMysql()
+    {
+        $schema = $this->mysql();
+        $schema->table('system_settings')
+            ->addIndex('setting', array('unique' => true))
+            ->dropPrimaryKey()
+            ->dropColumn('my_row_id')
+            ->addColumn('id', 'primary_key', array('first' => true));
+        $schema->dropTable('after');
+
+        $this->assertSame(
+            array(
+                'ALTER TABLE `system_settings` ADD UNIQUE INDEX `setting` (`setting`);',
+                'ALTER TABLE `system_settings` DROP PRIMARY KEY, DROP COLUMN `my_row_id`, ADD `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;',
+                'DROP TABLE `after`;',
+            ),
+            $schema->toSql()
+        );
+        $this->assertSame(
+            array(
+                'CREATE UNIQUE INDEX "idx_system_settings_setting" ON "system_settings" ("setting");',
+                'ALTER TABLE "system_settings" DROP CONSTRAINT "system_settings_pkey";',
+                'ALTER TABLE "system_settings" DROP COLUMN "my_row_id";',
+                'ALTER TABLE "system_settings" ADD "id" serial NOT NULL PRIMARY KEY;',
+                'DROP TABLE "after";',
+            ),
+            $schema->toSql($this->pgsqlGrammar),
+            'PostgreSQL has no such setting, and keeps a statement per operation'
+        );
+    }
+
+    public function testAKeyDeclaredOnAnOrdinaryTypeClosesTheSwap()
+    {
+        $schema = $this->mysql();
+        $schema->table('t')
+            ->dropPrimaryKey()
+            ->addColumn('id', 'biginteger', array('null' => false, 'key' => 'primary'));
+        $statements = $schema->toSql();
+        $this->assertCount(1, $statements);
+        $this->assertStringStartsWith('ALTER TABLE `t` DROP PRIMARY KEY, ADD `id` bigint', $statements[0]);
+        $this->assertStringEndsWith(' PRIMARY KEY;', $statements[0]);
+    }
+
+    /**
+     * Without a new key right behind it, a dropPrimaryKey() renders on its
+     * own, as does everything after it.
+     */
+    public function testADropPrimaryKeyWithoutANewKeyRendersAlone()
+    {
+        $id = array('id', 'primary_key', array('first' => true));
+
+        $schema = $this->mysql();
+        $schema->table('t')->dropPrimaryKey()->addIndex('a');
+        $this->assertSame(
+            array('ALTER TABLE `t` DROP PRIMARY KEY;', 'ALTER TABLE `t` ADD INDEX `a` (`a`);'),
+            $schema->toSql(),
+            'no key follows'
+        );
+
+        $schema = $this->mysql();
+        $schema->table('t')->dropPrimaryKey();
+        $schema->table('u')->addIndex('a');
+        call_user_func_array(array($schema->table('t'), 'addColumn'), $id);
+        $this->assertCount(3, $schema->toSql(), 'another table in between');
+
+        $schema = $this->mysql();
+        $schema->table('t')->dropPrimaryKey();
+        $schema->rawSql(array('mysql' => 'SELECT 1;'));
+        call_user_func_array(array($schema->table('t'), 'addColumn'), $id);
+        $this->assertCount(3, $schema->toSql(), 'a schema-scoped operation in between');
+
+        $schema = $this->mysql();
+        call_user_func_array(array($schema->table('t'), 'addColumn'), $id);
+        $schema->table('t')->dropPrimaryKey();
+        $this->assertCount(2, $schema->toSql(), 'the key comes before the drop');
+    }
+
+    /**
      * Operations are kept as data, not as rendered strings, so the same
      * declaration can be handed a second grammar. That is what lets
      * `migrationApply --dry-run` print both engines' SQL with only a MySQL

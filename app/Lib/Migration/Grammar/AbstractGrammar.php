@@ -253,6 +253,28 @@ abstract class AbstractGrammar
     abstract public function dropPrimaryKey($table);
 
     /**
+     * Several operations on one table that have to land together - see
+     * SchemaBuilder on replacing a primary key. An engine that has no need
+     * for that renders each on its own, as here.
+     *
+     * @param string $table
+     * @param array $operations array('operation' => ..., 'arguments' => ...)
+     *   each, all on $table.
+     * @return array Statements.
+     */
+    public function alterTable($table, array $operations)
+    {
+        $statements = array();
+        foreach ($operations as $operation) {
+            $statements = array_merge($statements, (array)call_user_func_array(
+                array($this, $operation['operation']),
+                $operation['arguments']
+            ));
+        }
+        return $statements;
+    }
+
+    /**
      * @param string $table
      * @param string|array $columns
      * @param array $options 'unique', 'name', 'length', 'fulltext'.
