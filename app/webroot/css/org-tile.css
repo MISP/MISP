@@ -66,16 +66,3 @@ span.org-id-name { color: var(--bs-secondary-color); }
 .org-country { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .org-country img { height: 12px !important; border-radius: 2px; }
 .org-profile i { margin-right: .35rem; font-size: .9em; color: var(--bs-tertiary-color); }
-
-/* A source that is no organisation (Badges/organisation $orgIcon): a
-   library, this instance. Its glyph on a wash of its accent. */
-.org-id-glyph {
-    --org-glyph: var(--bs-secondary-color);
-    width: var(--org-id-size); height: var(--org-id-size); flex: none; border-radius: 6px;
-    display: grid; place-items: center; font-size: calc(var(--org-id-size) * .48);
-    color: var(--org-glyph);
-    background: color-mix(in srgb, var(--org-glyph) 10%, var(--bs-body-bg));
-    border: 1px solid color-mix(in srgb, var(--org-glyph) 30%, var(--bs-body-bg));
-}
-.org-id-glyph.is-plain { background: transparent; border-color: var(--bs-border-color); }
-.org-id.is-source .org-id-name { color: var(--bs-body-color); font-weight: 600; }

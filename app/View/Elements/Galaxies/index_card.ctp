@@ -160,19 +160,15 @@ $count = function ($n, $tab, $icon, $title) use ($viewUrl) {
     </p>
 
     <div class="dk-org">
-        <?php if ($isLibrary): ?>
-            <?= $this->element('genericElementsBS5/Badges/organisation', [
-                'orgName' => __('MISP galaxy library'),
-                'orgTitle' => __('Shipped with MISP, updated from the galaxy library'),
-                'orgIcon' => 'fas fa-box',
-                'orgAccent' => 'var(--dk-gx-ink)',
-            ]) ?>
-        <?php else: ?>
-            <?= $this->element('genericElementsBS5/Badges/organisation', [
-                'org' => $row['Orgc'] ?? [],
-                'orgTitle' => __('Created by %s', $row['Orgc']['name'] ?? ''),
-            ]) ?>
-        <?php endif; ?>
+        <?= $this->element('genericElementsBS5/IndexTable/Fields/source_org', [
+            'row' => $row,
+            'field' => [
+                'data_path' => 'Orgc',
+                'library_path' => 'Galaxy.default',
+                'library_title' => __('Shipped with MISP, updated from the MISP galaxy library'),
+            ],
+            'viewMode' => 'card',
+        ]) ?>
         <span class="dk-marks">
             <?php if (!empty($g['namespace'])): ?>
                 <span class="dk-mk gxk-ns" title="<?= h(__('Namespace')) ?>"><i class="fas fa-folder-tree" aria-hidden="true"></i><?= h($g['namespace']) ?></span>

@@ -12,10 +12,6 @@
  *   $orgSize        int          the tile's side in px, 24 by default
  *   $orgFit         bool         the name never shrinks
  *   $orgGrade       bool         false leaves the grade out
- *   $orgIcon        string|null  a source that is no organisation (a library,
- *                                this instance): its glyph replaces the tile,
- *                                with no grade
- *   $orgAccent      string|null  the glyph's CSS colour, neutral when absent
  */
 $org = is_array($org ?? null) ? $org : [];
 $name = (string)($orgName ?? ($org['name'] ?? ''));
@@ -29,8 +25,7 @@ if (!isset($org['name'])) {
 $size = (int)($orgSize ?? 24);
 $target = empty($org['id']) ? null : $org['id'];
 
-$icon = empty($orgIcon) ? null : (string)$orgIcon;
-$grading = ($orgGrade ?? true) === false || $icon !== null ? null : $this->OrgGrade->reading();
+$grading = ($orgGrade ?? true) === false ? null : $this->OrgGrade->reading();
 $badge = $grading ? $this->OrgGrade->badge($org, $grading) : '';
 
 $description = '';
@@ -54,16 +49,7 @@ $nameHtml = $target === null
         h($name)
     );
 
-$classes = 'org-id' . (empty($orgFit) ? '' : ' is-fit') . ($description === '' ? '' : ' has-desc')
-    . ($icon === null ? '' : ' is-source');
-$mark = $icon === null
-    ? $this->EventIndex->orgTile($org, $size)
-    : sprintf(
-        '<span class="org-id-glyph%s"%s><i class="%s" aria-hidden="true"></i></span>',
-        empty($orgAccent) ? ' is-plain' : '',
-        empty($orgAccent) ? '' : ' style="--org-glyph:' . h($orgAccent) . '"',
-        h($icon)
-    );
+$classes = 'org-id' . (empty($orgFit) ? '' : ' is-fit') . ($description === '' ? '' : ' has-desc');
 $style = $size === 24 ? '' : sprintf(' style="--org-id-size:%dpx"', $size);
 
 echo $badge === '' ? '' : $this->OrgGrade->config($grading);
@@ -71,7 +57,7 @@ printf(
     '<span class="%s"%s><span class="org-id-mark">%s%s</span><span class="org-id-text">%s%s</span></span>',
     $classes,
     $style,
-    $mark,
+    $this->EventIndex->orgTile($org, $size),
     $badge,
     $nameHtml,
     $description
