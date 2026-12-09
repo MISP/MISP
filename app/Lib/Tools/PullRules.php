@@ -97,18 +97,18 @@ class PullRules
     }
 
     /**
-     * Why a url_params text cannot be saved, or null when it can.
+     * Why a url_params value would break every pull, or null when it would
+     * not: text that is not JSON, or JSON that is not an object or a list
+     * (the pull decodes it as an array). Empty values and lists pull as
+     * before; the builder itself only writes objects.
      *
-     * @param mixed $urlParams the text as stored in pull_rules.url_params
+     * @param mixed $urlParams the value as stored in pull_rules.url_params
      * @return string|null
      */
     public static function urlParamsError($urlParams)
     {
-        if ($urlParams === null || $urlParams === '' || $urlParams === []) {
+        if (is_array($urlParams) || empty($urlParams)) {
             return null;
-        }
-        if (is_array($urlParams)) {
-            return array_is_list($urlParams) ? __('The additional pull parameters must be a JSON object.') : null;
         }
         if (!is_string($urlParams)) {
             return __('The additional pull parameters must be a JSON object.');
@@ -121,10 +121,10 @@ class PullRules
         } catch (Exception $e) {
             return __('The additional pull parameters are not valid JSON (%s).', $e->getMessage());
         }
-        if (!is_array($decoded) || (!empty($decoded) && array_is_list($decoded))) {
-            return __('The additional pull parameters must be a JSON object.');
+        if (is_array($decoded)) {
+            return null;
         }
-        return null;
+        return __('The additional pull parameters must be a JSON object.');
     }
 
     /**

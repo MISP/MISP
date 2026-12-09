@@ -11,16 +11,21 @@ use PHPUnit\Framework\TestCase;
 
 class PullRulesTest extends TestCase
 {
-    public function testUrlParamsMustBeAJsonObject()
+    public function testUrlParamsRefusedOnlyWhenItWouldBreakThePull()
     {
         $this->assertNull(PullRules::urlParamsError(''));
         $this->assertNull(PullRules::urlParamsError(null));
         $this->assertNull(PullRules::urlParamsError("  \n"));
         $this->assertNull(PullRules::urlParamsError('{"timestamp": "30d"}'));
         $this->assertNull(PullRules::urlParamsError('{}'));
+        $this->assertNull(PullRules::urlParamsError('0'));
+        $this->assertNull(PullRules::urlParamsError('["timestamp"]'));
+        $this->assertNull(PullRules::urlParamsError(['timestamp' => '30d']));
         $this->assertNotNull(PullRules::urlParamsError('{"timestamp": "30d"'));
-        $this->assertNotNull(PullRules::urlParamsError('["timestamp"]'));
         $this->assertNotNull(PullRules::urlParamsError('"30d"'));
+        $this->assertNotNull(PullRules::urlParamsError('5'));
+        $this->assertNotNull(PullRules::urlParamsError('null'));
+        $this->assertNotNull(PullRules::urlParamsError('false'));
         $this->assertNotNull(PullRules::urlParamsError(12));
     }
 
