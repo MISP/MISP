@@ -93,6 +93,16 @@
 .hinge-tags .hg-chip.is-neutral {
     --hg-edge: color-mix(in srgb, var(--hg-c) 35%, var(--hg-muted));
 }
+/* A tag drawn in its own colour (ownColour): the edge only, no tint */
+.hinge-tags .hg-chip.is-own,
+.hinge-tags a.hg-chip.is-own:hover,
+.hinge-tags a.hg-chip.is-own:focus-visible {
+    border-left-color: var(--hg-edge, var(--hg-c));
+}
+.hinge-tags a.hg-chip.is-own:hover,
+.hinge-tags a.hg-chip.is-own:focus-visible {
+    border-color: var(--hg-edge, var(--hg-c));
+}
 .hinge-tags .hg-chip.has-colour .hg-path {
     color: color-mix(in srgb, var(--hg-muted) 70%, var(--hg-text));
 }

@@ -253,7 +253,7 @@ echo $this->Form->create('Tag', [
             name: (nameEl && nameEl.value.trim()) || NAME_EMPTY,
             colour: colourEl ? colourEl.value : null,
             local: !!(localEl && localEl.checked)
-        }, { searchUrl: '' });
+        }, { searchUrl: '', ownColour: true });
     }
 
     function setColour(value) {

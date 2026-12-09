@@ -63,8 +63,8 @@ $attributes = (int)($row['attributes'] ?? 0);
         ]) ?>
     </div>
     <h3 class="dk-title ttk-meaning">
-        <?php if ($tagId && $this->Acl->canAccess('tags', 'view')): ?>
-            <a href="<?= h($baseurl . '/tags/view/' . $tagId) ?>" title="<?= h($meaning) ?>"><?= h($meaning) ?></a>
+        <?php if ($tagId && $this->Acl->canAccess('tags', 'index')): ?>
+            <a href="<?= h($this->TagChip->indexUrl($tag['name'] ?? $row['tag'])) ?>" title="<?= h($meaning) ?>"><?= h($meaning) ?></a>
         <?php else: ?>
             <span title="<?= h($meaning) ?>"><?= h($meaning) ?></span>
         <?php endif; ?>

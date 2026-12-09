@@ -9,7 +9,12 @@ App::uses('TaxonomyTagFilters', 'Tools');
 
 $enabled = !empty($taxonomy['enabled']);
 $tagger = !empty($isAclTagger);
-$canViewTags = $this->Acl->canAccess('tags', 'view');
+// Tags have no page of their own: a tag opens the tags index searching for it
+$canViewTags = $this->Acl->canAccess('tags', 'index');
+$canGraphTags = $this->Acl->canAccess('tags', 'viewGraph');
+$tagIndexUrl = function ($row) {
+    return $this->TagChip->indexUrl($row['existing_tag']['Tag']['name'] ?? $row['tag']);
+};
 $tagsUrl = $baseurl . '/taxonomies/taxonomy_tags/' . (int)$id;
 
 // What the table and the cards read off each entry
@@ -76,24 +81,15 @@ $actions = [
         'type' => 'navigate',
         'label' => __('View tag'),
         'icon' => 'eye',
-        'url' => $baseurl . '/tags/view/%id%',
-        'requirement' => function ($row) use ($canViewTags) {
-            return $canViewTags && !empty($row['existing_tag']);
-        },
-    ],
-    [
-        'type' => 'navigate',
-        'label' => __('View graph'),
-        'icon' => 'share-nodes',
-        'url' => $baseurl . '/tags/viewGraph/%id%',
+        'url' => $tagIndexUrl,
         'requirement' => function ($row) use ($canViewTags) {
             return $canViewTags && !empty($row['existing_tag']);
         },
     ],
     [
         'type' => 'divider',
-        'requirement' => function ($row) use ($tagger, $canViewTags) {
-            return $tagger && $canViewTags && !empty($row['existing_tag']);
+        'requirement' => function ($row) use ($tagger, $canViewTags, $canGraphTags) {
+            return $tagger && ($canViewTags || $canGraphTags) && !empty($row['existing_tag']);
         },
     ],
     [
@@ -144,7 +140,7 @@ $fields = array_values(array_filter([
         'name' => __('ID'),
         'data_path' => 'enabled_tag_id',
         'element' => 'id',
-        'url' => $baseurl . '/tags/view/%id%',
+        'url' => $tagIndexUrl,
         'header_title' => __('The id of the tags that can be attached'),
         'class' => 'ttk-c-id',
         'header_class' => 'ttk-c-id',

@@ -16,7 +16,7 @@ foreach ($data['rows'] as $row) {
     $rows[] = [
         'label' => $row['label'],
         'title' => $row['name'] . ($row['expanded'] !== '' ? "\n" . $row['expanded'] : ''),
-        'href' => $baseurl . '/tags/view/' . $row['tag_id'],
+        'href' => $this->TagChip->indexUrl($row['name']),
         'count' => $row['count'],
         'countHref' => $baseurl . '/events/index/searchtag:' . $row['tag_id'],
         'countTitle' => __n('%s event carries it — list them', '%s events carry it — list them', $row['count'], number_format($row['count'])),

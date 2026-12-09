@@ -14,7 +14,9 @@
  * tag_id?, local?, relationship_type?, description?}; hue is
  * GalaxyColour::hue() and is derived here when missing.
  * opts: searchUrl (prefix, '' for no link), display ('full'|'leaf'|'swatch'),
- * inline (a lone tag on one row), group, minGroup, wideAt, cls.
+ * inline (a lone tag on one row), group, minGroup, wideAt, cls,
+ * ownColour (chip: the edge takes the tag's declared colour, whatever its
+ * namespace).
  */
 (function (root) {
     'use strict';
@@ -125,18 +127,22 @@
         return {h: ((h % 360) + 360) % 360, s: Math.round(s * 100)};
     }
 
-    function hueOf(p, colour) {
-        if (p.namespace === null) {
-            return [0, '0%', null];
-        }
-        if (semanticNamespaces().indexOf(p.namespace.toLowerCase()) !== -1) {
-            if (!/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(String(colour))) {
-                return [0, '0%', null];
+    // [hue, saturation, declared colour, drawn as the edge only]
+    function hueOf(p, colour, own) {
+        var valid = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(String(colour));
+        var semantic = p.namespace !== null &&
+            semanticNamespaces().indexOf(p.namespace.toLowerCase()) !== -1;
+        if (semantic || (own && valid)) {
+            if (!valid) {
+                return [0, '0%', null, false];
             }
             var declared = hueSat(colour);
-            return [declared.h, declared.s < 15 ? '0%' : '62%', String(colour).toLowerCase()];
+            return [declared.h, declared.s < 15 ? '0%' : '62%', String(colour).toLowerCase(), !semantic];
         }
-        return [hue(p.namespace), '62%', null];
+        if (p.namespace === null) {
+            return [0, '0%', null, false];
+        }
+        return [hue(p.namespace), '62%', null, false];
     }
 
     function normalise(tag) {
@@ -176,7 +182,9 @@
             display !== 'swatch';
         var nv = hasNv ? Number(nvRaw) : null;
         var over = hasNv && (nv > 100 || nv < 0);
-        var hs = x.hue !== undefined ? [x.hue, '62%', null] : hueOf(p, tag.colour || '#0088cc');
+        var hs = x.hue !== undefined
+            ? [x.hue, '62%', null]
+            : hueOf(p, tag.colour || '#0088cc', mode === 'flow' && !!opts.ownColour);
 
         var classes = ['hg-chip'];
         if (isLocal) classes.push('is-local');
@@ -191,7 +199,7 @@
         }
         if (hasNv) classes.push('has-meter');
         if (hs[2]) {
-            classes.push('has-colour');
+            classes.push(hs[3] ? 'is-own' : 'has-colour');
             if (hs[1] === '0%') classes.push('is-neutral');
         }
 

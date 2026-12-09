@@ -221,7 +221,8 @@ class TagChipHelper extends AppHelper
      * A single tag, never grouped.
      *
      * @param array $tag
-     * @param array $options as collection()
+     * @param array $options as collection(), plus ownColour: the edge takes
+     *                       the tag's declared colour, whatever its namespace
      * @return string
      */
     public function chip(array $tag, array $options = [])
@@ -232,6 +233,25 @@ class TagChipHelper extends AppHelper
             return '';
         }
         return $this->wrap($this->renderChip($rows[0], 'flow', $options), $options);
+    }
+
+    /**
+     * The tags index searching for one tag. The search travels as a named
+     * URL segment, which cannot carry a '/': a name holding one is searched
+     * by its longest part, which the index's LIKE still finds.
+     *
+     * @param string $name
+     * @return string
+     */
+    public function indexUrl($name)
+    {
+        $term = '';
+        foreach (explode('/', (string)$name) as $part) {
+            if (mb_strlen($part) > mb_strlen($term)) {
+                $term = $part;
+            }
+        }
+        return ($this->_View->viewVars['baseurl'] ?? '') . '/tags/index/searchall:' . rawurlencode($term);
     }
 
     /**
@@ -269,26 +289,36 @@ class TagChipHelper extends AppHelper
 
     /**
      * Hue and saturation for a tag, as CSS custom property values, and the
-     * declared colour when the tag's taxonomy keeps it.
+     * declared colour when the tag's taxonomy keeps it or $own asks for it.
      *
      * @param array $parsed
      * @param string $colour
-     * @return array{0: int, 1: string, 2: ?string}
+     * @param bool $own the tag's declared colour, whatever its namespace
+     * @return array{0: int, 1: string, 2: ?string, 3: bool} 3: drawn as
+     *         the chip's edge only, its taxonomy not keeping the colour
      */
-    private function hueOf(array $parsed, $colour)
+    private function hueOf(array $parsed, $colour, $own = false)
     {
-        if ($parsed['namespace'] === null) {
-            return [0, '0%', null];
-        }
-        if (in_array(mb_strtolower($parsed['namespace']), $this->semanticNamespaces(), true)) {
-            if (!preg_match('/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/', (string)$colour)) {
-                return [0, '0%', null];
+        $valid = (bool)preg_match('/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/', (string)$colour);
+        $semantic = $parsed['namespace'] !== null
+            && in_array(mb_strtolower($parsed['namespace']), $this->semanticNamespaces(), true);
+        if ($semantic || ($own && $valid)) {
+            if (!$valid) {
+                return [0, '0%', null, false];
             }
             // A grey (tlp:clear is #ffffff) keeps its colour but has no hue
             $declared = TagChipTool::hueSat($colour);
-            return [$declared['h'], $declared['s'] < 15 ? '0%' : '62%', strtolower($colour)];
+            return [
+                $declared['h'],
+                $declared['s'] < 15 ? '0%' : '62%',
+                strtolower($colour),
+                !$semantic,
+            ];
         }
-        return [TagChipTool::hue($parsed['namespace']), '62%', null];
+        if ($parsed['namespace'] === null) {
+            return [0, '0%', null, false];
+        }
+        return [TagChipTool::hue($parsed['namespace']), '62%', null, false];
     }
 
     /**
@@ -432,9 +462,13 @@ class TagChipHelper extends AppHelper
         $nv = $hasNv ? $nv + 0 : null;
         $over = $hasNv && ($nv > 100 || $nv < 0);
 
-        list($hue, $sat, $declared) = isset($row['hue'])
-            ? [$row['hue'], '62%', null]
-            : $this->hueOf($p, $tag['Tag']['colour']);
+        list($hue, $sat, $declared, $own) = isset($row['hue'])
+            ? [$row['hue'], '62%', null, false]
+            : $this->hueOf(
+                $p,
+                $tag['Tag']['colour'],
+                $mode === 'flow' && !empty($options['ownColour'])
+            );
 
         $classes = ['hg-chip'];
         if ($isLocal) {
@@ -453,7 +487,7 @@ class TagChipHelper extends AppHelper
             $classes[] = 'has-meter';
         }
         if ($declared !== null) {
-            $classes[] = 'has-colour';
+            $classes[] = $own ? 'is-own' : 'has-colour';
             if ($sat === '0%') {
                 $classes[] = 'is-neutral';
             }
