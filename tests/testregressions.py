@@ -11076,5 +11076,159 @@ class SyncPushUpdateVisibility(unittest.TestCase):
         self.assertOwnerKept(stored, after)
 
 
+class OtpAttemptsPerAccount(unittest.TestCase):
+    """Second-factor code submissions are limited per account, not per client address.
+
+    Once the budget (SecureAuth.amount) is spent, users/otp answers 403 without checking the
+    code, from any session and any address; a correct code clears the budget; wrong codes no
+    longer lock the password step."""
+    ATTEMPTS = 5
+
+    @staticmethod
+    def _totp(secret, step_offset=0):
+        raw = base64.b32decode(secret)
+        counter = int(time.time()) // 30 + step_offset
+        digest = hmac.new(raw, counter.to_bytes(8, 'big'), 'sha1').digest()
+        offset = digest[-1] & 0x0f
+        number = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff
+        return '%06d' % (number % 1000000)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.users = []
+        cls.org = None
+        try:
+            use_setting(cls, 'Security.otp_disabled', False)
+            cls.role_id = least_privileged_role(cls.admin, 'perm_add')
+            cls.org = make_org(cls.admin, 'regression otp attempts org')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for user in cls.users:
+            cls.admin.delete_user(user.id)
+        if cls.org is not None:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % cls.org.id)
+
+    def _fixture(self):
+        user = MISPUser()
+        user.email = 'otpattempts-%s@test.local' % random()
+        user.org_id = self.org.id
+        user.role_id = self.role_id
+        user = check_response(self.admin.add_user(user))
+        type(self).users.append(user)
+        password = 'Rg%s-%sAa1!' % (random(), random())
+        check_response(self.admin.update_user(
+            {'password': password, 'confirm_password': password,
+             'change_pw': 0, 'termsaccepted': 1}, user.id))
+        secret = base64.b32encode(os.urandom(20)).decode()
+        send(self.admin, 'POST', 'admin/users/edit/%s' % user.id, data={'totp': secret})
+        return user, password, secret
+
+    @staticmethod
+    def _hidden_fields(page, form_id=None):
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', page):
+            name = re.search(r'name="([^"]*)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and 'type="hidden"' in tag:
+                fields[html.unescape(name.group(1))] = html.unescape(value.group(1)) if value else ''
+        return fields
+
+    def _password_step(self, session, email, password, headers=None):
+        login = session.get(url + '/users/login', allow_redirects=False, headers=headers)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = self._hidden_fields(form)
+        fields['data[User][email]'] = email
+        fields['data[User][password]'] = password
+        return session.post(url + '/users/login', data=fields, allow_redirects=False, headers=headers)
+
+    def _pending(self, user, password, headers=None):
+        """A session that passed the password step and waits at users/otp."""
+        session = requests.Session()
+        response = self._password_step(session, user.email, password, headers)
+        self.assertEqual(302, response.status_code, 'password step: %s' % response.text[:200])
+        self.assertTrue(response.headers.get('Location', '').endswith('users/otp'),
+                        'password step led to %s' % response.headers.get('Location'))
+        return session
+
+    def _submit(self, session, code, headers=None):
+        page = session.get(url + '/users/otp', allow_redirects=False, headers=headers)
+        self.assertEqual(200, page.status_code, 'users/otp page: %s' % page.text[:200])
+        fields = self._hidden_fields(page.text)
+        fields['data[User][otp]'] = code
+        return session.post(url + '/users/otp', data=fields, allow_redirects=False, headers=headers)
+
+    def _logged_in(self, session, email):
+        me = session.get(url + '/users/view/me.json', allow_redirects=False,
+                         headers={'Accept': 'application/json'})
+        return me.status_code == 200 and me.json()['User']['email'].lower() == email.lower()
+
+    def _assert_refused_normally(self, response, n):
+        self.assertEqual(200, response.status_code, 'wrong code %d: %s' % (n, response.status_code))
+        self.assertIn('data[User][otp]', response.text, 'wrong code %d did not re-show the form' % n)
+
+    def test_budget_exhausted_refuses_even_the_correct_code(self):
+        user, password, secret = self._fixture()
+        session = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(session, self._totp(secret))
+        self.assertEqual(403, response.status_code, 'the correct code was not refused after '
+                         '%d wrong ones (%s)' % (self.ATTEMPTS, response.status_code))
+        self.assertFalse(self._logged_in(session, user.email))
+
+    def test_budget_is_per_account_across_sessions(self):
+        user, password, secret = self._fixture()
+        first = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(first, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        second = self._pending(user, password)
+        response = self._submit(second, self._totp(secret))
+        self.assertEqual(403, response.status_code, 'a new session got %s with the correct code'
+                         % response.status_code)
+        self.assertFalse(self._logged_in(second, user.email))
+
+    def test_correct_code_clears_the_budget(self):
+        user, password, secret = self._fixture()
+        session = self._pending(user, password)
+        for n in range(1, 4):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(session, self._totp(secret))
+        self.assertEqual(302, response.status_code, 'correct code: %s' % response.text[:200])
+        self.assertTrue(self._logged_in(session, user.email), 'the correct code did not log in')
+        again = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(again, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(again, '000000')
+        self.assertEqual(403, response.status_code, 'attempt %d after the clear was %s' % (
+            self.ATTEMPTS + 1, response.status_code))
+
+    def test_budget_ignores_the_client_address_header(self):
+        header = self.admin.get_server_setting('MISP.log_client_ip_header')['value']
+        if not header or header == 'REMOTE_ADDR' or not header.startswith('HTTP_'):
+            self.skipTest('MISP.log_client_ip_header is not set to an HTTP_ header')
+        header_name = header[len('HTTP_'):].replace('_', '-')
+        user, password, secret = self._fixture()
+        session = self._pending(user, password, {header_name: '203.0.113.1'})
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000),
+                {header_name: '203.0.113.%d' % (n + 1)}), n)
+        response = self._submit(session, self._totp(secret), {header_name: '198.51.100.77'})
+        self.assertEqual(403, response.status_code, 'a sixth submission from a new address got %s'
+                         % response.status_code)
+
+
 if __name__ == '__main__':
     unittest.main()
