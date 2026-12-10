@@ -214,6 +214,22 @@ class NoticelistsController extends AppController
         }
     }
 
+    public function deleteSelection($id = null)
+    {
+        return $this->CRUD->deleteSelection($id, [
+            'modelName' => 'Noticelist',
+            'restName' => 'Noticelists',
+            'itemName' => 'noticelist',
+            'view' => 'ajax/noticelistDeleteConfirmationForm',
+            'checkModifyCallback' => function () {
+                return $this->userRole['perm_site_admin'];
+            },
+            'multiSuccessMessageCallback' => function ($count) {
+                return __n('%s noticelist deleted.', '%s noticelists deleted.', $count, $count);
+            },
+        ]);
+    }
+
     public function preview_entries($id)
     {
         $this->set('menuData', ['menuList' => 'sync', 'menuItem' => 'previewNoticelistEntries']);

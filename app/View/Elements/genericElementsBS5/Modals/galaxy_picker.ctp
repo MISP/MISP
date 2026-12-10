@@ -3,8 +3,9 @@
  * Modal to pick global/local galaxy clusters for an object.
  *
  * The clusters are picked in the column browser of the index filter bars
- * (index-filter-browser.js, mounted here): a pick is global, and its chip in
- * the lists below the browser moves it to the other side.
+ * (index-filter-browser.js, mounted here), as a list or, for a matrix galaxy,
+ * on its matrix: a pick is global, and its chip in the lists below the
+ * browser moves it to the other side.
  *
  * Required params:
  *   $saveUrl               string  POST target (unescaped, h()'d here)
@@ -19,6 +20,8 @@
  *   $saveLabel             string  submit label (default "Save Clusters")
  *   $reloadHook            string  window['<hook>' + uid] fn called after save;
  *                                  falls back to the attribute-index reload.
+ *   $subject               string  what is tagged: 'event' (default), 'attribute'
+ *                                  or 'attributes', for the sides' reach lines
  */
 App::uses('IndexPicker', 'Tools');
 
@@ -33,12 +36,11 @@ $initLJson = json_encode($currentLocalClusters,  JSON_HEX_TAG | JSON_HEX_AMP);
 $browser = [
     'scopes'  => $baseurl . '/galaxies/pickerScopes',
     'source'  => $baseurl . '/galaxy_clusters/pickerSearch',
+    'matrix'  => $baseurl . '/galaxies/pickerMatrix',
     'label'   => __('Galaxy clusters'),
     'strings' => IndexPicker::browserStrings(),
 ];
 
-$sideHead = 'd-flex align-items-center gap-2 fw-bold text-uppercase mb-2 text-galaxy';
-$sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
 ?>
 
 <?= $this->element('genericElementsBS5/Forms/modal_header', [
@@ -61,27 +63,22 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
         </div>
 
         <div class="d-flex flex-column gap-3">
-            <div data-side="global">
-                <div class="<?= $sideHead ?>" style="<?= $sideHeadStyle ?>">
-                    <i class="fas fa-globe"></i>
-                    <?= __('Global Clusters') ?>
-                    <span class="fw-normal text-body-secondary" data-side-count></span>
-                </div>
-                <div class="d-flex flex-wrap gap-2" data-side-list></div>
-                <div class="text-muted small fst-italic" data-side-empty><?= __('No clusters selected.') ?></div>
-            </div>
-            <div data-side="local">
-                <div class="<?= $sideHead ?>" style="<?= $sideHeadStyle ?>">
-                    <i class="fas fa-user"></i>
-                    <?= __('Local Clusters') ?>
-                    <span class="fw-normal text-body-secondary" data-side-count></span>
-                    <span class="badge bg-warning text-dark fw-normal" style="font-size:.6rem; text-transform:none; letter-spacing:0;">
-                        <?= __('Would not be synchronized with other instances') ?>
-                    </span>
-                </div>
-                <div class="d-flex flex-wrap gap-2" data-side-list></div>
-                <div class="text-muted small fst-italic" data-side-empty><?= __('No clusters selected.') ?></div>
-            </div>
+            <?= $this->element('genericElementsBS5/Modals/picker_side', [
+                'side' => 'global',
+                'label' => __('Global Clusters'),
+                'empty' => __('No clusters selected.'),
+                'tone' => 'galaxy',
+                'subject' => $subject ?? 'event',
+                'listGap' => true,
+            ]) ?>
+            <?= $this->element('genericElementsBS5/Modals/picker_side', [
+                'side' => 'local',
+                'label' => __('Local Clusters'),
+                'empty' => __('No clusters selected.'),
+                'tone' => 'galaxy',
+                'subject' => $subject ?? 'event',
+                'listGap' => true,
+            ]) ?>
         </div>
 
     </div>
@@ -104,7 +101,7 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
     var uid        = <?= json_encode($uid) ?>;
     var reloadHook = <?= json_encode($reloadHook) ?>;
     var browserCfg = <?= json_encode($browser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
-    var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets') ?>;
+    var browserAssets = <?= $this->element('genericElementsBS5/Modals/index_filter_browser_assets', ['extraCss' => ['misp-matrix']]) ?>;
     var root       = document.getElementById(uid + '-picker');
     var modalEl    = document.getElementById('mainModal');
     var labels     = <?= json_encode([
@@ -132,9 +129,9 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
 
     /* What the browser ticks: a cluster on both sides shows as global. */
     function browserSelection() {
-        var out = Object.keys(picked.global).map(function (tag) { return { value: tag }; });
+        var out = Object.keys(picked.global).map(function (tag) { return { value: tag, id: picked.global[tag].id }; });
         Object.keys(picked.local).forEach(function (tag) {
-            if (!picked.global[tag]) { out.push({ value: tag, local: true }); }
+            if (!picked.global[tag]) { out.push({ value: tag, id: picked.local[tag].id, local: true }); }
         });
         return out;
     }
@@ -219,6 +216,7 @@ $sideHeadStyle = 'font-size:.65rem; letter-spacing:.1em;';
             kind: 'galaxy',
             scopes: browserCfg.scopes,
             source: browserCfg.source,
+            matrix: browserCfg.matrix,
             label: browserCfg.label,
             strings: browserCfg.strings,
             selection: browserSelection(),

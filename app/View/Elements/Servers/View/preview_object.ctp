@@ -201,7 +201,12 @@ $foldChildren = empty($objects) ? [] : [
 ?>
 
 <div id="<?= $uid ?>-container">
-<div id="objectListContainer" class="container-fluid px-0" data-ifp-scope="<?= h($tabUrl) ?>">
+<?= $this->element('genericElements/assetLoader', [
+    // An object's attribute table draws the events index's lanes (dk-lanes).
+    'css' => ['events-index-cards', 'events-index-table'],
+    'js' => ['events-index-cards'],
+]) ?>
+<div id="objectListContainer" class="container-fluid px-0 dk-lanes" data-ifp-scope="<?= h($tabUrl) ?>">
 
     <!-- ── Filter bar, as the scaffold draws it ──── -->
     <div class="ifp-card">

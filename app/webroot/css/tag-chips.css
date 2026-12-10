@@ -4,7 +4,7 @@
  * Chips carry their own surface and neutrals rather than the theme's, so
  * they read the same on every theme; only the mode switches them. A taxonomy
  * whose declared colours are kept (--hg-c) outlines the chip in that colour
- * over a tint of it.
+ * over a tint of it; any other tag wears its stored colour on its edge.
  *
  * The hue is held as plain inheritable values (--hg-h, --hg-s) and the hsl()
  * is composed at each use site. Composing it into a custom property on an
@@ -93,6 +93,21 @@
 .hinge-tags .hg-chip.is-neutral {
     --hg-edge: color-mix(in srgb, var(--hg-c) 35%, var(--hg-muted));
 }
+/* Any other tag wears its stored colour on the edge only, no tint */
+.hinge-tags .hg-chip.is-own,
+.hinge-tags a.hg-chip.is-own:hover,
+.hinge-tags a.hg-chip.is-own:focus-visible {
+    border-left-color: var(--hg-edge, var(--hg-c));
+}
+.hinge-tags a.hg-chip.is-own:hover,
+.hinge-tags a.hg-chip.is-own:focus-visible {
+    border-color: var(--hg-edge, var(--hg-c));
+}
+/* A dark stored colour would sink into the dark surface */
+[data-misp-mode="dark"] .hinge-tags .hg-chip.is-own:not(.is-neutral),
+[data-theme="midnight"] .hinge-tags .hg-chip.is-own:not(.is-neutral) {
+    --hg-edge: color-mix(in srgb, var(--hg-c) 70%, #fff);
+}
 .hinge-tags .hg-chip.has-colour .hg-path {
     color: color-mix(in srgb, var(--hg-muted) 70%, var(--hg-text));
 }
@@ -122,7 +137,8 @@
     border-width: 1px 1px 1px 4px;
     background: hsl(var(--hg-h, 210) var(--hg-s, 62%) var(--hg-l-mark) / .35);
 }
-.hinge-tags .hg-chip.is-swatch.has-colour {
+.hinge-tags .hg-chip.is-swatch.has-colour,
+.hinge-tags .hg-chip.is-swatch.is-own {
     background: var(--hg-c);
 }
 .hinge-tags .hg-chip.is-local {
@@ -366,6 +382,9 @@
 .hinge-tags .hg-group.is-varied .hg-chip {
     border-left: 4px solid hsl(var(--hg-h, 210) var(--hg-s, 62%) var(--hg-l-mark));
     border-radius: 4px 5px 5px 4px;
+}
+.hinge-tags .hg-group.is-varied .hg-chip.is-own {
+    border-left-color: var(--hg-edge, var(--hg-c));
 }
 .hinge-tags .hg-unit {
     display: inline-flex;
@@ -626,3 +645,41 @@
         display: none;
     }
 }
+
+/*
+ * A taxonomy's tile (Elements/Taxonomies/tile): the hue its tags wear, and
+ * the colours it declares as a band under it. Sized by --tx-size; in em it
+ * follows the text around it (the view's header).
+ */
+.tx-tile {
+    --tx-size: 38px;
+    position: relative; flex: none; overflow: hidden;
+    width: var(--tx-size); height: var(--tx-size); border-radius: calc(var(--tx-size) * .24);
+    display: inline-grid; place-items: center; vertical-align: middle;
+    background: hsl(var(--tx-h) 70% 95%); color: hsl(var(--tx-h) 55% 38%);
+    box-shadow: inset 0 0 0 1px hsl(var(--tx-h) 50% 40% / .18);
+}
+.tx-tile > i { font-size: calc(var(--tx-size) * .42); line-height: 1; }
+.tx-band { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--tx-size) * .16); }
+[data-misp-mode="dark"] .tx-tile,
+[data-theme="midnight"] .tx-tile {
+    background: hsl(var(--tx-h) 30% 20%); color: hsl(var(--tx-h) 70% 72%);
+    box-shadow: inset 0 0 0 1px hsl(var(--tx-h) 60% 70% / .2);
+}
+
+/* A chip renamed where it is drawn (tag_name's `rename`, js/tag-rename.js):
+   a double-click swaps it for its name in a field. */
+.tg-rename { display: inline-flex; max-width: 100%; min-width: 0; }
+.tg-rename.is-editing { display: flex; width: 100%; }
+.tg-rename.is-editing > :not(.tg-rename-form) { display: none !important; }
+.tg-rename-form {
+    position: relative; z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; min-width: 0;
+}
+.tg-rename-form input {
+    flex: 1 1 14rem; min-width: 10rem; max-width: 36rem;
+    font-family: var(--bs-font-monospace); font-size: .78rem;
+}
+.tg-rename-form .btn { flex: none; padding: 2px 8px; font-size: .75rem; line-height: 1.4; }
+.tg-rename-form.is-busy { opacity: .6; pointer-events: none; }
+.tg-rename-error { flex-basis: 100%; font-size: .74rem; color: var(--bs-danger-text-emphasis); }

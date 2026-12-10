@@ -38,6 +38,9 @@
 $indexAction = $indexAction ?? 'index';
 $withProposals = $indexAction === 'proposalEventIndex';
 
+App::uses('IndexFilterState', 'Tools');
+$filterState = new IndexFilterState($baseurl . '/events/' . $indexAction, $this->request->params['named'] ?? [], 'search');
+
 // The event's page, by UUID when MISP.use_uuids_in_urls asks for it.
 $ei = $this->EventIndex;
 $eventUrl = function ($row) use ($ei) {
@@ -186,6 +189,7 @@ $fields = [
         'name' => __('Markings'),
         'header_title' => __('Markings your analyst profile pins'),
         'element' => 'event_markings',
+        'marking_filter' => $filterState,
     ]),
     $lane('attrib', 'attribution'),
     $lane('behav', 'behaviour', __('ATT&CK techniques, then mitigations')),
@@ -323,10 +327,8 @@ $children[] = [
     'id_field'    => 'eventid',
 ];
 
-App::uses('IndexFilterState', 'Tools');
 App::uses('IndexPicker', 'Tools');
 App::uses('EventCardTool', 'Tools/EventOverview');
-$filterState = new IndexFilterState($baseurl . '/events/' . $indexAction, $this->request->params['named'] ?? [], 'search');
 $canPickOrgs = IndexPicker::canPickOrgs($me);
 $filterLabels = $filterLabels ?? ['org' => [], 'tag' => [], 'galaxy' => []];
 
@@ -548,6 +550,7 @@ $chips = [
         'dateuntil' => __('Date until'),
         'date' => __('Event date'),
         'tags' => __('Tags'),
+        'marking' => __('Marking'),
         'sharinggroup' => __('Sharing group'),
         'analysis' => __('Analysis'),
         'threatlevel' => __('Threat level'),
@@ -579,6 +582,7 @@ $chips = [
                 return ($piece[1] ? '≠ ' : '') . ($threatLevels[$piece[0]] ?? $piece[0]);
             }, IndexFilterState::pieces($value)));
         },
+        'marking' => [$ei, 'markingChip'],
         'hasproposal' => ['1' => __('some'), '0' => __('none')],
         'pending' => function ($value) {
             return $value === '1' ? '' : __('none');
@@ -669,6 +673,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             // The grid itself is events-index-cards.css: auto-fill, 330px minimum.
             'cards_per_row' => 1,
             'card_element' => 'Events/index_card',
+            'card_params' => ['markingFilter' => $filterState],
             'before_filter_bar' => $statsHtml,
             'filter_bar' => [
                 'action' => $indexAction,

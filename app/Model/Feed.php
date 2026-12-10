@@ -2024,6 +2024,9 @@ class Feed extends AppModel
             return null;
         }
         [$cached, $keys] = $this->cachedComparisonSources($redis, $limited);
+        foreach (FeedOverlap::uniqueCounts($redis, $keys) as $index => $unique) {
+            $cached[$index]['Feed']['unique'] = $unique;
+        }
         return FeedOverlap::summarise(
             $cached,
             $this->feedIntersections($redis, $cached, $keys)
@@ -2058,6 +2061,7 @@ class Feed extends AppModel
                     'input_source' => 'network',
                     'source_format' => 'misp',
                     'provider' => $server['RemoteOrg']['name'] ?? null,
+                    'org' => $server['RemoteOrg'] ?? null,
                     'default' => false,
                     'is_misp_server' => true,
                 ];
@@ -2086,40 +2090,8 @@ class Feed extends AppModel
     // Yield every unordered pair in row order, including unavailable pairs.
     private function feedIntersections(Redis $redis, array $cached, array $keys): Generator
     {
-        $sourceCount = count($cached);
-        if ($sourceCount < 2) {
-            return;
-        }
-        try {
-            // Redis 7 can return counts without transferring the matching values.
-            $canCount = $redis->rawCommand('SINTERCARD', 1, $keys[0], 'LIMIT', 1) !== false;
-        } catch (RedisException $e) {
-            $canCount = false;
-        }
-        for ($left = 0; $left < $sourceCount - 1; $left++) {
-            $counts = [];
-            if ($canCount) {
-                $pipe = $redis->pipeline();
-                for ($right = $left + 1; $right < $sourceCount; $right++) {
-                    $pipe->rawCommand('SINTERCARD', 2, $keys[$left], $keys[$right]);
-                }
-                $counts = $pipe->exec() ?: [];
-            }
-            for ($right = $left + 1; $right < $sourceCount; $right++) {
-                $shared = $counts[$right - $left - 1] ?? false;
-                if ($shared === false) {
-                    $intersection = $redis->sInter($keys[$left], $keys[$right]);
-                    if ($intersection === false) {
-                        yield [$left, $right, null];
-                        continue;
-                    }
-                    $shared = count($intersection);
-                    unset($intersection);
-                }
-                $limit = min($cached[$left]['Feed']['values'], $cached[$right]['Feed']['values']);
-                yield [$left, $right, $shared <= $limit ? $shared : null];
-            }
-        }
+        $sizes = array_column(array_column($cached, 'Feed'), 'values');
+        yield from FeedOverlap::intersections($redis, $keys, $sizes);
     }
 
     public function importFeeds($feeds, $user, $default = false)
@@ -2173,6 +2145,29 @@ class Feed extends AppModel
         $json = file_get_contents(APP . 'files/feed-metadata/defaults.json');
         $this->importFeeds($json, $user, true);
         return true;
+    }
+
+    /**
+     * How many of the feeds shipped with MISP load_default_feeds() would add:
+     * those whose URL no feed here has yet, as importFeeds() matches them.
+     *
+     * @return array ['shipped' => int, 'missing' => int]
+     */
+    public function defaultFeedsToLoad()
+    {
+        $feeds = json_decode(file_get_contents(APP . 'files/feed-metadata/defaults.json'), true) ?: [];
+        $knownUrls = array_fill_keys($this->find('column', [
+            'fields' => ['Feed.url'],
+            'recursive' => -1,
+        ]), true);
+        $missing = [];
+        foreach ($feeds as $feed) {
+            $url = $feed['Feed']['url'] ?? null;
+            if (is_string($url) && trim($url) !== '' && !isset($knownUrls[trim($url)])) {
+                $missing[trim($url)] = true;
+            }
+        }
+        return ['shipped' => count($feeds), 'missing' => count($missing)];
     }
 
     public function setEnableFeedCachingDefaults()

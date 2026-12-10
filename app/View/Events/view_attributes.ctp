@@ -56,7 +56,27 @@ echo $this->element('Attributes/index', [
     'show_event_id' => false,
 ]);
 echo $this->element('Events/View/list_focus', ['focusId' => $focusId ?? null]);
+
+// Unfiltered, the list's total is the tab's count: with the Object
+// attributes switch on, the attributes held in objects are counted too.
+$filterKeys = [
+    'deleted', 'category', 'type', 'toIDS', 'searchFor', 'proposal', 'warninglist', 'correlation',
+    'feed', 'warning', 'analystData', 'narrower', 'seen', 'tags', 'galaxy', 'org', 'distribution',
+];
+$filtered = array_intersect_key(
+    array_filter($namedParams, function ($value) {
+        return is_array($value) ? !empty($value) : !in_array((string)$value, ['', '0'], true);
+    }),
+    array_flip($filterKeys)
+);
 ?>
+<?php if (empty($filtered)): ?>
+<script>
+if (typeof setTabCount === 'function') {
+    setTabCount('attributes', <?= (int)($total ?? 0) ?>);
+}
+</script>
+<?php endif; ?>
 
 <script>
 (function () {

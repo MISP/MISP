@@ -1,7 +1,7 @@
 <?php
 /**
- * A report in the reports indexes' table: its distribution, then its name over
- * the opening of its text.
+ * A report in the reports indexes' table: its name over the opening of its
+ * text. The event's Reports tab gives the distribution a column of its own.
  *
  * Parameters:
  *   row  array  one row of the index, with the `ctx` Elements/EventReports/index
@@ -11,16 +11,8 @@
  */
 $report = $row['EventReport'];
 $excerpt = $row['ctx']['digest']['excerpt'];
-$dist = $this->DistributionLevel->get((int)($report['distribution'] ?? 0));
-$distTitle = __('Distribution: %s', $dist['label'])
-    . (empty($row['SharingGroup']['name']) ? '' : ' (' . $row['SharingGroup']['name'] . ')');
 ?>
 <div class="er-report">
-    <span class="ov-obj-dist"
-          style="--ov-dist-bg:<?= h($this->DistributionLevel->themed($dist, 'bg')) ?>;--ov-dist-ink:<?= h($this->DistributionLevel->themed($dist, 'fg')) ?>;"
-          title="<?= h($distTitle) ?>">
-        <i class="<?= h($dist['icon']) ?>"></i>
-    </span>
     <div class="er-report-title">
         <div class="er-report-name">
             <?= $this->element('genericElementsBS5/IndexTable/Fields/report_value', [

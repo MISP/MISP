@@ -3670,20 +3670,23 @@ function initTagPickerSection(root, catData, initTags, options) {
  * Brings the column browser of the index filters (index-filter-browser.js)
  * into a page for a modal that embeds it - modals bring no assets.
  *
- * @param {object} assets {css: {path, url}, js: {path, url}}, from
- *                        Modals/index_filter_browser_assets.ctp
+ * @param {object} assets {css: {path, url}, js: {path, url}, extraCss: [{path, url}]},
+ *                        from Modals/index_filter_browser_assets.ctp
  * @return {Promise} resolves once IndexFilterBrowser.mount() can be called
  *******************************/
 function loadIndexFilterBrowser(assets) {
+    // A page that drew the browser before still lacks the stylesheets another host asks for.
+    [assets.css].concat(assets.extraCss || []).forEach(function (css) {
+        if (!document.querySelector('link[href^="' + css.path + '"]')) {
+            var link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = css.url;
+            document.head.appendChild(link);
+        }
+    });
     // A copy from before mount() existed, kept by a page opened before an upgrade, cannot host it.
     if (window.IndexFilterBrowser) {
         return window.IndexFilterBrowser.mount ? Promise.resolve() : Promise.reject();
-    }
-    if (!document.querySelector('link[href^="' + assets.css.path + '"]')) {
-        var link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = assets.css.url;
-        document.head.appendChild(link);
     }
     return new Promise(function (resolve, reject) {
         var script = document.createElement('script');

@@ -240,6 +240,57 @@ class TagCollection extends AppModel
      * @param array $user
      * @return array[]
      */
+    /**
+     * What the index draws of each collection: its tags sorted into the
+     * events index's lanes (attribution, behaviour, classification) and
+     * markings, as the reader's analyst profile reads them, with the
+     * galaxies its clusters belong to.
+     *
+     * @param array $collections TagCollection rows, each with its
+     *  TagCollectionTag (each with its Tag)
+     * @param array $user
+     * @param array|null $profile the reader's analyst profile
+     * @param array $plan ValueLabelPriority::planFor($profile)
+     * @return array collection id => rows, markings, tags, clusters,
+     *  galaxies (type => name)
+     */
+    public function indexCards(array $collections, array $user, $profile, array $plan)
+    {
+        App::uses('EventCardBatch', 'Tools/EventOverview');
+        $items = [];
+        foreach ($collections as $collection) {
+            $tags = [];
+            foreach ($collection['TagCollectionTag'] ?? [] as $tct) {
+                if (!empty($tct['Tag']['id'])) {
+                    $tags[] = ['Tag' => $tct['Tag'], 'local' => 0, 'relationship_type' => null];
+                }
+            }
+            $items[(int)$collection['TagCollection']['id']] = ['EventTag' => $tags, 'GalaxyCluster' => []];
+        }
+        // One query for the clusters behind every galaxy tag, as on the events index
+        $items = ClassRegistry::init('GalaxyCluster')->attachClustersToEventIndex($user, $items);
+        $cards = EventCardBatch::lanes($items, $user, $profile, $plan);
+        foreach ($items as $id => $item) {
+            $galaxies = [];
+            foreach ($item['GalaxyCluster'] as $cluster) {
+                $type = mb_strtolower((string)($cluster['Galaxy']['type'] ?? $cluster['type'] ?? ''));
+                if ($type !== '' && !isset($galaxies[$type])) {
+                    $galaxies[$type] = (string)($cluster['Galaxy']['name'] ?? $type);
+                }
+            }
+            $cards[$id] += [
+                'tags' => count(array_filter($item['EventTag'], function ($tag) {
+                    return empty($tag['Tag']['is_galaxy']);
+                })),
+                'clusters' => count(array_filter($item['EventTag'], function ($tag) {
+                    return !empty($tag['Tag']['is_galaxy']);
+                })),
+                'galaxies' => $galaxies,
+            ];
+        }
+        return $cards;
+    }
+
     public function createConditions(array $user)
     {
         if ($user['Role']['perm_site_admin']) {

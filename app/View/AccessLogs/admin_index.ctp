@@ -1,10 +1,15 @@
 <?php
 App::uses('CakeNumber', 'Utility');
 
-$this->set('headerTitle', __('Access logs'));
+$this->set('headerTitle', __('Access Logs'));
 $this->set('headerDescription', __('HTTP requests served by this instance, with timing and resource usage.'));
 // Standard paginator → exact total; abbreviate it (no "+") in the header.
 $this->set('headerCountApprox', false);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Access Logs'),
+            'url' => '/admin/access_logs/index'),
+        __('Index'),
+    ));
 
 $methodOptions = ['' => __('Any method')];
 foreach (['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'TRACE', 'PATCH'] as $m) {

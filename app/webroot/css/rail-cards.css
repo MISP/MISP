@@ -635,3 +635,122 @@ a.rcard-row-label:hover { text-decoration: underline; }
   overflow-wrap: anywhere;
   text-align: right;
 }
+
+/* ---------- element cards: a Composition (Galaxies/Rail/composition,
+   Taxonomies/Rail/vocabulary) ---------- */
+/* A figure column, a chart, a list. The list drops under the first two when
+   the card is mid-wide; everything stacks when it is narrow. Without a chart
+   (.is-two) the list takes its column. --cmp-accent colours the figure,
+   --cmp-first sets the figure column's width. */
+.cmp-wrap { --cmp-accent: var(--bs-primary); --cmp-first: 10.6rem; container-type: inline-size; }
+.cmp { display: flex; flex-direction: column; }
+.cmp-h {
+  margin: 0 0 8px; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--bs-secondary-color);
+}
+.cmp-h-count { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--bs-tertiary-color); }
+.cmp-sec { min-width: 0; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bs-border-color-translucent); }
+.cmp-more { margin-top: 6px; font-size: .74rem; color: var(--bs-tertiary-color); cursor: default; }
+.cmp-none { margin: 0; font-size: .8rem; font-style: italic; color: var(--bs-tertiary-color); }
+@container (min-width: 36rem) {
+  .cmp { display: grid; grid-template-columns: var(--cmp-first) minmax(0, 1fr); }
+  .cmp-origin { padding-right: 1.25rem; }
+  .cmp > .cmp-fill,
+  .cmp.is-two > .cmp-side {
+    margin-top: 0; padding: 0 0 0 1.25rem; border-top: 0; border-left: 1px solid var(--bs-border-color-translucent);
+  }
+  .cmp:not(.is-two) > .cmp-side { grid-column: 1 / -1; }
+}
+@container (min-width: 56rem) {
+  .cmp:not(.is-two) { grid-template-columns: var(--cmp-first) 20.6rem minmax(0, 1fr); }
+  .cmp > .cmp-fill { padding-right: 1.25rem; }
+  .cmp:not(.is-two) > .cmp-side {
+    grid-column: auto; margin-top: 0; padding: 0 0 0 1.25rem; border-top: 0;
+    border-left: 1px solid var(--bs-border-color-translucent);
+  }
+}
+
+/* figure: one vertical bar as tall as the card, its parts by share */
+.cmp-origin { display: flex; gap: 14px; min-width: 0; }
+.cmp-obar {
+  flex: none; display: flex; flex-direction: column; gap: 2px; width: 26px; min-height: 6rem;
+  border-radius: 6px; overflow: hidden; background: var(--bs-tertiary-bg);
+}
+.cmp-obar > span { flex-basis: 0; min-height: 4px; }
+.cmp-obar .is-accent, .cmp-dot.is-accent { background: var(--cmp-accent); }
+.cmp-obar .is-warn, .cmp-dot.is-warn { background: var(--bs-warning); }
+.cmp-obar .is-muted, .cmp-dot.is-muted { background: color-mix(in srgb, var(--bs-secondary-color) 24%, var(--bs-body-bg)); }
+.cmp-otext { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; padding: 2px 0; }
+.cmp-lede { display: flex; flex-direction: column; }
+.cmp-num { font-size: 1.75rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
+.cmp-num-label { margin-top: 2px; font-size: .82rem; color: var(--bs-secondary-color); }
+.cmp-legend { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .78rem; color: var(--bs-secondary-color); }
+.cmp-legend b { font-weight: 650; color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
+.cmp-legend .is-zero, .cmp-legend .is-zero b { color: var(--bs-tertiary-color); font-weight: 500; }
+.cmp-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: 0; }
+.cmp-legend .is-zero .cmp-dot { opacity: .35; }
+
+/* chart: one column per item, as tall as its --p (0-100); .is-split shows
+   the --f share of it solid */
+.cmp-chart, .cmp-clabels { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
+.cmp-chart { align-items: end; height: 150px; margin-top: 12px; border-bottom: 1px solid var(--bs-border-color); }
+.cmp-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; cursor: default; }
+.cmp-cpct { font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
+.cmp-cbar {
+  width: 100%; max-width: 4.5rem; height: calc(var(--p) * 1.2px); min-height: 2px; border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--cmp-accent) 62%, var(--bs-body-bg));
+}
+.cmp-cbar.is-full { background: var(--cmp-accent); }
+.cmp-cbar.is-split {
+  display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+  background: color-mix(in srgb, var(--cmp-accent) 24%, var(--bs-body-bg));
+}
+.cmp-cbar.is-split > i { display: block; height: calc(var(--f) * 1%); background: var(--cmp-accent); }
+.cmp-clabels { margin-top: 6px; }
+.cmp-clabels span { min-width: 0; margin: 0 -5px; overflow-wrap: break-word; text-align: center; font-size: .72rem; line-height: 1.25; color: var(--bs-secondary-color); }
+.cmp-ckey { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: .72rem; color: var(--bs-tertiary-color); }
+
+/* ---------- element cards: a ranking (genericElementsBS5/Rail/ranking) ---------- */
+/* How much is in use, then the most used, a bar behind each name. */
+.rnk { display: flex; flex-direction: column; }
+.rnk-figure { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.rnk-num { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
+.rnk-num-label { font-size: .84rem; color: var(--bs-secondary-color); }
+.rnk-cov { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--bs-tertiary-bg); overflow: hidden; }
+.rnk-cov i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--rnk-fg); }
+.rnk-sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: .74rem; color: var(--bs-secondary-color); }
+.rnk-sub b { font-weight: 650; color: var(--bs-emphasis-color); }
+
+.rnk-list { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--bs-border-color-translucent); display: flex; flex-direction: column; gap: 7px; }
+/* Rows alone ($lede false): nothing above them to set them off from */
+.rnk > .rnk-list:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rnk-row { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.rnk-r {
+  flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--bs-secondary-color); border: 1px solid var(--bs-border-color);
+}
+.rnk-row.is-top .rnk-r { border-color: transparent; background: var(--rnk-solid); color: var(--rnk-solid-text); }
+.rnk-main { flex: 1 1 auto; min-width: 0; }
+.rnk-line { position: relative; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 6px; }
+.rnk-bar { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--rnk-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rnk-fg) 18%, transparent); }
+.rnk-sw { position: relative; flex: none; width: 9px; height: 9px; margin-right: -2px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.rnk-name {
+  position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: .82rem; font-weight: 600; color: var(--bs-emphasis-color); text-decoration: none;
+}
+a.rnk-name:hover { color: var(--bs-link-color); text-decoration: underline; }
+.rnk-n {
+  position: relative; flex: none; font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--bs-emphasis-color); text-decoration: none;
+}
+a.rnk-n:hover { color: var(--bs-link-color); text-decoration: underline; }
+.rnk-meta { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 16px; margin-top: 2px; padding-left: 8px; font-size: .7rem; color: var(--bs-tertiary-color); white-space: nowrap; }
+.rnk-meta > span { flex: none; }
+.rnk-meta i { margin-right: 4px; font-size: .9em; }
+.rnk-meta .rnk-id { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--bs-font-monospace); font-size: .68rem; color: var(--bs-secondary-color); }
+.rnk-all {
+  align-self: flex-start; margin-top: 12px; font-size: .78rem; font-weight: 600; color: var(--bs-link-color); text-decoration: none;
+}
+.rnk-all:hover { text-decoration: underline; }
+.rnk-all i { font-size: .62rem; }

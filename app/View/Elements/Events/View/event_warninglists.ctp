@@ -82,7 +82,8 @@ $attrsUrl = h($baseurl . '/events/viewAttributes/' . $eventId);
     }
 
     function showFlaggedAttributes(warninglistId) {
-        var url  = attrsUrl + '/warninglist:'
+        // Object attributes switched on: a hit may sit in an object.
+        var url  = attrsUrl + '/flatten:1/warninglist:'
             + encodeURIComponent(warninglistId);
         var link = document.querySelector(
             '.nav-link[href="#tab-attributes"]'

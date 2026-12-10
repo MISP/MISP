@@ -201,6 +201,22 @@
         syncSections(bar);
     }
 
+    // The query a tab was opened with (`?stats=0&strip=date`) is how it draws
+    // the index: links the server built without it keep it.
+    function withOriginQuery(bar, tab, url) {
+        if (cfg(bar).transport === 'query' || !tab.dataset.ifpOrigin) { return url; }
+        var origin = splitUrl(bar, tab.dataset.ifpOrigin).query;
+        var parts = splitUrl(bar, url);
+        var added = false;
+        origin.forEach(function (value, key) {
+            if (!parts.query.has(key)) {
+                parts.query.set(key, value);
+                added = true;
+            }
+        });
+        return added ? formatIndexUrl(parts.base, parts) : url;
+    }
+
     function applyAllTabScopes(root) {
         (root || document).querySelectorAll('[data-ifp-bar]').forEach(applyTabScope);
     }
@@ -237,6 +253,18 @@
         (row || bar).insertAdjacentElement('afterend', alert);
     }
 
+    function ownPanel(scope) {
+        var hit = null;
+        scope.querySelectorAll('.ifp-panel').forEach(function (el) {
+            if (!hit && scopeOf(el) === scope) { hit = el; }
+        });
+        return hit;
+    }
+
+    function swapKeys(root) {
+        return Array.prototype.map.call(root.querySelectorAll('[data-ifp-swap]'), swapKey).join('\n');
+    }
+
     function swapIn(bar, doc) {
         var scope = scopeOf(bar);
         var key = scope.getAttribute('data-ifp-scope');
@@ -265,6 +293,15 @@
             if (el.contains(document.activeElement)) { refocus = k; }
             el.replaceWith(document.importNode(next, true));
         });
+        // Node by node, a panel would keep the lists the fresh page dropped and miss the new ones.
+        var panel = panelOf(bar);
+        var freshPanel = ownPanel(fresh);
+        if (panel && freshPanel && swapKeys(panel) !== swapKeys(freshPanel)) {
+            if (open && panel.contains(open.picker)) { closePicker(false); }
+            panel.replaceChildren.apply(panel, Array.prototype.map.call(freshPanel.childNodes, function (node) {
+                return document.importNode(node, true);
+            }));
+        }
         if (reopen) {
             openPicker(swapNode(scope, reopen));
         } else if (refocus) {
@@ -319,6 +356,7 @@
         var tab = tabOf(bar);
         if (tab) {
             originKeys(tab);
+            url = withOriginQuery(bar, tab, url);
             rememberPanel(bar, tab);
             var over = tab.__indexFilterOverride;
             if (over && over.reload && over.reload(url)) { return; }

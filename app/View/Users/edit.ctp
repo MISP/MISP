@@ -18,41 +18,18 @@ if (strlen($pwRegexBody) >= 2 && $pwRegexBody[0] === '/') {
 }
 
 $switchTile = function ($field, $label, array $opts = []) {
-    $disabled = !empty($opts['disabled']);
-    $accent = $this->ModalAccent->get($opts['accent'] ?? 'primary');
-    $checkbox = [
-        'class' => 'form-check-input ms-0',
-        'id' => $opts['id'] ?? ('sw_' . $field),
-        'role' => 'switch',
-        'hiddenField' => true,
-        'disabled' => $disabled,
-        'style' => 'width:2.4rem; height:1.2rem; cursor:' . ($disabled ? 'not-allowed' : 'pointer') . ';',
-    ];
-    if (isset($opts['checked'])) {
-        $checkbox['checked'] = (bool)$opts['checked'];
-    }
-
-    return sprintf(
-        '<div class="%s">'
-            . '<label class="d-flex align-items-center justify-content-between gap-3 h-100 w-100 border rounded-3 px-3 py-2 bg-light%s" style="cursor:%s;">'
-            . '<span class="d-flex align-items-center gap-2" style="min-width:0;">'
-            . '<i class="%s %s flex-shrink-0" style="width:1rem; font-size:.8rem; %s"></i>'
-            . '<span style="min-width:0;"><span class="fw-semibold d-block" style="font-size:.85rem; line-height:1.25;">%s</span>%s</span>'
-            . '</span>'
-            . '<span class="form-check form-switch m-0 ps-0 flex-shrink-0">%s</span>'
-            . '</label></div>',
-        h($opts['col'] ?? 'col-md-6'),
-        $disabled ? ' opacity-75' : '',
-        $disabled ? 'not-allowed' : 'pointer',
-        h($opts['icon'] ?? 'fas fa-toggle-on'),
-        h($accent['textClass']),
-        $accent['textStyle'],
-        h($label),
-        empty($opts['note'])
-            ? ''
-            : '<span class="text-muted d-block" style="font-size:.7rem; line-height:1.3;">' . h($opts['note']) . '</span>',
-        $this->Form->checkbox($field, $checkbox)
-    );
+    // Every key is passed: a view variable of the same name would fill a missing one
+    return $this->element('genericElementsBS5/Forms/switch_tile', [
+        'field' => $field,
+        'label' => $label,
+        'note' => $opts['note'] ?? null,
+        'icon' => $opts['icon'] ?? null,
+        'col' => $opts['col'] ?? null,
+        'id' => $opts['id'] ?? null,
+        'checked' => $opts['checked'] ?? null,
+        'disabled' => $opts['disabled'] ?? null,
+        'accent' => $opts['accent'] ?? null,
+    ]);
 };
 
 echo $this->Form->create('User', [

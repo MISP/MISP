@@ -26,7 +26,7 @@ $rowPrefix = preg_replace('/[^A-Za-z0-9_-]/', '', $section['uid']);
      data-ss-section
      style="--ss-accent: <?= h($section['accent']) ?>;">
     <div class="card-header ss-section-header" style="cursor: default;">
-        <span class="ss-section-icon"><i class="fas fa-<?= h($section['icon']) ?>"></i></span>
+        <span class="ss-section-icon"><i class="<?= h(ServerSettingGroups::iconClass($section['icon'])) ?>"></i></span>
         <div class="flex-grow-1 min-w-0">
             <div class="fw-semibold"><?= h(isset($title) ? $title : $section['title']) ?></div>
             <div class="text-muted" style="font-size:.78rem;"><?= h($section['description']) ?></div>

@@ -156,7 +156,7 @@ class UserSetting extends AppModel
                 'event_info' => 'phishing',
                 'tags' => '["tlp:red"]',
             ],
-            'validation' => 'validate_json',
+            'validation' => 'validate_periodic_notification_filters',
         ],
         // No static options: themes are discovered from the build output.
         'ui_bootstrap_theme' => [
@@ -396,6 +396,31 @@ class UserSetting extends AppModel
             return true;
         }
         return in_array($value, self::VALID_SETTINGS['dashboard_theme']['options'], true);
+    }
+
+    /**
+     * The periodic summary's filters: an array whose tag lists are JSON
+     * strings. validate_json() would read the first filter, the creator orgs,
+     * which is no JSON.
+     *
+     * @param mixed $value
+     * @param array $user
+     * @return bool
+     */
+    public static function validate_periodic_notification_filters($value, $user)
+    {
+        if (is_string($value)) {
+            return JsonTool::isValid($value);
+        }
+        if (!is_array($value)) {
+            return false;
+        }
+        foreach (['tags', 'trending_for_tags'] as $key) {
+            if (isset($value[$key]) && (!is_string($value[$key]) || !JsonTool::isValid($value[$key]))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static function validate_json($value, $user)

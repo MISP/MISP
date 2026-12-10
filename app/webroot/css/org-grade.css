@@ -166,7 +166,6 @@ tr:hover .og-badge.is-empty,
 /* the menu: an Overmind dropdown, dressed as the navbar's panels */
 .dropdown-menu.og-menu {
     position: absolute;
-    z-index: 1025;
     width: 24rem;
     max-width: calc(100vw - 16px);
     margin: 0;

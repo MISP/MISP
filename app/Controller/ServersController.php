@@ -269,6 +269,54 @@ class ServersController extends AppController
     }
 
     /**
+     * The server overlap analysis modal. Without an id it opens on the list of
+     * servers; its script then fetches each one's event index by id, and asks
+     * for the comparison of those it got with `matrix?servers=1,2`.
+     */
+    public function compareServers($id = null)
+    {
+        if ($id === null) {
+            if (!$this->request->is('ajax')) {
+                $this->redirect(['action' => 'index']);
+            }
+            $this->set('servers', $this->Server->find('all', [
+                'recursive' => -1,
+                'fields' => ['Server.id', 'Server.name', 'Server.url'],
+                'order' => ['Server.id ASC'],
+            ]));
+            $this->layout = false;
+            return $this->render('ajax/compare_servers');
+        }
+        if ($id === 'matrix') {
+            $serverIds = array_filter(array_map(
+                'intval',
+                explode(',', (string)$this->request->query('servers'))
+            ));
+            $this->_closeSession();
+            $this->set('comparison', $this->Server->overlapSummary($serverIds));
+            $this->layout = false;
+            return $this->render('ajax/compare_servers_matrix');
+        }
+
+        $server = $this->Server->find('first', [
+            'conditions' => ['Server.id' => $id],
+            'recursive' => -1,
+        ]);
+        if (empty($server)) {
+            throw new NotFoundException(__('Invalid server'));
+        }
+        // The index is a download: don't hold the session lock meanwhile.
+        $this->_closeSession();
+        try {
+            $result = $this->Server->cacheOverlapIndex($server);
+        } catch (Exception $e) {
+            $this->log("Could not fetch the event index of server $id: " . $e->getMessage(), LOG_NOTICE);
+            return $this->RestResponse->viewData(['error' => $e->getMessage()], 'json');
+        }
+        return $this->RestResponse->viewData($result, 'json');
+    }
+
+    /**
      * The remote index's events as the events index draws its own. The remote
      * instance's ids name nothing here: its creator orgs and sharing groups
      * are matched to local ones by uuid, and kept by name only otherwise.

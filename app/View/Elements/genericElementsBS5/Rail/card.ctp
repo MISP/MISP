@@ -32,7 +32,9 @@ if ($card['shape'] === 'status') {
                 h($link['label']) . ' <i class="fas fa-chevron-right" aria-hidden="true"></i>',
                 null,
                 null,
-                ['data-hide-on-own-tab' => '']
+                ['data-hide-on-own-tab' => ''] + (empty($link['modal']) ? [] : [
+                    'onclick' => 'event.preventDefault(); openModal(' . json_encode($this->RailCard->href($link['href'])) . ', ' . json_encode((string)$link['modal']) . ');',
+                ])
             ) ?>
         <?php elseif (!empty($card['aside'])): ?>
             <span class="rcard-head-aside"><?= h($card['aside']) ?></span>

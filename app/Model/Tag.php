@@ -906,6 +906,104 @@ class Tag extends AppModel
     }
 
     /**
+     * What the tags index's cards tell about a page of tags beyond its rows:
+     * the taxonomy a tag's namespace belongs to and the entry it is, the
+     * galaxy cluster it names, and the date of the latest event the user can
+     * see carrying it.
+     *
+     * @param array $tags the page, as TagsController::index() finds it
+     * @param array $user
+     * @return array tag id => ['taxonomy' => ?array, 'cluster' => ?array, 'last_event' => ?int]
+     */
+    public function indexCardFacts(array $tags, array $user)
+    {
+        $facts = [];
+        $byNamespace = $galaxyNames = $used = [];
+        foreach ($tags as $row) {
+            $tag = $row['Tag'];
+            $id = (int)$tag['id'];
+            $facts[$id] = ['taxonomy' => null, 'cluster' => null, 'last_event' => null];
+            if (!empty($tag['is_galaxy'])) {
+                $galaxyNames[$tag['name']] = $id;
+            } elseif (($colon = strpos($tag['name'], ':')) > 0) {
+                $byNamespace[mb_strtolower(substr($tag['name'], 0, $colon))][] = $id;
+            }
+            if (!empty($tag['count'])) {
+                $used[] = $id;
+            }
+        }
+        $names = array_column(array_column($tags, 'Tag'), 'name', 'id');
+
+        if (!empty($byNamespace)) {
+            $Taxonomy = ClassRegistry::init('Taxonomy');
+            $taxonomies = $Taxonomy->find('all', [
+                'recursive' => -1,
+                'fields' => ['Taxonomy.id', 'Taxonomy.namespace', 'Taxonomy.enabled'],
+                'conditions' => ['Taxonomy.namespace' => array_keys($byNamespace)],
+            ]);
+            foreach ($taxonomies as $taxonomy) {
+                $taxonomy = $taxonomy['Taxonomy'];
+                $entries = [];
+                foreach ($Taxonomy->getTaxonomy($taxonomy['id'], false)['entries'] ?? [] as $entry) {
+                    $entries[mb_strtoupper($entry['tag'])] = $entry;
+                }
+                foreach ($byNamespace[mb_strtolower($taxonomy['namespace'])] ?? [] as $id) {
+                    $entry = $entries[mb_strtoupper($names[$id])] ?? null;
+                    $facts[$id]['taxonomy'] = [
+                        'id' => (int)$taxonomy['id'],
+                        'namespace' => $taxonomy['namespace'],
+                        'enabled' => !empty($taxonomy['enabled']),
+                        'entry' => $entry !== null,
+                        'expanded' => $entry['expanded'] ?? null,
+                        'description' => $entry['description'] ?? null,
+                    ];
+                }
+            }
+        }
+
+        if (!empty($galaxyNames)) {
+            $clusters = ClassRegistry::init('GalaxyCluster')->fetchGalaxyClusters($user, [
+                'conditions' => ['GalaxyCluster.tag_name' => array_keys($galaxyNames)],
+                'fields' => [
+                    'GalaxyCluster.id', 'GalaxyCluster.value', 'GalaxyCluster.description',
+                    'GalaxyCluster.tag_name', 'GalaxyCluster.default', 'GalaxyCluster.galaxy_id',
+                ],
+                'contain' => [],
+            ]);
+            $galaxies = empty($clusters) ? [] : ClassRegistry::init('Galaxy')->find('all', [
+                'recursive' => -1,
+                'fields' => ['Galaxy.id', 'Galaxy.name', 'Galaxy.icon'],
+                'conditions' => ['Galaxy.id' => array_unique(Hash::extract($clusters, '{n}.GalaxyCluster.galaxy_id'))],
+            ]);
+            $galaxies = array_column(array_column($galaxies, 'Galaxy'), null, 'id');
+            $byName = [];
+            foreach ($galaxyNames as $name => $id) {
+                $byName[mb_strtolower($name)] = $id;
+            }
+            foreach ($clusters as $cluster) {
+                $id = $byName[mb_strtolower($cluster['GalaxyCluster']['tag_name'])] ?? null;
+                if ($id === null || $facts[$id]['cluster'] !== null) {
+                    continue;
+                }
+                $facts[$id]['cluster'] = [
+                    'id' => (int)$cluster['GalaxyCluster']['id'],
+                    'value' => $cluster['GalaxyCluster']['value'],
+                    'description' => $cluster['GalaxyCluster']['description'],
+                    'default' => !empty($cluster['GalaxyCluster']['default']),
+                    'galaxy' => $galaxies[$cluster['GalaxyCluster']['galaxy_id']] ?? [],
+                ];
+            }
+        }
+
+        foreach ($this->EventTag->lastEventDateForTags($used, $user) as $id => $date) {
+            if (isset($facts[$id]) && $date) {
+                $facts[$id]['last_event'] = strtotime($date) ?: null;
+            }
+        }
+        return $facts;
+    }
+
+    /**
      * The "Custom Tags" category of the BS5 tag picker: the tags that belong
      * to no taxonomy.
      *

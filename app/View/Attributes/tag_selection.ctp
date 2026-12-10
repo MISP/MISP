@@ -18,4 +18,5 @@ echo $this->element('genericElementsBS5/Modals/tag_picker', [
     'currentGlobalTags' => $currentGlobalTags,
     'currentLocalTags'  => $currentLocalTags,
     'mayModify'         => true,
+    'subject'           => 'attributes',
 ]);

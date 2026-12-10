@@ -1,9 +1,13 @@
 <?php
-// Overmind galaxy clusters index: one count, as the events index draws one
-// (`count`: events or attributes carrying the cluster, or its relations to
-// and from other clusters).
+/*
+ * One count, as the events index draws one (`count`): the events or the
+ * attributes carrying a tag (a galaxy cluster's, a taxonomy's), or a
+ * cluster's relations to and from other clusters. The counts and the tag id
+ * (event_count, attribute_count, tag_id) sit at `data_path`, the
+ * GalaxyCluster when it is absent.
+ */
 App::uses('EventCardTool', 'Tools/EventOverview');
-$cluster = $row['GalaxyCluster'] ?? [];
+$cluster = (empty($field['data_path']) ? ($row['GalaxyCluster'] ?? []) : Hash::get($row, $field['data_path'])) ?: [];
 $tagId = (int)($cluster['tag_id'] ?? 0);
 switch ($field['count']) {
     case 'relations':

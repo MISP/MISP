@@ -30,24 +30,27 @@ $default_vars = [
 ];
 $vars = array_merge($default_vars, $this->__vars);
 
+App::uses('PeriodicSummaryTool', 'Tools');
 $now = new DateTime();
 $start_date = new DateTime($period_days . ' days ago');
-$event_number = count($events);
-$attribute_number = 0;
-$object_number = 0;
-$event_report_number = 0;
-$proposal_number = 0;
-
-$attribute_types = [];
-$object_types = [];
-$all_event_report = [];
-
-$all_tag_amount = [];
-$unique_tag_number = 0;
-$tag_color_mapping = [];
-
-$mitre_attack_techniques = [];
-$mitre_galaxy_tag_prefix = 'misp-galaxy:mitre-attack-pattern="';
+$digest = PeriodicSummaryTool::digest($events, $start_date);
+$event_number = $digest['event_number'];
+$attribute_number = $digest['attribute_number'];
+$object_number = $digest['object_number'];
+$event_report_number = $digest['event_report_number'];
+$proposal_number = $digest['proposal_number'];
+$attribute_types = $digest['attribute_types'];
+$object_types = $digest['object_types'];
+$all_event_report = $digest['all_event_report'];
+$all_tag_amount = $digest['all_tag_amount'];
+$unique_tag_number = $digest['unique_tag_number'];
+$tag_color_mapping = $digest['tag_color_mapping'];
+$mitre_attack_techniques = $digest['mitre_attack_techniques'];
+$new_correlations = $digest['new_correlations'];
+$top_attribute_types = $digest['top_attribute_types'];
+$top_object_types = $digest['top_object_types'];
+$top_all_tag_amount = $digest['top_all_tag_amount'];
+$top_mitre_attack_techniques = $digest['top_mitre_attack_techniques'];
 
 $reportLink = sprintf('%s/users/viewPeriodicSummary/%s', $baseurl, $period);
 $eventLink = sprintf('%s/events/index/searchpublished:1/searchPublishTimestamp:%s/searchPublishTimestamp:%s', $baseurl, h($start_date->format('Y-m-d H:i:s')), h($now->format('Y-m-d H:i:s')));
@@ -62,150 +65,6 @@ $newCorrelationExplanationText = implode('&#13;', [
     __('• Attribute(12 days ago)  →  Attribute(  3 days ago)  ⨉'),
     __('• Attribute(  9 days ago)  →  Attribute(11 days ago)  ⨉'),
 ]);
-$processed_correlations = [];
-$new_correlations = [];
-foreach ($events as $event) {
-    $unique_tag_per_event = [];
-    $attribute_number += count($event['Attribute']);
-    $object_number += count($event['Object']);
-    $event_report_number += count($event['EventReport']);
-    $proposal_number += count($event['ShadowAttribute']);
-
-    foreach ($event['EventTag'] as $event_tag) {
-        $tag = $event_tag['Tag'];
-
-        if (isset($unique_tag_per_event[$tag['name']])) {
-            continue; // Only one instance of tag per event
-        }
-        $unique_tag_per_event[$tag['name']] = true;
-
-        if (!isset($all_tag_amount[$tag['name']])) {
-            $all_tag_amount[$tag['name']] = 1;
-            $tag_color_mapping[$tag['name']] = $tag['colour'];
-        } else {
-            $all_tag_amount[$tag['name']]++;
-        }
-
-        if ($tag['is_galaxy'] && substr($tag['name'], 0, strlen($mitre_galaxy_tag_prefix)) === $mitre_galaxy_tag_prefix) {
-            $technique = substr($tag['name'], strlen($mitre_galaxy_tag_prefix), strlen($tag['name']) - strlen($mitre_galaxy_tag_prefix) - 1);
-            $mitre_attack_techniques[$technique] = $event_tag;
-        }
-    }
-
-    $attribute_light_by_id = [];
-    foreach ($event['Attribute'] as $attribute) {
-        $attribute_light_by_id[$attribute['id']] = [
-            'timestamp' => $attribute['timestamp'],
-            'type' => $attribute['type'],
-        ];
-        if (empty($attribute_types[$attribute['type']])) {
-            $attribute_types[$attribute['type']] = 0;
-        }
-        $attribute_types[$attribute['type']]++;
-
-        foreach ($attribute['AttributeTag'] as $attribute_tag) {
-            $tag = $attribute_tag['Tag'];
-
-            if (isset($unique_tag_per_event[$tag['name']])) {
-                continue; // Only one instance of tag per event
-            }
-            $unique_tag_per_event[$tag['name']] = true;
-
-            if (!isset($all_tag_amount[$tag['name']])) {
-                $all_tag_amount[$tag['name']] = 1;
-                $tag_color_mapping[$tag['name']] = $tag['colour'];
-            } else {
-                $all_tag_amount[$tag['name']]++;
-            }
-
-            if ($tag['is_galaxy'] && substr($tag['name'], 0, strlen($mitre_galaxy_tag_prefix)) === $mitre_galaxy_tag_prefix) {
-                $technique = substr($tag['name'], strlen($mitre_galaxy_tag_prefix), strlen($tag['name']) - strlen($mitre_galaxy_tag_prefix) - 1);
-                $mitre_attack_techniques[$technique] = $attribute_tag;
-            }
-        }
-    }
-
-    foreach ($event['Object'] as $object) {
-        if (empty($object['Attribute'])) {
-            continue;
-        }
-
-        if (empty($object_types[$object['name']])) {
-            $object_types[$object['name']] = 0;
-        }
-        $object_types[$object['name']]++;
-
-        $attribute_number += count($object['Attribute']);
-        foreach ($object['Attribute'] as $attribute) {
-            $attribute_light_by_id[$attribute['id']] = [
-                'timestamp' => $attribute['timestamp'],
-                'type' => $attribute['type'],
-            ];
-            if (empty($attribute_types[$attribute['type']])) {
-                $attribute_types[$attribute['type']] = 0;
-            }
-            $attribute_types[$attribute['type']]++;
-
-            foreach ($attribute['AttributeTag'] as $attribute_tag) {
-                $tag = $attribute_tag['Tag'];
-
-                if (isset($unique_tag_per_event[$tag['name']])) {
-                    continue; // Only one instance of tag per event
-                }
-                $unique_tag_per_event[$tag['name']] = true;
-
-                if (!isset($all_tag_amount[$tag['name']])) {
-                    $all_tag_amount[$tag['name']] = 1;
-                    $tag_color_mapping[$tag['name']] = $tag['colour'];
-                } else {
-                    $all_tag_amount[$tag['name']]++;
-                }
-
-                if ($tag['is_galaxy'] && substr($tag['name'], 0, strlen($mitre_galaxy_tag_prefix)) === $mitre_galaxy_tag_prefix) {
-                    $technique = substr($tag['name'], strlen($mitre_galaxy_tag_prefix), strlen($tag['name']) - strlen($mitre_galaxy_tag_prefix) - 1);
-                    $mitre_attack_techniques[$technique] = $attribute_tag;
-                }
-            }
-        }
-    }
-
-    foreach ($event['EventReport'] as $event_report) {
-        $all_event_report[] = [
-            'uuid' => $event_report['uuid'],
-            'name' => $event_report['name'],
-            'event_id' => $event_report['event_id'],
-            'event_info' => $event['Event']['info'],
-        ];
-    }
-
-    if (!empty($event['RelatedEvent'])) {
-        $related_event_by_id = [];
-        foreach ($event['RelatedEvent'] as $related_event) {
-            $related_event_by_id[$related_event['Event']['id']] = $related_event['Event'];
-        }
-
-        foreach ($event['RelatedAttribute'] as $attribute_id => $related_attributes) {
-            $has_attribute_been_modified_since_last_period = intval($attribute_light_by_id[$attribute_id]['timestamp']) >= intval($start_date->format('U'));
-            foreach ($related_attributes as $related_attribute) {
-                $correlation_id = sprintf('%s-%s', $related_attribute['attribute_id'], $attribute_id);
-                $reversed_correlation_id = sprintf('%s-%s', $attribute_id, $related_attribute['attribute_id']);
-                $has_correlation_been_processed = isset($processed_correlations[$correlation_id]); // We already added the correlation the other way around
-                if ($has_attribute_been_modified_since_last_period && !$has_correlation_been_processed) {
-                    $source_event = $event['Event'];
-                    $source_event['Orgc'] = $event['Orgc'];
-                    $new_correlations[] = [
-                        'source_event' => $source_event,
-                        'target_event' => $related_event_by_id[$related_attribute['id']],
-                        'attribute_value' => $related_attribute['value'],
-                        'attribute_type' => $attribute_light_by_id[$attribute_id]['type'],
-                    ];
-                    $processed_correlations[$reversed_correlation_id] = true;
-                }
-            }
-        }
-    }
-}
-
 if (!function_exists('findAndBuildTag')) {
     function findAndBuildTag($tag_list, $tag_prefix, $that)
     {
@@ -217,20 +76,6 @@ if (!function_exists('findAndBuildTag')) {
         return '';
     }
 }
-
-$unique_tag_number = count($all_tag_amount);
-
-arsort($attribute_types);
-arsort($object_types);
-arsort($all_tag_amount);
-uasort($mitre_attack_techniques, function ($tag1, $tag2) use ($all_tag_amount) {
-    return ($all_tag_amount[$tag1['Tag']['name']] < $all_tag_amount[$tag2['Tag']['name']]) ? 1 : -1;
-});
-
-$top_attribute_types = array_slice($attribute_types, 0, 10);
-$top_object_types = array_slice($object_types, 0, 10);
-$top_all_tag_amount = array_slice($all_tag_amount, 0, 10);
-$top_mitre_attack_techniques = array_slice($mitre_attack_techniques, 0, 10);
 ?>
 
 <?php if ($this->fetch('prepend-html')) : ?>

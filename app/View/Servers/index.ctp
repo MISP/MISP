@@ -8,12 +8,14 @@ $headerDescription = __('');
 // Actions displayed as buttons in the header section, leave empty if not needed
 $headerActions = [];
 
-if ($isSiteAdmin) {
+if ($this->Acl->canAccess('servers', 'compareServers')) {
     $headerActions[] = [
-        'type' => 'navigate',
-        'label' => __('Server overlap analysis matrix'),
+        'type' => 'modal',
+        'label' => __('Server overlap analysis'),
         'icon' => 'table-cells',
-        'url' => $baseurl . '/servers/compareServers'
+        'url' => $baseurl . '/servers/compareServers',
+        'class' => 'btn btn-outline-dark',
+        'standalone' => true,
     ];
 }
 

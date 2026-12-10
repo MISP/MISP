@@ -2519,6 +2519,7 @@ class Event extends AppModel
                 $cluster = $clustersByTagId[$tagId];
                 $galaxyId = $cluster['Galaxy']['id'];
                 $cluster['local'] = $at['local'] ?? false;
+                $cluster['relationship_type'] = $at['relationship_type'] ?? null;
                 $cluster['attribute_tag_id'] = $at['id'] ?? null;
                 if (isset($galaxies[$galaxyId])) {
                     unset($cluster['Galaxy']);
@@ -15023,6 +15024,7 @@ class Event extends AppModel
         return [
             'clustered_tags' => $trendAnalysis,
             'clustered_events' => $clusteredTags['eventNumberPerRollingWindow'],
+            'tag_counts' => $clusteredTags['tagsPerRollingWindow'],
             'all_tags' => $clusteredTags['allTagsPerPrefix'],
             'all_timestamps' => array_keys($clusteredTags['eventNumberPerRollingWindow']),
         ];

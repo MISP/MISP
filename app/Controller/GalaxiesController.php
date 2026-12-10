@@ -3,6 +3,7 @@ App::uses('AppController', 'Controller');
 App::uses('GalaxyRailCards', 'Tools/RailCards');
 App::uses('GalaxyCategory', 'Tools');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
+App::uses('GalaxyMatrixLayout', 'Tools');
 
 /**
  * @property Galaxy $Galaxy
@@ -195,6 +196,75 @@ class GalaxiesController extends AppController
         }
         $this->set('matrix', $matrix);
         $this->layout = false;
+    }
+
+    /**
+     * The galaxy picker's matrix: one tab of a matrix galaxy (`?tab=`, else
+     * the one holding the most of `?picked=`, cluster IDs), every technique a
+     * pick target. `?index=1` adds the cluster IDs each tab holds, so the
+     * picker counts its picks per tab.
+     *
+     * @param int|string $id Galaxy ID or UUID
+     */
+    public function pickerMatrix($id)
+    {
+        $user = $this->Auth->user();
+        $id = $this->Toolbox->findIdByUuid($this->Galaxy, $id);
+        $galaxy = $this->Galaxy->fetchIfAuthorized($user, $id, 'view', true, false, true);
+        if (!EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy'])) {
+            throw new NotFoundException(__('Invalid galaxy'));
+        }
+        $skeleton = $this->Galaxy->matrixSkeleton($user, $galaxy['Galaxy']);
+        $picked = [];
+        foreach (explode(',', (string)$this->request->query('picked')) as $clusterId) {
+            if (ctype_digit(trim($clusterId))) {
+                $picked[(int)$clusterId] = true;
+            }
+        }
+        $hit = [
+            'state' => 'event', 'onEvent' => false, 'events' => 0, 'indicators' => 0,
+            'loose' => 0, 'foreign' => false, 'origins' => [],
+        ];
+        $byTag = [];
+        $tabIndex = [];
+        foreach ($skeleton['tabs'] as $key => $columns) {
+            $ids = [];
+            foreach ($columns as $cells) {
+                foreach ($cells as $cell) {
+                    $ids[(int)$cell['id']] = true;
+                    if (isset($picked[(int)$cell['id']])) {
+                        $byTag[$cell['tag_name']] = $hit;
+                    }
+                }
+            }
+            $tabIndex[(string)$key] = array_keys($ids);
+        }
+        $tab = $this->request->query('tab');
+        $matrix = EventMatrixTool::layer($skeleton, $galaxy['Galaxy'], $byTag, is_string($tab) ? $tab : null);
+        $matrix['origins'] = [];
+
+        // Up front: every tab of a small set; of a large one, those holding
+        // picks, the open one and, for ATT&CK, the Enterprise platforms.
+        $keys = array_map('strval', array_column($matrix['tabs'], 'key'));
+        $inline = $keys;
+        if (count($keys) > 8) {
+            $inline = [(string)$matrix['tab']];
+            foreach ($matrix['tabs'] as $entry) {
+                if ($entry['active'] > 0) {
+                    $inline[] = (string)$entry['key'];
+                }
+            }
+            if ($galaxy['Galaxy']['type'] === EventMatrixTool::ATTACK_TYPE) {
+                $inline[] = 'attack-enterprise';
+                $inline = array_merge($inline, GalaxyMatrixLayout::enterpriseTabs($skeleton['killChain']));
+            }
+            $inline = array_values(array_intersect($keys, $inline));
+        }
+        $this->set('matrix', $matrix);
+        $this->set('inlineTabs', $inline);
+        $this->set('tabIndex', $this->request->query('index') ? $tabIndex : null);
+        $this->layout = false;
+        $this->render('ajax/picker_matrix');
     }
 
     public function add()

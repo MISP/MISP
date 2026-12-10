@@ -10,6 +10,7 @@
  */
 
 App::uses('ServerHealthProbes', 'Tools');
+App::uses('ServerSettingGroups', 'Tools');
 
 $groupLabels = array(
     'top' => null,
@@ -81,11 +82,11 @@ $link = function ($id, $entry, $extra = '') use ($baseurl, $destination, $badge,
         || $id === 'overview' || $id === 'all';
     return sprintf(
         '<a class="ss-nav-item%s" href="%s/servers/serverSettings/%s" data-ss-nav="%s"%s>'
-        . '<i class="fas fa-%s fa-fw"></i><span class="ss-nav-label">%s</span>%s%s</a>',
+        . '<i class="%s fa-fw"></i><span class="ss-nav-label">%s</span>%s%s</a>',
         $id === $destination ? ' active' : '',
         $baseurl, h($id), h($id),
         $id === $destination ? ' aria-current="page"' : '',
-        h($entry['icon']), h($entry['title']),
+        h(ServerSettingGroups::iconClass($entry['icon'])), h($entry['title']),
         $hasCount ? $badge($id) : '',
         $dot($entry) . $extra
     );

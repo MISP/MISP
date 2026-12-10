@@ -73,15 +73,15 @@
         };
     }
 
-    // FNV-1a over the UTF-8 bytes, as the PHP side hashes them
+    // TagChipTool::hue(): the hue the palette generator gives a taxonomy's
+    // tags, each non-ASCII character folded to '?'
     function hue(str) {
-        var bytes = unescape(encodeURIComponent(String(str).toLowerCase()));
-        var h = 2166136261;
-        for (var i = 0; i < bytes.length; i++) {
-            h ^= bytes.charCodeAt(i);
-            h = Math.imul(h, 16777619) >>> 0;
-        }
-        return h % 360;
+        var sum = 0;
+        Array.from(String(str).toLowerCase()).forEach(function (ch) {
+            var cp = ch.codePointAt(0);
+            sum += cp < 128 ? cp : 63;
+        });
+        return Math.round((sum % 100) * 3.6);
     }
 
     // GalaxyColour::hue(): a 31-multiplier rolling hash over the UTF-8 bytes
@@ -125,18 +125,49 @@
         return {h: ((h % 360) + 360) % 360, s: Math.round(s * 100)};
     }
 
+    // [hue, saturation, stored colour, worn as a tint (TLP, PAP...)]
     function hueOf(p, colour) {
-        if (p.namespace === null) {
-            return [0, '0%', null];
-        }
-        if (semanticNamespaces().indexOf(p.namespace.toLowerCase()) !== -1) {
-            if (!/^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(String(colour))) {
-                return [0, '0%', null];
-            }
+        var semantic = p.namespace !== null &&
+            semanticNamespaces().indexOf(p.namespace.toLowerCase()) !== -1;
+        if (isHex(colour)) {
             var declared = hueSat(colour);
-            return [declared.h, declared.s < 15 ? '0%' : '62%', String(colour).toLowerCase()];
+            return [declared.h, declared.s < 15 ? '0%' : '62%', String(colour).toLowerCase(), semantic];
         }
-        return [hue(p.namespace), '62%', null];
+        if (p.namespace === null || semantic) {
+            return [0, '0%', null, false];
+        }
+        return [hue(p.namespace), '62%', null, false];
+    }
+
+    // TagChipHelper::groupHue(): [style, varied]
+    function groupHue(namespace, rows) {
+        var first = rows[0].x || {};
+        if (first.hue !== undefined) {
+            return ['--hg-h:' + first.hue + ';--hg-s:62%', false];
+        }
+        var varied = semanticNamespaces().indexOf(String(namespace).toLowerCase()) !== -1;
+        var base = null;
+        var coloured = false;
+        for (var i = 0; i < rows.length; i++) {
+            var colour = rows[i].tag.colour;
+            if (!isHex(colour)) continue;
+            coloured = true;
+            var c = hueSat(colour);
+            if (c.s < 15) continue;
+            if (base === null) {
+                base = c.h;
+                continue;
+            }
+            var d = Math.abs(c.h - base) % 360;
+            if (Math.min(d, 360 - d) > 25) {
+                varied = true;
+                break;
+            }
+        }
+        if (base === null && coloured) {
+            return ['--hg-h:0;--hg-s:0%', varied];
+        }
+        return ['--hg-h:' + (base === null ? hue(namespace) : base) + ';--hg-s:62%', varied];
     }
 
     function normalise(tag) {
@@ -176,7 +207,7 @@
             display !== 'swatch';
         var nv = hasNv ? Number(nvRaw) : null;
         var over = hasNv && (nv > 100 || nv < 0);
-        var hs = x.hue !== undefined ? [x.hue, '62%', null] : hueOf(p, tag.colour || '#0088cc');
+        var hs = x.hue !== undefined ? [x.hue, '62%', null, false] : hueOf(p, tag.colour);
 
         var classes = ['hg-chip'];
         if (isLocal) classes.push('is-local');
@@ -191,7 +222,7 @@
         }
         if (hasNv) classes.push('has-meter');
         if (hs[2]) {
-            classes.push('has-colour');
+            classes.push(hs[3] ? 'has-colour' : 'is-own');
             if (hs[1] === '0%') classes.push('is-neutral');
         }
 
@@ -291,11 +322,10 @@
         groups.forEach(function (g) {
             if (grouping && g.namespace !== null && g.rows.length >= minGroup) {
                 var first = g.rows[0].x || {};
+                var gh = groupHue(g.namespace, g.rows);
                 var classes = ['hg-group'];
                 if (g.rows.length >= wideAt) classes.push('is-wide');
-                if (!g.galaxy && semanticNamespaces().indexOf(g.namespace.toLowerCase()) !== -1) {
-                    classes.push('is-varied');
-                }
+                if (gh[1]) classes.push('is-varied');
                 var head = iconHtml(first);
                 if (g.galaxy && g.galaxy.href) {
                     head += '<a class="hg-hns" href="' + esc(g.galaxy.href) + '" title="View galaxy">' +
@@ -308,9 +338,8 @@
                 g.rows.forEach(function (row) {
                     members += renderChip(row.tag, row.parsed, 'member', opts, row.x);
                 });
-                body += '<span class="' + classes.join(' ') + '" style="--hg-h:' +
-                    (first.hue !== undefined ? first.hue : hue(g.namespace)) +
-                    ';--hg-s:62%" title="' + esc(g.namespace) + '"' +
+                body += '<span class="' + classes.join(' ') + '" style="' + gh[0] +
+                    '" title="' + esc(g.namespace) + '"' +
                     (g.galaxy ? ' data-galaxy-group data-galaxy-name="' + esc(g.galaxy.name.toLowerCase()) + '"' : '') +
                     '><span class="hg-head">' + head + '</span><span class="hg-members">' + members +
                     '</span></span>';
@@ -505,7 +534,6 @@
         (tags || []).forEach(function (raw) {
             var tag = normalise(raw);
             if (!tag || !tag.name || !String(tag.name).trim()) return;
-            tag = Object.assign({}, tag, {colour: tag.colour || '#0088cc'});
             rows.push({tag: tag, parsed: parse(tag.name)});
         });
         (clusterList || []).forEach(function (c) {
@@ -528,7 +556,7 @@
         });
         return groups.map(function (group) {
             var first = group.rows[0].x || {};
-            var style = '--hg-h:' + (first.hue !== undefined ? first.hue : hue(group.namespace)) + ';--hg-s:62%';
+            var style = groupHue(group.namespace, group.rows)[0];
             if (opts.ownColour && first.hue === undefined) {
                 group.ownColour = true;
                 var colours = {};

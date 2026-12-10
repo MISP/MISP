@@ -67,7 +67,7 @@ if ($tiered && $hiddenCount > 0) {
             <div class="ss-group-heading">
                 <a href="<?= $baseurl ?>/servers/serverSettings/<?= h($groupId) ?>" data-ss-nav="<?= h($groupId) ?>"
                    class="text-decoration-none text-body">
-                    <i class="fas fa-<?= h($groupDefinition['icon']) ?> fa-fw me-1" style="color: <?= h($groupDefinition['accent']) ?>;"></i>
+                    <i class="<?= h(ServerSettingGroups::iconClass($groupDefinition['icon'])) ?> fa-fw me-1" style="color: <?= h($groupDefinition['accent']) ?>;"></i>
                     <?= h($groupDefinition['title']) ?>
                 </a>
             </div>

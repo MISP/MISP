@@ -10,6 +10,13 @@ if (empty($attribute)) {
 
 $isCard = isset($viewMode) && $viewMode === 'card';
 
+// `edit`: the attribute's id, or a function ($row, 'value') giving it, when the
+// table changes the value in place (js/attribute-inline-edit.js); 0 otherwise.
+$valueEdit = 0;
+if (!$isCard && !empty($field['edit'])) {
+    $valueEdit = (int)(is_callable($field['edit']) ? $field['edit']($row, 'value') : $field['edit']);
+}
+
 // `object`: an attribute_object field drawn at the head of the value line, for
 // a table with no Object column (a card has its own slot for it).
 $objectHtml = ($isCard || empty($field['object'])) ? '' : $this->element(
@@ -145,6 +152,13 @@ $renderPropActions = function ($pid) use ($canModifyProposal, $baseurl) {
         <?php if (!isset($showFlags) || $showFlags) {
             echo $this->element('Attributes/value_flags', ['attribute' => $attribute]);
         } ?>
+
+        <?php if ($valueEdit): ?>
+            <button type="button" class="ai-value-edit" data-ai-id="<?= $valueEdit ?>"
+                    title="<?= h(__('Edit the value')) ?>" aria-label="<?= h(__('Edit the value')) ?>">
+                <i class="fas fa-pen" aria-hidden="true"></i>
+            </button>
+        <?php endif; ?>
 
         <?php if ($isProposalRow): ?>
             <?php if (!empty($attribute['proposal_org_name'])): ?>

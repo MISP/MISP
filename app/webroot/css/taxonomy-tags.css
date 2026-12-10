@@ -1,0 +1,71 @@
+/* A taxonomy's Tags tab (Elements/Taxonomies/View/taxonomies_tags). The
+   table borrows the events index's glyphs and counts (events-index-table.css)
+   as a galaxy's clusters do; the cards are the events index's
+   (events-index-cards.css), Elements/Taxonomies/tag_card. */
+
+/* ---------- table ---------- */
+.ttk-index th.ttk-c-state,
+.ttk-index td.ttk-c-state { width: 34px; text-align: center; }
+.ttk-index th.ttk-c-state .te-hicon i.fas { font-size: .78rem; }
+.ttk-index th.ttk-c-id,
+.ttk-index td.ttk-c-id { width: 1%; white-space: nowrap; }
+.ttk-index td.ttk-c-tag { width: 1%; min-width: 12rem; white-space: nowrap; }
+.ttk-index th.te-num,
+.ttk-index td.te-num { width: 1%; white-space: nowrap; text-align: right; }
+.ttk-index td.te-num { font-weight: 600; }
+.ttk-index td.ttk-c-score { color: var(--bs-secondary-color); }
+.ttk-index th.ttk-c-actions,
+.ttk-index td.ttk-c-actions { width: 1%; white-space: nowrap; }
+
+/* the state glyph: created, hidden, not created */
+.te-st.ttk-st.is-created { color: var(--bs-success-text-emphasis); font-size: .78rem; }
+.te-st.ttk-st.is-hidden {
+    color: var(--dk-amber-ink); background: var(--dk-amber-bg); border: 1px solid var(--dk-amber-line);
+    border-radius: 5px; font-size: .66rem;
+}
+.te-st.ttk-st.is-missing {
+    color: var(--bs-tertiary-color); border: 1px dashed var(--bs-border-color); border-radius: 5px; font-size: .62rem;
+}
+
+/* Filters panel: a predicate and its machine name */
+.ttk-pf { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ttk-pf > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ttk-pf code { font-size: .72rem; color: var(--bs-tertiary-color); }
+
+/* ---------- card view ---------- */
+.dk-index.ttk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.ttk-card { height: 100%; }
+.ttk-card .dk-lead > .misp-icon { color: var(--bs-tag); }
+.ttk-state {
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+}
+.ttk-state i { font-size: .6rem; }
+.ttk-state.is-created { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.ttk-state.is-hidden { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.ttk-state.is-missing { color: var(--dk-ink2); border: 1px dashed var(--dk-line); line-height: 16px; }
+
+/* the tag drawn as the table draws it (tag_name), its meaning under it; the
+   chip sits above the title's stretched link */
+.ttk-chip { position: relative; z-index: 2; display: flex; min-width: 0; margin-top: 8px; }
+.ttk-chip > * { max-width: 100%; }
+.ttk-card .dk-title.ttk-meaning { margin: 7px 0 0; height: auto; font-size: .9rem; }
+.ttk-card .dk-title > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttk-card.is-missing .dk-title { color: var(--dk-ink2); }
+.ttk-desc {
+    margin: 2px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ttk-meta { margin-bottom: 8px; }
+.ttk-meta > span { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+
+/* foot: the events and attributes carrying it, as on a cluster's card */
+.ttk-card .dk-foot .dk-n > .misp-icon { width: 14px; height: 14px; }
+.ttk-hex {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 5px; cursor: default;
+    font-family: var(--bs-font-monospace); font-size: .68rem; color: var(--dk-ink3);
+}
+.ttk-hex i { width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }

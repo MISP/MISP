@@ -189,7 +189,7 @@ class PreviewTagColourTest extends TestCase
         $this->assertStringContainsString('hg-chip', $html);
         $this->assertStringNotContainsString('border:0', $html);
         $this->assertStringNotContainsString('--hg-c:', $html);
-        $this->assertStringContainsString('--hg-c:#0088cc"', $render(''));
+        $this->assertStringNotContainsString('--hg-c:', $render(''));
         $this->assertStringContainsString('--hg-c:#3300ff"', $render('#3300ff'));
     }
 }

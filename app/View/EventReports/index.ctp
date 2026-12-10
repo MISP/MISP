@@ -19,7 +19,11 @@ if ($isSiteAdmin) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
-
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Event Reports'),
+        'url' => array('action' => 'index')),
+    __('Index'),
+));
 
 echo $this->element('EventReports/index', [
     'reports' => $reports,

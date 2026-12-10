@@ -17,6 +17,11 @@ $this->set('headerTitleHtml', sprintf(
     h($template['meta-category'] ?? '')
 ));
 $this->set('headerDescription', '');
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Object Templates'),
+            'url' => array('action' => 'index')),
+        __('View'),
+    ));
 
 echo $this->element('genericElementsBS5/Layout/view_layout', [
     'data' => $data,

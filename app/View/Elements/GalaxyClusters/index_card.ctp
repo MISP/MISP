@@ -156,17 +156,15 @@ $relationsTitle = __('%s to other clusters, %s from them', number_format($facts[
     </p>
 
     <div class="dk-org">
-        <?php if ($isLibrary): ?>
-            <span class="org-id gxk-lib" title="<?= h(__('Shipped with MISP, updated from the galaxy library')) ?>">
-                <span class="org-id-mark"><span class="gxk-lib-mark"><i class="fas fa-box" aria-hidden="true"></i></span></span>
-                <span class="org-id-text"><span class="org-id-name"><?= h(__('MISP galaxy library')) ?></span></span>
-            </span>
-        <?php else: ?>
-            <?= $this->element('genericElementsBS5/Badges/organisation', [
-                'org' => $row['Orgc'] ?? [],
-                'orgTitle' => __('Created by %s', $row['Orgc']['name'] ?? ''),
-            ]) ?>
-        <?php endif; ?>
+        <?= $this->element('genericElementsBS5/IndexTable/Fields/source_org', [
+            'row' => $row,
+            'field' => [
+                'data_path' => 'Orgc',
+                'library_path' => 'GalaxyCluster.default',
+                'library_title' => __('Shipped with MISP, updated from the MISP galaxy library'),
+            ],
+            'viewMode' => 'card',
+        ]) ?>
         <?php if ($version && !$changed): ?>
             <span class="dk-marks">
                 <span class="dk-mk is-clear" title="<?= h(__('Version %s', $version)) ?>"><small>v</small><?= h($version) ?></span>

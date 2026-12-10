@@ -219,6 +219,9 @@ class TagCollectionsController extends AppController
                 $this->redirect(array('action' => 'index'));
             }
         }
+        if ($this->request->is('ajax')) {
+            $this->layout = false;
+        }
     }
 
     public function view($id)
@@ -700,12 +703,7 @@ class TagCollectionsController extends AppController
             }
             $list = $this->TagCollection->find('all', $params);
         } else {
-            $term = $this->request->params['named']['quickFilter'] ?? '';
-            if ($term !== '') {
-                $conditions = ['AND' => [$conditions, ['LOWER(TagCollection.name) LIKE' => '%' . mb_strtolower($term) . '%']]];
-            }
-            $this->paginate['conditions'] = $conditions;
-            $list = $this->paginate();
+            return $this->__index($user, $conditions);
         }
         $this->loadModel('Event');
         foreach ($list as $k => $tag_collection) {
@@ -729,6 +727,83 @@ class TagCollectionsController extends AppController
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($list, $this->response->type());
         }
+        $this->set('list', $list);
+        $this->set('title_for_layout', __('Tag Collections'));
+    }
+
+    /**
+     * The index as the UI draws it: what each collection holds in the events
+     * index's lanes, and the Filters panel worked out over every collection
+     * the reader sees (TagCollectionIndexFilters).
+     *
+     * @param array $user
+     * @param array $conditions what the reader may see
+     */
+    private function __index(array $user, array $conditions)
+    {
+        App::uses('TagCollectionIndexFilters', 'Tools');
+        App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+        $term = $this->request->params['named']['quickFilter'] ?? '';
+        if ($term !== '') {
+            $conditions = ['AND' => [$conditions, ['LOWER(TagCollection.name) LIKE' => '%' . mb_strtolower($term) . '%']]];
+        }
+
+        $everything = $this->TagCollection->find('all', [
+            'recursive' => -1,
+            'conditions' => $conditions,
+            'fields' => ['TagCollection.id', 'TagCollection.name', 'TagCollection.org_id', 'TagCollection.user_id', 'TagCollection.all_orgs'],
+            'contain' => ['TagCollectionTag' => ['Tag']],
+        ]);
+        $everything = $this->TagCollection->cullBlockedTags($user, $everything);
+        $marking = $this->request->params['named']['marking'] ?? '';
+        if (is_string($marking) && $marking !== '') {
+            $everything = array_values(array_filter($everything, function ($collection) use ($marking) {
+                return TagCollectionIndexFilters::keepsMarking($collection, $marking);
+            }));
+            $conditions = ['AND' => [$conditions, [
+                'TagCollection.id' => array_column(array_column($everything, 'TagCollection'), 'id') ?: [0],
+            ]]];
+        }
+        $profile = ClassRegistry::init('AnalystProfile')->resolveFor($user);
+        $cards = $this->TagCollection->indexCards($everything, $user, $profile, ValueLabelPriority::planFor($profile));
+
+        $facets = [];
+        $galaxies = [];
+        foreach ($everything as $collection) {
+            $id = (int)$collection['TagCollection']['id'];
+            $facets[$id] = TagCollectionIndexFilters::facetsOf($collection, $cards[$id], $user);
+            $galaxies += $cards[$id]['galaxies'];
+        }
+        $panelFilters = TagCollectionIndexFilters::fromParams($this->params['named']);
+        $applied = TagCollectionIndexFilters::apply($facets, $panelFilters);
+        if ($applied['ids'] !== null) {
+            $conditions = ['AND' => [$conditions, ['TagCollection.id' => $applied['ids'] ?: [0]]]];
+        }
+        $this->paginate['conditions'] = $conditions;
+        $list = $this->paginate();
+        foreach ($list as $k => $collection) {
+            $collection = $this->TagCollection->cullBlockedTags($user, $collection);
+            if (!$this->ACL->canModifyTagCollection($user, $collection)) {
+                unset($collection['User']);
+                unset($collection['TagCollection']['user_id']);
+            }
+            $id = (int)$collection['TagCollection']['id'];
+            // The lane popover's heading, as an event's info
+            $collection['EventCard'] = ($cards[$id] ?? []) + [
+                'subject' => ['id' => $id, 'info' => $collection['TagCollection']['name']],
+            ];
+            $list[$k] = $collection;
+        }
+
+        $orgIds = array_map('intval', array_keys($applied['counts']['org'] ?? []));
+        $this->set('panelOrgs', empty($orgIds) ? [] : array_column(array_column($this->TagCollection->Organisation->find('all', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.name', 'Organisation.uuid'],
+            'conditions' => ['Organisation.id' => $orgIds],
+        ]), 'Organisation'), null, 'id'));
+        $this->set('panelGalaxies', $galaxies);
+        $this->set('panelCounts', $applied['counts']);
+        $this->set('panelFilters', $panelFilters);
         $this->set('list', $list);
         $this->set('title_for_layout', __('Tag Collections'));
     }

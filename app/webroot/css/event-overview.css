@@ -18,7 +18,7 @@
 .eo-ext-rel.dropdown-toggle::after { margin-left: .15rem; }
 .eo-ext-id { color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
 .eo-ext-rel .eo-ext-info { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.eo-ext-menu { z-index: 1025; max-width: 28rem; font-size: .84rem; }
+.eo-ext-menu { max-width: 28rem; font-size: .84rem; }
 .eo-ext-item { display: flex; align-items: baseline; gap: .45rem; }
 .eo-ext-item .eo-ext-info { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eo-ext-item .eo-muted { flex-shrink: 0; font-size: .74rem; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

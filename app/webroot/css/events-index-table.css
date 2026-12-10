@@ -78,11 +78,12 @@
 
 /* id, title */
 .te-index .te-table td.te-c-id > div { display: block !important; }
-.te-index .te-table td.te-c-id a {
-    font-family: var(--bs-font-monospace); font-size: .75rem; font-weight: 400;
+/* a link, or plain text where the row has no page (Fields/id without a url) */
+.te-index .te-table td.te-c-id :is(a, .idx-id) {
+    font-family: var(--bs-font-monospace); font-size: .75rem; font-weight: 400 !important;
     color: var(--bs-secondary-color) !important; text-decoration: none !important; font-variant-numeric: tabular-nums;
 }
-.te-index .te-table tr:hover td.te-c-id a { color: var(--bs-body-color) !important; }
+.te-index .te-table tr:hover td.te-c-id :is(a, .idx-id) { color: var(--bs-body-color) !important; }
 .te-titlewrap { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .te-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--bs-body-color); font-weight: 600; text-decoration: none; }
 .te-title:hover, tr:hover .te-title { color: color-mix(in srgb, var(--dk-accent) 72%, var(--bs-body-color)); }
@@ -128,6 +129,26 @@
 .te-ctx .dk-chip.dk-pref { padding-right: 10px; }
 .te-ctx .dk-more { flex: none; position: relative; z-index: 2; padding: 0 3px; }
 .te-index .te-table tbody tr.te-row > td.te-lane.is-popped { background-color: color-mix(in srgb, var(--dk-accent) 7%, var(--ix-bg)); }
+/* a lane ending in a + menu (Fields/event_lane `add`: the attribute tables) */
+.te-lane-in { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.te-lane-in > .te-ctx { flex: 1 1 auto; }
+.te-add { flex: none; }
+.te-add-btn {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0;
+    border: 1px dashed var(--ix-line, var(--bs-border-color)); border-radius: 5px;
+    background: transparent; color: var(--bs-secondary-color); font-size: .66rem;
+}
+.te-add-btn:hover, .te-add-btn[aria-expanded="true"] {
+    border-style: solid; border-color: var(--dk-accent); color: var(--dk-accent);
+    background: color-mix(in srgb, var(--dk-accent) 8%, transparent);
+}
+.te-add-btn:focus-visible { outline: 2px solid var(--dk-accent); outline-offset: 1px; }
+@media (hover: hover) {
+    .ix-table td .te-add-btn { opacity: 0; }
+    .ix-table tr:hover .te-add-btn,
+    .ix-table tr:focus-within .te-add-btn,
+    .ix-table .te-add-btn[aria-expanded="true"] { opacity: 1; }
+}
 
 /* counts */
 .te-num { text-align: right; font-variant-numeric: tabular-nums; }
