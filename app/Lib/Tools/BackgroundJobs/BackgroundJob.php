@@ -227,8 +227,6 @@ class BackgroundJob implements JsonSerializable
     /**
      * The stderr line that names the error. Cake prints a fatal error as
      * "Error: <message>" before the trace, after any log echo and warnings.
-     *
-     * @return string|null
      */
     public function errorLine(): ?string
     {

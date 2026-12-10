@@ -394,8 +394,6 @@ class Workflow extends AppModel
 
     /**
      * attachWorkflowToTriggers Collect the workflows listening to this trigger
-     *
-     * @return array
      */
     public function attachWorkflowToTriggers(array $triggers): array
     {
@@ -416,8 +414,6 @@ class Workflow extends AppModel
 
     /**
      * attachTriggerConfig Attach the configuration of the trigger to the workflow object
-     *
-     * @return array
      */
     public function attachTriggerParamsToWorkflow(array $triggers): array
     {
@@ -485,7 +481,6 @@ class Workflow extends AppModel
      * executeWorkflow
      *
      * @param int $workflow_id
-     * @return array
      */
     public function executeWorkflow($workflow_id, array $data, array &$blockingErrors=[], array $env_vars=[]): array
     {
@@ -545,7 +540,6 @@ class Workflow extends AppModel
      * executeWorkflowForTrigger
      *
      * @param string $trigger_id
-     * @return bool
      * @throws TriggerNotFoundException
      */
     public function executeWorkflowForTriggerRouter($trigger_id, array $data, array &$blockingErrors=[], array $logging=[]): bool
@@ -629,7 +623,6 @@ class Workflow extends AppModel
      * runWorkflow
      *
      * @param int $startNodeID
-     * @return array
      */
     private function __runWorkflow(array $workflow, $triggerModule, array $data, $startNodeID, &$blockingErrors=[], $env_vars=[]): array
     {
@@ -1164,7 +1157,6 @@ class Workflow extends AppModel
      * __listPHPModuleFiles List all PHP modules files
      *
      * @param boolean|array $targetDir If provided, will only collect files from that directory
-     * @return array
      */
     private static function __listPHPModuleFiles($targetDir=false): array
     {
@@ -1339,7 +1331,6 @@ class Workflow extends AppModel
      * getModules Return the module from the provided ID
      *
      * @param string|array $module_ids
-     * @return array
      */
     public function getModuleByID($module_ids): array
     {
@@ -1414,7 +1405,6 @@ class Workflow extends AppModel
      *
      * @param  int|string $id
      * @throws NotFoundException
-     * @return array
      */
     public function fetchWorkflow($id, bool $throwErrors = true): array
     {
@@ -1475,7 +1465,6 @@ class Workflow extends AppModel
      *
      * @param  int|string $trigger_id
      * @throws NotFoundException
-     * @return array
      */
     public function fetchWorkflowByTrigger($trigger_id, bool $throwErrors = true): array
     {
@@ -1568,7 +1557,6 @@ class Workflow extends AppModel
      * genGraphDataForTrigger Generate fake graph data under the drawflow format
      *
      * @param string $trigger_id
-     * @return array
      */
     public function genGraphDataForTrigger($trigger_id): array
     {
@@ -1684,7 +1672,6 @@ class Workflow extends AppModel
      * moduleStatelessExecution Executes a module using the provided configuration and returns back the result
      *
      * @param string|array $input_data
-     * @return array
      */
     public function moduleStatelessExecution(string $module_id, $input_data=[], array $param_data=[], bool $convert_data=true): array
     {

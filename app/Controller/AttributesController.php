@@ -360,7 +360,6 @@ class AttributesController extends AppController
      * match it and the tag filter both, as on the events index.
      *
      * @param array $params the filters, with the clusters as `tags`
-     * @return array
      */
     private function __addGalaxyConditions(array $conditions, array $params): array
     {
@@ -381,7 +380,6 @@ class AttributesController extends AppController
      * event they belong to. Only a site admin may look up somebody else's.
      *
      * @param string $email
-     * @return array
      */
     private function __addCreatorConditions(array $conditions, $email): array
     {

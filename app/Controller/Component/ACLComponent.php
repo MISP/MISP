@@ -1524,7 +1524,6 @@ class ACLComponent extends Component
      * Checks if user can modify given analyst data
      *
      * @param string $modelType
-     * @return bool
      */
     public function canEditAnalystData(array $user, array $analystData, $modelType): bool
     {

@@ -75,7 +75,6 @@ class Module_ai_summarize_report extends WorkflowBaseActionModule
      * `Event`) or a list of reports (selector `Event.EventReport.{n}`).
      *
      * @param mixed $items
-     * @return array
      */
     private function collectReports($items): array
     {

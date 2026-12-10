@@ -218,9 +218,6 @@ class BinaryFileEngine extends FileEngine
         return fopen($fileInfo->getPathname(), $mode);
     }
 
-    /**
-     * @return SplFileInfo
-     */
     private function cacheFilePath(string $key): SplFileInfo
     {
         $groups = null;
