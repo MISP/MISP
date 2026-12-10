@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property EventTag $EventTag
@@ -376,6 +377,7 @@ class Tag extends AppModel
      */
     public function captureTag(array $tag, array $user, $force=false)
     {
+        $tag['name'] = LegacyStixIngest::current()->tagName($tag['name']);
         // Every casing of the name matches, off the unique index - see
         // nameCondition() for how each engine spells that.
         $existingTag = $this->find('first', array(
