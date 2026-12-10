@@ -169,7 +169,21 @@ jobs:
           php_version: ${{ matrix.php }}
         run: |
           sudo apt-get -y update --allow-releaseinfo-change
+          # setup-php brings its own PHP builds; mod_php for a PHP newer than
+          # noble's comes from the ondrej PPA
+          from_ppa=false
+          if ! apt-cache show libapache2-mod-php$php_version >/dev/null 2>&1; then
+            sudo add-apt-repository -y ppa:ondrej/php
+            from_ppa=true
+          fi
           sudo apt-get -y install curl python3 python3-pip python3-virtualenv apache2 libapache2-mod-php$php_version
+          if [ "$from_ppa" = true ]; then
+            # setup-php enabled its extensions before the apache2 SAPI existed
+            for ini in /etc/php/$php_version/cli/conf.d/*.ini; do
+              [ -e /etc/php/$php_version/apache2/conf.d/$(basename "$ini") ] || sudo ln -s "$(readlink -f "$ini")" /etc/php/$php_version/apache2/conf.d/
+            done
+            ls /etc/php/$php_version/apache2/conf.d/
+          fi
 
       # mod_php (libapache2-mod-php) ships its own php.ini under
       # /etc/php/$ver/apache2/. The default 128M memory_limit isn't
