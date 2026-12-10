@@ -22,14 +22,20 @@ jobs:
     # The type of runner that the job will run on
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental == true }}
 
     strategy:
       fail-fast: false
       matrix:
-        # 8.3's mod_php is only shipped by default on noble, so pin it to 24.04.
+        # 8.3 is the floor and noble's own PHP; newer ones come from the
+        # ondrej PPA that setup-php adds
         include:
           - os: ubuntu-24.04
             php: '8.3'
+          # newest PHP: does not fail the run until it has passed once
+          - os: ubuntu-24.04
+            php: '8.6'
+            experimental: true
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
     services:
