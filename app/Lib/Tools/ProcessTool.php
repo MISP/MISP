@@ -8,7 +8,6 @@ class ProcessException extends Exception
     private $stdout;
 
     /**
-     * @param array $command
      * @param int $returnCode
      * @param string $stderr
      * @param string $stdout

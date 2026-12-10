@@ -33,7 +33,6 @@ class AnalystGraphData extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $document A stored graph document, decoded
      * @param int $budget The visible nodes, in document order, that get records
      * @return array
@@ -90,7 +89,6 @@ class AnalystGraphData extends AppModel
      * The edges MISP holds between these nodes, as resolve() derives them for
      * a stored graph: what a canvas of them would show once saved.
      *
-     * @param array $user
      * @param array $nodes Graph document nodes
      * @return array [edges or null, errors]; Value nodes as {sha256, value}
      */
@@ -117,7 +115,6 @@ class AnalystGraphData extends AppModel
      * a drawn object is the object, as the explorer draws it; hidden edges
      * stay hidden.
      *
-     * @param array $user
      * @param array $document A stored graph document, decoded
      * @return array {nodes: [{key, type, x?, y?, pinned?}], edges: [[from, to, kind]], total}
      *               edges by index into nodes; total counts every node the user may read
@@ -178,7 +175,6 @@ class AnalystGraphData extends AppModel
      * authored content of the graph, so it is always readable. A module
      * answer comes with only the origins the user passes (answerFilter()).
      *
-     * @param array $user
      * @param array $nodes Normalised nodes
      * @return array
      */
@@ -191,7 +187,6 @@ class AnalystGraphData extends AppModel
      * visibleNodes() for several graphs, with one readability lookup per type
      * for all of them.
      *
-     * @param array $user
      * @param array $lists key => normalised nodes
      * @return array key => the readable nodes, in document order
      */
@@ -205,7 +200,6 @@ class AnalystGraphData extends AppModel
      * document out goes through here: a module answer carries content, so a
      * path that skipped it would leak more than a uuid.
      *
-     * @param array $user
      * @param array $document Decoded
      * @param bool $keepRecords Keep record nodes as stored, filtering answers only
      * @return array
@@ -218,7 +212,6 @@ class AnalystGraphData extends AppModel
     /**
      * documentFor() for several documents, with one lookup per type for all.
      *
-     * @param array $user
      * @param array $documents key => decoded document
      * @param bool $keepRecords
      * @return array key => document
@@ -239,7 +232,6 @@ class AnalystGraphData extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $lists key => normalised nodes
      * @param bool $keepRecords
      * @return array key => nodes, in document order
@@ -293,7 +285,6 @@ class AnalystGraphData extends AppModel
      * they can read, any Value, or an answer they see. Each answer keeps only
      * the origins and modules the user passes.
      *
-     * @param array $user
      * @param array $nodes Normalised nodes
      * @param array $readable Lowercase attribute uuid => true, for those the user may read
      * @return array uuid => the answer as the user receives it
@@ -415,7 +406,6 @@ class AnalystGraphData extends AppModel
      * event push applies. Whether the event is published yet is when it goes,
      * not whether.
      *
-     * @param array $server
      * @param string[] $uuids Lowercase
      * @return array uuid => true
      */
@@ -525,7 +515,6 @@ class AnalystGraphData extends AppModel
      * setting only. The role's right to run modules is about cost, and an
      * answer already kept costs nothing.
      *
-     * @param array $user
      * @param string $module
      * @return bool
      */
@@ -748,7 +737,6 @@ class AnalystGraphData extends AppModel
      * How many nodes of each graph the user may read: the only count of a
      * graph's nodes a user is ever shown.
      *
-     * @param array $user
      * @param array $contents key => stored document, encoded or decoded
      * @return array key => int
      */
@@ -767,7 +755,6 @@ class AnalystGraphData extends AppModel
      * the record when the user can read it. An unreadable target keeps only
      * what the graph itself says.
      *
-     * @param array $user
      * @param array $graphs Graph rows, unwrapped
      * @return array
      */
@@ -839,7 +826,6 @@ class AnalystGraphData extends AppModel
      * The organisation that created a graph target, when the user can read
      * the target.
      *
-     * @param array $user
      * @param string $type One of Graph::VALID_TARGETS
      * @param string $uuid
      * @return string|null The organisation's uuid, lowercase
@@ -1145,7 +1131,6 @@ class AnalystGraphData extends AppModel
      * where the user can see them: the "already in MISP" chips, recomputed
      * for each reader.
      *
-     * @param array $user
      * @param array $nodes Visible nodes
      * @param array $standalone Standalone object records, as resolve() gives them
      * @return string[]
@@ -1186,7 +1171,6 @@ class AnalystGraphData extends AppModel
     }
 
     /**
-     * @param array $nodes
      * @return array The module answers among them
      */
     private function answersOf(array $nodes)

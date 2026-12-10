@@ -154,7 +154,6 @@ class JSONConverterTool
 
     /**
      * Event to JSON convertor, but that is intended for machine to machine communication
-     * @param array $event
      * @return Generator<string>
      */
     public static function streamConvert(array $event)
@@ -191,8 +190,6 @@ class JSONConverterTool
 
     /**
      * Converts event to given TmpFile
-     * @param array $event
-     * @param TmpFileTool $tmpFile
      * @param bool $prettyPrint
      * @return void
      * @throws Exception

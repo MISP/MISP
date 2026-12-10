@@ -99,7 +99,6 @@ class Migration_20261209_133528_log_tables_in_upgrade extends AbstractMigration
      * No DDL. The decision is noted, so that it reaches the update log and
      * the dry run.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
@@ -180,8 +179,6 @@ class Migration_20261209_133528_log_tables_in_upgrade extends AbstractMigration
 
     /**
      * @param string $table
-     * @param array $tableState
-     * @param array $state
      * @return array
      */
     private static function plan($table, array $tableState, array $state)

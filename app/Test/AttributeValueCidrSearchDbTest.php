@@ -147,7 +147,6 @@ class AttributeValueCidrSearchDbTest extends TestCase
     /**
      * A block no facet row overlaps or holds.
      *
-     * @param callable $candidate
      * @return string
      */
     private function freeBlock(callable $candidate)

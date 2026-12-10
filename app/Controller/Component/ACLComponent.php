@@ -1323,8 +1323,6 @@ class ACLComponent extends Component
     /**
      * Returns true if user can modify given event.
      *
-     * @param array $event
-     * @param array $user
      * @return bool
      */
     public function canModifyEvent(array $user, array $event)
@@ -1348,8 +1346,6 @@ class ACLComponent extends Component
     }
 
     /**
-     * @param array $user
-     * @param array $event
      * @return bool
      * @see Event::isProtectedFromSyncUser()
      */
@@ -1361,8 +1357,6 @@ class ACLComponent extends Component
     /**
      * Returns true if user can publish the given event.
      *
-     * @param array $user
-     * @param array $event
      * @return bool
      */
     public function canPublishEvent(array $user, array $event)
@@ -1387,8 +1381,6 @@ class ACLComponent extends Component
      * The host org may set local tags on whatever is passed here: load the
      * event or attribute with the user's visibility applied first.
      *
-     * @param array $user
-     * @param array $event
      * @param bool $isTagLocal
      * @return bool
      */
@@ -1419,8 +1411,6 @@ class ACLComponent extends Component
     }
 
     /**
-     * @param array $user
-     * @param array $event
      * @return bool
      */
     public function canDisableCorrelation(array $user, array $event)
@@ -1435,8 +1425,6 @@ class ACLComponent extends Component
     }
 
     /**
-     * @param array $user
-     * @param array $tagCollection
      * @return bool
      */
     public function canModifyTagCollection(array $user, array $tagCollection)
@@ -1453,8 +1441,6 @@ class ACLComponent extends Component
     /**
      * Only users that can modify organisation can delete sightings as sighting is not linked to user.
      *
-     * @param array $user
-     * @param array $sighting
      * @return bool
      */
     public function canDeleteSighting(array $user, array $sighting)
@@ -1473,8 +1459,6 @@ class ACLComponent extends Component
     }
 
     /**
-     * @param array $user
-     * @param array $eventReport
      * @return bool
      */
     public function canEditEventReport(array $user, array $eventReport)
@@ -1494,8 +1478,6 @@ class ACLComponent extends Component
     /**
      * Checks if user can modify given galaxy cluster
      *
-     * @param array $user
-     * @param array $cluster
      * @return bool
      */
     public function canModifyGalaxyCluster(array $user, array $cluster)
@@ -1518,7 +1500,6 @@ class ACLComponent extends Component
     /**
      * Checks if user can modify given galaxy cluster
      *
-     * @param array $user
      * @param array $cluster
      * @return bool
      */
@@ -1542,8 +1523,6 @@ class ACLComponent extends Component
     /**
      * Checks if user can modify given analyst data
      *
-     * @param array $user
-     * @param array $analystData
      * @param string $modelType
      * @return bool
      */
@@ -1564,8 +1543,6 @@ class ACLComponent extends Component
     /**
      * Checks if user can publish given galaxy cluster
      *
-     * @param array $user
-     * @param array $cluster
      * @return bool
      */
     public function canPublishGalaxyCluster(array $user, array $cluster)
@@ -1578,8 +1555,6 @@ class ACLComponent extends Component
 
 
      /**
-     * @param array $user
-     * @param array $collection
      * @return bool
      */
     public function canModifyCollection(array $user, array $collection)
@@ -1597,8 +1572,6 @@ class ACLComponent extends Component
     }
 
      /**
-     * @param array $user
-     * @param array $warninglist
      * @return bool
      */
     public function canModifyWarninglist(array $user, array $warninglist)

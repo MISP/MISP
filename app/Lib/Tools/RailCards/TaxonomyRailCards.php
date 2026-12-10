@@ -99,8 +99,6 @@ class TaxonomyRailCards extends LazyRailCards
      * The taxonomy's tags carried by the most events the user can see
      * (Taxonomies/Rail/usage).
      *
-     * @param array $user
-     * @param array $taxonomy
      * @return array
      */
     public function usage(array $user, array $taxonomy)
@@ -160,7 +158,6 @@ class TaxonomyRailCards extends LazyRailCards
     /**
      * The installed version against the one shipped in app/files/taxonomies.
      *
-     * @param array $taxonomy
      * @param bool $mayUpdate
      * @return array
      */

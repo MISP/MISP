@@ -15,7 +15,6 @@ class Migration_20261028_090206_collection_element_provenance extends AbstractMi
      * Both stay empty on the elements that exist already: nothing recorded
      * who added them or when.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -39,7 +39,6 @@ class GalaxyClusterRelationTag extends AppModel
     /**
      * attachTags
      *
-     * @param  array $user
      * @param  int   $galaxyClusterRelationId
      * @param  array $tags list of tag names to be saved
      * @param  bool  $capture

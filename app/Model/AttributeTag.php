@@ -117,7 +117,6 @@ class AttributeTag extends AppModel
     /**
      * handleAttributeTags
      *
-     * @param  array $attribute
      * @param  int   $event_id
      * @param  bool  $capture
      * @return void
@@ -271,7 +270,6 @@ class AttributeTag extends AppModel
     }
 
     /**
-     * @param array $tagIds
      * @param array $user - Currently ignored for performance reasons
      * @return array
      */
@@ -297,7 +295,6 @@ class AttributeTag extends AppModel
      * their event.
      *
      * @param int $tagId
-     * @param array $user
      * @return int
      */
     public function countForTag($tagId, array $user)
@@ -420,8 +417,6 @@ class AttributeTag extends AppModel
 
     /**
      * Find all galaxies that belong to a list of attributes (contains in the same event)
-     * @param array $user
-     * @param array $attributes
      * @return array
      */
     public function getAttributesClusters(array $user, array $attributes)
@@ -470,7 +465,6 @@ class AttributeTag extends AppModel
     }
 
     /**
-     * @param array $event
      * @return array|array[]
      */
     public function extractAttributeTagsNameFromEvent(array $event)

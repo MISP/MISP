@@ -14,7 +14,6 @@
 trait CurrentColumnListTrait
 {
     /**
-     * @param Model $Model
      * @param string|null $alias
      * @param bool $quote
      * @param Closure $build The parent's fields(), with no field list.

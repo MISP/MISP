@@ -5,7 +5,6 @@ class JsonExport
     public $non_restrictive_export = true;
 
     /**
-     * @param $data
      * @param array $options
      * @return false|Generator|string
      */

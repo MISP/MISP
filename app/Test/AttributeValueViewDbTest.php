@@ -161,7 +161,6 @@ class AttributeValueViewDbTest extends TestCase
      * Committed, so that the FULLTEXT index holds the values; also one value
      * no attribute holds.
      *
-     * @param array $fixture
      * @return void
      */
     private function intern(array $fixture)
@@ -182,7 +181,6 @@ class AttributeValueViewDbTest extends TestCase
     /**
      * Attributes saved without correlating, inside the transaction.
      *
-     * @param array $fixture
      * @return void
      */
     private function add(array $fixture)
@@ -256,10 +254,6 @@ class AttributeValueViewDbTest extends TestCase
      * A REST controller with the user signed in; what it would send is kept
      * in its RestResponse.
      *
-     * @param array $user
-     * @param array $query
-     * @param array $named
-     * @param array|null $post
      * @return ValuesController
      */
     private function controller(array $user, array $query = [], array $named = [], ?array $post = null)

@@ -20,7 +20,6 @@ class Migration_20261021_090840_repair_galaxy_relation_targets extends AbstractM
     /**
      * No schema change: the repair is data only.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

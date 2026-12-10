@@ -322,7 +322,6 @@ class ServersController extends AppController
      * are matched to local ones by uuid, and kept by name only otherwise.
      *
      * @param array $events rows of Event, as Server::previewIndex() returns them
-     * @param array $user
      * @return array rows of Event, Orgc, EventTag, GalaxyCluster, SharingGroup
      */
     private function __previewIndexRows(array $events, array $user)
@@ -503,7 +502,6 @@ class ServersController extends AppController
      * How the shared Servers/View/preview_* partials should address this remote
      * source: events are keyed by remote id and the remote index filters on tag id.
      *
-     * @param array $server
      * @param int $eventId
      * @return array
      */
@@ -1785,8 +1783,6 @@ class ServersController extends AppController
     }
 
     /**
-     * @param array $sectionsByDestination
-     * @param array $destinations
      * @return array View variables of the Overview: problems, essentials, counts
      */
     private function __settingsOverview(array $sectionsByDestination, array $destinations)
@@ -1827,8 +1823,6 @@ class ServersController extends AppController
      * What the global settings search looks through: every listed setting with
      * the page it lives on.
      *
-     * @param array $sectionsByDestination
-     * @param array $destinations
      * @return array
      */
     private function __settingsSearchIndex(array $sectionsByDestination, array $destinations)
@@ -3418,7 +3412,6 @@ public function updateJSON()
      * tags by id on the event, creator organisations by id or UUID. A value
      * that is neither matches nothing, as in the push check.
      *
-     * @param array $rules
      * @return array
      */
     private function __pushRuleConditions(array $rules)

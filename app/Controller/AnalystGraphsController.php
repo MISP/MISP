@@ -155,8 +155,6 @@ class AnalystGraphsController extends AppController
      * graph was last saved, of those it lacks and the user can draw; null
      * when the user cannot read the collection.
      *
-     * @param array $user
-     * @param array $graph
      * @param array $graphNodes The stored document's
      * @return int|null
      */
@@ -299,7 +297,6 @@ class AnalystGraphsController extends AppController
      * can read carries, a standalone object); `origin` when a module's
      * answer brought it.
      *
-     * @param array $user
      * @param array $collection Collection::workspaceSummaries()'s
      * @param array $nodes The resolved document's nodes
      * @param array $elements The element of every member drawn, by node key
@@ -671,7 +668,6 @@ class AnalystGraphsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param array $rows Graph rows, with their document and Orgc
      * @return array [{Graph: {...}}]
      */
@@ -712,7 +708,6 @@ class AnalystGraphsController extends AppController
     /**
      * The JSON the import form carries: the uploaded file, else the pasted text.
      *
-     * @param array $form
      * @return string
      * @throws BadRequestException
      */
@@ -770,7 +765,6 @@ class AnalystGraphsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param array $graphs Unwrapped
      * @param array $options `target` {type, uuid}, `distribution`, `sharing_group_id`
      * @return array {imported: [summary], failed: [{index, name, errors}]}
@@ -892,8 +886,6 @@ class AnalystGraphsController extends AppController
 
     /**
      * What the import form offers: where the graphs can land and who sees them.
-     *
-     * @param array $user
      */
     private function __setImportForm(array $user)
     {
@@ -954,7 +946,6 @@ class AnalystGraphsController extends AppController
      * What a relationship drawn in the graph can be shared with, as
      * analystData/add offers it, defaulting to the graph's own distribution.
      *
-     * @param array $user
      * @param array $graph Summary
      * @return array
      */
@@ -991,7 +982,6 @@ class AnalystGraphsController extends AppController
      * Where a fork can land: the original's target when the user can read
      * it, then the collections their organisation created (Q8).
      *
-     * @param array $user
      * @param array $graph Summary, its target labelled
      * @return array [{type, uuid, label}]
      */
@@ -1017,7 +1007,6 @@ class AnalystGraphsController extends AppController
     /**
      * The collections the user's organisation created, newest first.
      *
-     * @param array $user
      * @return array [{type, uuid, label}]
      */
     private function __orgCollections(array $user)
@@ -1044,7 +1033,6 @@ class AnalystGraphsController extends AppController
      * Of these events, the ones the user may modify: where an edge drawn in
      * the graph can be an object reference.
      *
-     * @param array $ids
      * @return int[]
      */
     private function __editableEvents(array $ids)
@@ -1096,7 +1084,6 @@ class AnalystGraphsController extends AppController
     }
 
     /**
-     * @param array $graph
      * @param array $result Graph::writeContent()'s
      * @param array|null $report What addNodes() or removeNodes() did
      * @return CakeResponse

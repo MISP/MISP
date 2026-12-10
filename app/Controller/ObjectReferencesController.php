@@ -402,7 +402,6 @@ class ObjectReferencesController extends AppController
      * The id below which a substring search of the event stops reading, or null
      * when the event holds fewer rows than the window.
      *
-     * @param Model $model
      * @param int $eventId
      * @return int|null
      */
@@ -423,7 +422,6 @@ class ObjectReferencesController extends AppController
      * What a user may point a reference at, beyond their own event: anything
      * shared with them. Site admins are held to nothing, which is the null.
      *
-     * @param array $user
      * @param int $ownEventId
      * @return array|null ['attribute' => …, 'object' => …] OR conditions
      */

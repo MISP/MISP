@@ -49,7 +49,6 @@ class EventTimelineAnalystTool
     /**
      * Entries per event and per UTC day.
      *
-     * @param array $user
      * @param int[] $eventIds
      * @param string $column 'created' or 'modified'
      * @return array days (day => n), events (event id => n), total
@@ -81,7 +80,6 @@ class EventTimelineAnalystTool
      * first, at most $limit + 1 of them, each with its start `s` in
      * microseconds.
      *
-     * @param array $user
      * @param int[] $eventIds
      * @param string $column 'created' or 'modified'
      * @param int $lower
@@ -130,8 +128,6 @@ class EventTimelineAnalystTool
      * attribute an entry is on given its value, the organisation named, and
      * a relationship's other end named when the user may see it.
      *
-     * @param array $user
-     * @param array $rows
      * @param string $column 'created' or 'modified'
      * @return array items, in the order of $rows
      */

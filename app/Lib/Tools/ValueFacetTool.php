@@ -380,7 +380,6 @@ class ValueFacetTool
     /**
      * @param int $after
      * @param int $upTo
-     * @param array $totals
      * @return void
      */
     private function rebuildWindow($after, $upTo, array &$totals)

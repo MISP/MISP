@@ -124,8 +124,6 @@ class RegistrationRenderer extends ValueRendererBase
      * and draws no tier, because a tier the ledger does not score would
      * be the widget and the row disagreeing.
      *
-     * @param array $objects
-     * @param array $attributes
      * @param array $facts From `ValueRendererTool::drawFor()`
      * @return array
      */
@@ -348,7 +346,6 @@ class RegistrationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @param int|null $now The assessment's clock; the server's if null
      * @return array|null
      */

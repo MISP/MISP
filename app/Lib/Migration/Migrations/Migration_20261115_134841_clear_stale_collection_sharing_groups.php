@@ -21,7 +21,6 @@ class Migration_20261115_134841_clear_stale_collection_sharing_groups extends Ab
     /**
      * No DDL.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

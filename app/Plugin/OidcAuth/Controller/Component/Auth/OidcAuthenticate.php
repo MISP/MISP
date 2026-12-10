@@ -29,8 +29,6 @@ App::uses('Oidc', 'OidcAuth.Lib');
 class OidcAuthenticate extends BaseAuthenticate
 {
     /**
-     * @param CakeRequest $request
-     * @param CakeResponse $response
      * @return mixed|void
      * @throws Exception
      */

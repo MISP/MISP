@@ -251,7 +251,6 @@ class UrlEgressValidator
      * $servicePort? A service on an address of this host answers on all of
      * them, so any local target on its port counts.
      *
-     * @param array $target
      * @param string $serviceUrl
      * @param int $servicePort
      * @return bool
@@ -314,7 +313,6 @@ class UrlEgressValidator
     }
 
     /**
-     * @param array $ips
      * @param string $policy
      * @param string $host
      * @throws ForbiddenException

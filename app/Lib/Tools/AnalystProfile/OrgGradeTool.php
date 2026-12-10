@@ -99,7 +99,6 @@ class OrgGradeTool
      * Keys are matched case-insensitively and rewritten lower-case, so an
      * entry the editor stored in upper case is replaced, not duplicated.
      *
-     * @param array $parameters
      * @param string $uuid
      * @param string|null $grade A…G, null to remove
      * @return array `parameters`, `previous`, `changed`

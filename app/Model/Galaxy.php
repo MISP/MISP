@@ -263,8 +263,6 @@ class Galaxy extends AppModel
     }
 
     /**
-     * @param array $galaxies
-     * @param array $cluster_package
      * @return array
      */
     private function __getPreExistingClusters(array $galaxies, array $cluster_package)
@@ -561,7 +559,6 @@ class Galaxy extends AppModel
     /**
      * Capture the Galaxy
      *
-     * @param array $user
      * @param array $galaxy The galaxy to be captured
      * @return array|false the captured galaxy or false on error
      */
@@ -684,7 +681,6 @@ class Galaxy extends AppModel
      * usual identifiers it carries, so the reader can find the offending entry
      * in the document they submitted.
      *
-     * @param array $entry
      * @return string
      */
     private function __describeCluster(array $entry)
@@ -701,7 +697,6 @@ class Galaxy extends AppModel
      * Import all clusters into the Galaxy they are shipped with, creating the galaxy if not existant.
      *
      * This function is meant to be used with manual import or push from remote instance
-     * @param array $user
      * @param array $clusters clusters to import
      * @return array The import result with errors if any
      */
@@ -798,7 +793,6 @@ class Galaxy extends AppModel
     /**
      * Fetches a galaxy and checks if the user has the authorization to perform the requested operation
      *
-     * @param  array $user
      * @param  int|string|array $galaxy
      * @param  mixed $authorizations the requested actions to be performed on the galaxy
      * @param  bool  $throwErrors Should the function throws exception if users is not allowed to perform the action
@@ -864,7 +858,6 @@ class Galaxy extends AppModel
     /**
      * Simple ACL-aware method to fetch a galaxy by Id or UUID
      *
-     * @param array $user
      * @param int|string $id Galaxy ID or UUID
      * @param bool $throwErrors
      * @param bool $full
@@ -1062,7 +1055,6 @@ class Galaxy extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $targetType
      * @param int $targetId
      * @return array
@@ -1086,9 +1078,7 @@ class Galaxy extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $targetType Can be 'event', 'attribute' or 'tag_collection'
-     * @param array $target
      * @param int $cluster_id
      * @param bool $local
      * @return string
@@ -1263,7 +1253,6 @@ class Galaxy extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $targetId
      * @param string $targetType Can be 'attribute', 'event' or 'tag_collection'
      * @param int $tagId
@@ -1669,7 +1658,6 @@ class Galaxy extends AppModel
      * A galaxy's matrix skeleton, cached until the galaxy or its cluster set
      * changes, keeping the custom clusters the user may not see out.
      *
-     * @param array $user
      * @param array $galaxy Galaxy row
      * @return array see EventMatrixTool::slimSkeleton()
      */
@@ -1729,7 +1717,6 @@ class Galaxy extends AppModel
      * Names of parent techniques the hits do not carry themselves.
      *
      * @param array $missing galaxy id => parent T-ids, as EventMatrixTool::missingParents() lists them
-     * @param array $user
      * @return array galaxy id => [T-id => name]
      */
     public function matrixParentNames(array $missing, array $user)
@@ -1769,8 +1756,6 @@ class Galaxy extends AppModel
      * can see: how many were shipped, how many were made here, and the first
      * few by name.
      *
-     * @param array $user
-     * @param array $galaxyIds
      * @param int $sample clusters named per galaxy
      * @return array galaxy id => shipped, local, sample (id, value)
      */

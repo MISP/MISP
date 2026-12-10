@@ -17,7 +17,6 @@ class Migration_20261028_100344_collection_publish_state extends AbstractMigrati
      * its analysis went (as on events); on each member, whether partners hold
      * it; and the published members taken out since the last publish.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

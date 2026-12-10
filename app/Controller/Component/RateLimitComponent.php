@@ -16,7 +16,6 @@ class RateLimitComponent extends Component
     );
 
     /**
-     * @param array $user
      * @param string $controller
      * @param string $action
      * @return array|null

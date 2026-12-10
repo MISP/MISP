@@ -524,7 +524,6 @@ class AppController extends Controller
      * page with the Bootstrap 5 chrome, for a user who may add to a
      * collection.
      *
-     * @param array $user
      * @return bool
      */
     private function __showsAnalystGraphSlot(array $user)
@@ -604,7 +603,6 @@ class AppController extends Controller
      * This is not `unlockedActions`, which switches both checks off. Call it from
      * beforeFilter(), after parent::beforeFilter().
      *
-     * @param array $actions
      * @return void
      */
     protected function _csrfTokenHeaderOnly(array $actions)
@@ -793,7 +791,6 @@ class AppController extends Controller
      *  - must change password
      *  - reads latest news
      *
-     * @param array $user
      * @return bool
      */
     private function __verifyUser(array $user)
@@ -1012,7 +1009,6 @@ class AppController extends Controller
 
     /**
      * User access monitoring
-     * @param array $user
      */
     private function __logAccess(array $user)
     {
@@ -1047,7 +1043,6 @@ class AppController extends Controller
     }
 
     /**
-     * @param array $user
      * @throws Exception
      */
     private function __accessMonitor(array $user)
@@ -1839,7 +1834,6 @@ class AppController extends Controller
     }
 
     /**
-     * @param array $user
      * @return string|null The OTP action the user must pass before a session is opened for them
      */
     private function __otpActionFor(array $user)
@@ -2022,9 +2016,7 @@ class AppController extends Controller
      * Runs a restSearch as $user, without reading the HTTP request.
      *
      * @param string $scope a key of RestSearchComponent::$paramArray
-     * @param array $filters
      * @param array|null $complexQuery
-     * @param array $user
      * @param string $limitController the controller name the role's REST
      *   limit is divided for
      * @return array filters (as run), result, count, skipped, renderView,
@@ -2167,7 +2159,6 @@ class AppController extends Controller
     /**
      * Halt execution if we were to query for items above the ID. Blocks the endless caching bug.
      *
-     * @param array $filters
      * @param string $modelName
      * @param string $scope
      * @return bool
@@ -2182,7 +2173,6 @@ class AppController extends Controller
     /**
      * Returns true if user can modify given event.
      *
-     * @param array $event
      * @param array|null $user If empty, currently logged user will be used
      * @return bool
      */
@@ -2195,7 +2185,6 @@ class AppController extends Controller
     /**
      * Returns true if user can publish the given event.
      *
-     * @param array $event
      * @param array|null $user If empty, currently logged user will be used
      * @return bool
      */
@@ -2208,7 +2197,6 @@ class AppController extends Controller
     /**
      * Returns true if user can add or remove tags for given event.
      *
-     * @param array $event
      * @param bool $isTagLocal
      * @return bool
      */
@@ -2252,7 +2240,6 @@ class AppController extends Controller
      * card cannot.
      *
      * @param array $tagRows Connector rows (EventTag/AttributeTag) with Tag
-     * @param array $user
      * @return array tag id => GalaxyCluster row, its Galaxy included
      */
     protected function _clustersByTagId(array $tagRows, array $user)
@@ -2581,7 +2568,6 @@ class AppController extends Controller
      * @param integer $page
      * @param integer $limit
      * @param integer $current
-     * @param string $type
      * @return void
      */
     protected function __setPagingParams(int $page, int $limit, int $current, string $type = 'named')

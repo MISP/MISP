@@ -92,7 +92,6 @@ class PrefixReputationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function rankOf(array $object)
@@ -116,7 +115,6 @@ class PrefixReputationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function hijackOf(array $object)

@@ -784,7 +784,6 @@ class BaselineGenerator
     /**
      * One table: CREATE TABLE, its indexes, and any expression default.
      *
-     * @param AbstractGrammar $grammar
      * @param string $table
      * @param array $definition One entry of readSchema().
      * @param array $notes Appended to.
@@ -905,9 +904,6 @@ class BaselineGenerator
      * already there, followed by whatever the engine needs after rows were
      * inserted with their ids set by hand.
      *
-     * @param AbstractGrammar $grammar
-     * @param array $schema
-     * @param array $seeds
      * @param int $dbVersion
      * @return array Statements.
      */
@@ -1070,7 +1066,6 @@ class BaselineGenerator
     }
 
     /**
-     * @param array $spec
      * @return bool Whether the column is an auto-incrementing key.
      */
     public static function isAutoIncrement(array $spec)
@@ -1389,7 +1384,6 @@ class BaselineGenerator
      * @param string $table
      * @param array $definition One table of readSchema().
      * @param array $catalog SchemaInspector::tableDefinition() of the loaded table.
-     * @param AbstractGrammar $grammar
      * @param string $family Collation::MARIADB or Collation::MYSQL, the loaded server's.
      * @return array Findings.
      */
@@ -1472,7 +1466,6 @@ class BaselineGenerator
      * @param string $table
      * @param array $definition One table of readSchema().
      * @param array $catalog SchemaInspector::tableDefinition() of the loaded table.
-     * @param AbstractGrammar $grammar
      * @return array Findings.
      */
     private static function comparePostgresCatalog($table, array $definition, array $catalog, AbstractGrammar $grammar)
@@ -1530,7 +1523,6 @@ class BaselineGenerator
     }
 
     /**
-     * @param array $columns
      * @param array $lengths column => prefix
      * @return string The key parts as MySQL writes them, e.g. `type, value(64)`.
      */
@@ -1604,7 +1596,6 @@ class BaselineGenerator
     }
 
     /**
-     * @param AbstractGrammar $grammar
      * @param int $dbVersion
      * @return string
      */

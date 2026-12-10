@@ -22,7 +22,6 @@ require_once __DIR__ . '/../Lib/Tools/BackgroundJobsTool.php';
 class BackgroundJobsToolArgumentsTest extends TestCase
 {
     /**
-     * @param array $args
      * @return bool
      */
     private function validate(array $args)

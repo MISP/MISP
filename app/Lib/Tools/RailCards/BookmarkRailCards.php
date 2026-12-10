@@ -12,7 +12,6 @@ class BookmarkRailCards
     /**
      * Who sees the bookmark in their menu.
      *
-     * @param array $bookmark
      * @return array
      */
     public function audience(array $bookmark)
@@ -52,8 +51,6 @@ class BookmarkRailCards
      * The viewer's other bookmarks, theirs and those their organisation
      * shares.
      *
-     * @param array $user
-     * @param array $bookmark
      * @param array $bookmarks Bookmark::getBookmarksForUser($user)
      * @return array
      */

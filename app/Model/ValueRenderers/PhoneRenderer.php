@@ -87,7 +87,6 @@ class PhoneRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function numberOf(array $object)

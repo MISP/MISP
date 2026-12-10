@@ -277,7 +277,6 @@ class PostgresObserverExtended extends Postgres
      * class docblock. Without a field list, cached by the columns
      * (CurrentColumnListTrait).
      *
-     * @param Model $model
      * @param string|null $alias
      * @param array|string $fields
      * @param bool $quote
@@ -331,7 +330,6 @@ class PostgresObserverExtended extends Postgres
      *
      * @param array|string $keys
      * @param string $direction
-     * @param Model|null $Model
      * @return string
      */
     public function order($keys, $direction = 'ASC', ?Model $Model = null)
@@ -348,7 +346,6 @@ class PostgresObserverExtended extends Postgres
      * arrays of those - and qualify each bare field the model owns.
      *
      * @param mixed $keys
-     * @param Model $Model
      * @return mixed The same shape, with qualified keys.
      */
     private function qualifyOrderKeys($keys, Model $Model)
@@ -385,7 +382,6 @@ class PostgresObserverExtended extends Postgres
      * field - is returned untouched.
      *
      * @param string $key
-     * @param Model $Model
      * @return string
      */
     private function qualifyOrderKey($key, Model $Model)
@@ -414,7 +410,6 @@ class PostgresObserverExtended extends Postgres
      * is set to the column's maximum, which is what MySQL's behaviour comes
      * to; an insert that let the engine assign the id costs nothing extra.
      *
-     * @param Model $Model
      * @param array|null $fields
      * @param array|null $values
      * @return bool

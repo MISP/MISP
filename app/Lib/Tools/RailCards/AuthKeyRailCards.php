@@ -77,7 +77,6 @@ class AuthKeyRailCards
      * Every address the key was used from, with its request count when
      * usage is logged. Addresses outside the key's allowlist were refused.
      *
-     * @param array $authKey
      * @param bool $mayPin
      * @return array
      */
@@ -137,7 +136,6 @@ class AuthKeyRailCards
     }
 
     /**
-     * @param array $authKey
      * @param array $owner ['User' => [...], 'Role' => [...]]
      * @return array
      */

@@ -507,7 +507,6 @@ class SchemaBuilderTest extends TestCase
 
     /**
      * @param string $flavour
-     * @param array $schema
      * @return MigrationTestInspector
      */
     private function live($flavour, array $schema)

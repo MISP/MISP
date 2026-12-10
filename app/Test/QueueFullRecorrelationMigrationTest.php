@@ -27,7 +27,6 @@ class QueueFullRecorrelationMigrationTest extends TestCase
     );
 
     /**
-     * @param array $changes
      * @return array
      */
     private static function decide(array $changes = array())

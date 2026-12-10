@@ -460,7 +460,6 @@ class ShadowAttribute extends AppModel
     }
 
     /**
-     * @param array $shadowAttribute
      * @param string $path_suffix
      * @return File
      * @throws Exception
@@ -640,7 +639,6 @@ class ShadowAttribute extends AppModel
      * Save a proposal received through sync onto a local event its sender may reach.
      *
      * @param array $proposal
-     * @param array $user
      * @param array $event The local event, already checked for the sender
      * @return bool|null True when saved, false when the save failed, null when there was nothing to save
      */
@@ -692,8 +690,6 @@ class ShadowAttribute extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param ServerSyncTool $serverSync
      * @return int
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -839,7 +835,6 @@ class ShadowAttribute extends AppModel
     }
 
     /**
-     * @param array $shadowAttribute
      * @param bool $thumbnail
      * @param int $maxWidth - When $thumbnail is true
      * @param int $maxHeight - When $thumbnail is true
@@ -878,7 +873,6 @@ class ShadowAttribute extends AppModel
     /**
      * The attribute an edit proposal changes: its old_id, in its own event, with its uuid.
      *
-     * @param array $shadow
      * @return array|null
      */
     public function findTargetAttribute(array $shadow)

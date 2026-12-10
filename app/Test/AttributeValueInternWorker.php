@@ -15,7 +15,6 @@ App::uses('ClassRegistry', 'Utility');
 const ATTRIBUTE_VALUE_WORKER_REPLY = '@@reply ';
 
 /**
- * @param array $reply
  * @return void
  */
 function attributeValueWorkerReply(array $reply)
@@ -25,7 +24,6 @@ function attributeValueWorkerReply(array $reply)
 }
 
 /**
- * @param Throwable $e
  * @return array
  */
 function attributeValueWorkerError(Throwable $e)

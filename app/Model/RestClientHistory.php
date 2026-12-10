@@ -19,8 +19,6 @@ class RestClientHistory extends AppModel
     );
 
     /**
-     * @param array $user
-     * @param array $history
      * @return void
      * @throws Exception
      */

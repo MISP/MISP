@@ -395,8 +395,6 @@ class Log extends AppModel
      * @param string $action
      * @param string $model
      * @param string $title
-     * @param array $validationErrors
-     * @param array $fullObject
      * @throws Exception
      */
     public function validationError($user, $action, $model, $title, array $validationErrors, array $fullObject)
@@ -483,7 +481,6 @@ class Log extends AppModel
     }
 
     /**
-     * @param array $data
      * @return void
      * @throws JsonException
      */
@@ -561,8 +558,6 @@ class Log extends AppModel
     }
 
     /**
-     * @param $data
-     * @param $options
      * @return array|bool|mixed
      */
     public function saveOrFailSilently($data, $options = null)

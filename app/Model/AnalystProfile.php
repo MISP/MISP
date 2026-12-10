@@ -160,7 +160,6 @@ class AnalystProfile extends AppModel
      * "exactly one of three is non-null" portably. An ambiguous triple would
      * make resolveFor()'s ordering meaningless.
      *
-     * @param array $data
      * @return bool
      */
     private function __validateOwnership(array $data)
@@ -223,7 +222,6 @@ class AnalystProfile extends AppModel
      * equally near rows to choose between. A partial unique index would say
      * this in the schema but is not portable.
      *
-     * @param array $data
      * @return bool
      */
     private function __validateOneEnabledPerOwner(array $data)
@@ -417,7 +415,6 @@ class AnalystProfile extends AppModel
      * Whether the row being saved is shared, read from the save or, for a
      * partial update, from what is stored.
      *
-     * @param array $data
      * @return bool
      */
     private function __isShared(array $data)
@@ -468,7 +465,6 @@ class AnalystProfile extends AppModel
      * error: 01-profile.md §5.3 has the page render no score and name no
      * profile. Callers must handle null.
      *
-     * @param array $user
      * @return array|null The AnalystProfile row, unwrapped
      */
     public function resolveFor(array $user)
@@ -483,7 +479,6 @@ class AnalystProfile extends AppModel
      * the instance has enabled, so a pin the node lacks is only named when
      * it could be there.
      *
-     * @param array $user
      * @param array|null $plan An already resolved plan; resolved when null
      * @return array `plan`, `permitted` (`taxonomies`, `galaxies`)
      */
@@ -537,7 +532,6 @@ class AnalystProfile extends AppModel
      * Both share one cache entry and one query, because the value page
      * resolves twenty-seven times per request and the index once.
      *
-     * @param array $user
      * @return array `profile`, `via`, `selections`, `unresolved`
      */
     public function resolutionFor(array $user)
@@ -680,7 +674,6 @@ class AnalystProfile extends AppModel
      * instance that takes the upgrade and sets nothing resolves exactly
      * what it resolved before.
      *
-     * @param array $user
      * @return array `user`, `org`, `instance`, each a uuid or null
      */
     public function selectionsFor(array $user)
@@ -721,7 +714,6 @@ class AnalystProfile extends AppModel
      * *the profile you chose has been deleted* and *the profile you chose
      * is switched off* send a reader to different places.
      *
-     * @param array $user
      * @param string $scope
      * @param string $uuid
      * @param array|null $row
@@ -762,7 +754,6 @@ class AnalystProfile extends AppModel
      * a shipped profile, for the same reason: every other row belongs to
      * somebody, and nobody's profile should score a stranger's page.
      *
-     * @param array $user
      * @param string $scope `user`, `org` or `instance`
      * @param array $row The unwrapped row
      * @return bool
@@ -797,7 +788,6 @@ class AnalystProfile extends AppModel
      * can say so — nothing is deleted, exactly as replacing an enabled
      * profile with another one already behaves.
      *
-     * @param array $user
      * @param string $scope `user` or `org`
      * @param string $uuid
      * @return array|null `profile` and `displaced`, or null with
@@ -896,7 +886,6 @@ class AnalystProfile extends AppModel
     /**
      * Stop selecting, at one scope. The next scope answers.
      *
-     * @param array $user
      * @param string $scope `user` or `org`
      * @return bool
      */
@@ -915,7 +904,6 @@ class AnalystProfile extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $uuid Empty string clears it.
      * @return bool
      */
@@ -954,7 +942,6 @@ class AnalystProfile extends AppModel
     /**
      * The enabled profile a scope owns, if it holds one.
      *
-     * @param array $user
      * @param string $scope
      * @return array|null
      */
@@ -1019,8 +1006,6 @@ class AnalystProfile extends AppModel
      * shipped ones and the enabled shared ones. A site admin sees every
      * profile on the instance.
      *
-     * @param array $user
-     * @param array $filters
      * @return array
      */
     public function fetchProfiles(array $user, array $filters = array())
@@ -1051,7 +1036,6 @@ class AnalystProfile extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int|string $id id or uuid
      * @return array|null
      */
@@ -1074,8 +1058,6 @@ class AnalystProfile extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $profile
      * @return bool
      */
     public function isReadableByCurrentUser(array $user, array $profile)
@@ -1112,8 +1094,6 @@ class AnalystProfile extends AppModel
      * perm_analyst_profile flag later is additive, whereas shipping one and
      * withdrawing it is a migration and a role-seed change.
      *
-     * @param array $user
-     * @param array $profile
      * @return bool
      */
     public function isEditableByCurrentUser(array $user, array $profile)
@@ -1145,7 +1125,6 @@ class AnalystProfile extends AppModel
      * reference map in a profile is an override set — so a fork that
      * overrides nothing keeps tracking whatever the underlying source says.
      *
-     * @param array $user
      * @param int|string $id The source profile
      * @param string|null $name
      * @param bool $forOrg Fork to the caller's organisation rather than to
@@ -1202,7 +1181,6 @@ class AnalystProfile extends AppModel
      * its owner disabled, so it cannot clash with the profile they already
      * have enabled.
      *
-     * @param array $user
      * @param int|string $id
      * @param bool $shared
      * @return array|null The saved row, or null with `shareError` set
@@ -1263,7 +1241,6 @@ class AnalystProfile extends AppModel
      * over HTTP, so the one thing 8c most needs to get right could only
      * be checked by looking at a page.
      *
-     * @param array $user
      * @return array `profiles` and `in_force`
      */
     public function indexFor(array $user)
@@ -1330,10 +1307,7 @@ class AnalystProfile extends AppModel
     /**
      * What the index needs to say about one row beyond its columns.
      *
-     * @param array $user
-     * @param array $row
      * @param array|null $inForce
-     * @param array $resolution
      * @return array
      */
     private function __decorate(array $user, array $row, $inForce,
@@ -1406,10 +1380,7 @@ class AnalystProfile extends AppModel
     /**
      * Why a profile is not the one weighting this reader's pages.
      *
-     * @param array $user
-     * @param array $row
      * @param array|null $inForce
-     * @param array $decorated
      * @return array
      */
     private function __standing(array $user, array $row, $inForce,
@@ -1457,8 +1428,6 @@ class AnalystProfile extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $row
      * @return string
      */
     private function __ownerLabel(array $user, array $row)
@@ -1513,7 +1482,6 @@ class AnalystProfile extends AppModel
      * Enabled signals over configured ones — the one number that says
      * how much of a profile is switched on without opening it.
      *
-     * @param array $row
      * @return array
      */
     private function __signalCount(array $row)
@@ -1888,7 +1856,6 @@ class AnalystProfile extends AppModel
      * The grades a page shows beside organisations, and where a grade
      * written from that page would land.
      *
-     * @param array $user
      * @return array OrgGradeTool::reading()
      */
     public function gradingFor(array $user)
@@ -1901,7 +1868,6 @@ class AnalystProfile extends AppModel
      * Grade one organisation in the reader's own profile, forking the
      * profile in force first when it is not theirs.
      *
-     * @param array $user
      * @param string $orgUuid
      * @param string|null $grade A…G, null for no opinion
      * @param bool $fork Whether the caller agreed to a fork

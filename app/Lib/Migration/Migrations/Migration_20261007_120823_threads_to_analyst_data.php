@@ -93,7 +93,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
     }
 
     /**
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
@@ -126,7 +125,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
      * event's, as thread access always followed the event, capped at this
      * community so that converting never makes a discussion travel.
      *
-     * @param array $thread
      * @return array|false
      */
     private function resolveTarget(array $thread)
@@ -461,7 +459,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
     }
 
     /**
-     * @param array $post
      * @param array|false $user
      * @param array|false $authorOrg
      * @param string $reason
@@ -533,7 +530,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
 
     /**
      * @param string $table
-     * @param array $columns
      * @param int|null $afterId Fetch the page of ids above this one, or everything when null.
      * @param array $equals Column => value conditions.
      * @param array $ids Restrict to these ids.
@@ -569,7 +565,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
 
     /**
      * @param string $table
-     * @param array $ids
      * @return void
      */
     private function preload($table, array $ids)
@@ -615,7 +610,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
     }
 
     /**
-     * @param array $posts
      * @return array
      */
     private function usersOf(array $posts)
@@ -631,7 +625,6 @@ class Migration_20261007_120823_threads_to_analyst_data extends AbstractMigratio
     }
 
     /**
-     * @param array $uuids
      * @return array Existing uuids as keys.
      */
     private function existingNotes(array $uuids)

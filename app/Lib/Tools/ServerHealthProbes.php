@@ -62,7 +62,6 @@ class ServerHealthProbes
     }
 
     /**
-     * @param array $probes
      * @return array probe => ['level', 'label', 'summary', 'at'] for those with a stored verdict
      */
     public static function cached(array $probes)
@@ -84,7 +83,6 @@ class ServerHealthProbes
 
     /**
      * @param string $probe
-     * @param array $verdict
      * @return array The verdict, stamped with the time it was taken
      */
     public static function store($probe, array $verdict)
@@ -99,7 +97,6 @@ class ServerHealthProbes
     }
 
     /**
-     * @param array $verdicts
      * @return int|null The most severe level among them (3 = n/a counts as fine)
      */
     public static function worst(array $verdicts)
@@ -169,7 +166,6 @@ class ServerHealthProbes
     }
 
     /**
-     * @param array $data
      * @return array Required PHP extensions and composer dependencies that are absent or outdated
      */
     public static function phpMissing(array $data)
@@ -189,7 +185,6 @@ class ServerHealthProbes
     }
 
     /**
-     * @param array $data
      * @return int PHP limits below their recommended value
      */
     public static function phpLow(array $data)
@@ -375,7 +370,6 @@ class ServerHealthProbes
     /**
      * Level of each external service, shared by the card rows and the verdict.
      *
-     * @param array $data
      * @return array service => level
      */
     public static function serviceLevels(array $data)

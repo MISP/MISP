@@ -687,7 +687,6 @@ class ValueRelationTool
     /**
      * How many labels of each kind the fold found.
      *
-     * @param array $labelGroups
      * @return array kind => count, in the fixed order
      */
     private static function labelsByKind(array $labelGroups)
@@ -716,9 +715,6 @@ class ValueRelationTool
      * attribute, and offering a reader a control that empties the table
      * it sits under is the defect a section of its own avoids.
      *
-     * @param array $labelGroups
-     * @param array $eventMeta
-     * @param array $orgs
      * @return array
      */
     private static function labelFacets(array $labelGroups,
@@ -992,7 +988,6 @@ class ValueRelationTool
     /**
      * One label occurrence, onto its group.
      *
-     * @param array $groups
      * @param string $kind `KIND_CLUSTER` or `KIND_TAG`
      * @param string $name The tag name, which is the group's identity
      *     whichever way it arrived
@@ -1203,8 +1198,6 @@ class ValueRelationTool
      * comes first so the three sorts of neighbour do not interleave on
      * a page where every row ties.
      *
-     * @param array $a
-     * @param array $b
      * @return int
      */
     private static function compareNames(array $a, array $b)
@@ -1310,8 +1303,6 @@ class ValueRelationTool
      * counts the value under *every* type it appeared as, so the
      * narrowing control does not lose the second one.
      *
-     * @param array $groups
-     * @param array $orgs
      * @return array
      */
     private static function valueRows(array $groups, array $orgs,
@@ -1419,9 +1410,6 @@ class ValueRelationTool
      * The same neighbourhood counted by event: how many distinct values
      * this value shares with each event it sits in.
      *
-     * @param array $groups
-     * @param array $eventMeta
-     * @param array $orgs
      * @return array
      */
     private static function eventRollup(array $groups, array $eventMeta,
@@ -1492,8 +1480,6 @@ class ValueRelationTool
      * thousands of objects, one per row of a flood capture, and every
      * one of them would otherwise be a row here.
      *
-     * @param array $objects
-     * @param array $orgs
      * @param int $cap
      * @return array
      */
@@ -1538,9 +1524,6 @@ class ValueRelationTool
      * counted, which is the control this panel already describes as *"a
      * control that means nothing"* one section down.
      *
-     * @param array $groups
-     * @param array $eventMeta
-     * @param array $orgs
      * @return array
      */
     private static function facets(array $groups, array $eventMeta,
@@ -2765,7 +2748,6 @@ class ValueRelationTool
      * origin drops it — which is the honest answer to *show me what
      * that source said* and not the same thing as excluding it by name.
      *
-     * @param array $row
      * @return array
      */
     private static function datedTokens(array $row)
@@ -3343,10 +3325,8 @@ class ValueRelationTool
     }
 
     /**
-     * @param array $group
      * @param string $token
      * @param string|null $label
-     * @param array $extra
      * @return void
      */
     private static function bump(array &$group, $token, $label,
@@ -3379,10 +3359,7 @@ class ValueRelationTool
      * Read by both the row builder and the filter, so the string a
      * facet counts and the string a filter matches cannot drift.
      *
-     * @param array $group
      * @param string $key
-     * @param array $orgs
-     * @param array $ourObjects
      * @return array
      */
     private static function tokensFor(array $group, $key, array $orgs,
@@ -3488,10 +3465,6 @@ class ValueRelationTool
      * what the facet bar means by ticking two boxes in one dropdown
      * and one box in two.
      *
-     * @param array $group
-     * @param array $filters
-     * @param array $orgs
-     * @param array $ourObjects
      * @return bool
      */
     private static function groupMatches(array $group, array $filters,
@@ -3563,7 +3536,6 @@ class ValueRelationTool
      * declared is dropped rather than trusted, and the two scalar
      * controls are cast to what they are.
      *
-     * @param array $filters
      * @return array
      */
     private static function cleanFilters(array $filters)
@@ -3628,8 +3600,6 @@ class ValueRelationTool
      * The slug is `ValueStatsTool::facetToken`, which is what built the
      * facet entries, so the two cannot drift apart.
      *
-     * @param array $group
-     * @param array $orgs
      * @param array $ourObjects Object templates this value sits in
      * @return array
      */
@@ -3650,7 +3620,6 @@ class ValueRelationTool
     /**
      * How much of each facet the listed rows actually hold.
      *
-     * @param array $facets
      * @param array $rows Listed rows, already built
      * @return array
      */
@@ -3684,7 +3653,6 @@ class ValueRelationTool
      * `ValueStatsTool` assigns, which is not the level's own number —
      * is dropped once it has done the ordering.
      *
-     * @param array $set
      * @return array
      */
     private static function audiences(array $set)
@@ -3709,7 +3677,6 @@ class ValueRelationTool
     }
 
     /**
-     * @param array $group
      * @return array Ranked, densest first
      */
     private static function rank(array $group)
@@ -3727,7 +3694,6 @@ class ValueRelationTool
     }
 
     /**
-     * @param array $counts
      * @param string $key
      * @return void
      */
@@ -3843,7 +3809,6 @@ class ValueRelationTool
     }
 
     /**
-     * @param array $counts
      * @return string|null The most frequent key, ties broken by name
      */
     private static function dominant(array $counts)
@@ -3870,7 +3835,6 @@ class ValueRelationTool
      * Tags column does not draw them, and a filter on something the
      * reader cannot see in the table is not a filter.
      *
-     * @param array $row
      * @return array
      */
     private static function tagsOf(array $row)
@@ -3891,7 +3855,6 @@ class ValueRelationTool
     }
 
     /**
-     * @param array $orgs
      * @param int $id
      * @return string
      */

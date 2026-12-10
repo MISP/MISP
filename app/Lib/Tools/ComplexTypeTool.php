@@ -221,7 +221,6 @@ class ComplexTypeTool
 
     /**
      * @param string $input
-     * @param array $settings
      * @return array
      */
     public function checkFreeText($input, array $settings = [])

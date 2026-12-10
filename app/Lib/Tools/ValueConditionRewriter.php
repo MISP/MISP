@@ -60,7 +60,6 @@ class ValueConditionRewriter
     private $primed = false;
 
     /**
-     * @param AttributeValue $dictionary
      * @param string $alias
      * @param array $options 'strict': throw on a condition that cannot be
      *   carried over (default: debug mode); 'overflow': LIKE match limit;
@@ -102,7 +101,6 @@ class ValueConditionRewriter
      * Resolves the terms of a batch of finds in one statement, rather than
      * one per find. From then on, rewrites keep what they resolve.
      *
-     * @param array $terms
      * @return void
      */
     public function prime(array $terms)
@@ -143,7 +141,6 @@ class ValueConditionRewriter
     }
 
     /**
-     * @param array $conditions
      * @param bool $negated Under a NOT or an XOR, where a NULL result is not
      *   the same as false.
      * @return array
@@ -316,7 +313,6 @@ class ValueConditionRewriter
      * One id column against a set, value2 with NULL standing for ''.
      *
      * @param string $column value1 or value2
-     * @param array $set
      * @param bool $empty Whether '' matches the term or pattern.
      * @param bool $negative
      * @param bool $negated
@@ -546,7 +542,6 @@ class ValueConditionRewriter
 
     /**
      * @param string $column
-     * @param array $set
      * @return array
      */
     private function in($column, array $set)
@@ -565,7 +560,6 @@ class ValueConditionRewriter
      * NOT IN for the ids a column holds; callers decide what a NULL means.
      *
      * @param string $column
-     * @param array $set
      * @return array
      */
     private function notIn($column, array $set)
@@ -643,7 +637,6 @@ class ValueConditionRewriter
     }
 
     /**
-     * @param array $node
      * @return array
      */
     private static function not(array $node)
@@ -663,7 +656,6 @@ class ValueConditionRewriter
      * Cake negates every entry of a NOT group on its own, so a negated
      * conjunction goes in as a single nested group.
      *
-     * @param array $node
      * @return array|string
      */
     private function render(array $node)
@@ -687,7 +679,6 @@ class ValueConditionRewriter
      * Whether the top level of the conditions ties the find to a few events,
      * objects or attributes.
      *
-     * @param array $conditions
      * @return bool
      */
     private function isBounded(array $conditions)

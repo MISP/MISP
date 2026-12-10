@@ -232,7 +232,6 @@ class AttachmentObjectBuilder
      * @param string      $pool           'malicious' | 'non_malicious'
      * @param string|null $templateUuid   Curated template UUID, or null for the non-malicious flat-attachment sentinel.
      * @param int         $eventId
-     * @param array       $attributeSettings
      * @param string      $filename
      * @param File        $tmpfile
      * @return array

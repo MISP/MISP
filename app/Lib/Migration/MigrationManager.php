@@ -642,7 +642,6 @@ class MigrationManager
      * Run one migration's DDL and then its data work.
      *
      * @param string $id
-     * @param AbstractMigration $migration
      * @return bool
      */
     protected function execute($id, AbstractMigration $migration)
@@ -827,7 +826,6 @@ class MigrationManager
      * Dropping an index prefix length changes what the index indexes.
      *
      * @param string $id
-     * @param array $hints
      * @return void
      */
     protected function reportDroppedHints($id, array $hints)
@@ -841,7 +839,6 @@ class MigrationManager
     /**
      * @param string $event
      * @param string $id
-     * @param array $lines
      * @return void
      */
     protected function report($event, $id, array $lines)
@@ -855,7 +852,6 @@ class MigrationManager
      * One entry in the update log.
      *
      * @param string $title
-     * @param array $lines
      * @return void
      */
     protected function logUpdate($title, array $lines)

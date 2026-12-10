@@ -240,7 +240,6 @@ class Tag extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $tagName
      * @return mixed|null
      */
@@ -264,8 +263,6 @@ class Tag extends AppModel
     /**
      * Tags among $tagIds that $user may attach, restricted tags included only for their org/user.
      *
-     * @param array $user
-     * @param array $tagIds
      * @return array Tag.id => local_only flag
      */
     public function attachableTagIdsForUser(array $user, array $tagIds)
@@ -308,7 +305,6 @@ class Tag extends AppModel
     }
 
     /**
-     * @param array $user
      * @param bool|null $isGalaxy
      * @return array|int|null
      */
@@ -387,8 +383,6 @@ class Tag extends AppModel
     }
 
     /**
-     * @param array $tag
-     * @param array $user
      * @param bool $force
      * @return false|int
      * @throws Exception
@@ -453,7 +447,6 @@ class Tag extends AppModel
      * needed for these two names. An existing row reserved for another
      * organisation or user stays unusable and comes back as false.
      *
-     * @param array $user
      * @return array tag name => tag id, or false when the tag cannot be used
      */
     public function captureAiProvenanceTags(array $user)
@@ -726,8 +719,6 @@ class Tag extends AppModel
 
     /**
      * Similar method as `Event::massageTags`, but just removes tags that are part of existing galaxy
-     * @param array $user
-     * @param array $data
      * @param string $dataType
      * @return array
      */
@@ -768,7 +759,6 @@ class Tag extends AppModel
     }
 
     /**
-     * @param array $user
      * @return array
      */
     public function createConditions(array $user)
@@ -914,7 +904,6 @@ class Tag extends AppModel
      * see carrying it.
      *
      * @param array $tags the page, as TagsController::index() finds it
-     * @param array $user
      * @return array tag id => ['taxonomy' => ?array, 'cluster' => ?array, 'last_event' => ?int]
      */
     public function indexCardFacts(array $tags, array $user)

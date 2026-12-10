@@ -21,7 +21,6 @@ class Migration_20261120_102558_roles_perm_complex_query_default_on extends Abst
      * The permission is an off switch for accounts that should not send
      * complex queries, so the column defaults to on.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -12,7 +12,6 @@ class Migration_20261016_180201_schema_v3_drop_tasks extends AbstractMigration
     /**
      * Unused: the Task model reads scheduled_tasks.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -504,7 +504,6 @@ class RestResponseComponent extends Component
     }
 
     /**
-     * @param array $user
      * @return array
      */
     public function getAccessibleApis(array $user)

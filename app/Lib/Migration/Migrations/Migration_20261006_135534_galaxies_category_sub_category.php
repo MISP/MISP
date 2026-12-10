@@ -26,7 +26,6 @@ class Migration_20261006_135534_galaxies_category_sub_category extends AbstractM
      * the definition carries, so ingestion needs no further code. No index -
      * the table is ~135 rows.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

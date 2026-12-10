@@ -70,9 +70,6 @@ class StartWorkerShell extends AppShell
         }
     }
 
-    /**
-     * @param BackgroundJob $job
-     */
     private function runJob(BackgroundJob $job)
     {
         CakeLog::info("[WORKER PID: {$this->worker->pid()}][{$this->worker->queue()}] - launching job with ID: {$job->id()}");
@@ -110,7 +107,6 @@ class StartWorkerShell extends AppShell
      * Records how the job ended in its `jobs` row, which otherwise only the
      * job's own code updates: a crashed job would read as queued for ever.
      *
-     * @param BackgroundJob $job
      * @param string|null $failure The message of a failed job.
      * @return void
      */

@@ -64,7 +64,6 @@ class FileAccessTool
     }
 
     /**
-     * @param string $file
      * @param bool $mustBeArray If true, exception will be thrown if deserialized data are not array type
      * @return mixed
      * @throws Exception
@@ -80,7 +79,6 @@ class FileAccessTool
     }
 
     /**
-     * @param string $file
      * @return string
      * @throws Exception
      */

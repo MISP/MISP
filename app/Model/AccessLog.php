@@ -125,9 +125,7 @@ class AccessLog extends AppModel
     private $deferredWriterRegistered = false;
 
     /**
-     * @param array $user
      * @param string $remoteIp
-     * @param CakeRequest $request
      * @param bool $includeRequestBody
      * @return bool
      * @throws Exception
@@ -174,7 +172,6 @@ class AccessLog extends AppModel
     }
 
     /**
-     * @param DateTime $duration
      * @return int Number of deleted entries
      */
     public function deleteOldLogs(DateTime $duration)
@@ -191,7 +188,6 @@ class AccessLog extends AppModel
     }
 
     /**
-     * @param CakeRequest $request
      * @return string
      */
     private function requestBody(CakeRequest $request)
@@ -209,8 +205,6 @@ class AccessLog extends AppModel
     }
 
     /**
-     * @param array $data
-     * @param DateTime $requestTime
      * @param bool $includeSqlQueries
      * @return bool
      * @throws Exception
@@ -255,7 +249,6 @@ class AccessLog extends AppModel
     }
 
     /**
-     * @param array $data
      * @return void
      */
     private function externalLog(array $data)

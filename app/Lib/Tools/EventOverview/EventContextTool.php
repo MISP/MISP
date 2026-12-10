@@ -278,7 +278,6 @@ class EventContextTool
      * A row's cluster items split by parent galaxy, largest group first,
      * each group keeping the order its items were given.
      *
-     * @param array $items
      * @return array list of ['galaxy' => Galaxy row, 'items' => [...]]
      */
     public static function byGalaxy(array $items)
@@ -308,7 +307,6 @@ class EventContextTool
     /**
      * An ATT&CK cluster's id, from its meta or from the "Name - T1234" value.
      *
-     * @param array $cluster
      * @return string|null
      */
     public static function techniqueId(array $cluster)

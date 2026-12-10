@@ -234,7 +234,6 @@ class PubSubTool
     }
 
     /**
-     * @param array $settings
      * @throws Exception
      */
     private function setupPubServer(array $settings)
@@ -276,7 +275,6 @@ class PubSubTool
     }
 
     /**
-     * @param array $settings
      * @return Redis
      * @throws Exception
      */
@@ -298,7 +296,6 @@ class PubSubTool
     }
 
     /**
-     * @param array $settings
      * @throws Exception
      */
     private function saveSettingToFile(array $settings)

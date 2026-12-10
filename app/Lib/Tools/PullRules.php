@@ -166,7 +166,6 @@ class PullRules
     /**
      * A remote /events/index row (not minimal), as the preview lists it.
      *
-     * @param array $row
      * @return array
      */
     public static function previewRow(array $row)

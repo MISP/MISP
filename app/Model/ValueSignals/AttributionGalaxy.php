@@ -257,8 +257,6 @@ class AttributionGalaxy extends ValueSignalBase
      * The clusters on the value's own occurrences.
      *
      * @param array $clusters Eligible cluster name => occurrences
-     * @param array $config
-     * @param array $context
      * @return array
      */
     private function occurrenceRow(array $clusters, array $config,
@@ -302,8 +300,6 @@ class AttributionGalaxy extends ValueSignalBase
      * against `cap`, and this row has a cap of its own.
      *
      * @param array $clusters Eligible cluster name => flagged events
-     * @param array $config
-     * @param array $context
      * @return array
      */
     private function eventRow(array $clusters, array $config,
@@ -346,7 +342,6 @@ class AttributionGalaxy extends ValueSignalBase
     /**
      * One map out of the context's galaxy half, or an empty one.
      *
-     * @param array $galaxies
      * @param string $key
      * @return array
      */

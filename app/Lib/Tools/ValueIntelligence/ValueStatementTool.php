@@ -80,7 +80,6 @@ class ValueStatementTool
      * judged* included — states nothing either way. Readings average
      * within an event's level, and an organisation's events average.
      *
-     * @param array $context
      * @return array org id => `reading`, `events`, `tags` (names read)
      */
     public static function confidenceByOrg(array $context)
@@ -124,7 +123,6 @@ class ValueStatementTool
      * An event stating both a risk and a confirmation reads the
      * heavier, since both are the same reporter on the same report.
      *
-     * @param array $context
      * @return array org id => `weight`, `tag`, `at`
      */
     public static function warningsByOrg(array $context)
@@ -182,7 +180,6 @@ class ValueStatementTool
     /**
      * A reporting organisation's name off the context's `orgs`.
      *
-     * @param array $context
      * @param int $orgId
      * @return string
      */
@@ -199,7 +196,6 @@ class ValueStatementTool
     }
 
     /**
-     * @param array $context
      * @return array
      */
     private static function events(array $context)
@@ -214,7 +210,6 @@ class ValueStatementTool
      * One family's tags on one event, from the occurrence level when it
      * states anything in that family and from the event otherwise.
      *
-     * @param array $event
      * @param string $family `confidence` or `warning`
      * @return array Each `name`, `tag`, `number`
      */

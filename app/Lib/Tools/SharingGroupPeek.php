@@ -97,7 +97,6 @@ class SharingGroupPeek
      * Releasability and description, each only when it says more than the
      * name (many groups repeat their name in both).
      *
-     * @param array $group
      * @return array label, text
      */
     private static function notes(array $group)

@@ -38,7 +38,6 @@ class NoticelistRailCards
      * attribute form, and which of its values never can
      * (Noticelists/Rail/coverage).
      *
-     * @param array $noticelist
      * @return array
      */
     public function coverage(array $noticelist)

@@ -91,7 +91,6 @@ class MispQLFixtures
     /**
      * A plan with each span as start, end and the text between them.
      *
-     * @param array $plan
      * @param string $text
      * @return array
      */

@@ -26,8 +26,6 @@ class MispQLCakeBackend implements MispQLBackend
     private $runRestSearch;
 
     /**
-     * @param array $user
-     * @param MispQLTables $tables
      * @param ACLComponent $acl
      * @param callable $runRestSearch AppController::_runRestSearch()
      */

@@ -32,7 +32,6 @@ class BetterCakeEventManager extends CakeEventManager
     }
 
     /**
-     * @param $eventKey
      * @return array
      */
     public function listeners($eventKey)

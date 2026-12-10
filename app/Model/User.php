@@ -553,7 +553,6 @@ class User extends AppModel
      * 3 - Not used
      * 4 - Key fingerprint
      * 5 - Key fingerprint
-     * @param array $user
      * @return array
      */
     public function verifySingleGPG(array $user)
@@ -670,7 +669,6 @@ class User extends AppModel
      * If you want to check if user has GPG or X.509 or send encrypted emails to that user, you need user keys. But by
      * default, keys are part of default user model. This method add that keys to user model.
      *
-     * @param array $user
      * @return array
      * @throws Exception
      */
@@ -746,7 +744,6 @@ class User extends AppModel
 
     /**
      * Get user model with Role, Organisation and Server, but without PGP and S/MIME keys
-     * @param array $conditions
      * @param bool $full When true, fetch all user fields.
      * @return array|null
      */
@@ -772,7 +769,6 @@ class User extends AppModel
      * User model is a mess. Sometimes it is necessary to convert User model to form that is created during the login
      * process. This method do that work for you.
      *
-     * @param array $user
      * @return array
      */
     public function rearrangeToAuthForm(array $user)
@@ -798,7 +794,6 @@ class User extends AppModel
      * @param array $owners Event owners
      * @param int $distribution
      * @param int $sharing_group_id
-     * @param array $userConditions
      * @return array|int
      */
     public function getUsersWithAccess(array $owners, $distribution, $sharing_group_id = 0, array $userConditions = [])
@@ -852,7 +847,6 @@ class User extends AppModel
     }
 
     /**
-     * @param array $params
      * @return array|bool
      * @throws Crypt_GPG_Exception
      * @throws SendEmailException
@@ -869,7 +863,6 @@ class User extends AppModel
      * Just pass the user array that is the target of the e-mail along with the message body and the alternate message body if the message cannot be encrypted
      * the remaining two parameters are the e-mail subject and a secondary user object which will be used as the replyto address if set. If it is set and an encryption key for the replyTo user exists, then his/her public key will also be attached
      *
-     * @param array $user
      * @param SendEmailTemplate|string $body
      * @param string|false $bodyNoEnc
      * @param string|null $subject
@@ -1545,7 +1538,6 @@ class User extends AppModel
     /**
      * Updates `current_login` and `last_login` time in database.
      *
-     * @param array $user
      * @return array|bool
      * @throws Exception
      */
@@ -1565,7 +1557,6 @@ class User extends AppModel
      * Always update when MISP.store_api_access_time is set.
      * Only update every hour when it isn't set
      *
-     * @param array $user
      * @return array|bool
      * @throws Exception
      */
@@ -1584,7 +1575,6 @@ class User extends AppModel
     /**
      * Update field in user model and also set `date_modified`
      *
-     * @param array $user
      * @param string $name
      * @param mixed $value
      * @throws Exception
@@ -1605,7 +1595,6 @@ class User extends AppModel
 
     /**
      * Check if user still valid at identity provider.
-     * @param array $user
      * @return bool
      * @throws Exception
      */
@@ -1710,7 +1699,6 @@ class User extends AppModel
     }
 
     /**
-     * @param array $user
      * @return bool
      */
     public function hasNotifications(array $user)
@@ -1730,7 +1718,6 @@ class User extends AppModel
     }
 
     /**
-     * @param array $user
      * @return array
      */
     public function populateNotifications(array $user)
@@ -1822,7 +1809,6 @@ class User extends AppModel
     }
 
     /**
-     * @param array $period_filters
      * @param string $period
      * @return array
      */
@@ -1914,7 +1900,6 @@ class User extends AppModel
     /**
      * generatePeriodicSummary
      *
-     * @param int $userId
      * @param string $period Can be 'daily', 'weekly' or 'monthly'
      * @param bool $rendered When false, instance of SendEmailTemplate will returned
      * @return string|SendEmailTemplate|null
@@ -1956,7 +1941,6 @@ class User extends AppModel
      * What a periodic summary is drawn from, for the email and the summary
      * page alike.
      *
-     * @param int $userId
      * @param string $period 'daily', 'weekly', 'monthly' or 'custom'
      * @param int|false $lastdays the length of a custom period
      * @return array|null null when no event matches
@@ -2025,7 +2009,6 @@ class User extends AppModel
      * Which events a periodic summary covers, without fetching them: the
      * user's settings turned into filters, and the ids they match.
      *
-     * @param int $userId
      * @param string $period 'daily', 'weekly', 'monthly' or 'custom'
      * @param int|false $lastdays the length of a custom period
      * @return array user, periodicSettings, filters, lastdays, eventIds
@@ -2140,7 +2123,6 @@ class User extends AppModel
     }
 
     /**
-     * @param array $users
      * @return array
      * @throws RedisException
      */

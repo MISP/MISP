@@ -306,7 +306,6 @@ class RestSearchComponent extends Component
      * Checks the offset filter, run once the role's limit has replaced a missing one. The offset
      * stays in $filters, cast, only where the model applies it: not next to page, not for a count.
      *
-     * @param array $filters
      * @param string $scope
      * @param string $returnFormat
      * @return int|null the offset applied, for X-Result-Offset

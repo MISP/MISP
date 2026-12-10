@@ -30,7 +30,6 @@ class EventDateStrip
     }
 
     /**
-     * @param Model $Event
      * @param array $conditions the index's conditions without its date filter
      * @param string|null $from first day the date filter keeps
      * @param string|null $to last day it keeps

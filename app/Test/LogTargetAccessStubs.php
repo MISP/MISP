@@ -574,7 +574,6 @@ class LogTestFlash
  * @param string $class Controller class
  * @param string $modelClass
  * @param object $model
- * @param array $user
  * @param bool $rest
  * @param array $named Named URL parameters
  * @param array $query Query string

@@ -134,7 +134,6 @@ class CertificateSetRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $certificates
      * @return int
      */
     private function expiredCount(array $certificates)
@@ -152,7 +151,6 @@ class CertificateSetRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function certificateOf(array $object)

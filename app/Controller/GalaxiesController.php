@@ -629,7 +629,6 @@ class GalaxiesController extends AppController
     /**
      * One line per distinct complaint, with a count when it repeated
      *
-     * @param array $errors
      * @return strings
      */
     private function __summariseImportErrors(array $errors)
@@ -1024,9 +1023,6 @@ class GalaxiesController extends AppController
      * a per-event global→local downgrade instead of the abort-on-first-error
      * behaviour of the attribute branch.
      *
-     * @param array $user
-     * @param array $eventIdList
-     * @param array $clusterIds
      * @param bool $local true = local everywhere; false = global preference,
      *                    downgraded per event when the event is not modifiable
      * @return CakeResponse

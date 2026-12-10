@@ -341,7 +341,6 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
     /**
      * Saves the correlations of every source attribute, as a save would.
      *
-     * @param Correlation $correlation
      * @return void
      */
     private function correlate(Correlation $correlation)
@@ -364,7 +363,6 @@ class AttributeValueCorrelationGroupDbTest extends TestCase
     }
 
     /**
-     * @param Correlation $correlation
      * @param string $event
      * @return string[] "attribute -> related attribute: value", for the fixture
      */

@@ -203,7 +203,6 @@ class ObjectReference extends AppModel
     }
 
     /**
-     * @param array $reference
      * @param int $eventId
      * @return array|bool
      * @throws Exception
@@ -424,7 +423,6 @@ class ObjectReference extends AppModel
     /**
      * Name what each reference points at, as far as the user may see it.
      *
-     * @param array $user
      * @param array $references ObjectReference rows (referenced_uuid, referenced_type)
      * @return array referenced_uuid => [kind, id, event_id, label, context]
      */

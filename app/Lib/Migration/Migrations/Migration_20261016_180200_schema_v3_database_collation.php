@@ -13,7 +13,6 @@ class Migration_20261016_180200_schema_v3_database_collation extends AbstractMig
     /**
      * A table created without a collation of its own takes the database's.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

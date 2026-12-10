@@ -63,7 +63,6 @@ class AttributeTagOnlyFilterTest extends TestCase
 
     /**
      * @param array $events [event id => attribute_count]
-     * @param array $attributeIds
      */
     private function condition(array $events, array $attributeIds, array $tagIds = [7])
     {

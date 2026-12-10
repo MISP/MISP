@@ -352,7 +352,6 @@ class PostgresGrammar extends AbstractGrammar
      * @param string $table
      * @param string $column
      * @param string $type
-     * @param array $options
      * @return array Parts.
      */
     private function alterColumn($table, $column, $type, array $options)
@@ -462,7 +461,6 @@ class PostgresGrammar extends AbstractGrammar
 
     /**
      * @param string $column
-     * @param array $options
      * @return void
      */
     private function notePositionDropped($column, array $options)

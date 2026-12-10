@@ -152,7 +152,6 @@ class GraphWalker
     /**
      * _executeModuleLogic function
      *
-     * @param array $node
      * @return array
      */
     private function _executeModuleLogic(array $node, WorkflowRoamingData $roamingData): array
@@ -401,7 +400,6 @@ class WorkflowGraphTool
     /**
      * cleanGraphData Remove frame nodes from the graph data
      *
-     * @param  array $graphData
      * @return array
      */
     public static function cleanGraphData(array $graphData): array
@@ -415,7 +413,6 @@ class WorkflowGraphTool
      * extractTriggerFromWorkflow Return the trigger id (or full module) that are specified in the workflow
      *
      * @param  array $workflow
-     * @param  bool $fullNode
      * @return int|array|null
      */
     public static function extractTriggerFromWorkflow(array $graphData, bool $fullNode = false)
@@ -432,7 +429,6 @@ class WorkflowGraphTool
      * extractTriggersFromWorkflow Return the list of triggers id (or full module) that are specified in the workflow
      *
      * @param  array $workflow
-     * @param  bool $fullNode
      * @return array
      */
     public static function extractTriggersFromWorkflow(array $graphData, bool $fullNode = false): array
@@ -455,7 +451,6 @@ class WorkflowGraphTool
      * extractConcurrentTasksFromWorkflow Return the list of concurrent-tasks's id (or full module) that are included in the workflow
      *
      * @param  array $workflow
-     * @param  bool $fullNode
      * @return array
      */
     public static function extractConcurrentTasksFromWorkflow(array $graphData, bool $fullNode = false): array
@@ -478,7 +473,6 @@ class WorkflowGraphTool
      * extractFilterNodesFromWorkflow Return the list of generic-filter-data's id (or full module) that are included in the workflow
      *
      * @param  array $workflow
-     * @param  bool $fullNode
      * @return array
      */
     public static function extractFilterNodesFromWorkflow(array $graphData, bool $fullNode = false): array
@@ -503,7 +497,6 @@ class WorkflowGraphTool
      * extractResetFilterFromWorkflow Return the list of generic-filter-reset's id (or full module) that are included in the workflow
      *
      * @param  array $workflow
-     * @param  bool $fullNode
      * @return array
      */
     public static function extractResetFilterFromWorkflow(array $graphData, bool $fullNode = false): array
@@ -525,7 +518,6 @@ class WorkflowGraphTool
     /**
      * isAcyclic Return if the graph contains a cycle
      *
-     * @param array $graphData
      * @param array $cycles Get a list of cycle
      * @return boolean
      */
@@ -541,7 +533,6 @@ class WorkflowGraphTool
     /**
      * hasMultipleOutputConnection Return if the graph has multiple connection from a node output
      *
-     * @param array $graphData
      * @param array $edges Get a list of edges from the same output
      * @return boolean
      */
@@ -557,7 +548,6 @@ class WorkflowGraphTool
     /**
      * Undocumented getNodeIdForTrigger
      *
-     * @param array $graphData 
      * @param string $trigger_id
      * @return integer Return the ID of the node for the provided trigger and -1 if no nodes with this id was found.
      */

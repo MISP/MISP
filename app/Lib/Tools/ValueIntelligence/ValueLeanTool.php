@@ -267,7 +267,6 @@ class ValueLeanTool
      * organisations whose voice carries weight — because the prose
      * names organisations; `threat_share` is read off the voices.
      *
-     * @param array $context
      * @param array|null $profile
      * @return array
      */
@@ -549,7 +548,6 @@ class ValueLeanTool
      * date nobody recorded cannot make a dispute old, or a reporter's
      * assertion withdrawn.
      *
-     * @param array $sightings
      * @return array orgId => stamp|null
      */
     private function falsePositiveStamps(array $sightings)
@@ -594,7 +592,6 @@ class ValueLeanTool
      * None when the profile does not enable the signal: an analyst
      * who switched enrichment off has switched off its voices too.
      *
-     * @param array $context
      * @param array|null $profile
      * @return array
      */
@@ -629,7 +626,6 @@ class ValueLeanTool
      * Each reporter's own false-positive warning, when the profile
      * counts them — the same switch as the ledger row that draws them.
      *
-     * @param array $context
      * @param array|null $profile
      * @return array org id => `weight`, `tag`, `at`
      */
@@ -681,8 +677,6 @@ class ValueLeanTool
      * it as `none` is the conservative reading — a share computed from
      * a zero denominator would be a number with no evidence under it.
      *
-     * @param array $context
-     * @param array $stances
      * @return bool
      */
     private function nothingVisible(array $context, array $stances)
@@ -700,7 +694,6 @@ class ValueLeanTool
      * off the summary, because a value can hit a resolver list and a
      * CDN list at once and each rule is entitled to see its own.
      *
-     * @param array $context
      * @return bool
      */
     private function falsePositiveListed(array $context)
@@ -751,9 +744,7 @@ class ValueLeanTool
      * best on that instance is an editorial call, not something to
      * derive from the rules themselves.
      *
-     * @param array $context
      * @param array|null $profile
-     * @param array $stances
      * @return array|null
      */
     private function firstRuleFiring(array $context, $profile,
@@ -802,8 +793,6 @@ class ValueLeanTool
      * problem goes, and `ruleErrors()` is where the reader's does.
      *
      * @param object $rule
-     * @param array $entry
-     * @param array $context
      * @return array|null
      */
     private function run($rule, array $entry, array $context)
@@ -826,8 +815,6 @@ class ValueLeanTool
      * profile entry legal.
      *
      * @param object $rule
-     * @param array $entry
-     * @param array $context
      * @return bool
      */
     private function usable($rule, array $entry, array $context)
@@ -904,7 +891,6 @@ class ValueLeanTool
      * signal, and the same two sentences.
      *
      * @param string $id
-     * @param array $loaderErrors
      * @return string
      */
     private function missingReason($id, array $loaderErrors)
@@ -1022,8 +1008,6 @@ class ValueLeanTool
      *
      * @param string $lean
      * @param array|null $rule
-     * @param array $stances
-     * @param array $errors
      * @param string $decidedBy Which of the nine exits this is
      * @return array
      */

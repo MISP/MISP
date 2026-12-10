@@ -48,7 +48,6 @@ require_once __DIR__ . '/../Controller/DashboardsController.php';
 class DashboardCsvExportTest extends TestCase
 {
     /**
-     * @param array $data
      * @return string
      */
     private function toCsv(array $data)

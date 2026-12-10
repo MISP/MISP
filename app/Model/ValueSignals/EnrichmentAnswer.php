@@ -382,8 +382,6 @@ class EnrichmentAnswer extends ValueSignalBase
     /**
      * Rows and set-aside notes, rather than one row.
      *
-     * @param array $context
-     * @param array $config
      * @return array|null
      */
     public function evaluate(array $context, array $config)
@@ -451,8 +449,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * rows above, and the voices the lean counts (`voices()`). Two
      * filters would be two answers to *which verdicts count*.
      *
-     * @param array $context
-     * @param array $config
      * @return array|null `counted` (each verdict plus `module`,
      *                    `grade`, `factor`, `weight`) and
      *                    `not_counted`, or null with nothing held
@@ -544,7 +540,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * voice against the lean, and that is weighed in the stance count.
      *
      * @param array $counted From `counted()`
-     * @param array $config
      * @param array $context Carrying the `lean` the engine anchored to
      * @return array
      */
@@ -588,7 +583,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * Public because the lean is decided before any signal scores,
      * and it has to read the same verdicts the ledger will print.
      *
-     * @param array $context
      * @param array $config The signal's profile entry
      * @return array `module`, `grade`, `word`, `side` (`threat` or
      *               `benign`), `weight`, `ran_at`
@@ -625,7 +619,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * ways.
      *
      * @param array $runs Shaped runs carrying `module` and `ran_at`
-     * @param array $thresholds
      * @return array
      */
     private function verdictsIn(array $runs, array $thresholds)
@@ -727,7 +720,6 @@ class EnrichmentAnswer extends ValueSignalBase
     /**
      * What a verdict is called on its row.
      *
-     * @param array $verdict
      * @param string $reading
      * @return string
      */
@@ -751,7 +743,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * The module and the widget behind a row, so the Enrichment tab can
      * place it.
      *
-     * @param array $verdict
      * @return array
      */
     private function drawnBy(array $verdict)
@@ -940,7 +931,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * A row that stays on the page and out of the sum.
      *
      * @param string $module
-     * @param array $verdict
      * @param string $kind `expired` or `ungraded`
      * @param string $why
      * @return array
@@ -979,7 +969,6 @@ class EnrichmentAnswer extends ValueSignalBase
      * largest row first would make the biggest verdict on the page
      * look like the weakest one.
      *
-     * @param array $rows
      * @param int|float|null $cap
      * @return array
      */

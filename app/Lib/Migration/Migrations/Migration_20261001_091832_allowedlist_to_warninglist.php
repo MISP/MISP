@@ -100,7 +100,6 @@ class Migration_20261001_091832_allowedlist_to_warninglist extends AbstractMigra
     }
 
     /**
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

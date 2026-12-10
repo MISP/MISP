@@ -64,7 +64,6 @@ class AttributeValueWorkerPool
 
     /**
      * @param int $worker
-     * @param array $command
      * @return void
      */
     public function send($worker, array $command)
@@ -142,7 +141,6 @@ class AttributeValueWorkerPool
 
     /**
      * @param int $worker
-     * @param array $command
      * @return array
      */
     public function call($worker, array $command)
@@ -246,7 +244,6 @@ class AttributeValueConcurrency
      * Parallel rounds of new, overlapping values, every worker starting each
      * round at the same moment.
      *
-     * @param AttributeValueWorkerPool $pool
      * @param string $token
      * @param int $rounds
      * @param int $poolSize Distinct values per round.
@@ -273,7 +270,6 @@ class AttributeValueConcurrency
      * Worker 0 opens a transaction and reads, worker 1 then interns the
      * value and commits, and worker 0 interns it inside its transaction.
      *
-     * @param AttributeValueWorkerPool $pool
      * @param string $value
      * @param string|null $isolation For worker 0's transaction, PostgreSQL only.
      * @return array ['committed' => worker 1's id, 'hidden' => whether a plain
@@ -298,7 +294,6 @@ class AttributeValueConcurrency
      * Worker 1 interns the value inside an open transaction, worker 0 then
      * interns it too, and worker 1 ends its transaction a second later.
      *
-     * @param AttributeValueWorkerPool $pool
      * @param string $value
      * @param string $end commit or rollback
      * @return array ['held' => worker 1's id, 'waited' => whether worker 0
@@ -324,8 +319,6 @@ class AttributeValueConcurrency
      * for that one. Worker 0 then interns another value while worker 1's
      * transaction is still open.
      *
-     * @param AttributeValueWorkerPool $pool
-     * @param array $values
      * @param string $other
      * @return array ['late' => worker 0's id for the first value, 'held' =>
      *   worker 1's reply, 'blocked' => whether worker 0 was still waiting two
@@ -350,7 +343,6 @@ class AttributeValueConcurrency
     }
 
     /**
-     * @param array $replies
      * @return array [key => error] for the batches that failed.
      */
     public static function failures(array $replies)

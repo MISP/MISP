@@ -20,8 +20,6 @@ class MispQLLanguagePack
     const CLIENT_STATEMENTS = ['USE', 'SHOW DATABASES'];
 
     /**
-     * @param MispQLTables $tables
-     * @param MispQLBackend $backend
      * @param callable $formats given a table, the returnFormat names its
      *   restSearch accepts
      * @param callable $values given a list's name, its rows:

@@ -204,7 +204,6 @@ class DistributionLevel
     /**
      * The two human-readable keys of an entry, on their way out of the table.
      *
-     * @param array $meta
      * @return array
      */
     private static function translate(array $meta)

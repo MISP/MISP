@@ -961,7 +961,6 @@ class AdminShell extends AppShell
      * PostgreSQL needs the pg_trgm extension for the value table. Refused here,
      * with the instructions, instead of after the instance went offline.
      *
-     * @param MigrationManager $manager
      * @param array $pending Ids of the pending migrations.
      * @return void
      */
@@ -1242,7 +1241,6 @@ class AdminShell extends AppShell
      * empty, so a healthy instance prints three lines rather than four headings.
      *
      * @param string $title
-     * @param array $ids
      * @param array $ledger id => ledger row
      * @param array $onDisk id => AbstractMigration
      * @param int $width Widest id, so the columns line up across every group.
@@ -1289,7 +1287,6 @@ class AdminShell extends AppShell
      * guards itself, and a double-seed bug for anything done in afterUp().
      * `.applied[].id` is the list to embed.
      *
-     * @param MigrationManager $manager
      * @param array $onDisk id => AbstractMigration
      * @param array $applied id => ledger row
      * @param array $failed id => ledger row
@@ -1454,7 +1451,6 @@ class AdminShell extends AppShell
      *
      * @param string $event
      * @param string $id
-     * @param array $lines
      * @return void
      */
     public function reportMigration($event, $id, array $lines)
@@ -1489,7 +1485,6 @@ class AdminShell extends AppShell
      * connect to - that is the whole point, since a MySQL box is exactly where
      * an unexamined PostgreSQL rendering goes wrong.
      *
-     * @param MigrationManager $manager
      * @param string $id Empty for every pending migration.
      * @return void
      */
@@ -1574,7 +1569,6 @@ class AdminShell extends AppShell
      * Worth saying out loud in a dry run: the statements printed above are the
      * whole of a schema-only migration, and only half of a data one.
      *
-     * @param AbstractMigration $migration
      * @param string $method 'beforeUp' or 'afterUp'
      * @return bool
      */

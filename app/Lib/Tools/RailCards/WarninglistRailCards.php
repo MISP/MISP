@@ -28,7 +28,6 @@ class WarninglistRailCards extends LazyRailCards
      * of value, the top-level domains of its domains or the sizes of its
      * ranges, and its first entries. Entries are read up to READ_CAP.
      *
-     * @param array $warninglist
      * @return array
      */
     public function contents(array $warninglist)
@@ -103,7 +102,6 @@ class WarninglistRailCards extends LazyRailCards
     /**
      * Whether this list alone would flag $value, by its own matching rule.
      *
-     * @param array $warninglist
      * @param string $value
      * @return array ['value', 'hit' => bool, 'matched' => string|null,
      *               'comment' => string|null, 'enabled' => bool]
@@ -153,7 +151,6 @@ class WarninglistRailCards extends LazyRailCards
      * Warninglist::checkValue's string and hostname rules, answered through
      * the (warninglist_id, value) index instead of loading the whole list.
      *
-     * @param array $warninglist
      * @param string $value
      * @return array|false [matched entry, value]
      */

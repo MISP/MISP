@@ -14,7 +14,6 @@ class RegexpBehavior extends ModelBehavior
     /**
      * replace the current value according to the regexp rules, or block blocklisted regular expressions
      *
-     * @param Model $Model
      * @param string $type
      * @param string $value
      * @return string

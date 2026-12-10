@@ -125,7 +125,6 @@ class StixImportOptions
     }
 
     /**
-     * @param array $params
      * @return array
      * @throws InvalidArgumentException
      */
@@ -151,7 +150,6 @@ class StixImportOptions
     }
 
     /**
-     * @param array $params
      * @param bool $cluster
      * @return array [distribution, sharing group id or null]
      * @throws InvalidArgumentException
@@ -220,7 +218,6 @@ class StixImportOptions
     }
 
     /**
-     * @param array $params
      * @return array
      */
     private static function debugAlias(array $params)
@@ -232,7 +229,6 @@ class StixImportOptions
     }
 
     /**
-     * @param array $params
      * @param string $key
      * @param bool $default
      * @return bool
@@ -266,7 +262,6 @@ class StixImportOptions
     }
 
     /**
-     * @param array $params
      * @param string $key
      * @return int|null
      * @throws InvalidArgumentException

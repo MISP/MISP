@@ -107,7 +107,6 @@ class ApiController extends AppController
     }
 
     /**
-     * @param array $request
      * @param string $curl
      * @param string $python
      * @return array|false

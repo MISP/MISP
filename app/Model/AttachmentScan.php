@@ -323,8 +323,6 @@ class AttachmentScan extends AppModel
      * Return true if attachment is infected, null if attachment was not scanned and false if attachment is OK
      *
      * @param string $type
-     * @param array $attribute
-     * @param array $moduleInfo
      * @return bool|null
      * @throws Exception
      */
@@ -397,8 +395,6 @@ class AttachmentScan extends AppModel
     }
 
     /**
-     * @param array $attribute
-     * @param array $moduleConfig
      * @return array
      * @throws Exception
      */
@@ -426,7 +422,6 @@ class AttachmentScan extends AppModel
 
     /**
      * Extracts data from scan results.
-     * @param array $results
      * @return array
      * @throws Exception
      */

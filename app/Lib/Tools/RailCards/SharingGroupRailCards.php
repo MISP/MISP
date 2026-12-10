@@ -32,7 +32,6 @@ class SharingGroupRailCards extends LazyRailCards
      * Each way in is its own statement on an indexed sharing_group_id; one OR
      * across the tables would leave nothing to drive the query.
      *
-     * @param array $user
      * @param int $sgId
      * @return array
      */
@@ -134,7 +133,6 @@ class SharingGroupRailCards extends LazyRailCards
     /**
      * The group's events the user can see, per month of their event date.
      *
-     * @param array $user
      * @param int $sgId
      * @return array RailCard::series()
      */
@@ -164,7 +162,6 @@ class SharingGroupRailCards extends LazyRailCards
      * The group's latest event the user can see, by event date, and the
      * organisation that created it.
      *
-     * @param array $user
      * @param int $sgId
      * @return array|null ['ts', 'ago', 'org' => [id, name, uuid]]
      */
@@ -189,9 +186,7 @@ class SharingGroupRailCards extends LazyRailCards
     }
 
     /**
-     * @param array $user
      * @param int $sgId
-     * @param array $extra
      * @return array
      */
     private function eventConditions(array $user, $sgId, array $extra = [])
@@ -210,7 +205,6 @@ class SharingGroupRailCards extends LazyRailCards
      * with the members, countries and sectors listed under them. When the
      * viewer may not see the members, only how many there are.
      *
-     * @param array $sg
      * @param array $facts SharingGroupsController::__memberFacts()
      * @param array $instances SharingGroupsController::__instances()
      * @param int $readerOrgId
@@ -309,8 +303,6 @@ class SharingGroupRailCards extends LazyRailCards
      * The blueprint that regenerates this group, for the people who could
      * edit the group by hand. Null when no blueprint owns it.
      *
-     * @param array $user
-     * @param array $sg
      * @param bool $mayView whether the viewer may open the blueprint
      * @return array|null
      */

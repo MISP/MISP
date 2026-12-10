@@ -219,7 +219,6 @@ abstract class ValueEscalationBase
 
     /**
      * @param mixed $given
-     * @param array $spec
      * @param string $key
      * @return string|null
      */
@@ -357,9 +356,7 @@ abstract class ValueEscalationBase
      * `lean_supermajority` from 0.66 to 0.75 should not have to
      * remember to move it in two places as well.
      *
-     * @param array $config
      * @param string $key
-     * @param array $context
      * @return float
      */
     protected function shareThreshold(array $config, $key,
@@ -379,7 +376,6 @@ abstract class ValueEscalationBase
      * organisation is one voice however many events it puts the value
      * in.
      *
-     * @param array $context
      * @return int
      */
     protected function orgCount(array $context)
@@ -394,7 +390,6 @@ abstract class ValueEscalationBase
      * How many of those report it as a threat: they flag it for
      * detection, and the profile's grades let them count.
      *
-     * @param array $context
      * @return int
      */
     protected function threatOrgCount(array $context)
@@ -417,7 +412,6 @@ abstract class ValueEscalationBase
      * The names of the lists that resolved to one category, for the
      * evidence line under the rule.
      *
-     * @param array $context
      * @param string $category
      * @return array
      */

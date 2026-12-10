@@ -225,7 +225,6 @@ class Organisation extends AppModel
 
     /**
      * @param array|string $org
-     * @param array $user
      * @param bool $force
      * @return int Organisation ID
      * @throws Exception
@@ -575,7 +574,6 @@ class Organisation extends AppModel
      * Hide organisation view from users if they haven't yet contributed data and Security.hide_organisation_index_from_users is enabled
      *
      * @see Organisation::canSee if you want to check multiple orgs
-     * @param array $user
      * @param int $orgId
      * @return bool
      */
@@ -609,7 +607,6 @@ class Organisation extends AppModel
     /**
      * Create conditions for fetching orgs based on user permission.
      * @see Organisation::canSee if you want to check just one org
-     * @param array $user
      * @return array|array[]
      */
     public function createConditions(array $user)

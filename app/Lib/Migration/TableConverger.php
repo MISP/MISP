@@ -89,7 +89,6 @@ class TableConverger
      *
      * @param SchemaInspector $inspector The live database.
      * @param string $table
-     * @param array $target
      * @return array
      *   'table', 'exists' (false: the table is created),
      *   'create' => array('columns', 'options') when it does not exist,
@@ -133,7 +132,6 @@ class TableConverger
      * table is not there.
      *
      * @param string $table
-     * @param array $target
      * @return array
      * @throws LogicException On a malformed target.
      */
@@ -146,10 +144,7 @@ class TableConverger
     /**
      * Declare what the live table lacks.
      *
-     * @param SchemaInspector $inspector
-     * @param SchemaBuilder $schema
      * @param string $table
-     * @param array $target
      * @param array $session see emit()
      * @return array The plan.
      * @throws MigrationDeferredException When the plan has a blocker.
@@ -169,10 +164,7 @@ class TableConverger
      * already. For a table whose rows are rebuilt after the upgrade, where
      * converging would copy rows that are about to be thrown away.
      *
-     * @param SchemaInspector $inspector
-     * @param SchemaBuilder $schema
      * @param string $table
-     * @param array $target
      * @param array $session see emit()
      * @return array The plan against the live table.
      */
@@ -189,9 +181,7 @@ class TableConverger
      * Plan the table and check what the run needs from the server and the
      * rows, for an apply; a dry run renders the plan alone.
      *
-     * @param SchemaInspector $inspector
      * @param string $table
-     * @param array $target
      * @param bool $recreate As recreate() would bring it to the target.
      * @return array 'plan' for emit(), the checks' notes among its own (null
      *   when the server cannot be planned for), and 'defer' => why the table
@@ -221,8 +211,6 @@ class TableConverger
      * column's pass through binary goes before the rebuild, and the stopword
      * setting around an added FULLTEXT index, each as statements of their own.
      *
-     * @param SchemaBuilder $schema
-     * @param array $plan
      * @param array $session session()'s, wrapped around a plan that changes something
      * @return void
      */
@@ -296,7 +284,6 @@ class TableConverger
      * quoted, or it copies the global. A lock held by another session is
      * waited for, for five minutes rather than a year.
      *
-     * @param SchemaInspector $inspector
      * @return array 'set' and 'reset', MySQL statements; empty on PostgreSQL.
      */
     public static function session(SchemaInspector $inspector)
@@ -314,7 +301,6 @@ class TableConverger
     }
 
     /**
-     * @param array $plan
      * @return bool Whether the table is at its target.
      */
     public static function isEmpty(array $plan)
@@ -357,7 +343,6 @@ class TableConverger
      * indexes, every engine's, since there is nothing to compare.
      *
      * @param string $table
-     * @param array $target
      * @return array
      */
     private static function creation($table, array $target)
@@ -374,9 +359,7 @@ class TableConverger
      * What recreate() declares for a live plan: nothing when the table is at
      * its target, else the table created anew, dropped first if it is there.
      *
-     * @param array $plan
      * @param string $table
-     * @param array $target
      * @return array
      */
     private static function recreation(array $plan, $table, array $target)
@@ -413,7 +396,6 @@ class TableConverger
 
     /**
      * @param string $table
-     * @param array $target
      * @return void
      * @throws LogicException
      */
@@ -445,7 +427,6 @@ class TableConverger
     }
 
     /**
-     * @param array $spec
      * @return bool
      */
     private static function isKey(array $spec)
@@ -456,10 +437,8 @@ class TableConverger
     // --------------------------------------------------------------- columns
 
     /**
-     * @param array $plan
      * @param string $flavour
      * @param string|null $version
-     * @param array $target
      * @param array $live tableDefinition()
      * @return void
      */
@@ -540,7 +519,6 @@ class TableConverger
      * Temporal columns have no such value (MySQL's zero date); TablePreflight
      * defers those where the table has rows.
      *
-     * @param array $spec
      * @return string|null
      */
     private static function fill(array $spec)
@@ -557,7 +535,6 @@ class TableConverger
     /**
      * A target column spec as addColumn() and changeColumn() take it.
      *
-     * @param array $spec
      * @return array
      */
     private static function columnOptions(array $spec)
@@ -609,7 +586,6 @@ class TableConverger
 
     /**
      * @param string $type
-     * @param array $live
      * @param bool $mysql
      * @return bool
      */
@@ -623,8 +599,6 @@ class TableConverger
     }
 
     /**
-     * @param array $spec
-     * @param array $live
      * @param string $flavour
      * @return bool
      */
@@ -640,7 +614,6 @@ class TableConverger
     }
 
     /**
-     * @param array $spec
      * @return string|null
      */
     private static function targetDefault(array $spec)
@@ -652,7 +625,6 @@ class TableConverger
     }
 
     /**
-     * @param array $live
      * @param string $type The target's.
      * @return string|null
      */
@@ -714,10 +686,7 @@ class TableConverger
     // --------------------------------------------------------------- indexes
 
     /**
-     * @param array $plan
      * @param AbstractGrammar $grammar Names the indexes as the live engine does.
-     * @param array $target
-     * @param array $live
      * @return void
      */
     private static function planIndexes(array &$plan, AbstractGrammar $grammar, array $target, array $live)
@@ -800,9 +769,7 @@ class TableConverger
     /**
      * The target's indexes on this engine, by folded physical name.
      *
-     * @param AbstractGrammar $grammar
      * @param string $table
-     * @param array $target
      * @return array name => array('key', 'name', 'declaration', 'shape')
      */
     private static function targetIndexes(AbstractGrammar $grammar, $table, array $target)
@@ -835,7 +802,6 @@ class TableConverger
      * several columns it is left out there (BaselineGenerator::isMysqlOnly()).
      *
      * @param string $key
-     * @param array $index
      * @param array $columns The target's.
      * @return array array('column' => list, 'options' => array)
      */
@@ -866,7 +832,6 @@ class TableConverger
      * statement is compared by uniqueness and method alone, as read off that
      * statement.
      *
-     * @param array $declaration
      * @param bool $mysql
      * @return array
      */
@@ -906,7 +871,6 @@ class TableConverger
     }
 
     /**
-     * @param array $columns
      * @param bool $unique
      * @param bool $fulltext
      * @param array|int $length column => prefix, or one prefix for a single column.
@@ -974,7 +938,6 @@ class TableConverger
      * where the engine derives the physical one from it, else the physical
      * name where the engine takes it as it is.
      *
-     * @param AbstractGrammar $grammar
      * @param string $table
      * @param string|null $key
      * @param string $physical
@@ -994,7 +957,6 @@ class TableConverger
     }
 
     /**
-     * @param array $shape
      * @return string
      */
     private static function describe(array $shape)
@@ -1024,7 +986,6 @@ class TableConverger
     // --------------------------------------------------------------- options
 
     /**
-     * @param array $plan
      * @param string $version
      * @param array $wanted The target's options.
      * @param array $live tableDefinition()'s options.
@@ -1063,7 +1024,6 @@ class TableConverger
     }
 
     /**
-     * @param array $names
      * @param bool $mysql
      * @return array
      */

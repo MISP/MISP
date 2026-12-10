@@ -204,7 +204,6 @@ class Oidc
     }
 
     /**
-     * @param array $user
      * @param bool $ignoreValidityTime Ignore `check_user_validity` setting and always check if user is valid
      * @param bool $update Update user role or organisation from OIDC
      * @return bool True if user is still valid, false if not
@@ -315,7 +314,6 @@ class Oidc
     }
 
     /**
-     * @param array $user
      * @param bool $ignoreValidityTime
      * @param bool $update Update user role or organisation
      * @return bool True if user was blocked, false if not
@@ -567,8 +565,6 @@ class Oidc
     }
 
     /**
-     * @param array $settings
-     * @param array $conditions
      * @return array|null
      */
     private function _findUser(array $settings, array $conditions)
@@ -607,7 +603,6 @@ class Oidc
     }
 
     /**
-     * @param array $user
      * @return array
      */
     private function findUserInfo(array $user)
@@ -623,7 +618,6 @@ class Oidc
     }
 
     /**
-     * @param array $userInfo
      * @return string|null Null when missing or not decryptable
      */
     private function readRefreshToken(array $userInfo)
@@ -648,7 +642,6 @@ class Oidc
 
     /**
      * @param int $userId
-     * @param stdClass $verifiedClaims
      * @param string|null $refreshToken
      * @return array|bool|mixed|null
      * @throws Exception
@@ -681,7 +674,6 @@ class Oidc
     }
 
     /**
-     * @param array $user
      * @return void
      * @throws Exception
      */
@@ -696,7 +688,6 @@ class Oidc
      * behaviour of AppController so SIEM/admins keep visibility of login attempts
      * that are rejected here before a session is established.
      *
-     * @param array $user
      * @param string $title
      */
     private function logAuthFail(array $user, $title)

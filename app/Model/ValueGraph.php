@@ -45,7 +45,6 @@ class ValueGraph extends AppModel
     /**
      * The opening graph for a value.
      *
-     * @param array $user
      * @param string $value
      * @return array
      */
@@ -96,8 +95,6 @@ class ValueGraph extends AppModel
      * More of these values' occurrences than the canvas holds: counted
      * with `count`, landed without it.
      *
-     * @param array $user
-     * @param array $values
      * @param array $filters template, org, year (lists)
      * @param array $exclude object and attribute uuids already drawn
      * @param bool $count
@@ -427,8 +424,6 @@ class ValueGraph extends AppModel
     /**
      * The units as an event payload slice.
      *
-     * @param array $user
-     * @param array $units
      * @param bool $withReferences also the references around them, and
      *             what they reach
      * @return array

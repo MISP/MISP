@@ -97,7 +97,6 @@ class Taxonomy extends AppModel
     }
 
     /**
-     * @param array $vocab
      * @return int Taxonomy ID
      * @throws Exception
      */
@@ -613,7 +612,6 @@ class Taxonomy extends AppModel
      * that exist here, not hidden) on taxonomies found with their
      * TaxonomyPredicate and TaxonomyEntry values, which are then dropped.
      *
-     * @param array $taxonomies
      * @return array
      */
     public function attachTagCounts(array $taxonomies)
@@ -758,7 +756,6 @@ class Taxonomy extends AppModel
      * tell their values apart (semanticPaletteNamespaces()): the band of
      * their tile (Elements/Taxonomies/tile).
      *
-     * @param array $ids
      * @param int $limit colours kept per taxonomy
      * @return array taxonomy id => string[], only for the taxonomies that have one
      */
@@ -819,7 +816,6 @@ class Taxonomy extends AppModel
      * the range of its scores, its exclusive predicates, the version the
      * library ships and its declared colours.
      *
-     * @param array $ids
      * @param int $sampleSize tags kept per taxonomy
      * @return array taxonomy id => facts
      */
@@ -967,7 +963,6 @@ class Taxonomy extends AppModel
      * The organisation of the user who imported each taxonomy, as the audit
      * log recorded it; meant for those the library does not ship.
      *
-     * @param array $ids
      * @return array taxonomy id => ['id', 'uuid', 'name'], for those it knows
      */
     public function importers(array $ids)
@@ -1014,7 +1009,6 @@ class Taxonomy extends AppModel
      * What the Filters panel of the taxonomies index (TaxonomyIndexFilters)
      * reads off each taxonomy the conditions keep.
      *
-     * @param array $conditions
      * @return array taxonomy id => facet => string[]
      */
     public function indexFilterRows(array $conditions)
@@ -1256,7 +1250,6 @@ class Taxonomy extends AppModel
 
     /**
      * @param string $newTagName
-     * @param array $tagNameList
      * @return bool
      */
     public function checkIfNewTagIsAllowedByTaxonomy($newTagName, array $tagNameList=array())

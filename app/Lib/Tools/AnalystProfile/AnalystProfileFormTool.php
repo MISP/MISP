@@ -472,8 +472,6 @@ class AnalystProfileFormTool
      * quietly dropped the entry would lose an analyst's configuration
      * for a signal a redeploy would bring back.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionSignals(array $parameters, array $sources)
@@ -537,8 +535,6 @@ class AnalystProfileFormTool
     /**
      * Every signal this instance has or this profile names.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     public function signalPalette(array $parameters, array $sources = array())
@@ -992,7 +988,6 @@ class AnalystProfileFormTool
      * What a row's "How it works" popover says: the row's own `help`,
      * filled in from its schema where that says nothing.
      *
-     * @param array $item
      * @param mixed $help As `ValueSignalBase::$help`
      * @param array $frame What the kind of row adds: `tags` (each a
      *                     `style` of pill, tag or mult, a `label`, an
@@ -1050,7 +1045,6 @@ class AnalystProfileFormTool
      * The numbers the Signals pane's primer quotes, from this profile.
      * `kind` picks the element that renders a primer, `label` its button.
      *
-     * @param array $parameters
      * @return array
      */
     private function signalPrimer(array $parameters)
@@ -1114,7 +1108,6 @@ class AnalystProfileFormTool
      * ledger's own order, so a design can section the table the way the
      * assessment sections its ledger.
      *
-     * @param array $parameters
      * @return array
      */
     private function signalGroups(array $parameters)
@@ -1142,8 +1135,6 @@ class AnalystProfileFormTool
      * `thresholds` — the lean supermajority, the band boundaries, and
      * the thin-record clamp, with the band strip beside them.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionThresholds(array $parameters, array $sources)
@@ -1497,8 +1488,6 @@ class AnalystProfileFormTool
      * still `items` rather than `fields`, because the set is a directory
      * read and the count is not the design's business.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionEscalations(array $parameters, array $sources)
@@ -1536,7 +1525,6 @@ class AnalystProfileFormTool
      * What the Conflict rules pane's primer quotes: the order this
      * profile tries its rules in, and the share the count falls back to.
      *
-     * @param array $parameters
      * @param array $items From escalationPalette()
      * @return array
      */
@@ -1568,7 +1556,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @return array
      */
     public function escalationPalette(array $parameters)
@@ -1701,8 +1688,6 @@ class AnalystProfileFormTool
      * `exclusions` — the closed set of four, declared beside the code
      * that applies them.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionExclusions(array $parameters, array $sources)
@@ -1777,7 +1762,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @return array
      */
     public function exclusionItems(array $parameters)
@@ -1882,8 +1866,6 @@ class AnalystProfileFormTool
      * spec was written, which is why the spec says six sections and
      * there are seven.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionRelevance(array $parameters, array $sources)
@@ -2336,8 +2318,6 @@ class AnalystProfileFormTool
      * and a value this map has not caught up with must still be
      * selectable.
      *
-     * @param array $values
-     * @param array $labels
      * @return array
      */
     private function labelled(array $values, array $labels)
@@ -2407,8 +2387,6 @@ class AnalystProfileFormTool
      * instance has hundreds of organisations and the profile has an
      * opinion about four.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionReference(array $parameters, array $sources)
@@ -2819,7 +2797,6 @@ class AnalystProfileFormTool
      * in which this whole map is a no-op, and the state most worth
      * being told about before editing it.
      *
-     * @param array $parameters
      * @return array
      */
     private function categoryLegend(array $parameters)
@@ -2937,7 +2914,6 @@ class AnalystProfileFormTool
      * A points entry from the profile, or the signal's own default
      * where the profile names none.
      *
-     * @param array $points
      * @param string $key
      * @return int|null
      */
@@ -3075,8 +3051,6 @@ class AnalystProfileFormTool
      * is no hidden un-ticking to disclose, and a per-type summary
      * would have been restating the rows above it.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionEnrichment(array $parameters, array $sources)
@@ -3282,7 +3256,6 @@ class AnalystProfileFormTool
      *
      * @param array $section The stored `reference` section
      * @param array $factors The scale in force
-     * @param array $sources
      * @return array
      */
     private function moduleTrustBlock(array $section, array $factors,
@@ -3555,7 +3528,6 @@ class AnalystProfileFormTool
      * What is wrong with a ranked shape, where something is.
      *
      * @param string $shape
-     * @param array $catalogue
      * @param string $standing
      * @return string|null
      */
@@ -3849,7 +3821,6 @@ class AnalystProfileFormTool
      * 900 organisations to say something about four, in the block that
      * had quietly started doing it.
      *
-     * @param array $catalogue
      * @return array name => list of types
      */
     private function acceptedTypes(array $catalogue)
@@ -3868,7 +3839,6 @@ class AnalystProfileFormTool
      * The modules a reader could pick today: offered, enabled here,
      * and not reserved elsewhere.
      *
-     * @param array $catalogue
      * @return array
      */
     private function usableModules(array $catalogue)
@@ -4053,10 +4023,8 @@ class AnalystProfileFormTool
      * stored value or else its schema default; one naming none follows
      * the lean supermajority.
      *
-     * @param array $field
      * @param array $follows The `name` the fallback is written as, and
      *                       optionally the sibling `key`
-     * @param array $parameters
      * @param array $schema The map's schema, for a sibling's default
      * @param array $stored The map as the profile carries it
      * @return array
@@ -4188,7 +4156,6 @@ class AnalystProfileFormTool
      * maintains by hand duplicates their own arithmetic and drifts from
      * it silently, where a derived one cannot.
      *
-     * @param array $parameters
      * @return array `bound`, `per_signal`, `unbounded`, `signals`
      */
     public function attainable(array $parameters)
@@ -4273,7 +4240,6 @@ class AnalystProfileFormTool
      * declare a `per…` key and all six declare a `cap`, so the shipped
      * catalogue is fully bounded.
      *
-     * @param array $points
      * @return bool
      */
     private function looksPerUnit(array $points)
@@ -4291,7 +4257,6 @@ class AnalystProfileFormTool
      * above the one above it — or beyond anything the catalogue can
      * reach — is visibly wrong rather than silently saved.
      *
-     * @param array $parameters
      * @return array
      */
     public function bandStrip(array $parameters)
@@ -4374,7 +4339,6 @@ class AnalystProfileFormTool
      * refusing to save a profile written for a different instance would
      * make export and import useless.
      *
-     * @param array $parameters
      * @return array `errors` and `warnings`, both lists of strings
      */
     public function validate(array $parameters)
@@ -4548,7 +4512,6 @@ class AnalystProfileFormTool
      * complaint. What cannot be read at all is a tier that is not a
      * list of names.
      *
-     * @param array $parameters
      * @return array
      */
     private function contextErrors(array $parameters)
@@ -4611,7 +4574,6 @@ class AnalystProfileFormTool
      * hear which half is being ignored rather than discover it from a
      * card.
      *
-     * @param array $parameters
      * @return array
      */
     private function contextWarnings(array $parameters)
@@ -4668,7 +4630,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @return array
      */
     private function relevanceErrors(array $parameters)
@@ -4831,7 +4792,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @return array
      */
     private function referenceErrors(array $parameters)
@@ -4888,7 +4848,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @return array
      */
     private function enrichmentErrors(array $parameters)
@@ -4955,7 +4914,6 @@ class AnalystProfileFormTool
 
     /**
      * @param mixed $given
-     * @param array $spec
      * @param string $label
      * @return string|null
      */
@@ -5134,7 +5092,6 @@ class AnalystProfileFormTool
      * by merging a document to see what comes out: the keys are what
      * the shim reads, so they are what can be stated.
      *
-     * @param array $parameters
      * @return array Sentences, one per section still in an old shape
      */
     public function legacyShapes(array $parameters)
@@ -5169,7 +5126,6 @@ class AnalystProfileFormTool
      * Driven off the schemas rather than a list here, so a second rule
      * declaring `follows` is covered the day it is dropped in.
      *
-     * @param array $parameters
      * @return array
      */
     private function followedWords(array $parameters)
@@ -5234,8 +5190,6 @@ class AnalystProfileFormTool
     /**
      * A DOM id for the same field, so a label can point at it.
      *
-     * @param array $path
-     * @param array $extra
      * @return string
      */
     public static function fieldId(array $path, array $extra = array())
@@ -5348,7 +5302,6 @@ class AnalystProfileFormTool
      * Sorting by key first is what makes this a re-index rather than a
      * reshuffle: the keys *are* the ranking.
      *
-     * @param array $merged
      * @return array
      */
     private function reindexShapes(array $merged)
@@ -5454,8 +5407,6 @@ class AnalystProfileFormTool
      * document stores — or not at all while it equals the default, so
      * a profile that never touched it keeps following the default.
      *
-     * @param array $merged
-     * @param array $posted
      * @return array
      */
     private function transposeMarkings(array $merged, array $posted)
@@ -5501,8 +5452,6 @@ class AnalystProfileFormTool
      * removing the last row means and what the signal read before the
      * list existed.
      *
-     * @param array $merged
-     * @param array $posted
      * @return array
      */
     private function transposeAttribution(array $merged, array $posted)
@@ -5633,8 +5582,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $stored
-     * @param array $posted
      * @return array
      */
     private function mergeAssoc(array $stored, array $posted)
@@ -5682,7 +5629,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $posted
      * @return array
      */
     private function replaceMap(array $posted)
@@ -5744,7 +5690,6 @@ class AnalystProfileFormTool
     /**
      * A section's entries keyed by id, from the list the document holds.
      *
-     * @param array $parameters
      * @param string $name
      * @return array
      */
@@ -5764,7 +5709,6 @@ class AnalystProfileFormTool
     }
 
     /**
-     * @param array $parameters
      * @param string $name
      * @return array
      */
@@ -5791,8 +5735,6 @@ class AnalystProfileFormTool
      * analyst who wants `threat-actor` ahead of `malpedia` puts it
      * ahead of it here.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionContext(array $parameters, array $sources)
@@ -5988,7 +5930,6 @@ class AnalystProfileFormTool
      * editor shows what the page shows; the transpose writes nothing
      * back while the list still equals the default.
      *
-     * @param array $parameters
      * @param array $available Taxonomy namespace => label
      * @param array $facts Taxonomy namespace => id and description
      * @return array
@@ -6171,8 +6112,6 @@ class AnalystProfileFormTool
      * not change anybody's score, and preferring a typology on a card
      * must not have it scored as an attribution.
      *
-     * @param array $parameters
-     * @param array $sources
      * @return array
      */
     private function sectionGalaxies(array $parameters, array $sources)
@@ -6347,7 +6286,6 @@ class AnalystProfileFormTool
      * with a reason to pin six is not wrong, they are spending
      * something, and the editor's job is to say what.
      *
-     * @param array $plan
      * @param string $scope
      * @return string|null
      */
@@ -6369,8 +6307,6 @@ class AnalystProfileFormTool
      * Candidate keys a map does not already carry, so an "add one"
      * picker offers what is missing rather than everything.
      *
-     * @param array $candidates
-     * @param array $used
      * @return array
      */
     private function unusedKeys(array $candidates, array $used)

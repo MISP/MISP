@@ -11,7 +11,6 @@ class EventLock extends AppModel
         PREFIX = 'misp:event_lock:';
 
     /**
-     * @param array $user
      * @param int $eventId
      * @return bool True if insert was successful.
      */
@@ -94,7 +93,6 @@ class EventLock extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $eventId
      * @return array[]
      * @throws JsonException
@@ -126,7 +124,6 @@ class EventLock extends AppModel
     /**
      * @param int $eventId
      * @param string $lockId
-     * @param array $data
      * @return bool
      * @throws JsonException
      * @throws RedisException

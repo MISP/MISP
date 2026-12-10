@@ -150,7 +150,6 @@ class ValueConditionRewriterDbTest extends TestCase
     }
 
     /**
-     * @param array $conditions
      * @return int[]
      */
     private function select(array $conditions)
@@ -166,9 +165,6 @@ class ValueConditionRewriterDbTest extends TestCase
     }
 
     /**
-     * @param array $scope
-     * @param array $conditions
-     * @param array $options
      * @return void
      */
     private function assertSameRows(array $scope, array $conditions, array $options = [])

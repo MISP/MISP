@@ -146,7 +146,6 @@ class ValueHoverTool
     /**
      * The type chips, and how many did not fit.
      *
-     * @param array $context
      * @return array `shown` and `more`
      */
     private static function types(array $context)
@@ -167,7 +166,6 @@ class ValueHoverTool
      * would read as *expires today* — and the template prints a dash
      * against the `uncertain` caption.
      *
-     * @param array $verdict
      * @return array
      */
     private static function relevance(array $verdict)
@@ -226,7 +224,6 @@ class ValueHoverTool
      * case. It is said in words, because a blank cell on a card this
      * small reads as a card that failed to load.
      *
-     * @param array $occurrences
      * @param int $now
      * @return array
      */
@@ -253,7 +250,6 @@ class ValueHoverTool
     /**
      * The warninglist hit, with the claim its category actually makes.
      *
-     * @param array $context
      * @return array|null Null where nothing matched
      */
     private static function warninglist(array $context)
@@ -290,7 +286,6 @@ class ValueHoverTool
      * lean is exactly as much a part of the assessment as one that
      * argues for it, and the card draws the direction per row.
      *
-     * @param array $verdict
      * @return array Up to SIGNAL_ROWS of `text`, `contribution`,
      *               `direction`; empty where the ledger is
      */
@@ -337,7 +332,6 @@ class ValueHoverTool
      * preferring `threat-actor` sees the actor here and one that
      * declares nothing sees the most-carried cluster.
      *
-     * @param array $context
      * @param array|null $plan `ValueLabelPriority::planFor()`
      * @return array|null
      */

@@ -135,7 +135,6 @@ class SchemaTableBuilder
 
     /**
      * @param string $operation
-     * @param array $arguments
      * @return $this
      */
     private function push($operation, array $arguments)

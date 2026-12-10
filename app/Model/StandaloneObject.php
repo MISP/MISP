@@ -216,7 +216,6 @@ class StandaloneObject extends AppModel
     }
 
     /**
-     * @param array $uuids
      * @return array lowercase uuid => the record, as the API shows it
      */
     public function records(array $uuids)
@@ -329,7 +328,6 @@ class StandaloneObject extends AppModel
     }
 
     /**
-     * @param array $content
      * @param string[] $errors
      * @return bool
      */
@@ -349,7 +347,6 @@ class StandaloneObject extends AppModel
     /**
      * @param string $uuid
      * @param string|null $module
-     * @param array $content
      * @param array|null $template {uuid, version}
      * @return array
      */

@@ -30,8 +30,6 @@ class ObjectTemplateRailCards extends LazyRailCards
      * The template's attributes filled on the most objects the user can see
      * (ObjectTemplates/Rail/usage), and those objects by template version.
      *
-     * @param array $user
-     * @param array $template
      * @return array
      */
     public function usage(array $user, array $template)
@@ -187,7 +185,6 @@ class ObjectTemplateRailCards extends LazyRailCards
      * The template's attributes (ObjectTemplates/Rail/composition): how many
      * an object needs, their types, and each of them, the ones it needs first.
      *
-     * @param array $template
      * @return array
      */
     public function composition(array $template)

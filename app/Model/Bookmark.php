@@ -95,8 +95,6 @@ class Bookmark extends AppModel
     /**
      * mayModify() for a bookmark already loaded.
      *
-     * @param array $user
-     * @param array $bookmark
      * @return bool
      */
     public function canModify(array $user, array $bookmark)

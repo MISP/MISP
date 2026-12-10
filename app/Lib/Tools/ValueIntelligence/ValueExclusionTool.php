@@ -451,7 +451,6 @@ class ValueExclusionTool
      * Merged into whatever options an aggregate was going to be called
      * with, so `orgs.own` needs no caller to know it exists.
      *
-     * @param array $plan
      * @return array
      */
     public function conditionOptions(array $plan)
@@ -491,7 +490,6 @@ class ValueExclusionTool
      * @param array $rows From `Sighting::listSightings`
      * @param array $occurrences Attribute id => occurrence, from
      *                           `Value::sightedOccurrenceIdsFor`
-     * @param array $plan
      * @return array `rows`, `excluded`, `undecidable`
      */
     public function applyToSightings(array $rows, array $occurrences,
@@ -547,8 +545,6 @@ class ValueExclusionTool
      * declares every row undecidable and excludes none of them, which
      * looks exactly like the rule correctly having nothing to do.
      *
-     * @param array $row
-     * @param array $occurrences
      * @return array|null `org_id` and `at`, or null when unknowable
      */
     private function authorOf(array $row, array $occurrences)
@@ -579,7 +575,6 @@ class ValueExclusionTool
      * @param array $sources From `externalPresence`, each feed carrying
      *                       `publishers` (organisation ids)
      * @param array $reporters The value's reporting organisation ids
-     * @param array $plan
      * @return array `sources`, `excluded` and `names`
      */
     public function applyToReporters(array $sources, array $reporters,
@@ -633,7 +628,6 @@ class ValueExclusionTool
      * that is not there is worse than the imprecision.
      *
      * @param array $sources From `externalPresence`
-     * @param array $plan
      * @return array `sources` and `excluded`
      */
     public function applyToSources(array $sources, array $plan)
@@ -680,7 +674,6 @@ class ValueExclusionTool
      * *"why doesn't this count?"*, and a list of rules that did not
      * apply is noise in front of the ones that did.
      *
-     * @param array $plan
      * @param array $tallies `sightings`, `sightings_undecidable`,
      *                       `sources`, `reporter_feeds` (names), from
      *                       the application above

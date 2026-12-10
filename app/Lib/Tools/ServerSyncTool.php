@@ -42,8 +42,6 @@ class ServerSyncTool
     private $userInfo;
 
     /**
-     * @param array $server
-     * @param array $request
      * @throws InvalidArgumentException
      * @throws Exception
      */
@@ -62,7 +60,6 @@ class ServerSyncTool
 
     /**
      * Check if event exists on remote server by event UUID.
-     * @param array $event
      * @return bool
      * @throws Exception
      */
@@ -95,7 +92,6 @@ class ServerSyncTool
 
     /**
      * @param int|string $eventId Event ID or UUID
-     * @param array $params
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      */
@@ -107,7 +103,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $events
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -118,7 +113,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $event
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -154,7 +148,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $event
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -167,7 +160,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $event
      * @param int|string|null $eventId Event ID or UUID that should be updated. If not provided, UUID from $event will be used
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
@@ -184,7 +176,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $rules
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -195,7 +186,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $rules
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -216,7 +206,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $cluster
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -228,7 +217,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $candidates
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -243,7 +231,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $rules
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -259,7 +246,6 @@ class ServerSyncTool
 
     /**
      * @param string $type
-     * @param array $uuids
      * @return HttpSocketResponseExtended
      * @throws HttpSocketJsonException
      * @throws HttpSocketHttpException
@@ -280,7 +266,6 @@ class ServerSyncTool
 
     /**
      * @param string $type
-     * @param array $analystData
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -304,7 +289,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $rules
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -320,7 +304,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $uuids
      * @return HttpSocketResponseExtended
      * @throws HttpSocketJsonException
      * @throws HttpSocketHttpException
@@ -384,7 +367,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $params
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      */
@@ -397,7 +379,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $eventUuids
      * @param array $blockedOrgs Blocked organisation UUIDs
      * @return array
      * @throws HttpSocketHttpException
@@ -421,8 +402,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $event
-     * @param array $sightingUuids
      * @return array Sighting UUIDs that exists on remote side
      * @throws HttpSocketJsonException
      * @throws HttpSocketHttpException
@@ -438,7 +417,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $sightings
      * @param string $eventUuid
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -468,7 +446,6 @@ class ServerSyncTool
      * The remote's index picker search (MISP 3.0+).
      *
      * @param string $controller galaxy_clusters, sharing_groups, tags or organisations
-     * @param array $query
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
      */
@@ -837,7 +814,6 @@ class ServerSyncTool
     }
 
     /**
-     * @param array $params
      * @return string
      */
     private function createParams(array $params)
@@ -859,7 +835,6 @@ class ServerSyncTool
      * @param float $start Microtime when request was send
      * @param string $method HTTP method
      * @param string $url
-     * @param HttpSocketResponse $response
      */
     private function requestLog($start, $method, $url, HttpSocketResponse $response)
     {

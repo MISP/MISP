@@ -12,7 +12,6 @@ class Migration_20261009_083345_drop_shadow_attribute_correlations extends Abstr
     public $requiresLogout = false;
 
     /**
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

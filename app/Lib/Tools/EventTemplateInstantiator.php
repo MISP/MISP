@@ -248,7 +248,6 @@ class EventTemplateInstantiator
      * zeroes `sharing_group_id` for them before the row is written.
      *
      * @param array $event the built Event array (not yet saved)
-     * @param array $user
      * @throws EventTemplateInstantiationException
      */
     private function assertCanUseSharingGroup(array $event, array $user)
@@ -1364,7 +1363,6 @@ class EventTemplateInstantiator
      *
      * @param string $value
      * @param array $galaxyTypes the field's restrict_galaxy_types (may be empty)
-     * @param array $user
      * @return string
      */
     private function resolveGalaxyTagName($value, array $galaxyTypes, array $user)
@@ -1411,7 +1409,6 @@ class EventTemplateInstantiator
      * @param string $field
      * @param string $value
      * @param array $galaxyTypes GalaxyCluster.type restriction, empty for none
-     * @param array $user
      * @return string|null null when no cluster matches
      */
     protected function findGalaxyClusterTagName($field, $value, array $galaxyTypes, array $user)

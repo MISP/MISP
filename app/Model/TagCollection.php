@@ -104,7 +104,6 @@ class TagCollection extends AppModel
      * The collections the tag picker modal offers, each with the tags it
      * would attach.
      *
-     * @param array $user
      * @return array [{id, name, tags: [{id, name, colour, local_only}]}]
      */
     public function pickerList(array $user)
@@ -142,8 +141,6 @@ class TagCollection extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $tagCollections
      * @return array|
      */
     public function cullBlockedTags(array $user, array $tagCollections)
@@ -248,7 +245,6 @@ class TagCollection extends AppModel
      *
      * @param array $collections TagCollection rows, each with its
      *  TagCollectionTag (each with its Tag)
-     * @param array $user
      * @param array|null $profile the reader's analyst profile
      * @param array $plan ValueLabelPriority::planFor($profile)
      * @return array collection id => rows, markings, tags, clusters,

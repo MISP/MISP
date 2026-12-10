@@ -308,7 +308,6 @@ class ValueEnrichmentTool
      * cannot draw is say so — in the editor at declaration time, and
      * by leaving the slot unfilled at read time.
      *
-     * @param array $section
      * @return array Shape ids, in the profile's order
      */
     private static function shapesOf(array $section)
@@ -448,7 +447,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * @param array $section
      * @return int
      */
     private static function maxAgeHours(array $section)
@@ -736,7 +734,6 @@ class ValueEnrichmentTool
      * stated at all because a declaration for a type the value does
      * not have is a condition, not a quiet omission.
      *
-     * @param array $plan
      * @param array $types The value's type names
      * @return array
      */
@@ -786,9 +783,7 @@ class ValueEnrichmentTool
      * reasons at random is not.
      *
      * @param string $name
-     * @param array $decTypes
      * @param array|null $facts
-     * @param array $offered
      * @return array
      */
     private static function explain($name, array $decTypes, $facts,
@@ -876,7 +871,6 @@ class ValueEnrichmentTool
 
     /**
      * @param string $name
-     * @param array $decTypes
      * @param string|null $near
      * @return array
      */
@@ -911,7 +905,6 @@ class ValueEnrichmentTool
      * reader can fix a typo in one edit once they can see it.
      *
      * @param string $name
-     * @param array $offered
      * @return string|null
      */
     private static function nearMiss($name, array $offered)
@@ -936,7 +929,6 @@ class ValueEnrichmentTool
      * about the data rather than about the analyst.
      *
      * @param array $row A catalogue row
-     * @param array $decTypes
      * @return string|null
      */
     private static function runType(array $row, array $decTypes)
@@ -973,7 +965,6 @@ class ValueEnrichmentTool
     /**
      * `typesFor` rows or plain strings, in the order given.
      *
-     * @param array $types
      * @return array
      */
     private static function typeNames(array $types)
@@ -1043,7 +1034,6 @@ class ValueEnrichmentTool
     /**
      * Whether a stored row is a claim that has not aged out.
      *
-     * @param array $row
      * @param int $timeout Seconds a module is allowed to take
      * @return bool
      */
@@ -1249,7 +1239,6 @@ class ValueEnrichmentTool
      * `results`. The commonest one where a module mixes them, and the
      * attribute type where a module returned no objects at all.
      *
-     * @param array $run
      * @return string|null
      */
     private static function chipNoun(array $run)
@@ -1275,7 +1264,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * @param array $rows
      * @param string $key `types` is the list a simplified module sends
      * @return array name => count
      */
@@ -1307,7 +1295,6 @@ class ValueEnrichmentTool
      * carries a list of types of which the first is the name. The
      * shape rule cannot tell them apart and does not need to.
      *
-     * @param array $run
      * @return array
      */
     private static function chipCandidates(array $run)
@@ -1349,8 +1336,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * @param array $out
-     * @param array $seen
      * @param string $label
      * @param string $value
      * @return void
@@ -1375,7 +1360,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * @param array $run
      * @param string $key
      * @return array
      */
@@ -1428,7 +1412,6 @@ class ValueEnrichmentTool
     }
 
     /**
-     * @param array $facts
      * @param string $key
      * @return array
      */

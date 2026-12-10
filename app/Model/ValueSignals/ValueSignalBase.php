@@ -361,7 +361,6 @@ abstract class ValueSignalBase
      * key is no worse than a missing signal, which is reported rather
      * than refused.
      *
-     * @param array $points
      * @return array Error strings, empty when the map is usable
      */
     public function validatePoints(array $points)
@@ -395,8 +394,6 @@ abstract class ValueSignalBase
     }
 
     /**
-     * @param array $map
-     * @param array $schema
      * @param string $label Which map the message should name
      * @return array
      */
@@ -486,8 +483,6 @@ abstract class ValueSignalBase
      * silent and lets the exclusion's own `not_counted` entry do the
      * explaining.
      *
-     * @param array $config
-     * @param array $context
      * @param string|null $excludedKey Which `excluded` tally guards it
      * @return bool
      */
@@ -521,7 +516,6 @@ abstract class ValueSignalBase
      * @param string $signal The claim, in prose
      * @param string $evidence The line under it
      * @param string|null $asOf Defaults to the context's own date
-     * @param array $context
      * @return array
      */
     protected function row($contribution, $signal, $evidence,
@@ -552,7 +546,6 @@ abstract class ValueSignalBase
      * than as today.
      *
      * @param int|null $stamp
-     * @param array $context
      * @return string
      */
     protected function stampAsOf($stamp, array $context)

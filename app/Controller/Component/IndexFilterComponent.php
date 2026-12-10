@@ -183,7 +183,6 @@ class IndexFilterComponent extends Component
      *
      * @param string $term
      * @param string $model model alias the columns belong to
-     * @param array $spec
      * @return array condition array, empty when the term is too short to run
      */
     public function quickFilterConditions($term, $model, array $spec)
@@ -242,7 +241,6 @@ class IndexFilterComponent extends Component
      *
      * @param string $model
      * @param string $association
-     * @param array $conditions
      * @return array
      */
     private function __resolveIds($model, $association, array $conditions)

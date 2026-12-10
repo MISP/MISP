@@ -66,7 +66,6 @@ class BackgroundJob implements JsonSerializable
 
     /**
      * Run the job command
-     * @param callable|null $runningCallback
      */
     public function run(?callable $runningCallback = null): void
     {
@@ -105,8 +104,6 @@ class BackgroundJob implements JsonSerializable
 
     /**
      * @param resource $process
-     * @param array $pipes
-     * @param callable|null $runningCallback
      * @return void
      */
     private function pool($process, array $pipes, ?callable $runningCallback = null)

@@ -7,7 +7,6 @@ class SecurityAudit
     const STRONG_PASSWORD_LENGTH = 17;
 
     /**
-     * @param Server $server
      * @param bool $systemOnly Run only system checks
      * @return array
      */

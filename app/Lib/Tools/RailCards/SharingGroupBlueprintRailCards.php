@@ -29,7 +29,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
      * add to and remove from its sharing group, worked out the way a run
      * does but without saving anything.
      *
-     * @param array $blueprint
      * @return array
      */
     public function pending(array $blueprint)
@@ -109,8 +108,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
      * live with its members, events, last run and how it stands against the
      * rules.
      *
-     * @param array $user
-     * @param array $blueprint
      * @return array
      */
     public function result(array $user, array $blueprint)
@@ -178,7 +175,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
      * How many organisations, how many of them local, and the first few to
      * draw as tiles.
      *
-     * @param array $orgIds
      * @return array ['count', 'local', 'tiles' => [Organisation rows]]
      */
     private static function tiles(array $orgIds)
@@ -208,7 +204,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
     /**
      * The events shared with the group that the reader sees, and the latest.
      *
-     * @param array $user
      * @param int $sgId
      * @return array ['count', 'last' => ['id', 'info', 'ts', 'ago']|null]
      */
@@ -266,7 +261,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
      * The blueprint's owner organisation as a plain user, the way a run
      * evaluates its rules.
      *
-     * @param array $b
      * @return array
      */
     private static function ownerUser(array $b)
@@ -282,7 +276,6 @@ class SharingGroupBlueprintRailCards extends LazyRailCards
      * The evaluator stands -1 in for a filter that matched nothing, and a run
      * saves it as a member: it is no organisation.
      *
-     * @param array $ids
      * @return array
      */
     private static function realOrgIds(array $ids)

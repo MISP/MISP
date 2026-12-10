@@ -25,7 +25,6 @@ class ValueFieldTranslator
     private $keys;
 
     /**
-     * @param DboSource $db
      * @param string $alias
      * @param string $table The dictionary table, unprefixed.
      */
@@ -137,7 +136,6 @@ class ValueFieldTranslator
     /**
      * The order flattened as DboSource::order() reads it.
      *
-     * @param array $order
      * @return array [[key or null, direction, the fragment it came from]]
      */
     private function orderItems(array $order)

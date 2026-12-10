@@ -319,7 +319,6 @@ class ValueTrustTool
      * One module's grade, or null where the profile has not given it
      * one.
      *
-     * @param array $plan
      * @param string $module
      * @return string|null
      */
@@ -390,7 +389,6 @@ class ValueTrustTool
      * map produces a different number* is a property of data rather than
      * of a release.
      *
-     * @param array $section
      * @return array
      */
     private static function scaleFrom(array $section)
@@ -509,7 +507,6 @@ class ValueTrustTool
      * The trust block off a context, in the shape the readers below
      * expect however little of it a caller built.
      *
-     * @param array $context
      * @return array
      */
     public static function blockFrom(array $context)
@@ -539,7 +536,6 @@ class ValueTrustTool
      * `attribution.galaxy` is not an organisation's claim in the same
      * way, and `lifecycle.*` has nothing to attribute.
      *
-     * @param array $context
      * @param array $config The signal's entry from `profile.signals`
      * @return bool
      */
@@ -556,7 +552,6 @@ class ValueTrustTool
      * An organisation the map does not name — and an organisation this
      * viewer cannot name, which arrives as id `0` — is `unrated`.
      *
-     * @param array $context
      * @param int|null $orgId
      * @return float
      */
@@ -573,7 +568,6 @@ class ValueTrustTool
     /**
      * One organisation's grade, or null when the map does not name it.
      *
-     * @param array $context
      * @param int|null $orgId
      * @return string|null
      */
@@ -597,7 +591,6 @@ class ValueTrustTool
      * Returned as a float on purpose: the caller multiplies it by its
      * points and hands the product to `row()`, which rounds once.
      *
-     * @param array $context
      * @param array $counts orgId => count
      * @return float
      */
@@ -618,8 +611,6 @@ class ValueTrustTool
      * `weigh($context, array_fill_keys($ids, 1))` at the call site says
      * less than this does.
      *
-     * @param array $context
-     * @param array $orgIds
      * @return float
      */
     public static function weighOrgs(array $context, array $orgIds)
@@ -639,7 +630,6 @@ class ValueTrustTool
      * reading *"4 independent organisations reported it — +24"* where
      * the unweighted number would be `+28` is unexplainable without it.
      *
-     * @param array $context
      * @param array $orgs `id` and `name` pairs, in the row's own order
      * @return array
      */
@@ -677,7 +667,6 @@ class ValueTrustTool
      * evidence counted for nothing has to be visible as such, or the row
      * is short by an amount with no explanation anywhere on the page.
      *
-     * @param array $context
      * @param array $orgIds Every organisation the row considered
      * @return string|null
      */
@@ -717,9 +706,7 @@ class ValueTrustTool
     /**
      * An evidence line with the clause appended, where there is one.
      *
-     * @param array $context
      * @param string $evidence
-     * @param array $orgIds
      * @return string
      */
     public static function appendClause(array $context, $evidence,

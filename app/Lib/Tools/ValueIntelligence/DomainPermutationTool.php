@@ -356,7 +356,6 @@ class DomainPermutationTool
     }
 
     /**
-     * @param array $labels
      * @param string $tld
      * @return array
      */

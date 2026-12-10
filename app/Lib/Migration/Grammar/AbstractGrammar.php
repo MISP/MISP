@@ -97,7 +97,6 @@ abstract class AbstractGrammar
      * The MySQL test mirrors AppModel::isMysql(), so MysqlExtended and the
      * observer variants all resolve to MysqlGrammar.
      *
-     * @param DboSource $db
      * @return AbstractGrammar
      */
     public static function forDataSource(DboSource $db)
@@ -274,7 +273,6 @@ abstract class AbstractGrammar
      * @param string $table
      * @param string $column
      * @param string $type
-     * @param array $options
      * @return array Statements.
      */
     public function addColumn($table, $column, $type, array $options = array())
@@ -373,7 +371,6 @@ abstract class AbstractGrammar
      * A changeOptions() declaration as this engine reads it: the row format in
      * upper case, a collation token resolved.
      *
-     * @param array $options
      * @return array
      * @throws InvalidArgumentException On no option, an unknown one, or an
      *   unknown row format.
@@ -412,7 +409,6 @@ abstract class AbstractGrammar
      * An alterDatabase() declaration as this engine reads it: a collation
      * token resolved.
      *
-     * @param array $options
      * @return array
      * @throws InvalidArgumentException On no option or an unknown one.
      */
@@ -437,7 +433,6 @@ abstract class AbstractGrammar
      *
      * @param string $table
      * @param string|array $columns
-     * @param array $options
      * @return string
      */
     abstract public function indexName($table, $columns, array $options = array());
@@ -524,7 +519,6 @@ abstract class AbstractGrammar
 
     /**
      * @param string $operation
-     * @param array $arguments
      * @return array Statements.
      */
     private function alterOne($operation, array $arguments)
@@ -540,7 +534,6 @@ abstract class AbstractGrammar
      * statement of its own, and end with the statements that follow it.
      *
      * @param string $table
-     * @param array $parts
      * @return array Statements.
      */
     private function renderParts($table, array $parts)
@@ -569,7 +562,6 @@ abstract class AbstractGrammar
      * keeps a long ALTER readable in a dry run.
      *
      * @param string $table
-     * @param array $clauses
      * @return array Statements: none, or one.
      */
     private function alterStatement($table, array $clauses)
@@ -668,7 +660,6 @@ abstract class AbstractGrammar
      * AUTO_INCREMENT column that is not made a key in the same statement, so
      * the constraint rides on the column. Both engines accept it there.
      *
-     * @param array $spec
      * @return string
      */
     protected function primaryKeyClause(array $spec)
@@ -681,7 +672,6 @@ abstract class AbstractGrammar
      * Render just the type - "varchar(40)", "int(11)" - with no name and no
      * modifiers. PostgreSQL's ALTER COLUMN ... TYPE needs it in isolation.
      *
-     * @param array $spec
      * @return string
      */
     protected function renderType(array $spec)
@@ -726,7 +716,6 @@ abstract class AbstractGrammar
      *
      * A collation token, resolved by resolveCollation().
      *
-     * @param array $spec
      * @return array
      */
     protected function normaliseColumn(array $spec)
@@ -742,7 +731,6 @@ abstract class AbstractGrammar
      * A collation token (Collation::CI, ...) in a column spec or a table's
      * options, made into what this engine renders. Anything else passes through.
      *
-     * @param array $options
      * @return array
      * @throws InvalidArgumentException On an unknown token, or a charset the token contradicts.
      */
@@ -819,7 +807,6 @@ abstract class AbstractGrammar
      * @param string $table
      * @param string $column
      * @param string $type
-     * @param array $options
      * @return void
      * @throws InvalidArgumentException
      */
@@ -855,7 +842,6 @@ abstract class AbstractGrammar
     }
 
     /**
-     * @param array $spec
      * @return void
      * @throws InvalidArgumentException
      */
@@ -907,7 +893,6 @@ abstract class AbstractGrammar
     }
 
     /**
-     * @param array $spec
      * @return array
      */
     protected function stripOwnOptions(array $spec)
@@ -923,7 +908,6 @@ abstract class AbstractGrammar
      * primary key - declared either as the `primary_key` type or as an ordinary
      * type with `key => primary`.
      *
-     * @param array $columns
      * @return array array($specs, $primaryKey)
      */
     protected function partitionColumns(array $columns)

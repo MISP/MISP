@@ -84,7 +84,6 @@ class PageCaptureRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function captureOf(array $object)

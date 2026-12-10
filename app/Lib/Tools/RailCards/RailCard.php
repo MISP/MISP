@@ -361,7 +361,6 @@ class RailCard
     /**
      * Count the rows of a find, reading at most $cap of them.
      *
-     * @param Model $model
      * @param array $query find options; fields and limit are replaced
      * @param int $cap
      * @return array [int $count, bool $capped]

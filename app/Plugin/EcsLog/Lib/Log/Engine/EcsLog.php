@@ -104,7 +104,6 @@ class EcsLog implements CakeLogInterface
     /**
      * Include more meta information about email than would provide default `writeApplicationLog` log
      * @param string $logTitle
-     * @param array $emailResult
      * @param string|null $replyTo
      * @return void
      */
@@ -183,7 +182,6 @@ class EcsLog implements CakeLogInterface
     }
 
     /**
-     * @param Throwable $exception
      * @return void
      */
     public static function handleException(Throwable $exception)
@@ -368,7 +366,6 @@ class EcsLog implements CakeLogInterface
     }
 
     /**
-     * @param array $message
      * @return bool True when message was successfully send to socket, false if message was saved to buffer
      */
     private static function writeMessage(array $message)

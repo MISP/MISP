@@ -15,7 +15,6 @@ class CompressedRequestHandlerComponent extends Component
     /**
      * To be called for authenticated users only, after their memory_limit is applied.
      *
-     * @param Controller $controller
      * @throws Exception
      */
     public function decodeRequest(Controller $controller)
@@ -60,7 +59,6 @@ class CompressedRequestHandlerComponent extends Component
     /**
      * To be called for requests that are not authenticated.
      *
-     * @param Controller $controller
      * @throws BadRequestException
      */
     public function rejectEncodedRequest(Controller $controller)

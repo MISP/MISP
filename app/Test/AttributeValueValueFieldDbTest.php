@@ -391,9 +391,7 @@ class AttributeValueValueFieldDbTest extends TestCase
     }
 
     /**
-     * @param Model $model
      * @param array $named The request's named parameters.
-     * @param array $scope
      * @return array
      */
     private function paginate(Model $model, array $named, array $scope)

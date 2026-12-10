@@ -56,7 +56,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
      * @param string $value
      * @param array $a
      * @param array $b
@@ -84,8 +83,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
-     * @param array $correlations
      * @return bool
      */
     public function saveCorrelations(Model $Model, array $correlations)
@@ -140,7 +137,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
      * @param string|null $filter
      * @return false|mixed
      */
@@ -159,7 +155,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param array $user
      * @param int $eventId
      * @param bool $primary
      * @return array
@@ -191,8 +186,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
-     * @param array $user
      * @param int|array $id Event ID
      * @return array
      */
@@ -335,11 +328,8 @@ class NoAclCorrelationBehavior extends ModelBehavior
      * NoAcl variant — no per-correlation ACL checks, only
      * event-level visibility is enforced.
      *
-     * @param Model $Model
-     * @param array $user
      * @param int $eventId
      * @param array $sgids Not used
-     * @param array $attributeIds
      * @return array Keyed by source attribute ID
      */
     public function runGetAttributeCorrelations(
@@ -448,7 +438,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
     /**
      * @param Correlation $Model
      * @param array $user Not used
-     * @param int $eventId
      * @param array $sgids Not used
      * @param bool $excludeNonCorrelating Restrict the result to the events that
      *      runGetAttributesRelatedToEvent() can actually show a correlation for
@@ -475,9 +464,7 @@ class NoAclCorrelationBehavior extends ModelBehavior
      *
      * @param Correlation $Model
      * @param array $user Not used
-     * @param int $eventId
      * @param array $sgids Not used
-     * @param int $limit
      * @return array [int $count, bool $more]
      */
     public function fetchRelatedEventCount(Model $Model, array $user, int $eventId, array $sgids, int $limit)
@@ -491,8 +478,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
      * excluded nor over-correlating, read from at most $limit correlations each
      * way, one row per related event.
      *
-     * @param int $eventId
-     * @param int $limit
      * @return array [int[] $eventIds, int $read] the most correlations read one way
      */
     private function __correlatingEventIds(int $eventId, int $limit)
@@ -542,8 +527,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
 
     /**
      * @param Correlation $Model
-     * @param int $eventId
-     * @param bool $primary
      * @return array
      */
     private function __filterRelatedEvents(Model $Model, int $eventId, bool $primary)
@@ -590,7 +573,6 @@ class NoAclCorrelationBehavior extends ModelBehavior
 
     /**
      * @param Correlation $Model
-     * @param string $value
      * @return void
      */
     public function purgeByValue(Model $Model, string $value)

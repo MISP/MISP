@@ -1249,7 +1249,6 @@ class AppModel extends Model
     }
     
     /**
-     * @param array $server
      * @param string $model
      * @return array[]
      * @throws JsonException
@@ -1509,8 +1508,6 @@ class AppModel extends Model
 
     /**
      * Find method that allows to fetch just one column from database.
-     * @param $state
-     * @param $query
      * @param array $results
      * @return array
      * @throws InvalidArgumentException
@@ -1551,8 +1548,6 @@ class AppModel extends Model
 
     /**
      * @param string $field
-     * @param AppModel $model
-     * @param array $conditions
      */
     public function addCountField($field, AppModel $model, array $conditions)
     {
@@ -1573,7 +1568,6 @@ class AppModel extends Model
      * Log exception with backtrace and with nested exceptions.
      *
      * @param string $message
-     * @param Exception $exception
      * @param int $type
      * @return bool
      */
@@ -1921,7 +1915,6 @@ class AppModel extends Model
      * The row a restSearch page starts at: page wins over the offset filter, as in
      * RestSearchComponent::offset, which only checks requests that come through the controller.
      *
-     * @param array $filters
      * @param int $limit
      * @return int
      */

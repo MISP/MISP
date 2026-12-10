@@ -61,9 +61,6 @@ class OrgBlocklist extends AppModel
         return $results;
     }
 
-    /**
-     * @param array $eventArray
-     */
     public function removeBlockedEvents(array &$eventArray)
     {
         $blocklistHits = $this->find('column', array(

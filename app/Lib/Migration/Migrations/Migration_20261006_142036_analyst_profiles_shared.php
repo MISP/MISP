@@ -22,7 +22,6 @@ class Migration_20261006_142036_analyst_profiles_shared extends AbstractMigratio
      * fork and select. Only a site admin sets it, and only on a profile they
      * own personally.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

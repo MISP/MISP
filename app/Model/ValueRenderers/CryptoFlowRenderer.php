@@ -214,7 +214,6 @@ class CryptoFlowRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return string|null
      */
     private function walletAddressOf(array $object)
@@ -232,7 +231,6 @@ class CryptoFlowRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function walletOf(array $object)
@@ -299,7 +297,6 @@ class CryptoFlowRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @param string|null $subject The wallet's own address, where one
      *                             is known, so it is not offered as a
      *                             counterparty to itself
@@ -348,7 +345,6 @@ class CryptoFlowRenderer extends ValueRendererBase
      * change returned to an address that was also an input — and
      * listing it twice would read as two parties.
      *
-     * @param array $object
      * @param string|null $subject
      * @return array
      */

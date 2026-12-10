@@ -107,7 +107,6 @@ return 1";
     }
 
     /**
-     * @param array $keys
      * @return void
      * @throws RedisException
      */
@@ -271,7 +270,6 @@ return 1";
     }
 
     /**
-     * @param array $items
      * @param callable $queue function(Redis $pipe, mixed $item)
      * @return array Replies, in the order of $items
      * @throws RedisException

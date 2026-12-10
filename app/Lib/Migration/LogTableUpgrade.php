@@ -124,9 +124,6 @@ class LogTableUpgrade
     /** @var DboSource */
     private $db;
 
-    /**
-     * @param SchemaInspector $inspector
-     */
     public function __construct(SchemaInspector $inspector)
     {
         $this->inspector = $inspector;

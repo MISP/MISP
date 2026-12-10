@@ -15,7 +15,6 @@ App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
 class RemoteEventOverviewTool
 {
     /**
-     * @param array $user
      * @param array $event MISP-format event: Event carrying Tag, Attribute and Object
      * @return array context and inObjects (as viewEventContext sets them),
      *               inventory, markings, profileName, profileId

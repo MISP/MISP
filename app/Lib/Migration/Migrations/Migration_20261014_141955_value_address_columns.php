@@ -18,7 +18,6 @@ class Migration_20261014_141955_value_address_columns extends AbstractMigration
      * uuid for everything except an attribute value, which is addressed by
      * the SHA-256 of its text.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
@@ -45,7 +44,6 @@ class Migration_20261014_141955_value_address_columns extends AbstractMigration
     }
 
     /**
-     * @param SchemaTableBuilder $table
      * @param string $uuidColumn
      * @param string $sha256Column
      * @return void

@@ -31,7 +31,6 @@ class Migration_20261016_204637_queue_full_recorrelation extends AbstractMigrati
      * No DDL. The decision is noted, so that it reaches the update log and the
      * dry run.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

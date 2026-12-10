@@ -545,8 +545,6 @@ class MispObject extends AppModel
     }
 
     /**
-     * @param array $object
-     * @param array $template
      * @return array
      */
     public function fillObjectDataFromTemplate(array $object, array $template)
@@ -674,10 +672,8 @@ class MispObject extends AppModel
     }
 
     /**
-     * @param array $object
      * @param int $eventId
      * @param array $template
-     * @param array $user
      * @param string $errorBehaviour
      * @param bool $breakOnDuplicate
      * @return array|array[]|bool|int|mixed|string
@@ -822,7 +818,6 @@ class MispObject extends AppModel
     /**
      * The conditions of the cross-event objects index.
      *
-     * @param array $user
      * @param array $filters as ObjectsController::__indexFilters() builds them
      * @return array [conditions or null when nothing can match, value cap hit]
      */
@@ -936,7 +931,6 @@ class MispObject extends AppModel
      * Paging is open-ended: one row past the page says whether there is a
      * next one, and nothing is counted.
      *
-     * @param array $user
      * @param array $filters as indexConditions()
      * @param int $page
      * @param string $sort one of INDEX_SORTS
@@ -1029,8 +1023,6 @@ class MispObject extends AppModel
      * Each object's visible attribute count and the attribute it leads
      * with: the highest ui-priority, as the event's Objects tab orders them.
      *
-     * @param array $user
-     * @param array $rows
      * @param int[] $ids
      * @return array object id => ['count' => int, 'headline' => array|null]
      */
@@ -1077,7 +1069,6 @@ class MispObject extends AppModel
      * How many live references leave each object, and how many reach it
      * from objects this user may see.
      *
-     * @param array $user
      * @param int[] $ids
      * @return array [object id => outgoing, object id => incoming]
      */
@@ -1361,8 +1352,6 @@ class MispObject extends AppModel
      * with its readable attributes, their tags and warninglist hits.
      * Local tags are only the owning organisation's to see.
      *
-     * @param array $user
-     * @param array $conditions
      * @return array keyed by object uuid
      */
     public function fetchGraphObjects(array $user, array $conditions)
@@ -1382,8 +1371,6 @@ class MispObject extends AppModel
      * Attributes of one event, each with its AttributeTag, as
      * fetchGraphObjects() shapes them.
      *
-     * @param array $user
-     * @param array $attributes
      * @param int|string|null $eventOrgId the owner of the event they are in
      * @return array
      */
@@ -1594,8 +1581,6 @@ class MispObject extends AppModel
 
     /**
      * Prepare the template form view's data, setting defaults, sorting elements
-     * @param array $template
-     * @param array $request
      * @return array
      */
     public function prepareTemplate(array $template, array $request = array())
@@ -1669,7 +1654,6 @@ class MispObject extends AppModel
 
     /**
      * Clean the attribute list up from artifacts introduced by the object form
-     * @param array $attributes
      * @return array
      * @throws InternalErrorException
      * @throws Exception
@@ -1719,10 +1703,7 @@ class MispObject extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $eventId
-     * @param array $attributes
-     * @param array $template
      * @param int $threshold
      * @return array
      */
@@ -1823,10 +1804,7 @@ class MispObject extends AppModel
     }
 
     /**
-     * @param array $object
-     * @param array $objectToSave
      * @param bool $onlyAddNewAttribute
-     * @param array $user
      * @return array|int
      * @throws JsonException
      */
@@ -2373,9 +2351,7 @@ class MispObject extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $eventId
-     * @param array $selectedAttributeIds
      * @return array|array[]
      * @throws Exception
      */

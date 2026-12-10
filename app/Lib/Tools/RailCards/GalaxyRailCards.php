@@ -24,7 +24,6 @@ class GalaxyRailCards extends LazyRailCards
     }
 
     /**
-     * @param array $user
      * @param int $galaxyId
      * @return array conditions on GalaxyCluster for the galaxy's visible clusters
      */
@@ -40,8 +39,6 @@ class GalaxyRailCards extends LazyRailCards
      * fields they carry and the galaxies they point to
      * (Galaxies/Rail/composition).
      *
-     * @param array $user
-     * @param array $galaxy
      * @return array
      */
     public function composition(array $user, array $galaxy)
@@ -136,7 +133,6 @@ class GalaxyRailCards extends LazyRailCards
      * The galaxies the clusters' relations point to, with the kinds of
      * relation, counted in relations.
      *
-     * @param array $user
      * @param int $galaxyId
      * @return array [['galaxy' => [id, name, icon], 'count', 'kinds' =>
      *     [kind => count]]], most linked first
@@ -250,8 +246,6 @@ class GalaxyRailCards extends LazyRailCards
      * The galaxy's clusters carried by the most events the user can see, with
      * how many of its clusters are in use at all (Galaxies/Rail/usage).
      *
-     * @param array $user
-     * @param array $galaxy
      * @return array
      */
     public function usage(array $user, array $galaxy)

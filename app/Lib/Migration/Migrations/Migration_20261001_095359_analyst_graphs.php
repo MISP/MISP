@@ -20,7 +20,6 @@ class Migration_20261001_095359_analyst_graphs extends AbstractMigration
      * `node_count` are derived from it on save so listings and sync can size
      * a graph without loading it.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

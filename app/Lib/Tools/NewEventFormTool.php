@@ -7,7 +7,6 @@
 class NewEventFormTool
 {
     /**
-     * @param array $user
      * @param mixed $event `info`, `date` (Y-m-d), `distribution`,
      *   `sharing_group_id`, `threat_level_id`, `analysis`
      * @param Event $eventModel

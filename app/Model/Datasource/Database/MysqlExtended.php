@@ -102,7 +102,6 @@ class MysqlExtended extends Mysql
     /**
      * Cake's field list; without one, cached by the columns (CurrentColumnListTrait).
      *
-     * @param Model $Model
      * @param string|null $alias
      * @param array|string $fields
      * @param bool $quote
@@ -400,7 +399,6 @@ class MysqlExtended extends Mysql
     }
 
     /**
-     * @param $result
      * @return void
      */
     public function fetchVirtualField(&$result)

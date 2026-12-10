@@ -102,7 +102,6 @@ abstract class AbstractMigration
      * Declare the schema changes. Default no-op: a data-only migration
      * implements afterUp() alone.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
@@ -110,7 +109,6 @@ abstract class AbstractMigration
     }
 
     /**
-     * @param SchemaInspector $inspector
      * @return void
      */
     public function setSchemaInspector(SchemaInspector $inspector)

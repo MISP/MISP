@@ -209,7 +209,6 @@ class CollectionsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param string|int $id Its id or uuid
      * @return array The collection, unwrapped, with its Orgc
      * @throws NotFoundException
@@ -229,7 +228,6 @@ class CollectionsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param int $id
      * @return array|null The collection as the workspace chip reads it
      */
@@ -243,7 +241,6 @@ class CollectionsController extends AppController
      * collection, what waits for a publish on the shared ones, and what
      * each holds by kind.
      *
-     * @param array $user
      * @param array $collections A page of the index
      * @return array The same, with graph_count, changes, _canPublish and,
      *               up to INDEX_MIX_CAP members, element_mix
@@ -973,8 +970,6 @@ class CollectionsController extends AppController
      * and who added each where the user may see it (rearrangeCollection
      * drops user_id otherwise), set as elementAdders.
      *
-     * @param array $user
-     * @param array $elements
      * @return array
      */
     private function __elementsCard(array $user, array $elements)

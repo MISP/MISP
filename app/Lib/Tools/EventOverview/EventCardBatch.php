@@ -18,7 +18,6 @@ class EventCardBatch
     /**
      * @param array $events rows with Event, Orgc, EventTag (each with its Tag),
      *  GalaxyCluster and SharingGroup
-     * @param array $user
      * @param array|null $profile the reader's analyst profile
      * @param array $plan ValueLabelPriority::planFor($profile)
      * @return array keyed as $events: rows, markings, grade, state, distribution
@@ -44,7 +43,6 @@ class EventCardBatch
      * event does: the events index, and the tag collections index.
      *
      * @param array $items rows with EventTag (each with its Tag) and GalaxyCluster
-     * @param array $user
      * @param array|null $profile the reader's analyst profile
      * @param array $plan ValueLabelPriority::planFor($profile)
      * @param array $options `permitted`: pivotLabels()' answer, when the

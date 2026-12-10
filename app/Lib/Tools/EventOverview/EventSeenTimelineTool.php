@@ -72,7 +72,6 @@ class EventSeenTimelineTool
     }
 
     /**
-     * @param array $user
      * @param array $events Event rows (id, org_id, timestamp), the viewed one first
      * @param array $options basis, from, to (`Y-m-d`, inclusive), q, kind or
      *        kinds, types, objects, categories, events
@@ -134,7 +133,6 @@ class EventSeenTimelineTool
      * The dated attributes of one object, for an object whose children were
      * not inlined.
      *
-     * @param array $user
      * @param array $events Event rows the object may belong to
      * @param int $objectId
      * @param array $options basis

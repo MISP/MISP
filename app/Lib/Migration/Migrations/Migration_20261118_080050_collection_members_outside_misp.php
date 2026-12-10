@@ -17,7 +17,6 @@ class Migration_20261118_080050_collection_members_outside_misp extends Abstract
      * answer where it came from. A standalone object is its own record,
      * never edited: the same answer is one record everywhere.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

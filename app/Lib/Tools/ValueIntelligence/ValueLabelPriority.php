@@ -214,7 +214,6 @@ class ValueLabelPriority
      * instance every surface must render exactly the order it was
      * given — not the same order arrived at by a comparator.
      *
-     * @param array $plan
      * @param string|null $scope Null asks about either dimension
      * @return bool
      */
@@ -407,7 +406,6 @@ class ValueLabelPriority
     /**
      * One ranking pass, for both per-item entry points.
      *
-     * @param array $labels
      * @param array $places Dimension => `places()`
      * @param string|null $scope The one dimension every item is in, or
      *     null to read each item's own `scope`
@@ -513,7 +511,6 @@ class ValueLabelPriority
     /**
      * The dimension an item says it belongs to.
      *
-     * @param array $label
      * @return string|null Null for an item naming neither dimension,
      *     which is unlisted by definition
      */
@@ -840,7 +837,6 @@ class ValueLabelPriority
     /**
      * Key => rank, position and tier, for one dimension.
      *
-     * @param array $plan
      * @param string $scope
      * @return array
      */
@@ -868,7 +864,6 @@ class ValueLabelPriority
     }
 
     /**
-     * @param array $group
      * @return string|null Null for a group carrying no key, which is
      *     unlisted by definition
      */

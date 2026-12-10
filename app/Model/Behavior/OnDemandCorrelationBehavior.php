@@ -82,7 +82,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
      * @param string $value
      * @param array $a
      * @param array $b
@@ -126,7 +125,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
      * of this engine funnels through here, so the filter is applied at
      * the single chokepoint rather than at each caller.
      *
-     * @param array $user
      * @param int|array $eventId
      * @return array
      */
@@ -263,7 +261,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param array $eventIds
      * @return array [event id => true] for the events that exist and correlate
      */
     private function __correlatingEvents(array $eventIds)
@@ -285,7 +282,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
      * way, so callers can return straight through it.
      *
      * @param string|null $cacheKey
-     * @param array $correlations
      * @return array
      */
     private function __cacheCorrelations($cacheKey, array $correlations)
@@ -308,8 +304,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
      * buildConditions(): event, attribute and object level distribution
      * plus sharing group membership, against live rows.
      *
-     * @param array $user
-     * @param array $correlations
      * @return array
      */
     private function __filterCorrelationsByAcl(array $user, array $correlations)
@@ -339,8 +333,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
      * Used by the read paths that resolve correlations from the stored
      * table rather than through __collectCorrelations().
      *
-     * @param array $user
-     * @param array $attributeIds
      * @return array
      */
     private function __filterAttributeIdsByAcl(array $user, array $attributeIds)
@@ -532,11 +524,8 @@ class OnDemandCorrelationBehavior extends ModelBehavior
      * from the attributes table, then filters to requested
      * attribute IDs.
      *
-     * @param Model $Model
-     * @param array $user
      * @param int $eventId
      * @param array $sgids Not used
-     * @param array $attributeIds
      * @return array Keyed by source attribute ID
      */
     public function runGetAttributeCorrelations(
@@ -605,8 +594,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
 
     /**
      * @param Correlation $Model
-     * @param array $user
-     * @param int $eventId
      * @param array $sgids Not used
      * @param bool $excludeNonCorrelating Not used - this engine already feeds
      *      both this call and runGetAttributesRelatedToEvent() from the same
@@ -619,10 +606,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
-     * @param array $user
-     * @param int $eventId
-     * @param array $sgids
      * @param int $limit Not used
      * @return array [int $count, bool $more]
      */
@@ -632,9 +615,6 @@ class OnDemandCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
-     * @param array $user
-     * @param int $eventId
      * @param array $sgids Not used
      * @param bool $primary Not used
      * @return array|int[]

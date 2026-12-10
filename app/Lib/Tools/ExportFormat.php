@@ -150,7 +150,6 @@ class ExportFormat
      * The table holds the glyph without its family prefix, the way the two
      * views that had it inlined did; callers get a full class attribute.
      *
-     * @param array $meta
      * @return array
      */
     private static function expand(array $meta)

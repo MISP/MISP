@@ -20,7 +20,6 @@ class EventPeekBatch
     ];
 
     /**
-     * @param array $user
      * @param array $ids event ids
      * @return array id => Event, with its Orgc, Org, SharingGroup and EventPeek
      */
@@ -117,7 +116,6 @@ class EventPeekBatch
      * how many visible events extend it.
      *
      * @param Event $Event
-     * @param array $user
      * @param array $events Event rows, keyed by id
      * @return array extends: id => [id, info, uuid]; extended_by: uuid => count
      */

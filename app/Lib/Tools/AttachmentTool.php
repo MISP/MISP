@@ -428,7 +428,6 @@ class AttachmentTool
 
     /**
      * @param string $content
-     * @param array $hashTypes
      * @return array
      * @throws InvalidArgumentException
      */
@@ -628,7 +627,6 @@ class AttachmentTool
     }
 
     /**
-     * @param array $command
      * @return array
      * @throws Exception
      */
