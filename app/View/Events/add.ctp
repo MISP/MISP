@@ -54,7 +54,7 @@ echo $this->Form->create('Event', ['id' => 'EventForm', 'novalidate' => true]);
     'accent' => 'event',
     'eyebrow' => __('Events'),
     'title' => $isEdit ? __('Edit Event') : __('Add Event'),
-    'description' => $isEdit ? '' : __('The event created will be visible to the organisations having an account on this platform, but not synchronised to other MISP instances until it is published.'),
+    'description' => $isEdit ? '' : __('Choose a distribution level to control who can see this event and where it can be shared.'),
     'icon' => 'misp-icon misp-icon-event misp-simple',
     'isEdit' => $isEdit,
 ]) ?>
