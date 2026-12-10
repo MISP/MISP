@@ -47,7 +47,7 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '282';
+    private $__queryVersion = '283';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.3';
     public $phprec = '8.3';

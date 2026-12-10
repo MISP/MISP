@@ -371,6 +371,123 @@ html[data-misp-mode] .oml-title {
   color: $uni-grape;
 }
 
+// Unicorns frolic behind the panel: one gallops and leaps along the bottom,
+// a smaller one runs the other way further off, and now and then one flies
+// over on a rainbow. Under reduced motion two of them stand still.
+$uni-fly-height: clamp(44px, 5.2vw, 72px);
+
+html[data-misp-mode] .oml {
+  --uni-unicorn: url("#{uni-unicorn()}");
+}
+
+html[data-misp-mode] .oml-stage::before,
+html[data-misp-mode] .oml::before,
+html[data-misp-mode] .oml::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  pointer-events: none;
+  background: var(--uni-unicorn) right center / contain no-repeat;
+}
+
+// Painted after the constellation: the near one.
+html[data-misp-mode] .oml-stage::before {
+  bottom: clamp(6px, 2.5vh, 24px);
+  width: clamp(88px, 10vw, 148px);
+  aspect-ratio: 136 / 120;
+  animation:
+    uni-gallop 22s linear -7s infinite,
+    uni-leap 3.8s linear infinite;
+}
+
+// Painted before the constellation: the far one.
+html[data-misp-mode] .oml::before {
+  bottom: clamp(72px, 20vh, 220px);
+  width: clamp(56px, 6vw, 92px);
+  aspect-ratio: 136 / 120;
+  opacity: .75;
+  scale: -1 1;
+  animation:
+    uni-gallop-back 36s linear -24s infinite,
+    uni-leap 5.2s linear -2s infinite;
+}
+
+// Under everything else: the flyer, its rainbow fading out behind it.
+html[data-misp-mode] .oml::after {
+  z-index: -1;
+  top: clamp(40px, 11vh, 120px);
+  width: clamp(220px, 28vw, 380px);
+  height: $uni-fly-height;
+  background:
+    var(--uni-unicorn) right center / contain no-repeat,
+    linear-gradient(180deg, $uni-rainbow-1 0 16.67%, $uni-rainbow-2 0 33.33%,
+      $uni-rainbow-3 0 50%, $uni-rainbow-4 0 66.67%, $uni-rainbow-5 0 83.33%,
+      $uni-rainbow-6 0)
+      left 0 top calc(#{$uni-fly-height} * .49) / calc(100% - #{$uni-fly-height} * .6) 26% no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
+  mask-image: linear-gradient(90deg, transparent, #000 60%);
+  animation:
+    uni-fly 48s linear 4s infinite backwards,
+    uni-soar 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes uni-gallop {
+  from { translate: -100% 0; }
+  to { translate: 100vw 0; }
+}
+
+@keyframes uni-gallop-back {
+  from { translate: 100vw 0; }
+  to { translate: -100% 0; }
+}
+
+@keyframes uni-leap {
+  0%, 55% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: translateY(-60%) rotate(-6deg);
+    animation-timing-function: ease-in;
+  }
+  85% {
+    transform: translateY(0) rotate(4deg);
+    animation-timing-function: ease-out;
+  }
+  92%, 100% { transform: none; }
+}
+
+// Across in the first half, then out of sight until the next pass.
+@keyframes uni-fly {
+  0% { translate: -100% 4vh; }
+  50%, 100% { translate: 100vw -3vh; }
+}
+
+@keyframes uni-soar {
+  from { transform: translateY(-12%) rotate(-2deg); }
+  to { transform: translateY(12%) rotate(2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-misp-mode] .oml {
+    --uni-unicorn: url("#{uni-unicorn(false)}");
+  }
+  html[data-misp-mode] .oml-stage::before,
+  html[data-misp-mode] .oml::before {
+    animation: none;
+  }
+  html[data-misp-mode] .oml-stage::before {
+    left: clamp(12px, 5vw, 80px);
+  }
+  html[data-misp-mode] .oml::before {
+    left: auto;
+    right: clamp(12px, 7vw, 110px);
+  }
+  html[data-misp-mode] .oml::after {
+    display: none;
+  }
+}
+
 // ---------------------------------------------------------------- MISP chrome
 
 // The page title, with a rainbow under it.
