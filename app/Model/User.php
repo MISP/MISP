@@ -276,6 +276,19 @@ class User extends AppModel
         return !empty(Configure::read('Security.disclose_user_emails'));
     }
 
+    /**
+     * External backends find an account by its e-mail (or `sub`) on login and
+     * may rewrite its org and role, so only site admins may pre-bind one.
+     *
+     * @return bool
+     */
+    public static function externalAuthEnabled()
+    {
+        return !empty(Configure::read('Security.auth')) ||
+            Configure::read('ApacheSecureAuth.apacheEnv') ||
+            Configure::read('Plugin.CustomAuth_enable');
+    }
+
     public function __construct($id = false, $table = null, $ds = null)
     {
         parent::__construct($id, $table, $ds);
