@@ -2111,7 +2111,8 @@ class UsersController extends AppController
         }
         if ($this->request->is('post') && isset($this->request->data['User']['otp'])) {
             $this->Bruteforce = ClassRegistry::init('Bruteforce');
-            if ($this->Bruteforce->isBlocklisted($user['email'])) {
+            // Per account, not per address: only a password holder reaches this step.
+            if (!$this->Bruteforce->claimOtpAttempt($user['id'])) {
                 $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
                 throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
             }
@@ -2120,10 +2121,12 @@ class UsersController extends AppController
             $now = time();
             if ($totp->verify(trim($this->request->data['User']['otp']), $now) && $this->__claimTotpStep($user['id'], $totp, $now)) {
                 // OTP is correct, we login the user with CakePHP
+                $this->Bruteforce->clearOtpAttempts($user['id']);
                 $this->Session->delete('otp_user');
                 $this->Auth->login($user);
                 $this->_postlogin();
             } elseif (isset($user['hotp_counter']) && $this->__consumeHotp($user['id'], trim($this->request->data['User']['otp']))) {
+                $this->Bruteforce->clearOtpAttempts($user['id']);
                 $this->Session->delete('otp_user');
                 $this->Auth->login($user);
                 $this->_postlogin();
@@ -2131,7 +2134,6 @@ class UsersController extends AppController
                 $this->Flash->error(__("The OTP is incorrect or has expired"));
                 $fieldsDescrStr = 'User (' . $user['id'] . '): ' . $user['email']. ' wrong OTP token';
                 $this->User->extralog($user, "login_fail", $fieldsDescrStr, '');
-                $this->Bruteforce->insert($user['email']);
                 $this->request->data['User']['otp'] = '';
             }
         }
