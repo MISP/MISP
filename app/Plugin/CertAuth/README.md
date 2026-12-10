@@ -4,7 +4,7 @@ This plugin enables CakePHP applications to use client SSL certificates to state
 
 Basically it loads the `SSL_CLIENT_*` variables, parses and maps the certificate information to the user. So you first need a server that checks client certificates and forwards that information to the PHP `$_SERVER` environment.
 
-The web server must verify client certificates against the trusted CA: Apache needs `SSLVerifyClient require` with `SSLCACertificateFile` and `SSLOptions +StdEnvVars` (so the variables reach PHP); nginx needs `ssl_verify_client on` and `SSL_CLIENT_VERIFY`, `SSL_CLIENT_S_DN` and `SSL_CLIENT_I_DN` passed as fastcgi params. Never use `optional_no_ca`. The plugin refuses a certificate whose `SSL_CLIENT_VERIFY` is anything but `SUCCESS`.
+The web server must verify client certificates against the trusted CA: Apache needs `SSLVerifyClient require` with `SSLCACertificateFile` and `SSLOptions +StdEnvVars` (so the variables reach PHP); nginx needs `ssl_verify_client on` and `SSL_CLIENT_VERIFY`, `SSL_CLIENT_S_DN` and `SSL_CLIENT_I_DN` passed as fastcgi params. Never use `optional_no_ca`. The plugin refuses a certificate whose `SSL_CLIENT_VERIFY` is anything but `SUCCESS`. Keep the default RFC 2253 format of `SSL_CLIENT_S_DN` and `SSL_CLIENT_I_DN`: the legacy slash format (Apache `SSLOptions +LegacyDNStringFormat`, nginx `$ssl_client_s_dn_legacy`) is refused, as is a subject that holds a mapped attribute twice.
 
 ## Configuration
 
