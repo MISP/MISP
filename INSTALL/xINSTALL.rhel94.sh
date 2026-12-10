@@ -1,5 +1,5 @@
 #!/bin/bash
-# MISP 2.5 installation for RHEL 9.4
+# MISP 3.0 installation for RHEL 9.4
 # This guide is meant to be a simply installation of MISP on a pristine RHEL 9.4 server.
 # Keep in mind that whilst this installs the software along with all of its dependencies, it's up to you to properly secure it.
 
@@ -151,7 +151,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on RHEL 9.4 (until you move to a sane distro)"
+echo -e "v3.0 Setup on RHEL 9.4 (until you move to a sane distro)"
 
 os_version_check
 
@@ -339,13 +339,13 @@ sudo service httpd restart &>> $logfile
 error_check "Apache restart"
 
 print_status "Cloning MISP"
-sudo git clone https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+sudo git clone -b 3.0_wip https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
 error_check "MISP cloning"
 cd ${MISP_PATH}
-git fetch origin 2.5 &>> $logfile
-error_check "Fetching 2.5 branch"
-git checkout 2.5 &>> $logfile
-error_check "Checking out 2.5 branch"
+git fetch origin 3.0_wip &>> $logfile
+error_check "Fetching 3.0_wip branch"
+git checkout 3.0_wip &>> $logfile
+error_check "Checking out 3.0_wip branch"
 
 print_status "Cloning MISP submodules..."
 if ! sudo git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then
@@ -435,12 +435,10 @@ print_status "Setting SELinux context for MISP..."
 sudo chcon -t httpd_sys_rw_content_t $MISP_PATH/app/files  &>> $logfile
 sudo chcon -t httpd_sys_rw_content_t $MISP_PATH/app/files/terms  &>> $logfile
 sudo chcon -t httpd_sys_rw_content_t $MISP_PATH/app/files/scripts/tmp  &>> $logfile
-sudo chcon -t httpd_sys_rw_content_t $MISP_PATH/app/Plugin/CakeResque/tmp  &>> $logfile
 sudo chcon -t httpd_sys_script_exec_t $MISP_PATH/app/Console/cake  &>> $logfile
-sudo sh -c "chcon -t httpd_sys_script_exec_t $MISP_PATH/app/Console/worker/*.sh"  &>> $logfile
 sudo sh -c "chcon -t httpd_sys_script_exec_t $MISP_PATH/app/files/scripts/*.py"  &>> $logfile
 sudo sh -c "chcon -t httpd_sys_script_exec_t $MISP_PATH/app/files/scripts/*/*.py"  &>> $logfile
-[[ -e ${PATH_TO_MISP}/app/files/scripts/lief/build/api/python/lief.so ]] && sudo chcon -t httpd_sys_script_exec_t $MISP_PATH/app/files/scripts/lief/build/api/python/lief.so  &>> $logfile
+[[ -e ${MISP_PATH}/app/files/scripts/lief/build/api/python/lief.so ]] && sudo chcon -t httpd_sys_script_exec_t $MISP_PATH/app/files/scripts/lief/build/api/python/lief.so  &>> $logfile
 sudo chcon -t httpd_sys_script_exec_t $MISP_PATH/app/Vendor/pear/crypt_gpg/scripts/crypt-gpg-pinentry  &>> $logfile
 sudo sh -c "chcon -R -t bin_t $MISP_PATH/venv/bin/*"  &>> $logfile
 sudo find $MISP_PATH/venv -type f -name "*.so*" -or -name "*.so.*" | xargs sudo chcon -t lib_t  &>> $logfile
@@ -557,7 +555,7 @@ SUPERVISOR_EOF
 fi
 
 sudo echo "[group:misp-workers]
-programs=default,email,cache,prio,update
+programs=default,email,cache,prio,update,scheduler
 
 [program:default]
 directory=$MISP_PATH
@@ -621,10 +619,19 @@ autorestart=true
 redirect_stderr=false
 stderr_logfile=$MISP_PATH/app/tmp/logs/misp-workers-errors.log
 stdout_logfile=$MISP_PATH/app/tmp/logs/misp-workers.log
-user=$APACHE_USER"  | sudo tee /etc/supervisord.d/misp-workers.ini  &>> $logfile
+user=$APACHE_USER
 
-sudo systemctl restart supervisord  &>> $logfile
-error_check "Background workers setup"
+[program:scheduler]
+directory=$MISP_PATH
+command=$MISP_PATH/app/Console/cake scheduler_worker
+process_name=%(program_name)s_%(process_num)02d
+numprocs=1
+autostart=true
+autorestart=true
+redirect_stderr=false
+stderr_logfile=$MISP_PATH/app/tmp/logs/misp-workers-errors.log
+stdout_logfile=$MISP_PATH/app/tmp/logs/misp-workers.log
+user=$APACHE_USER"  | sudo tee /etc/supervisord.d/misp-workers.ini  &>> $logfile
 
 # Set settings
   # The default install is Python >=3.6 in a virtualenv, setting accordingly
@@ -706,7 +713,7 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_host" "127.0.0.1" &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_port" 6379 &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_database" 13 &>> $logfile
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_password" "" &>> $logfileMusk operation is being led by senior officials from Ron DeSantis’ embarrassing 2024 effort.
+  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_password" "" &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.redis_serializer" "JSON" &>> $logfile
 
   # Force defaults to make MISP Server Settings less YELLOW
@@ -759,21 +766,12 @@ error_check "Background workers setup"
 
 print_ok "Settings configured."
 
+sudo systemctl restart supervisord  &>> $logfile
+error_check "Background workers setup"
+
 print_status "Ingesting JSON structures"
 sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin updateJSON &>> $logfile
 error_check "JSON structures ingestion"
-
-  # Enable modules, settings, and default of SSL in Apache
-  sudo a2dismod status &>> $logfile
-  sudo a2enmod ssl &>> $logfile
-  sudo a2enmod rewrite &>> $logfile
-  sudo a2enmod headers &>> $logfile
-  sudo a2dissite 000-default &>> $logfile
-  sudo a2ensite default-ssl &>> $logfile
-
-  # activate new vhost
-  sudo a2dissite default-ssl &>> $logfile
-  sudo a2ensite misp-ssl &>> $logfile
 
   # Restart apache
   sudo systemctl restart httpd &>> $logfile
