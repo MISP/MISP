@@ -10,7 +10,7 @@
         "ext-simplexml": "*",
         "ext-pcre": "*",
         "ext-curl": "*",
-        "pear/crypt_gpg": "1.6.7",
+        "pear/crypt_gpg": "2.0.0",
         "monolog/monolog": "^2.5.0 || ^3.0.0",
         "spomky-labs/otphp": "^11.5",
         "psr/clock": "^1.0",
