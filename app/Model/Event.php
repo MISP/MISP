@@ -10623,6 +10623,19 @@ class Event extends AppModel
         $rules = json_decode($rules, true);
         $operators = array('OR', 'NOT');
         foreach ($operators as $op) {
+            // Organisations may be saved by UUID, as the per-event push check accepts.
+            if (!empty($rules['orgs'][$op])) {
+                $uuids = array_values(array_filter($rules['orgs'][$op], [Validation::class, 'uuid']));
+                if (!empty($uuids)) {
+                    $rules['orgs'][$op] = array_merge(
+                        array_values(array_diff($rules['orgs'][$op], $uuids)),
+                        $this->Orgc->find('column', ['fields' => ['id'], 'conditions' => ['uuid' => $uuids]])
+                    );
+                    if ($op === 'OR' && empty($rules['orgs'][$op])) {
+                        $rules['orgs'][$op] = [-1];
+                    }
+                }
+            }
             if (!empty($rules['tags'][$op])) {
                 $event_ids = $this->EventTag->find('list', array(
                     'recursive' => -1,

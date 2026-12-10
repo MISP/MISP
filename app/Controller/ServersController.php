@@ -4,6 +4,10 @@ App::uses('Xml', 'Utility');
 App::uses('AttachmentTool', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
+App::uses('PullRules', 'Tools');
+App::uses('IndexPicker', 'Tools');
+App::uses('Validation', 'Utility');
+App::uses('RedisTool', 'Tools');
 App::uses('SecurityAudit', 'Tools');
 App::uses('SystemSetting', 'Model');
 
@@ -58,6 +62,8 @@ class ServersController extends AppController
             'updateJSON',
             'aiDryRun',
             'queryAvailableSyncFilteringRules',
+            'previewPullRules',
+            'previewPushRules',
             'startZeroMQServer',
             'stopZeroMQServer',
             'changePriority',
@@ -606,9 +612,10 @@ class ServersController extends AppController
                 $this->request->data['Server']['internal'] = 0;
             }
             // test the filter fields
-            if (!empty($this->request->data['Server']['pull_rules']) && !JsonTool::isValid($this->request->data['Server']['pull_rules'])) {
+            $pullRulesError = empty($this->request->data['Server']['pull_rules']) ? null : PullRules::pullRulesError($this->request->data['Server']['pull_rules']);
+            if ($pullRulesError !== null) {
                 $fail = true;
-                $error_msg = __('The pull filter rules must be in valid JSON format.');
+                $error_msg = $pullRulesError;
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Servers', 'add', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
@@ -756,7 +763,6 @@ class ServersController extends AppController
                 'fields' => array('id', 'name', 'local'),
                 'order' => array('lower(Organisation.name) ASC')
             ));
-            $allOrgs = [];
             $localOrganisations = array();
             $externalOrganisations = array();
             foreach ($temp as $o) {
@@ -765,7 +771,6 @@ class ServersController extends AppController
                 } else {
                     $externalOrganisations[$o['Organisation']['id']] = $o['Organisation']['name'];
                 }
-                $allOrgs[] = array('id' => $o['Organisation']['id'], 'name' => $o['Organisation']['name']);
             }
             $this->layout = false;
             $allTypes = $this->Server->getAllTypes();
@@ -774,11 +779,9 @@ class ServersController extends AppController
             $this->set('organisationOptions', $organisationOptions);
             $this->set('localOrganisations', $localOrganisations);
             $this->set('externalOrganisations', $externalOrganisations);
-            $this->set('allOrganisations', $allOrgs);
             $this->set('allAttributeTypes', $allTypes['attribute']);
             $this->set('allObjectTypes', $allTypes['object']);
 
-            $this->set('allTags', $this->__getTags());
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
             $this->set('pull_scope', 'server');
             $this->render('edit');
@@ -809,9 +812,10 @@ class ServersController extends AppController
             $fail = false;
 
             // test the filter fields
-            if (!empty($this->request->data['Server']['pull_rules']) && !JsonTool::isValid($this->request->data['Server']['pull_rules'])) {
+            $pullRulesError = empty($this->request->data['Server']['pull_rules']) ? null : PullRules::pullRulesError($this->request->data['Server']['pull_rules']);
+            if ($pullRulesError !== null) {
                 $fail = true;
-                $error_msg = __('The pull filter rules must be in valid JSON format.');
+                $error_msg = $pullRulesError;
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
@@ -958,7 +962,6 @@ class ServersController extends AppController
                 'fields' => array('id', 'name', 'local', 'uuid'),
                 'order' => array('lower(Organisation.name) ASC')
             ));
-            $allOrgs = [];
             $localOrganisations = array();
             $externalOrganisations = array();
             foreach ($temp as $o) {
@@ -967,7 +970,6 @@ class ServersController extends AppController
                 } else {
                     $externalOrganisations[$o['Organisation']['id']] = $o['Organisation']['name'];
                 }
-                $allOrgs[] = array('id' => $o['Organisation']['id'], 'name' => $o['Organisation']['name'], 'uuid' => $o['Organisation']['uuid']);
             }
 
             $allTypes = $this->Server->getAllTypes();
@@ -984,9 +986,7 @@ class ServersController extends AppController
             $this->set('organisationOptions', $organisationOptions);
             $this->set('localOrganisations', $localOrganisations);
             $this->set('externalOrganisations', $externalOrganisations);
-            $this->set('allOrganisations', $allOrgs);
 
-            $this->set('allTags', $this->__getTags());
             $this->set('allAttributeTypes', $allTypes['attribute']);
             $this->set('allObjectTypes', $allTypes['object']);
             $this->set('server', $s);
@@ -3032,20 +3032,6 @@ public function updateJSON()
      *
      * @return array
      */
-    private function __getTags()
-    {
-        $this->loadModel('Tag');
-        $list = $this->Tag->find('list', array(
-            'recursive' => -1,
-            'order' => array('LOWER(TRIM(Tag.name))' => 'ASC'),
-            'fields' => array('name'),
-        ));
-        $allTags = array();
-        foreach ($list as $id => $name) {
-            $allTags[] = array('id' => $id, 'name' => trim($name));
-        }
-        return $allTags;
-    }
 
     public function removeOrphanedCorrelations()
     {
@@ -3058,6 +3044,514 @@ public function updateJSON()
             $this->Flash->success($message);
             $this->redirect(array('action' => 'serverSettings', 'diagnostics'));
         }
+    }
+
+    /**
+     * The pull filter vocabulary, marked with what the remote's version reads.
+     *
+     * @param int|null $id null while the server is not saved yet
+     */
+    public function pullFilterCatalogue($id = null)
+    {
+        $this->request->allowMethod(['get']);
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only reachable from the page that uses it.'));
+        }
+        $remote = ['reachable' => false, 'version' => null, 'now' => time()];
+        if ($id === null) {
+            $remote['error'] = __('Save the server first: suggestions and the preview come from the remote.');
+        } else {
+            $server = $this->__pullRulesServer($id);
+            $this->_closeSession();
+            try {
+                $remote['version'] = $this->__pullRulesVersion($server, $this->__pullRulesSync($server), true);
+                $remote['reachable'] = true;
+            } catch (Exception $e) {
+                $remote['error'] = __('Connection failed. Error returned: %s', $e->getMessage());
+            }
+        }
+        $catalogue = PullRules::catalogue($remote['version']);
+        $catalogue['remote'] = $remote;
+        return $this->RestResponse->viewData($catalogue, 'json');
+    }
+
+    /**
+     * Suggestions for a pull rule, from the remote: organisations and tags from
+     * the lists it already gives for sync rules, sharing groups from its index,
+     * galaxy clusters from its picker search (3.0+). With `values`, the rows
+     * labelling those saved values.
+     *
+     * @param int $id
+     */
+    public function remotePickerSearch($id)
+    {
+        $this->request->allowMethod(['get']);
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only reachable from the page that uses it.'));
+        }
+        $server = $this->__pullRulesServer($id);
+        $this->_closeSession();
+        $kind = (string)$this->request->query('kind');
+        $term = (string)$this->request->query('q');
+        $limit = min(max((int)$this->request->query('limit') ?: 20, 1), 50);
+        $values = $this->request->query('values');
+        if ($values !== null && !is_array($values)) {
+            $values = explode(',', (string)$values);
+        }
+        $sync = $this->__pullRulesSync($server);
+        try {
+            switch ($kind) {
+                case 'org':
+                    $orgs = $this->__pullRulesLists($server, $sync)['organisations'] ?? [];
+                    if (empty($orgs)) {
+                        // No organisation at all means the remote hides them from this sync
+                        // user; it still filters on them, so saved values are unchecked.
+                        if ($values !== null) {
+                            return $this->RestResponse->viewData(array_map(function ($value) {
+                                return ['value' => (string)$value, 'label' => (string)$value, 'style' => new stdClass(), 'unverified' => true];
+                            }, $values), 'json');
+                        }
+                        return new CakeResponse([
+                            'body' => JsonTool::encode([
+                                'error' => __('This remote does not list its organisations to the sync user: names cannot be shown or checked. Type an organisation\'s UUID or exact name.'),
+                                'orgs_hidden' => true,
+                            ]),
+                            'status' => 409,
+                            'type' => 'json',
+                        ]);
+                    }
+                    $rows = [];
+                    foreach ($orgs as $org) {
+                        $rows[] = ['value' => $org['uuid'], 'label' => $org['name'], 'style' => new stdClass()];
+                    }
+                    break;
+                case 'tag':
+                    // A 3.0 remote searches its own tags (with their colours)
+                    // instead of us decoding its whole tag list per keystroke.
+                    if ($values === null && version_compare($this->__pullRulesVersion($server, $sync), '3.0.0', '>=')) {
+                        $found = $sync->pickerSearch('tags', ['q' => $term, 'limit' => $limit])->json();
+                        $rows = [];
+                        foreach (is_array($found) ? $found : [] as $row) {
+                            $rows[] = [
+                                'value' => $row['value'],
+                                'label' => $row['label'] ?? $row['value'],
+                                'style' => $row['style'] ?? new stdClass(),
+                            ];
+                        }
+                        return $this->RestResponse->viewData($rows, 'json');
+                    }
+                    $rows = [];
+                    foreach ($this->__pullRulesLists($server, $sync)['tags'] ?? [] as $name) {
+                        if (!str_starts_with((string)$name, 'misp-galaxy:')) {
+                            $rows[] = ['value' => $name, 'label' => $name, 'style' => new stdClass()];
+                        }
+                    }
+                    break;
+                case 'sharinggroup':
+                    $rows = $this->__pullRulesSharingGroups($server, $sync);
+                    break;
+                case 'galaxy':
+                    $version = $this->__pullRulesVersion($server, $sync);
+                    if (version_compare($version, '3.0.0', '<')) {
+                        return $this->__pullRulesError(__('This remote (MISP %s) cannot filter on galaxy clusters.', $version), 409);
+                    }
+                    if ($values !== null) {
+                        return $this->RestResponse->viewData($this->__pullRulesClusterRows($values), 'json');
+                    }
+                    $rows = $sync->pickerSearch('galaxy_clusters', ['q' => $term, 'limit' => $limit])->json();
+                    return $this->RestResponse->viewData(is_array($rows) ? array_values($rows) : [], 'json');
+                default:
+                    return $this->__pullRulesError(__('Unknown kind.'), 400);
+            }
+        } catch (Exception $e) {
+            return $this->__pullRulesError(__('Connection failed. Error returned: %s', $e->getMessage()), 502);
+        }
+        if ($values !== null) {
+            $wanted = array_flip(array_map('strval', $values));
+            $rows = array_values(array_filter($rows, function ($row) use ($wanted) {
+                return isset($wanted[(string)$row['value']]);
+            }));
+        } else {
+            $rows = PullRules::search($rows, 'label', $term, $limit);
+        }
+        if ($kind === 'tag') {
+            $rows = $this->__pullRulesTagColours($rows);
+        }
+        return $this->RestResponse->viewData($rows, 'json');
+    }
+
+    /**
+     * What unsaved pull rules would bring: the request the remote receives,
+     * how many of its published events match, and the newest of them.
+     * Conditions on attribute values are only counted when asked (run_heavy).
+     *
+     * @param int $id
+     */
+    public function previewPullRules($id)
+    {
+        $this->request->allowMethod(['post']);
+        $server = $this->__pullRulesServer($id);
+        $this->_closeSession();
+        $rules = $this->request->data['pull_rules'] ?? [];
+        if (!is_array($rules)) {
+            return $this->__pullRulesError(__('pull_rules must be an object.'), 400);
+        }
+        $error = PullRules::urlParamsError($rules['url_params'] ?? null);
+        if ($error !== null) {
+            return $this->__pullRulesError($error, 400);
+        }
+        $request = $this->Server->filterRuleToParameter(JsonTool::encode($rules));
+        $request['minimal'] = 1;
+        $request['published'] = 1;
+        if (!empty($server['Server']['internal'])) {
+            $request['include_event_tags_fingerprint'] = 1;
+        }
+        $sync = $this->__pullRulesSync($server);
+        $result = ['request' => $request, 'count' => null, 'total' => null, 'sample' => [], 'deferred' => false];
+        if (PullRules::isHeavy($request) && empty($this->request->data['run_heavy'])) {
+            $result['deferred'] = true;
+            return $this->RestResponse->viewData($result, 'json');
+        }
+        try {
+            $result['remote'] = ['version' => $this->__pullRulesVersion($server, $sync)];
+            $result['count'] = $this->__remoteEventCount($sync, $request);
+            $sampleQuery = array_merge($request, ['limit' => 5, 'page' => 1, 'sort' => 'timestamp', 'direction' => 'desc']);
+            unset($sampleQuery['minimal'], $sampleQuery['include_event_tags_fingerprint'], $sampleQuery['order']);
+            $rows = $sync->eventIndex($sampleQuery)->json();
+            $result['sample'] = array_map([PullRules::class, 'previewRow'], is_array($rows) ? $rows : []);
+            $totalKey = 'misp:pull_rules:total:' . $server['Server']['id'];
+            $redis = RedisTool::init();
+            $total = $redis->get($totalKey);
+            if ($total === false) {
+                $total = $this->__remoteEventCount($sync, ['minimal' => 1, 'published' => 1]);
+                $redis->setex($totalKey, 600, (string)$total);
+            }
+            $result['total'] = (int)$total;
+        } catch (Exception $e) {
+            return $this->__pullRulesError(__('Connection failed. Error returned: %s', $e->getMessage()), 502);
+        }
+        return $this->RestResponse->viewData($result, 'json');
+    }
+
+    /**
+     * The push rule vocabulary: tags and creator organisations, checked here.
+     */
+    public function pushFilterCatalogue()
+    {
+        $this->request->allowMethod(['get']);
+        $catalogue = PullRules::pushCatalogue();
+        $catalogue['remote'] = ['reachable' => true, 'version' => null, 'now' => time(), 'local' => true];
+        return $this->RestResponse->viewData($catalogue, 'json');
+    }
+
+    /**
+     * Suggestions for a push rule, from this instance: organisations and tags
+     * by id, as push rules store them; galaxy cluster tags included. With
+     * `values`, the rows labelling saved values; organisations saved by UUID
+     * are labelled too.
+     */
+    public function localPickerSearch()
+    {
+        $this->request->allowMethod(['get']);
+        $kind = (string)$this->request->query('kind');
+        $term = mb_strtolower(trim((string)$this->request->query('q')));
+        $limit = min(max((int)$this->request->query('limit') ?: 20, 1), 50);
+        $values = $this->request->query('values');
+        if ($values !== null && !is_array($values)) {
+            $values = explode(',', (string)$values);
+        }
+        if ($kind === 'org') {
+            $this->loadModel('Organisation');
+            $model = $this->Organisation;
+            $fields = ['Organisation.id', 'Organisation.uuid', 'Organisation.name'];
+            $byValues = ['OR' => ['Organisation.uuid' => $values ?? [], 'Organisation.id' => array_filter($values ?? [], 'ctype_digit')]];
+            $nameField = 'Organisation.name';
+        } elseif ($kind === 'tag') {
+            $this->loadModel('Tag');
+            $model = $this->Tag;
+            $fields = ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.is_galaxy'];
+            $byValues = ['Tag.id' => array_filter($values ?? [], 'ctype_digit')];
+            $nameField = 'Tag.name';
+        } else {
+            return $this->__pullRulesError(__('Unknown kind.'), 400);
+        }
+        $toRow = function (array $row) use ($kind, $values) {
+            if ($kind === 'org') {
+                $value = (string)$row['Organisation']['id'];
+                if ($values !== null && in_array($row['Organisation']['uuid'], $values, true)) {
+                    $value = $row['Organisation']['uuid'];
+                }
+                return ['value' => $value, 'label' => $row['Organisation']['name'], 'style' => new stdClass()];
+            }
+            $style = ['colour' => $row['Tag']['colour']];
+            if (!empty($row['Tag']['is_galaxy'])) {
+                $style['is_galaxy'] = true;
+            }
+            return ['value' => (string)$row['Tag']['id'], 'label' => $row['Tag']['name'], 'style' => $style];
+        };
+        if ($values !== null) {
+            $found = $model->find('all', ['conditions' => $byValues, 'fields' => $fields, 'recursive' => -1]);
+            return $this->RestResponse->viewData(array_map($toRow, $found), 'json');
+        }
+        // tags.name compares case-blind on its own; organisations.name does not.
+        $rows = IndexPicker::search(
+            $model,
+            ['fields' => $fields, 'order' => [$nameField => 'ASC'], 'recursive' => -1],
+            $kind === 'org' ? 'LOWER(Organisation.name)' : 'Tag.name',
+            $term,
+            $toRow,
+            $limit
+        );
+        return $this->RestResponse->viewData($rows, 'json');
+    }
+
+    /**
+     * What unsaved push rules let through: how many published events here
+     * would go to this server, and the newest of them. Distribution is
+     * checked as a full push checks it; sharing groups need the server.
+     *
+     * @param int|null $id null while the server is not saved yet
+     */
+    public function previewPushRules($id = null)
+    {
+        $this->request->allowMethod(['post']);
+        $rules = $this->request->data['push_rules'] ?? [];
+        if (!is_array($rules)) {
+            return $this->__pullRulesError(__('push_rules must be an object.'), 400);
+        }
+        $server = $id === null ? null : $this->__pullRulesServer($id);
+        $this->loadModel('Event');
+        $distribution = [
+            'Event.distribution >=' => empty($server['Server']['internal']) ? 2 : 1,
+            'Event.distribution <' => 4,
+        ];
+        $sgIds = [-1];
+        if ($server !== null) {
+            $sharingGroups = $this->Event->SharingGroup->find('all', [
+                'recursive' => -1,
+                'contain' => ['Organisation', 'SharingGroupOrg' => ['Organisation'], 'SharingGroupServer'],
+            ]);
+            foreach ($sharingGroups as $sharingGroup) {
+                if ($this->Event->SharingGroup->checkIfServerInSG($sharingGroup, $server)) {
+                    $sgIds[] = $sharingGroup['SharingGroup']['id'];
+                }
+            }
+        }
+        $base = [
+            'Event.published' => 1,
+            'OR' => [
+                ['AND' => $distribution],
+                ['AND' => ['Event.distribution' => 4, 'Event.sharing_group_id' => $sgIds]],
+            ],
+        ];
+        $conditions = ['AND' => array_merge([$base], $this->__pushRuleConditions($rules))];
+        $count = $this->Event->find('count', ['conditions' => $conditions, 'recursive' => -1]);
+        $total = $this->Event->find('count', ['conditions' => $base, 'recursive' => -1]);
+        $events = $count === 0 ? [] : $this->Event->find('all', [
+            'conditions' => $conditions,
+            'fields' => ['Event.uuid', 'Event.info', 'Event.date', 'Event.timestamp', 'Event.publish_timestamp',
+                'Event.distribution', 'Event.threat_level_id', 'Event.analysis'],
+            'contain' => ['Orgc' => ['fields' => ['Orgc.name', 'Orgc.uuid']], 'EventTag' => ['Tag' => ['fields' => ['Tag.name', 'Tag.colour', 'Tag.is_galaxy']]]],
+            'order' => ['Event.timestamp' => 'DESC'],
+            'limit' => 5,
+        ]);
+        return $this->RestResponse->viewData([
+            'request' => null,
+            'count' => $count,
+            'total' => $total,
+            'sample' => array_map([PullRules::class, 'previewRow'], $events),
+            'deferred' => false,
+            'remote' => ['version' => null, 'local' => true],
+        ], 'json');
+    }
+
+    /**
+     * Push rules as conditions on events, matching what a push lets through:
+     * tags by id on the event, creator organisations by id or UUID. A value
+     * that is neither matches nothing, as in the push check.
+     *
+     * @param array $rules
+     * @return array
+     */
+    private function __pushRuleConditions(array $rules)
+    {
+        $conditions = [];
+        $eventTags = $this->Event->EventTag->table;
+        foreach (['OR' => 'IN', 'NOT' => 'NOT IN'] as $op => $sql) {
+            $tagIds = array_map('intval', array_filter(array_map('strval', (array)($rules['tags'][$op] ?? [])), 'ctype_digit'));
+            if (!empty($tagIds) || ($op === 'OR' && !empty($rules['tags'][$op]))) {
+                $conditions[] = sprintf(
+                    'Event.id %s (SELECT %s.event_id FROM %s WHERE %s.tag_id IN (%s))',
+                    $sql, $eventTags, $eventTags, $eventTags, implode(',', $tagIds ?: [-1])
+                );
+            }
+            $orgs = array_map('strval', (array)($rules['orgs'][$op] ?? []));
+            if (empty($orgs)) {
+                continue;
+            }
+            $orgIds = array_map('intval', array_filter($orgs, 'ctype_digit'));
+            $uuids = array_values(array_filter($orgs, [Validation::class, 'uuid']));
+            if (!empty($uuids)) {
+                $orgIds = array_merge($orgIds, array_map('intval', $this->Event->Orgc->find('column', [
+                    'fields' => ['id'],
+                    'conditions' => ['uuid' => $uuids],
+                ])));
+            }
+            if ($op === 'OR') {
+                $conditions[] = ['Event.orgc_id' => $orgIds ?: [-1]];
+            } elseif (!empty($orgIds)) {
+                $conditions[] = ['NOT' => ['Event.orgc_id' => $orgIds]];
+            }
+        }
+        return $conditions;
+    }
+
+    private function __pullRulesServer($id)
+    {
+        $server = $this->Server->find('first', ['conditions' => ['Server.id' => $id], 'recursive' => -1]);
+        if (empty($server)) {
+            throw new NotFoundException(__('Invalid server'));
+        }
+        return $server;
+    }
+
+    private function __pullRulesSync(array $server)
+    {
+        return new ServerSyncTool($server, $this->Server->setupSyncRequest($server));
+    }
+
+    private function __pullRulesError($message, $status)
+    {
+        return new CakeResponse(['body' => JsonTool::encode(['error' => $message]), 'status' => $status, 'type' => 'json']);
+    }
+
+    /**
+     * @param bool $fresh ask the remote even when a version is cached
+     * @return string
+     */
+    private function __pullRulesVersion(array $server, ServerSyncTool $sync, $fresh = false)
+    {
+        $key = 'misp:pull_rules:version:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $version = $fresh ? false : $redis->get($key);
+        if ($version === false) {
+            $version = (string)$sync->info()['version'];
+            $redis->setex($key, 600, $version);
+        }
+        return $version;
+    }
+
+    /**
+     * The remote's organisations and tag names, as it gives them for sync
+     * rules, kept ten minutes: a busy remote has hundreds of thousands of tags.
+     */
+    private function __pullRulesLists(array $server, ServerSyncTool $sync)
+    {
+        $key = 'misp:pull_rules:lists:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $cached = $redis->get($key);
+        if ($cached !== false) {
+            return JsonTool::decode(RedisTool::decompress($cached));
+        }
+        $lists = $sync->getAvailableSyncFilteringRules()->json();
+        $redis->setex($key, 600, RedisTool::compress(JsonTool::encode($lists)));
+        return $lists;
+    }
+
+    private function __pullRulesSharingGroups(array $server, ServerSyncTool $sync)
+    {
+        $key = 'misp:pull_rules:sharing_groups:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $cached = $redis->get($key);
+        if ($cached !== false) {
+            return JsonTool::decode(RedisTool::decompress($cached));
+        }
+        $index = $sync->sharingGroupIndex()->json();
+        $rows = [];
+        foreach ($index['response'] ?? $index as $entry) {
+            if (isset($entry['SharingGroup']['id'], $entry['SharingGroup']['name'])) {
+                $rows[] = [
+                    'value' => (string)$entry['SharingGroup']['id'],
+                    'label' => $entry['SharingGroup']['name'],
+                    'style' => new stdClass(),
+                ];
+            }
+        }
+        $redis->setex($key, 600, RedisTool::compress(JsonTool::encode($rows)));
+        return $rows;
+    }
+
+    /**
+     * Saved cluster tag names, labelled from the tag name and this instance's
+     * galaxies: a remote's shipped galaxies are the same ones.
+     */
+    private function __pullRulesClusterRows(array $tagNames)
+    {
+        $parsed = [];
+        foreach ($tagNames as $tagName) {
+            $cluster = PullRules::parseClusterTag($tagName);
+            if ($cluster !== null) {
+                $parsed[$tagName] = $cluster;
+            }
+        }
+        if (empty($parsed)) {
+            return [];
+        }
+        $this->loadModel('Galaxy');
+        $galaxies = $this->Galaxy->find('all', [
+            'conditions' => ['Galaxy.type' => array_unique(array_column($parsed, 0))],
+            'fields' => ['Galaxy.type', 'Galaxy.name', 'Galaxy.icon', 'Galaxy.namespace'],
+            'recursive' => -1,
+        ]);
+        $byType = array_column(array_column($galaxies, 'Galaxy'), null, 'type');
+        $rows = [];
+        foreach ($parsed as $tagName => [$type, $value]) {
+            $galaxy = $byType[$type] ?? null;
+            $rows[] = [
+                'value' => $tagName,
+                'label' => $value,
+                'style' => [
+                    'galaxy' => $galaxy['name'] ?? $type,
+                    'icon' => $galaxy['icon'] ?? null,
+                    'galaxy_type' => $type,
+                ],
+            ];
+        }
+        return $rows;
+    }
+
+    /**
+     * Tag colours from this instance where it has the same tag: the remote's
+     * list carries names only.
+     */
+    private function __pullRulesTagColours(array $rows)
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $this->loadModel('Tag');
+        $colours = $this->Tag->find('list', [
+            'conditions' => ['Tag.name' => array_column($rows, 'value')],
+            'fields' => ['Tag.name', 'Tag.colour'],
+        ]);
+        $colours = array_change_key_case($colours, CASE_LOWER);
+        foreach ($rows as &$row) {
+            $colour = $colours[mb_strtolower($row['value'])] ?? null;
+            if ($colour !== null) {
+                $row['style'] = ['colour' => $colour];
+            }
+        }
+        return $rows;
+    }
+
+    private function __remoteEventCount(ServerSyncTool $sync, array $request)
+    {
+        $response = $sync->eventIndex(array_merge($request, ['limit' => 1, 'page' => 1]));
+        $count = $response->getHeader('X-Result-Count');
+        if (!is_numeric($count)) {
+            throw new Exception(__('The remote did not say how many events match.'));
+        }
+        return (int)$count;
     }
 
     public function queryAvailableSyncFilteringRules($serverID)

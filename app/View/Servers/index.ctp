@@ -408,3 +408,31 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     });
 }());
 </script>
+<?php if ($isSiteAdmin): ?>
+<script>
+/*
+ * ?pull_rules_import=<id>, from the events index: open that server's Edit
+ * modal on Sync rules, Pull rules, where the builder applies the import.
+ */
+document.addEventListener('DOMContentLoaded', function () {
+    var params = new URLSearchParams(location.search);
+    var id = params.get('pull_rules_import');
+    if (!id || !/^\d+$/.test(id)) return;
+    params.delete('pull_rules_import');
+    var query = params.toString();
+    history.replaceState(history.state, '', location.pathname + (query ? '?' + query : '') + location.hash);
+    openModal(baseurl + '/servers/edit/' + id, 'xl');
+    var tries = 0;
+    (function wait() {
+        var tab = document.querySelector('#mainModal #tab-pull');
+        if (!tab) {
+            if (++tries < 100) setTimeout(wait, 100);
+            return;
+        }
+        var collapse = tab.closest('.accordion-collapse');
+        if (collapse) bootstrap.Collapse.getOrCreateInstance(collapse, {toggle: false}).show();
+        bootstrap.Tab.getOrCreateInstance(tab).show();
+    })();
+});
+</script>
+<?php endif; ?>

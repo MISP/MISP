@@ -770,7 +770,11 @@ class Server extends AppModel
         foreach ($filter_rules as $field => $rules) {
             $temp = array();
             if ($field === 'url_params') {
-                $url_params = empty($rules) ? [] : $this->jsonDecode($rules);
+                if (is_array($rules)) {
+                    $url_params = $rules;
+                } else {
+                    $url_params = trim((string)$rules) === '' ? [] : $this->jsonDecode($rules);
+                }
             } else {
                 foreach ($rules as $operator => $elements) {
                     foreach ($elements as $k => $element) {

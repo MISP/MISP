@@ -465,6 +465,28 @@ class ServerSyncTool
     }
 
     /**
+     * The remote's index picker search (MISP 3.0+).
+     *
+     * @param string $controller galaxy_clusters, sharing_groups, tags or organisations
+     * @param array $query
+     * @return HttpSocketResponseExtended
+     * @throws HttpSocketHttpException
+     */
+    public function pickerSearch($controller, array $query)
+    {
+        return $this->get('/' . $controller . '/pickerSearch?' . http_build_query($query));
+    }
+
+    /**
+     * @return HttpSocketResponseExtended
+     * @throws HttpSocketHttpException
+     */
+    public function sharingGroupIndex()
+    {
+        return $this->get('/sharing_groups/index');
+    }
+
+    /**
      * @return array
      * @throws HttpSocketJsonException
      * @throws HttpSocketHttpException
