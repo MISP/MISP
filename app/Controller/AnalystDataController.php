@@ -747,8 +747,6 @@ class AnalystDataController extends AppController
     /**
      * Graph documents as REST returns them: records as stored, module answers
      * only as the requester may see them.
-     *
-     * @return array
      */
     private function __decodeGraphContents(array $rows): array
     {

@@ -1100,7 +1100,6 @@ class Sighting extends AppModel
 
      /**
      * @param int $id
-     * @return array
      */
     public function getLastSightingForAttribute(array $user, $id): array
     {

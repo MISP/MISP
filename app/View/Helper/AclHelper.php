@@ -118,7 +118,6 @@ class AclHelper extends Helper
 
     /**
      * @param array $cluster
-     * @return bool
      */
     public function canEditAnalystData(array $analystData, $modelType): bool
     {

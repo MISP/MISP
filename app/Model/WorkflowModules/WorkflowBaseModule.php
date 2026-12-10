@@ -327,8 +327,6 @@ class WorkflowBaseTriggerModule extends WorkflowBaseModule
 
     /**
      * convertData function
-     *
-     * @return array
      */
     protected function convertData(array $data): array
     {

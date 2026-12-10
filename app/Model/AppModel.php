@@ -233,7 +233,6 @@ class AppModel extends Model
      * @param string $table
      * @param string $column_name
      * @param bool $is_unique Match unique indexes rather than non-unique ones.
-     * @return bool
      */
     public function checkIndexExists($table, $column_name, $is_unique = false): bool
     {
@@ -244,7 +243,6 @@ class AppModel extends Model
     /**
      * @param string $table
      * @param string $index_name
-     * @return bool
      */
     public function checkNamedIndexExists($table, $index_name): bool
     {
@@ -1113,9 +1111,6 @@ class AppModel extends Model
         return self::$loadedPubSubTool;
     }
 
-    /**
-     * @return BackgroundJobsTool
-     */
     public function getBackgroundJobsTool(): BackgroundJobsTool
     {
         if (!self::$loadedBackgroundJobsTool) {

@@ -1773,7 +1773,6 @@ class User extends AppModel
     /**
      * @param int $userId
      * @param bool $decode
-     * @return array
      * @throws JsonException
      */
     public function fetchPeriodicSettingForUser($userId, $decode = false): array
@@ -1810,7 +1809,6 @@ class User extends AppModel
 
     /**
      * @param string $period
-     * @return array
      */
     private function getUsablePeriodicSettingForUser(array $period_filters, $period='daily', $lastdays=7): array
     {
