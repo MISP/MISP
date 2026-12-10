@@ -1306,9 +1306,9 @@ th .sort-icon::before {
     transition: box-shadow .15s;
 }
 
-/* A menu dropped from the page header lies over the tab strip, still under the navbar. */
-.ov-page-actions .dropdown-menu {
-    z-index: 1025;
+/* A menu dropped from the page lies over the tab strip, still under the navbar. */
+.dropdown-menu {
+    --bs-dropdown-zindex: 1025;
 }
 .ov-view-tabs::-webkit-scrollbar {
     display: none;
