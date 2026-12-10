@@ -149,9 +149,9 @@ Feel free to fork the code, play with it, make some patches and send us the pull
 
 Feel free to contact us, create [issues](https://github.com/MISP/MISP/issues), if you have questions, remarks or bug reports.
 
-There is one branch for the 3.0 line and one stable branch for 2.5:
+The stable release branches are available on GitHub.
 
-- [3.0_wip](https://github.com/MISP/MISP/tree/3.0_wip) (3.0, the branch the install guides use): becomes the release branch once 3.0 leaves early access.
+- [3.0](https://github.com/MISP/MISP/tree/3.0) is the branch used by the MISP 3.0 installers.
 - [2.5](https://github.com/MISP/MISP/tree/2.5) (current stable version): what we consider as stable with frequent updates as hot-fixes.
 
 Along with the development branch:
