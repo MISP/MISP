@@ -73,12 +73,15 @@ class ApacheAuthenticate extends BaseAuthenticate
         ldap_set_option($ldapconn, LDAP_OPT_PROTOCOL_VERSION, Configure::read('ApacheSecureAuth.ldapProtocol'));
         ldap_set_option($ldapconn, LDAP_OPT_REFERRALS, Configure::read('ApacheSecureAuth.ldapAllowReferrals', true));
 
-        if (Configure::read('ApacheSecureAuth.starttls', false) == true) {
-            # Default is false, sine STARTTLS support is a new feature
-            # Ignored on ldaps://, but can trigger problems for orgs
-            # using unencrypted LDAP. Loose comparison allows users to
-            # use # true / 1 / etc.
-            ldap_start_tls($ldapconn);
+        // Loose comparison: true / 1 / etc. ldaps:// already runs TLS.
+        if (
+            Configure::read('ApacheSecureAuth.starttls', false) == true &&
+            stripos(ltrim((string)Configure::read('ApacheSecureAuth.ldapServer')), 'ldaps://') !== 0
+        ) {
+            // A refused StartTLS leaves the connection in clear: never bind on it
+            if (!ldap_start_tls($ldapconn)) {
+                die("LDAP StartTLS failed");
+            }
         }
 
         if ($ldapconn) {

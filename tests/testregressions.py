@@ -6523,6 +6523,62 @@ class LoginChangeExternalAuth(unittest.TestCase):
         target, stored = self._run('site_admin', True)
         self.assertEqual(target, stored)
 
+    def _find_users(self, email):
+        found = send(self.admin, 'GET', 'admin/users/index')
+        return [u['User'] for u in found if u['User']['email'] == email]
+
+    def _add(self, api, external):
+        """POST admin/users/add as `api`; returns (response, ids of rows with that e-mail)."""
+        email = 'regression-add-%s@example.org' % random()
+        data = {'email': email, 'org_id': int(self.org.id), 'role_id': self._role('User'),
+                'change_pw': 0}
+        self._external_auth(external)
+        try:
+            response = api._prepare_request('POST', 'admin/users/add', data=data)
+            ids = [int(u['id']) for u in self._find_users(email)]
+        finally:
+            self._external_auth(False)
+        try:
+            return response, ids
+        finally:
+            for user_id in ids:
+                self.admin.delete_user(user_id)
+
+    def test_org_admin_add_refused_with_external_auth(self):
+        response, ids = self._add(self.clients['org_admin'], True)
+        self.assertEqual(403, response.status_code, response.text[:300])
+        self.assertEqual([], ids, 'the user was created')
+
+    def test_org_admin_add_allowed_without_external_auth(self):
+        response, ids = self._add(self.clients['org_admin'], False)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(1, len(ids))
+
+    def test_site_admin_add_allowed_with_external_auth(self):
+        response, ids = self._add(self.admin, True)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(1, len(ids))
+
+    def _sub(self):
+        return send(self.admin, 'GET', 'admin/users/view/%s' % self.plain.id)['User']['sub']
+
+    def test_org_admin_cannot_set_sub(self):
+        before = self._sub()
+        marker = 'regression-sub-%s' % random()
+        self.clients['org_admin']._prepare_request(
+            'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': marker})
+        self.assertEqual(before, self._sub())
+
+    def test_site_admin_can_set_sub(self):
+        marker = 'regression-sub-%s' % random()
+        try:
+            self.admin._prepare_request(
+                'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': marker})
+            self.assertEqual(marker, self._sub())
+        finally:
+            self.admin._prepare_request(
+                'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': ''})
+
 
 class CustomAuthBrowserSessionOtp(unittest.TestCase):
     """A CustomAuth header that opens a browser session still owes MISP's own OTP.
@@ -11159,6 +11215,353 @@ class AdminEmailPreviewStaysInOrg(unittest.TestCase):
             self.assertIn(self.user_b.email, listed, params)
             self.assertNotIn(self.site_admin_b.email, text, params)
             self.assertNotIn(self.user_c.email, text, params)
+
+
+class SyncPushUpdateVisibility(unittest.TestCase):
+    """A sync user could overwrite analyst data or a collection of another organisation that it
+    cannot see by pushing the same uuid with a newer modified, and the update re-owned the row to
+    the pusher's organisation. An update now needs the stored row to be visible to the sync user
+    and keeps the stored owner (and, for collections, creator and user).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.note_uuids = []
+        cls.collection_uuids = []
+        try:
+            sync_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if role['name'] == 'Sync user':
+                    sync_role = role
+            if sync_role is None or not int(sync_role['perm_sync']) \
+                    or not int(sync_role['perm_analyst_data']):
+                raise unittest.SkipTest('no usable Sync user role')
+            cls.org_a = make_org(cls.admin, 'regression push vis org A')
+            cls.org_b = make_org(cls.admin, 'regression push vis org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            cls.sync_a = make_user(cls.admin, cls.org_a.id, int(sync_role['id']))
+            cls.sync_b = make_user(cls.admin, cls.org_b.id, int(sync_role['id']))
+            cls.created_users = [cls.sync_a, cls.sync_b]
+            cls.event_uuid = str(uuidlib.uuid4())
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for note_uuid in getattr(cls, 'note_uuids', []):
+            cls._call(key, 'POST', 'analystData/delete/Note/%s' % note_uuid)
+        for collection_uuid in getattr(cls, 'collection_uuids', []):
+            cls._call(key, 'POST', 'collections/delete/%s' % collection_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @staticmethod
+    def _call(authkey, method, path, data=None):
+        return requests.request(method, '%s/%s' % (url, path), json=data, timeout=120,
+                                verify=False, allow_redirects=False,
+                                headers={'Authorization': authkey, 'Accept': 'application/json',
+                                         'Content-Type': 'application/json'})
+
+    @staticmethod
+    def _later(seconds):
+        return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(time.time() + seconds))
+
+    def _pushed(self, response):
+        """Whether the push reported at least one record imported and none failed."""
+        text = response.text
+        self.assertIn(response.status_code, (200, 400, 403), text[:300])
+        return response.status_code == 200 and ' 0 failed' in text and ' 1 imported' in text
+
+    # analyst data
+
+    def _note(self, note_uuid, text, distribution, modified):
+        return {'Note': {'uuid': note_uuid, 'note': text, 'distribution': distribution,
+                         'locked': True, 'language': 'en', 'object_uuid': self.event_uuid,
+                         'object_type': 'Event', 'modified': modified}}
+
+    def _push_note(self, user, note_uuid, text, distribution, modified):
+        if note_uuid not in self.note_uuids:
+            self.note_uuids.append(note_uuid)
+        return self._call(user.authkey, 'POST', 'analystData/pushAnalystData',
+                          self._note(note_uuid, text, distribution, modified))
+
+    def _stored_note(self, note_uuid):
+        response = self._call(key, 'GET', 'analystData/view/Note/%s' % note_uuid)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.json()['Note']
+
+    def _add_note(self, user, distribution):
+        note_uuid = str(uuidlib.uuid4())
+        text = 'regression push %s' % random()
+        response = self._push_note(user, note_uuid, text, distribution, self._later(-100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        stored = self._stored_note(note_uuid)
+        self.assertEqual(text, stored['note'])
+        self.assertEqual(self.org_a.uuid, stored['org_uuid'])
+        self.assertTrue(int(stored['locked']))
+        return note_uuid, stored
+
+    def test_note_update_by_a_sync_user_that_cannot_see_it_is_refused(self):
+        note_uuid, stored = self._add_note(self.sync_a, 0)
+        seen = self._call(self.sync_b.authkey, 'GET', 'analystData/view/Note/%s' % stored['id'])
+        self.assertIn(seen.status_code, (403, 404, 405), seen.text[:300])
+        response = self._push_note(self.sync_b, note_uuid, 'overwritten %s' % random(), 0,
+                                   self._later(100))
+        self.assertFalse(self._pushed(response), response.text[:300])
+        self.assertIn('cannot see', response.text)
+        after = self._stored_note(note_uuid)
+        for field in ('note', 'org_uuid', 'orgc_uuid', 'modified'):
+            self.assertEqual(stored[field], after[field], field)
+
+    def test_note_update_by_the_owner_is_accepted(self):
+        note_uuid, stored = self._add_note(self.sync_a, 0)
+        text = 'updated %s' % random()
+        response = self._push_note(self.sync_a, note_uuid, text, 0, self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_note(note_uuid)
+        self.assertEqual(text, after['note'])
+        self.assertEqual(self.org_a.uuid, after['org_uuid'])
+        self.assertEqual(stored['orgc_uuid'], after['orgc_uuid'])
+
+    def test_note_update_by_a_visible_sync_user_keeps_the_owner(self):
+        note_uuid, stored = self._add_note(self.sync_a, 1)
+        text = 'updated %s' % random()
+        response = self._push_note(self.sync_b, note_uuid, text, 1, self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_note(note_uuid)
+        self.assertEqual(text, after['note'])
+        self.assertEqual(self.org_a.uuid, after['org_uuid'])
+        self.assertEqual(stored['orgc_uuid'], after['orgc_uuid'])
+
+    # collections
+
+    def _collection(self, collection_uuid, name, distribution, modified):
+        return {'Collection': {'uuid': collection_uuid, 'name': name, 'type': 'other',
+                               'description': 'regression', 'distribution': distribution,
+                               'modified': modified}}
+
+    def _push_collection(self, user, collection_uuid, name, distribution, modified):
+        if collection_uuid not in self.collection_uuids:
+            self.collection_uuids.append(collection_uuid)
+        return self._call(user.authkey, 'POST', 'collections/captureCollection',
+                          self._collection(collection_uuid, name, distribution, modified))
+
+    def _stored_collection(self, collection_uuid):
+        response = self._call(key, 'GET', 'collections/view/%s' % collection_uuid)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.json()['Collection']
+
+    def _add_collection(self, user, distribution):
+        collection_uuid = str(uuidlib.uuid4())
+        name = 'regression push %s' % random()
+        response = self._push_collection(user, collection_uuid, name, distribution,
+                                         self._later(-100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        stored = self._stored_collection(collection_uuid)
+        self.assertEqual(name, stored['name'])
+        self.assertEqual(str(self.org_a.id), str(stored['org_id']))
+        self.assertTrue(int(stored['locked']))
+        return collection_uuid, stored
+
+    def assertOwnerKept(self, stored, after):
+        for field in ('org_id', 'orgc_id', 'user_id'):
+            self.assertEqual(str(stored[field]), str(after[field]), field)
+
+    def test_collection_update_by_a_sync_user_that_cannot_see_it_is_refused(self):
+        collection_uuid, stored = self._add_collection(self.sync_a, 0)
+        seen = self._call(self.sync_b.authkey, 'GET', 'collections/view/%s' % stored['id'])
+        self.assertIn(seen.status_code, (403, 404, 405), seen.text[:300])
+        response = self._push_collection(self.sync_b, collection_uuid,
+                                         'overwritten %s' % random(), 0, self._later(100))
+        self.assertFalse(self._pushed(response), response.text[:300])
+        self.assertIn('cannot see', response.text)
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(stored['name'], after['name'])
+        self.assertEqual(stored['modified'], after['modified'])
+        self.assertOwnerKept(stored, after)
+
+    def test_collection_update_by_the_owner_is_accepted(self):
+        collection_uuid, stored = self._add_collection(self.sync_a, 0)
+        name = 'updated %s' % random()
+        response = self._push_collection(self.sync_a, collection_uuid, name, 0,
+                                         self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(name, after['name'])
+        self.assertOwnerKept(stored, after)
+
+    def test_collection_update_by_a_visible_sync_user_keeps_the_owner(self):
+        # A push downgrades distribution one step, so 2 is stored as community (1)
+        collection_uuid, stored = self._add_collection(self.sync_a, 2)
+        self.assertEqual('1', str(stored['distribution']))
+        name = 'updated %s' % random()
+        response = self._push_collection(self.sync_b, collection_uuid, name, 2,
+                                         self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(name, after['name'])
+        self.assertOwnerKept(stored, after)
+
+
+class OtpAttemptsPerAccount(unittest.TestCase):
+    """Second-factor code submissions are limited per account, not per client address.
+
+    Once the budget (SecureAuth.amount) is spent, users/otp answers 403 without checking the
+    code, from any session and any address; a correct code clears the budget; wrong codes no
+    longer lock the password step."""
+    ATTEMPTS = 5
+
+    @staticmethod
+    def _totp(secret, step_offset=0):
+        raw = base64.b32decode(secret)
+        counter = int(time.time()) // 30 + step_offset
+        digest = hmac.new(raw, counter.to_bytes(8, 'big'), 'sha1').digest()
+        offset = digest[-1] & 0x0f
+        number = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff
+        return '%06d' % (number % 1000000)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.users = []
+        cls.org = None
+        try:
+            use_setting(cls, 'Security.otp_disabled', False)
+            cls.role_id = least_privileged_role(cls.admin, 'perm_add')
+            cls.org = make_org(cls.admin, 'regression otp attempts org')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for user in cls.users:
+            cls.admin.delete_user(user.id)
+        if cls.org is not None:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % cls.org.id)
+
+    def _fixture(self):
+        user = MISPUser()
+        user.email = 'otpattempts-%s@test.local' % random()
+        user.org_id = self.org.id
+        user.role_id = self.role_id
+        user = check_response(self.admin.add_user(user))
+        type(self).users.append(user)
+        password = 'Rg%s-%sAa1!' % (random(), random())
+        check_response(self.admin.update_user(
+            {'password': password, 'confirm_password': password,
+             'change_pw': 0, 'termsaccepted': 1}, user.id))
+        secret = base64.b32encode(os.urandom(20)).decode()
+        send(self.admin, 'POST', 'admin/users/edit/%s' % user.id, data={'totp': secret})
+        return user, password, secret
+
+    @staticmethod
+    def _hidden_fields(page, form_id=None):
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', page):
+            name = re.search(r'name="([^"]*)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and 'type="hidden"' in tag:
+                fields[html.unescape(name.group(1))] = html.unescape(value.group(1)) if value else ''
+        return fields
+
+    def _password_step(self, session, email, password, headers=None):
+        login = session.get(url + '/users/login', allow_redirects=False, headers=headers)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = self._hidden_fields(form)
+        fields['data[User][email]'] = email
+        fields['data[User][password]'] = password
+        return session.post(url + '/users/login', data=fields, allow_redirects=False, headers=headers)
+
+    def _pending(self, user, password, headers=None):
+        """A session that passed the password step and waits at users/otp."""
+        session = requests.Session()
+        response = self._password_step(session, user.email, password, headers)
+        self.assertEqual(302, response.status_code, 'password step: %s' % response.text[:200])
+        self.assertTrue(response.headers.get('Location', '').endswith('users/otp'),
+                        'password step led to %s' % response.headers.get('Location'))
+        return session
+
+    def _submit(self, session, code, headers=None):
+        page = session.get(url + '/users/otp', allow_redirects=False, headers=headers)
+        self.assertEqual(200, page.status_code, 'users/otp page: %s' % page.text[:200])
+        fields = self._hidden_fields(page.text)
+        fields['data[User][otp]'] = code
+        return session.post(url + '/users/otp', data=fields, allow_redirects=False, headers=headers)
+
+    def _logged_in(self, session, email):
+        me = session.get(url + '/users/view/me.json', allow_redirects=False,
+                         headers={'Accept': 'application/json'})
+        return me.status_code == 200 and me.json()['User']['email'].lower() == email.lower()
+
+    def _assert_refused_normally(self, response, n):
+        self.assertEqual(200, response.status_code, 'wrong code %d: %s' % (n, response.status_code))
+        self.assertIn('data[User][otp]', response.text, 'wrong code %d did not re-show the form' % n)
+
+    def test_budget_exhausted_refuses_even_the_correct_code(self):
+        user, password, secret = self._fixture()
+        session = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(session, self._totp(secret))
+        self.assertEqual(403, response.status_code, 'the correct code was not refused after '
+                         '%d wrong ones (%s)' % (self.ATTEMPTS, response.status_code))
+        self.assertFalse(self._logged_in(session, user.email))
+
+    def test_budget_is_per_account_across_sessions(self):
+        user, password, secret = self._fixture()
+        first = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(first, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        second = self._pending(user, password)
+        response = self._submit(second, self._totp(secret))
+        self.assertEqual(403, response.status_code, 'a new session got %s with the correct code'
+                         % response.status_code)
+        self.assertFalse(self._logged_in(second, user.email))
+
+    def test_correct_code_clears_the_budget(self):
+        user, password, secret = self._fixture()
+        session = self._pending(user, password)
+        for n in range(1, 4):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(session, self._totp(secret))
+        self.assertEqual(302, response.status_code, 'correct code: %s' % response.text[:200])
+        self.assertTrue(self._logged_in(session, user.email), 'the correct code did not log in')
+        again = self._pending(user, password)
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(again, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000)), n)
+        response = self._submit(again, '000000')
+        self.assertEqual(403, response.status_code, 'attempt %d after the clear was %s' % (
+            self.ATTEMPTS + 1, response.status_code))
+
+    def test_budget_ignores_the_client_address_header(self):
+        header = self.admin.get_server_setting('MISP.log_client_ip_header')['value']
+        if not header or header == 'REMOTE_ADDR' or not header.startswith('HTTP_'):
+            self.skipTest('MISP.log_client_ip_header is not set to an HTTP_ header')
+        header_name = header[len('HTTP_'):].replace('_', '-')
+        user, password, secret = self._fixture()
+        session = self._pending(user, password, {header_name: '203.0.113.1'})
+        for n in range(1, self.ATTEMPTS + 1):
+            self._assert_refused_normally(self._submit(session, '%06d' % (
+                (int(self._totp(secret)) + 1000 + n) % 1000000),
+                {header_name: '203.0.113.%d' % (n + 1)}), n)
+        response = self._submit(session, self._totp(secret), {header_name: '198.51.100.77'})
+        self.assertEqual(403, response.status_code, 'a sixth submission from a new address got %s'
+                         % response.status_code)
 
 
 if __name__ == '__main__':
