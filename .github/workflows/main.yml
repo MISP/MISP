@@ -160,6 +160,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mysql, mbstring, xml, opcache, readline, redis, gd, apcu
           ini-values: memory_limit=512M
+          coverage: none
 
       - name: Initialize variables
         run: |
@@ -186,6 +187,15 @@ jobs:
             done
             ls /etc/php/$php_version/apache2/conf.d/
           fi
+
+      # The runner images enable Xdebug, and MISP's CI collects no coverage:
+      # in Apache's PHP it only slows every request down
+      - name: No Xdebug in Apache's PHP
+        env:
+          php_version: ${{ matrix.php }}
+        run: |
+          sudo phpdismod -v "$php_version" -s apache2 xdebug pcov || true
+          ls /etc/php/$php_version/apache2/conf.d/
 
       # mod_php (libapache2-mod-php) ships its own php.ini under
       # /etc/php/$ver/apache2/. The default 128M memory_limit isn't
