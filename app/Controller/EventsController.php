@@ -765,16 +765,34 @@ class EventsController extends AppController
                     if ($v === '' || !Configure::read('MISP.tagging')) {
                         continue 2;
                     }
+                    // A cluster tag name (what the Galaxy picker sends) matches that
+                    // cluster on the event; anything else is a galaxy name.
                     $include = [];
                     $block = [];
+                    $clusterPieces = [];
                     foreach (is_array($v) ? $v : explode('|', $v) as $piece) {
+                        $piece = (string)$piece;
                         if ($piece === '' || $piece === '!') {
                             continue;
                         }
-                        if ($piece[0] === '!') {
-                            $block[] = substr($piece, 1);
+                        $negated = $piece[0] === '!';
+                        $name = $negated ? substr($piece, 1) : $piece;
+                        if (str_starts_with($name, 'misp-galaxy:')) {
+                            $clusterPieces[] = $piece;
+                        } elseif ($negated) {
+                            $block[] = $name;
                         } else {
-                            $include[] = $piece;
+                            $include[] = $name;
+                        }
+                    }
+                    if (!empty($clusterPieces)) {
+                        $galaxyConditions = $this->__galaxyFilterConditions($clusterPieces);
+                        if ($galaxyConditions === false) {
+                            $nothing = true;
+                            break;
+                        }
+                        foreach ($galaxyConditions as $galaxyCondition) {
+                            $this->paginate['conditions']['AND'][] = $galaxyCondition;
                         }
                     }
                     if (!empty($block)) {
@@ -934,19 +952,6 @@ class EventsController extends AppController
                         foreach ($conditions['AND'] as $cond) {
                             $this->paginate['conditions']['AND'][] = $cond;
                         }
-                    }
-                    break;
-                case 'galaxy':
-                    if ($v === '' || $v === [] || !Configure::read('MISP.tagging')) {
-                        continue 2;
-                    }
-                    $galaxyConditions = $this->__galaxyFilterConditions(is_array($v) ? $v : explode('|', $v));
-                    if ($galaxyConditions === false) {
-                        $nothing = true;
-                        break;
-                    }
-                    foreach ($galaxyConditions as $galaxyCondition) {
-                        $this->paginate['conditions']['AND'][] = $galaxyCondition;
                     }
                     break;
                 case 'marking':

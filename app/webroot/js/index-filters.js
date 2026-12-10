@@ -600,6 +600,9 @@
         return picker.__ifp;
     }
 
+    // A time picker, or a choices picker: one row of segments per filter.
+    function hasRows(pc) { return pc.kind === 'time' || pc.kind === 'choices'; }
+
     function serialize(pc, selection) {
         if (!selection.length) { return null; }
         var included = selection.filter(function (s) { return !s.exclude; });
@@ -848,7 +851,7 @@
             changes[root.name] = state.value.trim() || null;
             return changes;
         }
-        if (root.kind === 'time') {
+        if (hasRows(root)) {
             state.fields.forEach(function (f) {
                 changes[f.name] = timeValue(f);
                 f.aliases.forEach(function (alias) { changes[alias] = null; });
@@ -963,8 +966,9 @@
 
     function timeField(field, presets) {
         var value = field.value;
-        var f = { name: field.name, label: field.label, aliases: field.aliases || [], raw: value,
-            touched: false, mode: 'any', from: '', to: '' };
+        presets = field.presets || presets;
+        var f = { name: field.name, label: field.label, note: field.note || '', aliases: field.aliases || [], raw: value,
+            presets: presets, touched: false, mode: 'any', from: '', to: '' };
         if (value === null || value === undefined || value === '') { return f; }
         if (!Array.isArray(value) && presets.some(function (p) { return p.value === value; })) {
             f.mode = value;
@@ -996,13 +1000,14 @@
         var pc = open.root;
         var s = pc.strings;
         var today = isoDay(new Date());
-        var segments = [{ value: 'any', label: s.any, title: s.anyTitle }]
-            .concat(pc.presets)
-            .concat([{ value: 'custom', label: s.custom, title: s.customTitle }]);
         return open.fields.map(function (f, i) {
             var id = 'ifp-time-' + open.timeId + '-' + i;
+            var segments = [{ value: 'any', label: s.any, title: s.anyTitle }]
+                .concat(f.presets)
+                .concat(pc.kind === 'choices' ? [] : [{ value: 'custom', label: s.custom, title: s.customTitle }]);
             var html = '<section class="ifp-tf" data-ifp-field="' + i + '">'
-                + '<div class="ifp-head" id="' + id + '">' + esc(f.label) + '</div>'
+                + '<div class="ifp-head" id="' + id + '">' + esc(f.label)
+                + (f.note ? ' <span class="ifp-head-note">' + esc(f.note) + '</span>' : '') + '</div>'
                 + '<div class="ifp-seg" role="group" aria-labelledby="' + id + '">'
                 + segments.map(function (p) {
                     return '<button type="button" class="ifp-seg-btn" data-ifp-preset="' + esc(p.value) + '"'
@@ -1119,7 +1124,7 @@
         open.mainSelection = open.selection;
         pop.hidden = false;
         picker.querySelector('.ifp-btn').setAttribute('aria-expanded', 'true');
-        if (pc.kind === 'time') {
+        if (hasRows(pc)) {
             open.timeId = ++timeIds;
             open.fields = pc.fields.map(function (f) { return timeField(f, pc.presets); });
             open.initial = JSON.stringify(changesOf(open));
@@ -1210,7 +1215,7 @@
     }
 
     function pickerKeys(pc) {
-        if (pc.kind === 'time') {
+        if (hasRows(pc)) {
             var keys = [];
             pc.fields.forEach(function (f) { keys = keys.concat([f.name], f.aliases || []); });
             return keys;
@@ -1244,22 +1249,22 @@
         return pc.__applied;
     }
 
-    function timeText(pc, value) {
+    function timeText(presets, value) {
         if (Array.isArray(value)) {
             var from = value[0] && value[0] !== '0' ? String(value[0]).slice(0, 10) : '…';
             return from + ' – ' + (value[1] ? String(value[1]).slice(0, 10) : '…');
         }
-        var preset = (pc.presets || []).filter(function (p) { return p.value === value; })[0];
+        var preset = (presets || []).filter(function (p) { return p.value === value; })[0];
         return preset ? (preset.title || preset.label) : String(value);
     }
 
     function pickerText(pc, s) {
         if (pc.kind === 'value') { return s.value; }
-        if (pc.kind === 'time') {
+        if (hasRows(pc)) {
             return pc.fields.map(function (f, i) {
                 var v = s.fields[i];
                 if (v === null || v === undefined || v === '') { return null; }
-                return (pc.fields.length > 1 ? f.label + ' ' : '') + timeText(pc, v);
+                return (pc.fields.length > 1 ? f.label + ' ' : '') + timeText(f.presets || pc.presets, v);
             }).filter(Boolean).join(' · ');
         }
         return s.selected.concat(s.sub).map(function (x) { return (x.exclude ? '≠ ' : '') + x.label; }).join(', ');
@@ -1268,7 +1273,7 @@
     function pickerCount(pc) {
         var s = pickerState(pc);
         if (pc.kind === 'value') { return s.value ? 1 : 0; }
-        if (pc.kind === 'time') { return s.fields.filter(function (v) { return v !== null && v !== undefined && v !== ''; }).length; }
+        if (hasRows(pc)) { return s.fields.filter(function (v) { return v !== null && v !== undefined && v !== ''; }).length; }
         return s.selected.length + s.sub.length;
     }
 
@@ -1297,7 +1302,7 @@
         Object.keys(changes).forEach(function (name) {
             if (plainValue(changes[name]) === appliedValue(bar, name)) { delete draft[name]; } else { draft[name] = changes[name]; }
         });
-        if (pc.kind === 'time') {
+        if (hasRows(pc)) {
             state.fields.forEach(function (f, i) { pc.fields[i].value = timeValue(f); });
         } else if (pc.kind === 'value') {
             pc.value = state.value.trim();
@@ -1685,13 +1690,13 @@
             field.select();
             return;
         }
-        // A picker or the column browser open in the panel keeps its own keys.
+        // A picker, a menu or the column browser open in the panel keeps its own keys.
         var btn = openPanel && openPanel.isConnected ? filtersBtnOf(openPanel) : onScreen('[data-ifp-bar] [data-ifp-filters]');
         if (!btn) {
             toggleOwnPanel(event);
             return;
         }
-        if (open || browserOpen()) { return; }
+        if (open || browserOpen() || panelOf(btn.closest('[data-ifp-bar]')).querySelector('.dropdown-menu.show')) { return; }
         var bar = btn.closest('[data-ifp-bar]');
         var panel = panelOf(bar);
         event.preventDefault();

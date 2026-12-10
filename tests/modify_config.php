@@ -7,8 +7,8 @@ function fail($code, $message) {
 if (!isset($argv[2])) {
     fail(1, "Required arguments not provided.");
 }
-if (!in_array($argv[1], ['modify', 'replace'], true)) {
-    fail(1, "Invalid argument '{$argv[1]}', it must be 'modify' or 'replace'.");
+if (!in_array($argv[1], ['modify', 'replace', 'unset'], true)) {
+    fail(1, "Invalid argument '{$argv[1]}', it must be 'modify', 'replace' or 'unset'.");
 }
 try {
     $newConfig = json_decode($argv[2], true, JSON_THROW_ON_ERROR);
@@ -36,10 +36,29 @@ if (!isset($config)) {
 }
 if ($argv[1] === 'modify') {
     $merged = array_replace_recursive($config, $newConfig);
+} else if ($argv[1] === 'unset') {
+    // A list of dotted setting names, such as ["Plugin.Sightings_policy"]
+    $merged = $config;
+    foreach ($newConfig as $name) {
+        $path = explode('.', $name);
+        $leaf = array_pop($path);
+        $node = &$merged;
+        foreach ($path as $part) {
+            if (!isset($node[$part]) || !is_array($node[$part])) {
+                unset($node);
+                continue 2;
+            }
+            $node = &$node[$part];
+        }
+        unset($node[$leaf]);
+        unset($node);
+    }
 } else {
     $merged = $newConfig;
 }
-file_put_contents($configFile, "<?php\n\$config = " . var_export($merged, true) . ';', LOCK_EX);
+if ($merged !== $config) {
+    file_put_contents($configFile, "<?php\n\$config = " . var_export($merged, true) . ';', LOCK_EX);
+}
 
 // Returns config file before modification
 echo json_encode($config, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

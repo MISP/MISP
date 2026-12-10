@@ -1,0 +1,55 @@
+name: install ubuntu 26.04
+
+# Runs INSTALL/INSTALL.ubuntu2604.sh on a fresh runner, installing the commit
+# under test, then checks the instance it produced
+on:
+  push:
+    branches: [ '3.0', '3.0_wip', develop ]
+  pull_request:
+    branches: [ '3.0', '3.0_wip', develop ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # The installer clones MISP_REPO at MISP_BRANCH as root
+      - name: Make the checkout installable
+        run: |
+          git checkout -B ci-install
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE/.git"
+
+      # The installer brings MariaDB, which conflicts with the runner's MySQL
+      - name: Remove the runner's MySQL
+        run: |
+          sudo systemctl stop mysql || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -y purge 'mysql-server*' 'mysql-client*' mysql-common
+          sudo rm -rf /var/lib/mysql /etc/mysql
+
+      - name: Run the installer
+        env:
+          MISP_REPO: ${{ github.workspace }}
+          MISP_BRANCH: ci-install
+          DEBIAN_FRONTEND: noninteractive
+        run: sudo --preserve-env=MISP_REPO,MISP_BRANCH,DEBIAN_FRONTEND bash INSTALL/INSTALL.ubuntu2604.sh
+
+      - name: Check the instance
+        run: |
+          misp() { curl -sk --resolve misp.local:443:127.0.0.1 "$@"; }
+          key=$(sudo grep -oP 'Admin API key: \K\S+' /root/misp_settings.txt)
+          test "$(misp -o /dev/null -w '%{http_code}' https://misp.local/users/login)" = 200
+          misp -H "Authorization: $key" -H 'Accept: application/json' https://misp.local/servers/getVersion | tee /dev/stderr | grep -q '"version"'
+          sudo supervisorctl status
+          test -z "$(sudo supervisorctl status | grep -v RUNNING)"
+
+      - name: Installer log
+        if: always()
+        run: sudo tail -n 200 /var/log/misp_install.log

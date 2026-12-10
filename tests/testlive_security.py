@@ -22,6 +22,7 @@ try:
     from pymisp import PyMISP, MISPOrganisation, MISPUser, MISPRole, MISPSharingGroup, MISPEvent, MISPLog, MISPSighting, Distribution
     from pymisp.exceptions import PyMISPError, NoKey, MISPServerError
     from pymisp.api import get_uuid_or_id_from_abstract_misp
+    from misp_connector import CachedPyMISP
 except ImportError:
     if sys.version_info < (3, 6):
         print('This test suite requires Python 3.6+, breaking.')
@@ -141,7 +142,7 @@ class TestSecurity(unittest.TestCase):
         warnings.simplefilter("ignore", ResourceWarning)
 
         # Connect as site admin
-        cls.admin_misp_connector = PyMISP(url, key)
+        cls.admin_misp_connector = CachedPyMISP(url, key)
 
         # Set expected config values
         check_response(cls.admin_misp_connector.set_server_setting('debug', 1, force=True))
@@ -170,7 +171,7 @@ class TestSecurity(unittest.TestCase):
 
         # Creates advanced auth key for org admin
         cls.org_admin_advanced_authkey = cls.__create_advanced_authkey(cls, cls.test_org_admin.id)
-        cls.org_admin_misp_connector = PyMISP(url, cls.test_org_admin.authkey + "," + cls.org_admin_advanced_authkey["authkey_raw"])
+        cls.org_admin_misp_connector = CachedPyMISP(url, cls.test_org_admin.authkey + "," + cls.org_admin_advanced_authkey["authkey_raw"])
         cls.org_admin_misp_connector.global_pythonify = True
 
         # Creates an user
@@ -188,7 +189,7 @@ class TestSecurity(unittest.TestCase):
         assert(cls.test_usr.authkey == test_usr_key["authkey_raw"])
 
         # Try to connect as user to check if everything works
-        PyMISP(url, cls.test_usr.authkey)
+        CachedPyMISP(url, cls.test_usr.authkey)
         # Check if user can login with given password
         assert isinstance(login(url, cls.test_usr.email, cls.test_usr_password), requests.Session)
 
@@ -263,13 +264,13 @@ class TestSecurity(unittest.TestCase):
         updated_user = self.admin_misp_connector.update_user({'role_id': self.test_usr.role_id}, self.test_usr)
         check_response(updated_user)
         self.assertEqual(self.test_usr.role_id, updated_user.role_id)
-        PyMISP(url, self.test_usr.authkey)
+        CachedPyMISP(url, self.test_usr.authkey)
 
         # Delete test role
         self.admin_misp_connector._prepare_request('POST', f'admin/roles/delete/{no_access_role_id}')
 
     def test_assign_role_by_myself(self):
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
         update_user = logged_in.update_user({'role_id': 1}, self.test_usr)
         # Check if role was not changed
@@ -285,14 +286,14 @@ class TestSecurity(unittest.TestCase):
         self.assertTrue(updated_user.change_pw)
 
         # Try to login, should still work because key is still valid
-        PyMISP(url, self.test_usr.authkey)
+        CachedPyMISP(url, self.test_usr.authkey)
 
         updated_user = self.admin_misp_connector.update_user({'change_pw': 0}, self.test_usr)
         check_response(updated_user)
         self.assertFalse(updated_user.change_pw)
 
         # Try to login, should also still works
-        PyMISP(url, self.test_usr.authkey)
+        CachedPyMISP(url, self.test_usr.authkey)
 
     def test_user_must_change_password_by_myself(self):
         # Admin set that user must change password
@@ -301,7 +302,7 @@ class TestSecurity(unittest.TestCase):
         self.assertTrue(updated_user.change_pw)
 
         # User try to change back through API
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.update_user({'change_pw': 0}, self.test_usr)
 
         updated_user = self.admin_misp_connector.get_user(self.test_usr)
@@ -341,7 +342,7 @@ class TestSecurity(unittest.TestCase):
         self.assertFalse(updated_user.disabled)
 
         # Try to login
-        PyMISP(url, self.test_usr.authkey)
+        CachedPyMISP(url, self.test_usr.authkey)
 
     def test_disabled_misp(self):
         with self.__setting("MISP.live", False):
@@ -357,7 +358,7 @@ class TestSecurity(unittest.TestCase):
                 PyMISP(url, self.test_usr.authkey)
 
         # Try to login
-        PyMISP(url, self.test_usr.authkey)
+        CachedPyMISP(url, self.test_usr.authkey)
 
     def test_advanced_authkeys(self):
         # Create advanced authkey
@@ -365,7 +366,7 @@ class TestSecurity(unittest.TestCase):
         self.assertNotIn("authkey", auth_key)
 
         # Try to login
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         self.__delete_advanced_authkey(auth_key["id"])
@@ -396,7 +397,7 @@ class TestSecurity(unittest.TestCase):
     def test_advanced_authkeys_deleted(self):
         auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         self.__delete_advanced_authkey(auth_key["id"])
@@ -411,7 +412,7 @@ class TestSecurity(unittest.TestCase):
         }):
             auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
+            logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
             self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
             # Wait one second to really know that session will be reloaded
@@ -421,8 +422,6 @@ class TestSecurity(unittest.TestCase):
 
             with self.assertRaises(MISPServerError):
                 logged_in.get_user()
-
-        time.sleep(1)
 
     def test_advanced_authkeys_non_exists_user(self):
         new_auth_key = send(self.admin_misp_connector, "POST", "authKeys/add/9999", check_errors=False)
@@ -440,7 +439,7 @@ class TestSecurity(unittest.TestCase):
         auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
         # Try to login
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         # Reset auth key
@@ -452,7 +451,7 @@ class TestSecurity(unittest.TestCase):
             PyMISP(url, auth_key["authkey_raw"])
 
         # Try to login with new key
-        logged_in = PyMISP(url, new_auth_key)
+        logged_in = CachedPyMISP(url, new_auth_key)
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         self.__delete_advanced_authkey(auth_key["id"])
@@ -463,7 +462,7 @@ class TestSecurity(unittest.TestCase):
         auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
         # Try to login
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         # Reset auth key for different user
@@ -471,7 +470,7 @@ class TestSecurity(unittest.TestCase):
         self.assertErrorResponse(new_auth_key)
 
         # Try to login again
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         self.__delete_advanced_authkey(auth_key["id"])
@@ -481,7 +480,7 @@ class TestSecurity(unittest.TestCase):
         auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
         # Try to login
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         # Reset auth key from org admin account
@@ -494,7 +493,7 @@ class TestSecurity(unittest.TestCase):
             PyMISP(url, auth_key["authkey_raw"])
 
         # Try to login with new key
-        logged_in = PyMISP(url, new_auth_key)
+        logged_in = CachedPyMISP(url, new_auth_key)
         self.assertEqual(logged_in._current_user.id, self.test_usr.id)
 
         self.__delete_advanced_authkey(auth_key["id"])
@@ -569,7 +568,7 @@ class TestSecurity(unittest.TestCase):
         self.assertFalse(updated_user.disabled)
 
         # Try to login
-        PyMISP(url, auth_key["authkey_raw"])
+        CachedPyMISP(url, auth_key["authkey_raw"])
 
         self.__delete_advanced_authkey(auth_key["id"])
 
@@ -590,7 +589,7 @@ class TestSecurity(unittest.TestCase):
         })
 
         # Try to login
-        PyMISP(url, auth_key["authkey_raw"])
+        CachedPyMISP(url, auth_key["authkey_raw"])
 
         self.__delete_advanced_authkey(auth_key["id"])
 
@@ -672,14 +671,14 @@ class TestSecurity(unittest.TestCase):
 
     def test_authkey_keep_session(self):
         with self.__setting("Security.authkey_keep_session", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
             check_response(logged_in.get_user())
 
     def test_change_login(self):
         new_email = 'testusr@user' + random() + '.local'
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
 
         # Change email
@@ -696,7 +695,7 @@ class TestSecurity(unittest.TestCase):
         with self.__setting("MISP.disable_user_login_change", True):
             new_email = 'testusr@user' + random() + '.local'
 
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             logged_in.global_pythonify = True
 
             # Try to change email
@@ -729,7 +728,7 @@ class TestSecurity(unittest.TestCase):
 
     def test_change_pw_disabled(self):
         with self.__setting("MISP.disable_user_password_change", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             logged_in.global_pythonify = True
             logged_in.change_user_password(str(uuid.uuid4()))
 
@@ -738,7 +737,7 @@ class TestSecurity(unittest.TestCase):
 
     def test_change_pw_disabled_different_way(self):
         with self.__setting("MISP.disable_user_password_change", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             logged_in.global_pythonify = True
             logged_in.update_user({"password": str(uuid.uuid4())}, self.test_usr.id)
 
@@ -775,7 +774,7 @@ class TestSecurity(unittest.TestCase):
         self.assertIsInstance(login(url, self.test_usr.email, self.test_usr_password), requests.Session)
 
     def test_forget_password_not_enabled(self):
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
 
         with self.assertRaises(Exception):
@@ -786,7 +785,7 @@ class TestSecurity(unittest.TestCase):
 
     def test_otp_disabled(self):
         with self.__setting("Security.otp_disabled", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             logged_in.global_pythonify = True
 
             with self.assertRaises(Exception):
@@ -837,7 +836,7 @@ class TestSecurity(unittest.TestCase):
         self.assertEqual(updated_user.org_id, self.test_usr.org_id)
 
     def test_change_user_org_by_myself(self):
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
         updated_user = logged_in.update_user({'org_id': 1}, self.test_usr)
 
@@ -1026,7 +1025,7 @@ class TestSecurity(unittest.TestCase):
 
     def test_shibb_api_login(self):
         with self.__setting(self.__default_shibb_config()):
-            PyMISP(url, self.test_usr.authkey)
+            CachedPyMISP(url, self.test_usr.authkey)
 
     def test_shibb_enforced_existing_user(self):
         config = self.__default_shibb_config()
@@ -1055,13 +1054,13 @@ class TestSecurity(unittest.TestCase):
         config = self.__default_shibb_config()
         config["Security"]["auth_enforced"] = True
         with self.__setting(config):
-            PyMISP(url, self.test_usr.authkey)
+            CachedPyMISP(url, self.test_usr.authkey)
 
     def test_user_monitoring_enabled_no_user(self):
         request_logs_before = self.__get_logs(action="request")
 
         with self.__setting("Security.user_monitoring_enabled", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
         request_logs_after = self.__get_logs(action="request")
@@ -1077,7 +1076,7 @@ class TestSecurity(unittest.TestCase):
                 "value": 1,
             })
 
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
             # Disable monitoring of test user
@@ -1092,7 +1091,7 @@ class TestSecurity(unittest.TestCase):
         request_logs_before = self.__get_logs(action="request")
 
         with self.__setting("MISP.log_paranoid", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
         request_logs_after = self.__get_logs(action="request")
@@ -1107,7 +1106,7 @@ class TestSecurity(unittest.TestCase):
                 "log_paranoid_include_post_body": True,
             }
         }):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
         request_logs_after = self.__get_logs(action="request")
@@ -1122,7 +1121,7 @@ class TestSecurity(unittest.TestCase):
                 "log_paranoid_skip_db": True,
             }
         }):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
         request_logs_after = self.__get_logs(action="request")
@@ -1143,7 +1142,7 @@ class TestSecurity(unittest.TestCase):
 
     def test_log_user_ips(self):
         with self.__setting("MISP.log_user_ips", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
     def test_log_user_ips_auth(self):
@@ -1153,7 +1152,7 @@ class TestSecurity(unittest.TestCase):
                 "log_user_ips_authkeys": True,
             }
         }):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             check_response(logged_in.get_user())
 
     def test_username_in_response_header(self):
@@ -1173,7 +1172,7 @@ class TestSecurity(unittest.TestCase):
         }):
             auth_key = self.__create_advanced_authkey(self.test_usr.id)
 
-            logged_in = PyMISP(url, auth_key["authkey_raw"])
+            logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
             response = logged_in._prepare_request('GET', 'users/view/me')
 
             self.__delete_advanced_authkey(auth_key["id"])
@@ -1248,7 +1247,7 @@ class TestSecurity(unittest.TestCase):
             created_event = self.admin_misp_connector.add_event(self.__generate_event())
             self.assertIsInstance(created_event, MISPEvent, "Admin user should be able to create event")
 
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             # Event is not published, so normal user should not see that event
             self.assertFalse(logged_in.event_exists(created_event.uuid))
             fetched_event = logged_in.get_event(created_event.uuid)
@@ -1274,7 +1273,7 @@ class TestSecurity(unittest.TestCase):
         hidden_sg = self.__create_sharing_group()
         check_response(self.admin_misp_connector.add_org_to_sharing_group(hidden_sg, org.uuid))
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
         sgs = logged_in.sharing_groups()
         check_response(sgs)
@@ -1289,7 +1288,7 @@ class TestSecurity(unittest.TestCase):
         visible_sg = self.__create_sharing_group()
         check_response(self.admin_misp_connector.add_org_to_sharing_group(visible_sg, self.test_org.uuid))
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
         sgs = logged_in.sharing_groups()
         check_response(sgs)
@@ -1307,7 +1306,7 @@ class TestSecurity(unittest.TestCase):
         hidden_sg = self.__create_sharing_group()
         check_response(self.admin_misp_connector.add_org_to_sharing_group(hidden_sg, org.uuid))
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
 
         with self.assertRaises(Exception):
@@ -1335,7 +1334,7 @@ class TestSecurity(unittest.TestCase):
         check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, org1.uuid))
         check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, self.test_org.uuid))
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")
         send(logged_in, "GET", f"/sharingGroups/view/{sg.uuid}")
 
@@ -1351,7 +1350,7 @@ class TestSecurity(unittest.TestCase):
         self.addCleanup(self.admin_misp_connector.delete_sharing_group, sg)
         check_response(self.admin_misp_connector.add_org_to_sharing_group(sg, org.uuid))
 
-        logged_in = PyMISP(url, sync_user.authkey)
+        logged_in = CachedPyMISP(url, sync_user.authkey)
         self.assertTrue(logged_in._current_role.perm_sharing_group, "Sync user should have permission to edit sharing groups")
 
         send(logged_in, "GET", f"/sharingGroups/view/{sg.id}")
@@ -1371,7 +1370,7 @@ class TestSecurity(unittest.TestCase):
         sync_user = self.__create_user(org.id, ROLE.SYNC_USER)
         self.addCleanup(self.admin_misp_connector.delete_user, sync_user)
 
-        logged_in = PyMISP(url, sync_user.authkey)
+        logged_in = CachedPyMISP(url, sync_user.authkey)
         self.assertTrue(logged_in._current_role.perm_sharing_group, "Sync user should have permission to edit sharing groups")
 
         # An SG received through sync (pushed in with an event) stays updatable by sync
@@ -1411,7 +1410,7 @@ class TestSecurity(unittest.TestCase):
     def test_org_user_can_see(self):
         org = self.__create_org()
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         for key in (org.id, org.uuid, org.name):
             fetched_org = logged_in.get_organisation(key)
             check_response(fetched_org)
@@ -1422,13 +1421,13 @@ class TestSecurity(unittest.TestCase):
 
     def test_org_hide_index(self):
         with self.__setting("Security.hide_organisation_index_from_users", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             self.assertErrorResponse(logged_in.organisations())
 
     def test_org_hide_org_cannot_set(self):
         org = self.__create_org()
         with self.__setting("Security.hide_organisation_index_from_users", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             self.assertErrorResponse(logged_in.get_organisation(org.id))
             self.assertErrorResponse(logged_in.get_organisation(org.uuid))
 
@@ -1439,7 +1438,7 @@ class TestSecurity(unittest.TestCase):
         user = self.__create_user(org.id, ROLE.USER)
 
         with self.__setting("Security.hide_organisation_index_from_users", True):
-            logged_in = PyMISP(url, user.authkey)
+            logged_in = CachedPyMISP(url, user.authkey)
             for key in (org.id, org.uuid, org.name):
                 fetched_org = logged_in.get_organisation(key)
                 check_response(fetched_org)
@@ -1452,12 +1451,12 @@ class TestSecurity(unittest.TestCase):
     def test_org_hide_org_cannot_see_event_after_contribution(self):
         org = self.__create_org()
         user = self.__create_user(org.id, ROLE.USER)
-        logged_in = PyMISP(url, user.authkey)
+        logged_in = CachedPyMISP(url, user.authkey)
         event = logged_in.add_event(self.__generate_event(distribution=0))
         check_response(event)
 
         with self.__setting("Security.hide_organisation_index_from_users", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             for key in (org.id, org.uuid, org.name):
                 self.assertErrorResponse(logged_in.get_organisation(key))
 
@@ -1468,12 +1467,12 @@ class TestSecurity(unittest.TestCase):
     def test_org_hide_org_can_see_after_contribution(self):
         org = self.__create_org()
         user = self.__create_user(org.id, ROLE.USER)
-        logged_in = PyMISP(url, user.authkey)
+        logged_in = CachedPyMISP(url, user.authkey)
         event = logged_in.add_event(self.__generate_event())
         check_response(event)
 
         with self.__setting("Security.hide_organisation_index_from_users", True):
-            logged_in = PyMISP(url, self.test_usr.authkey)
+            logged_in = CachedPyMISP(url, self.test_usr.authkey)
             for key in (org.id, org.uuid):
                 fetched_org = logged_in.get_organisation(key)
                 check_response(fetched_org)
@@ -1536,7 +1535,7 @@ class TestSecurity(unittest.TestCase):
         check_response(self.admin_misp_connector.add_org_to_sharing_group(visible_sg, self.test_org.uuid))
         check_response(self.admin_misp_connector.add_org_to_sharing_group(visible_sg, secret_org.uuid))
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
 
         with self.__setting("Security.hide_organisations_in_sharing_groups", True):
@@ -1551,7 +1550,7 @@ class TestSecurity(unittest.TestCase):
         s.source = 'Testcases'
         s.type = '1'
 
-        user1 = PyMISP(url, self.test_usr.authkey)
+        user1 = CachedPyMISP(url, self.test_usr.authkey)
         user1.global_pythonify = True
 
         event = user1.add_event(self.__generate_event())
@@ -1562,7 +1561,7 @@ class TestSecurity(unittest.TestCase):
 
         org = self.__create_org()
         user = self.__create_user(org.id, ROLE.USER)
-        user2 = PyMISP(url, user.authkey)
+        user2 = CachedPyMISP(url, user.authkey)
         user2.global_pythonify = True
 
         self.assertEqual(len(user2.sightings(event)), 0, "User should not seen any sighting")
@@ -1581,7 +1580,7 @@ class TestSecurity(unittest.TestCase):
         s.source = 'Testcases'
         s.type = '1'
 
-        user1 = PyMISP(url, self.test_usr.authkey)
+        user1 = CachedPyMISP(url, self.test_usr.authkey)
         user1.global_pythonify = True
 
         private_event = check_response(user1.add_event(self.__generate_event(Distribution.your_organisation_only)))
@@ -1593,7 +1592,7 @@ class TestSecurity(unittest.TestCase):
 
         org = self.__create_org()
         user = self.__create_user(org.id, ROLE.USER)
-        user2 = PyMISP(url, user.authkey)
+        user2 = CachedPyMISP(url, user.authkey)
         user2.global_pythonify = True
 
         self.assertFalse(user2.event_exists(private_event), "User should not see the event")
@@ -1620,7 +1619,7 @@ class TestSecurity(unittest.TestCase):
         setting = self.admin_misp_connector.set_user_setting('publish_alert_filter', {'Tag.name': 'test_publish_filter'})
         check_response(setting)
 
-        logged_in = PyMISP(url, self.test_usr.authkey)
+        logged_in = CachedPyMISP(url, self.test_usr.authkey)
         logged_in.global_pythonify = True
 
         # Normal user should not be able to delete setting for different user
@@ -1698,14 +1697,14 @@ class TestSecurity(unittest.TestCase):
         return auth_key
 
     def __login(self, user: MISPUser) -> PyMISP:
-        logged_in = PyMISP(url, user.authkey)
+        logged_in = CachedPyMISP(url, user.authkey)
         self.assertEqual(logged_in._current_user.id, user.id, "Logged in by different user")
         if int(user.role_id) == ROLE.PUBLISHER.value:
             self.assertTrue(logged_in._current_role.perm_publish, "Publisher user should have permission to publish events")
         return logged_in
 
     def __login_by_advanced_authkey(self, auth_key: dict) -> PyMISP:
-        logged_in = PyMISP(url, auth_key["authkey_raw"])
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
         self.assertEqual(logged_in._current_user.id, auth_key["user_id"], "Logged in by different user")
         return logged_in
 
@@ -1836,7 +1835,7 @@ class TestComplexQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqa" + random()
         cls.created = {"events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2131,7 +2130,7 @@ class TestComplexEventQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqe" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2417,7 +2416,7 @@ class TestComplexObjectQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqo" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -2866,7 +2865,7 @@ class TestComplexGalaxyClusterQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         ensure_default_galaxies(admin)
         cls.marker = "mqg" + random()
         cls.meta_key = f"{cls.marker} note.x"
@@ -3253,7 +3252,7 @@ class TestComplexEventReportQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqr" + random()
         cls.created = {"events": [], "tags": set(), "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -3526,7 +3525,7 @@ class TestComplexAnalystDataQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqd" + random()
         cls.created = {"records": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
         cls.org = None
@@ -3821,7 +3820,7 @@ class TestComplexCollectionQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         ensure_default_galaxies(admin)
         cls.marker = "mqc" + random()
         cls.created = {"collections": [], "notes": [], "events": [], "users": [], "roles": [], "sgs": [], "keys": []}
@@ -4153,7 +4152,7 @@ class TestComplexTagQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         use_taxonomy(cls, admin, "tlp")
         cls.marker = "mqt" + random()
         cls.created = {"tags": [], "events": [], "users": [], "roles": [], "keys": [], "settings": []}
@@ -4508,7 +4507,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         warnings.simplefilter("ignore", ResourceWarning)
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         cls.marker = "mqo" + random()
         cls.created = {"orgs": [], "users": [], "roles": [], "keys": []}
         cls.org = None
@@ -4558,7 +4557,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
             cls.orgs[label] = record
             if n == 0:
                 cls.org = {"id": org_id}
-                time.sleep(2)
+                time.sleep(1.1)
         o = cls.orgs
         assert o["home"]["date_created"] < o["bravo"]["date_created"], o
         assert o["bravo"]["description"] is None and o["delta"]["description"] is None, o
@@ -4591,7 +4590,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
     def tearDownClass(cls):
         if cls.hide_to_restore is not None:
             try:
-                PyMISP(url, key).set_server_setting(cls.HIDE, cls.hide_to_restore, force=True)
+                CachedPyMISP(url, key).set_server_setting(cls.HIDE, cls.hide_to_restore, force=True)
             except Exception:
                 pass
         for kind, path in (("keys", "authKeys/delete/{}"), ("users", "admin/users/delete/{}"),
@@ -4759,7 +4758,7 @@ class TestComplexOrganisationQueryAcl(unittest.TestCase):
 
     def test_hidden_index_gate(self):
         original = self.__setting()
-        admin = PyMISP(url, key)
+        admin = CachedPyMISP(url, key)
         type(self).hide_to_restore = original
         try:
             check_response(admin.set_server_setting(self.HIDE, True, force=True))

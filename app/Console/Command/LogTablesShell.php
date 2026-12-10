@@ -27,7 +27,7 @@ class LogTablesShell extends AppShell
             'help' => __('Swap in an empty table at the 3.0 layout, then copy the old rows back, newest first. Run it again to resume.'),
             'parser' => array('options' => array(
                 'tables' => $tables,
-                'batch' => array('help' => __('Ids copied per statement.'), 'default' => 10000),
+                'batch' => array('help' => __('Ids copied per statement.'), 'default' => LogTableUpgrade::BATCH),
                 'sleep' => array('help' => __('Milliseconds to pause between statements, to go easy on a busy server.'), 'default' => 0),
                 'since' => array('help' => __('Copy back to this date only (e.g. 2024-01-01): the copy stops at the first id range that holds only older rows. finish --force then drops the rest.')),
             )),
@@ -221,8 +221,7 @@ class LogTablesShell extends AppShell
      */
     private function freeSpace()
     {
-        $storage = (new SchemaInspector())->storage();
-        return $storage === null ? null : $storage['datadir'];
+        return $this->upgrader()->freeSpace();
     }
 
     /**

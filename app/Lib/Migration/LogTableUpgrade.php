@@ -5,6 +5,7 @@ App::uses('Collation', 'Migration');
 App::uses('SchemaBuilder', 'Migration');
 App::uses('SchemaInspector', 'Migration');
 App::uses('TableConverger', 'Migration');
+App::uses('TablePreflight', 'Migration');
 
 /**
  * Brings the history tables `logs` and `audit_logs` to their 3.0 layout while
@@ -32,6 +33,14 @@ class LogTableUpgrade
 
     /** The new table is this much larger than the old one: its indexes and 64-bit ids. */
     const SPACE_FACTOR = 1.7;
+
+    /** Ids copied per statement, unless told otherwise. */
+    const BATCH = 10000;
+
+    /** Seconds between backfill() progress reports. */
+    const PROGRESS_EVERY = 10;
+
+    const LOCK_NAME = 'misp_log_tables';
 
     const TARGETS = array(
         'logs' => array(
@@ -207,18 +216,142 @@ class LogTableUpgrade
 
     /**
      * Whether this process holds the lock that keeps two runs apart. Released
-     * when the connection ends.
+     * by unlock() or when the connection ends.
      *
      * @return bool
      */
     public function lock()
     {
         $sql = $this->inspector->flavour() === AbstractGrammar::FLAVOUR_MYSQL
-            ? "SELECT GET_LOCK('misp_log_tables', 0) AS got;"
-            : "SELECT pg_try_advisory_lock(hashtext('misp_log_tables')) AS got;";
+            ? sprintf("SELECT GET_LOCK('%s', 0) AS got;", self::LOCK_NAME)
+            : sprintf("SELECT pg_try_advisory_lock(hashtext('%s')) AS got;", self::LOCK_NAME);
         $rows = $this->inspector->probeRows($sql);
         $got = isset($rows[0]['got']) ? $rows[0]['got'] : null;
         return in_array($got, array(true, 1, '1', 't'), true);
+    }
+
+    /**
+     * Release the lock lock() took. Both engines count a lock taken twice by
+     * one connection, so call this once for each lock() that succeeded.
+     *
+     * @return void
+     */
+    public function unlock()
+    {
+        $this->inspector->probeRows($this->inspector->flavour() === AbstractGrammar::FLAVOUR_MYSQL
+            ? sprintf("SELECT RELEASE_LOCK('%s') AS released;", self::LOCK_NAME)
+            : sprintf("SELECT pg_advisory_unlock(hashtext('%s')) AS released;", self::LOCK_NAME));
+    }
+
+    /**
+     * What is left to copy of a table, as status() reports it.
+     *
+     * @param array $status status()
+     * @return array 'rows' (an estimate) and 'need' (bytes of free disk the
+     *   rest of the copy takes).
+     */
+    public static function remaining(array $status)
+    {
+        if ($status['state'] === 'old') {
+            return array('rows' => (int)$status['rows'], 'need' => (int)$status['need']);
+        }
+        if ($status['state'] !== 'copying') {
+            return array('rows' => 0, 'need' => 0);
+        }
+        $span = $status['last'] - $status['first'] + 1;
+        $left = $span > 0 ? min(1, max(0, ($status['next'] - $status['first']) / $span)) : 0;
+        return array(
+            'rows' => (int)round($status['rows'] * $left),
+            'need' => (int)ceil($status['bytes'] * self::SPACE_FACTOR * $left),
+        );
+    }
+
+    /**
+     * @return array|null 'path', 'free' (bytes) of the database server's data
+     *   directory; null when it cannot be read from here.
+     */
+    public function freeSpace()
+    {
+        $storage = $this->inspector->storage();
+        return $storage === null ? null : $storage['datadir'];
+    }
+
+    /**
+     * Copy what is left of a swapped table, then drop the legacy table.
+     *
+     * @param string $table
+     * @param int $batch Ids per statement.
+     * @param callable|null $progress As copy() takes it.
+     * @return int Rows copied.
+     */
+    public function complete($table, $batch = self::BATCH, $progress = null)
+    {
+        $copied = $this->copy($table, $batch, 0, null, $progress);
+        $this->finish($table);
+        return $copied;
+    }
+
+    /**
+     * What a background job does once the upgrade has swapped the tables:
+     * copy each one's old rows back and drop its legacy table, unless the
+     * database server is known to lack the disk for it. Takes no lock; the
+     * caller holds it.
+     *
+     * @param callable|null $progress Called now and then with a message and
+     *   the percentage done.
+     * @return array One line per table.
+     */
+    public function backfill($progress = null)
+    {
+        $work = $lines = array();
+        foreach (array_keys(self::TARGETS) as $table) {
+            $status = $this->status($table);
+            if ($status['state'] === 'copying' || $status['state'] === 'copied') {
+                $work[$table] = $status;
+                continue;
+            }
+            $lines[$table] = $status['state'] === 'current'
+                ? sprintf('%s: at the 3.0 layout, nothing to copy.', $table)
+                : sprintf('%s: not swapped yet (%s); Console/cake LogTables status says why.', $table, $status['state']);
+        }
+        $total = 0;
+        foreach ($work as $status) {
+            $total += $status['first'] === null ? 0 : max(0, $status['next'] - $status['first']);
+        }
+        $done = 0;
+        $last = 0;
+        foreach ($work as $table => $status) {
+            $remaining = self::remaining($status);
+            $free = $this->freeSpace();
+            if ($free !== null && $free['free'] < $remaining['need']) {
+                $lines[$table] = sprintf(
+                    '%s: the rest of the copy needs about %s free in %s, and %s is; the old rows stay in %s. Once there is room: Console/cake LogTables upgrade.',
+                    $table,
+                    TablePreflight::bytes($remaining['need']),
+                    $free['path'],
+                    TablePreflight::bytes($free['free']),
+                    self::legacyName($table)
+                );
+                continue;
+            }
+            $from = $status['first'] === null ? 0 : $status['next'];
+            $report = function ($copied, array $bounds) use ($progress, $table, $from, $total, $done, &$last) {
+                if ($progress === null || microtime(true) - $last < self::PROGRESS_EVERY) {
+                    return;
+                }
+                $last = microtime(true);
+                $percent = $total > 0 ? (int)floor(100 * ($done + $from - $bounds['next']) / $total) : 0;
+                call_user_func($progress, sprintf('%s: %s rows copied, down to id %s.', $table, number_format($copied), number_format($bounds['next'])), min(99, $percent));
+            };
+            $copied = $this->complete($table, self::BATCH, $report);
+            $done += $status['first'] === null ? 0 : max(0, $status['next'] - $status['first']);
+            $lines[$table] = sprintf('%s: %s old rows copied back, %s dropped.', $table, number_format($copied), self::legacyName($table));
+        }
+        $ordered = array();
+        foreach (array_keys(self::TARGETS) as $table) {
+            $ordered[] = $lines[$table];
+        }
+        return $ordered;
     }
 
     /**

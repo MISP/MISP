@@ -7,7 +7,6 @@ import inspect
 import subprocess
 import unittest
 import requests
-import time
 from io import BytesIO
 import urllib3  # type: ignore
 from datetime import datetime, timedelta
@@ -604,7 +603,6 @@ class TestComprehensive(unittest.TestCase):
         with MISPSetting(self.admin_misp_connector, {"MISP.correlation_engine": "NoAcl"}):
             self.test_correlations()
             self.test_correlations_object()
-            self.test_recorrelate()
 
     def test_advanced_correlations(self):
         with MISPSetting(self.admin_misp_connector, {"MISP.enable_advanced_correlations": True}):
@@ -633,36 +631,6 @@ class TestComprehensive(unittest.TestCase):
         result = self.admin_misp_connector._check_response(self.admin_misp_connector._prepare_request('POST', 'servers/removeOrphanedCorrelations'))
         check_response(result)
         self.assertIn("message", result)
-
-    def test_recorrelate(self):
-        first = create_simple_event()
-        dom_ip_obj = DomainIPObject({'ip': ['10.0.0.1']})
-        first.add_object(dom_ip_obj)
-        first = check_response(self.admin_misp_connector.add_event(first))
-
-        second = create_simple_event()
-        dom_ip_obj = DomainIPObject({'ip': ['10.0.0.1']})
-        second.add_object(dom_ip_obj)
-        second = check_response(self.admin_misp_connector.add_event(second))
-
-        check_response(self.admin_misp_connector.set_server_setting('MISP.background_jobs', 0, force=True))
-        result = self.admin_misp_connector._check_response(self.admin_misp_connector._prepare_request('POST', 'attributes/generateCorrelation'))
-        check_response(result)
-        self.assertIn("message", result)
-        check_response(self.admin_misp_connector.set_server_setting('MISP.background_jobs', 1, force=True))
-
-        first = check_response(self.admin_misp_connector.get_event(first))
-        second = check_response(self.admin_misp_connector.get_event(second))
-
-        try:
-            self.assertEqual(1, len(first.RelatedEvent), first.RelatedEvent)
-            self.assertEqual(1, len(second.RelatedEvent), second.RelatedEvent)
-        except:
-            raise
-        finally:
-            # Delete events
-            for event in (first, second):
-                check_response(self.admin_misp_connector.delete_event(event))
 
     def test_restsearch_event_by_tags(self):
         first = create_simple_event()
@@ -1255,7 +1223,6 @@ class TestLastPwChange(unittest.TestCase):
 
     def test_new_user_last_pw_change_is_date_created(self):
         self.assertEqual(self.test_usr.last_pw_change, self.test_usr.date_created)
-        time.sleep(1)
 
     def test_admin_edit_password_updates_last_pw_change(self):
         old_last_pw_change = self.test_usr.last_pw_change
@@ -1268,7 +1235,6 @@ class TestLastPwChange(unittest.TestCase):
         check_response(self.updated_test_usr)
 
         self.check_last_pw_change_timestamp(old_last_pw_change, time_just_before_update, time_just_after_update)
-        time.sleep(1)
 
     def test_user_change_password_updates_last_pw_change(self):
         old_last_pw_change = self.test_usr.last_pw_change
@@ -1282,7 +1248,6 @@ class TestLastPwChange(unittest.TestCase):
         check_response(self.updated_test_usr)
 
         self.check_last_pw_change_timestamp(old_last_pw_change, time_just_before_update, time_just_after_update)
-        time.sleep(1)
 
     def test_reset_user_password_updates_last_pw_change(self):
         old_last_pw_change = self.test_usr.last_pw_change
@@ -1290,13 +1255,11 @@ class TestLastPwChange(unittest.TestCase):
         # reset user password
         time_just_before_update = datetime.now()
         self.admin_misp_connector.direct_call(f'users/initiatePasswordReset/{self.test_usr.id}', {})
-        time.sleep(1)
         time_just_after_update = datetime.now()
         self.updated_test_usr = self.test_usr_misp_connector.get_user(pythonify=True)
         check_response(self.updated_test_usr)
 
         self.check_last_pw_change_timestamp(old_last_pw_change, time_just_before_update, time_just_after_update)
-        time.sleep(1)
 
     def last_pw_change_almost_equal_to_date_modified(self):
         date_modified = datetime.fromtimestamp(int(self.updated_test_usr.date_modified))

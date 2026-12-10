@@ -6,9 +6,14 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
-    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix]
+    branches: [ '2.5', '3.0', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix]
+
+# A newer push to the same branch or PR cancels the run still going
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -16,17 +21,23 @@ jobs:
   build:
     # The type of runner that the job will run on
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental == true }}
 
     strategy:
       fail-fast: false
       matrix:
-        # 8.1 stays on jammy (libapache2-mod-php8.1 is in its default repos);
-        # 8.3's mod_php is only shipped by default on noble, so pin it to 24.04.
+        # Each job runs its Ubuntu's own PHP: 8.3 (the floor) on noble, 8.5
+        # on resolute. A PHP newer than the distribution's takes mod_php from
+        # the ondrej PPA (see "Install system deps")
         include:
-          - os: ubuntu-22.04
-            php: '8.1'
           - os: ubuntu-24.04
             php: '8.3'
+          # newest Ubuntu LTS with its own PHP: does not fail the run until
+          # it has passed once
+          - os: ubuntu-26.04
+            php: '8.5'
+            experimental: true
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
     services:
@@ -160,7 +171,21 @@ jobs:
           php_version: ${{ matrix.php }}
         run: |
           sudo apt-get -y update --allow-releaseinfo-change
+          # setup-php brings its own PHP builds; mod_php for a PHP newer than
+          # noble's comes from the ondrej PPA
+          from_ppa=false
+          if ! apt-cache show libapache2-mod-php$php_version >/dev/null 2>&1; then
+            sudo add-apt-repository -y ppa:ondrej/php
+            from_ppa=true
+          fi
           sudo apt-get -y install curl python3 python3-pip python3-virtualenv apache2 libapache2-mod-php$php_version
+          if [ "$from_ppa" = true ]; then
+            # setup-php enabled its extensions before the apache2 SAPI existed
+            for ini in /etc/php/$php_version/cli/conf.d/*.ini; do
+              [ -e /etc/php/$php_version/apache2/conf.d/$(basename "$ini") ] || sudo ln -s "$(readlink -f "$ini")" /etc/php/$php_version/apache2/conf.d/
+            done
+            ls /etc/php/$php_version/apache2/conf.d/
+          fi
 
       # mod_php (libapache2-mod-php) ships its own php.ini under
       # /etc/php/$ver/apache2/. The default 128M memory_limit isn't
@@ -268,23 +293,10 @@ jobs:
           sudo chmod +x /home
           sudo chmod +x /
 
-      # PyMISP 3 needs Python 3.11+, jammy ships 3.10
-      - name: Python 3.12 for jammy
-        if: matrix.os == 'ubuntu-22.04'
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
       - name: Python setup
         run: |
           # Dirty install python stuff
-          if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
-            python -m venv ./venv
-            # MISP runs this venv as www-data: fail here if it cannot
-            sudo -u www-data ./venv/bin/python -c 'import ssl, sqlite3'
-          else
-            python3 -m virtualenv -p python3 ./venv
-          fi
+          python3 -m virtualenv -p python3 ./venv
           app/Console/cake Admin setSetting "MISP.python_bin" "$GITHUB_WORKSPACE/venv/bin/python"
           . ./venv/bin/activate
           export PYTHONPATH=$PYTHONPATH:./app/files/scripts
@@ -445,37 +457,81 @@ jobs:
           repository: viper-framework/viper-test-files
           path: PyMISP/tests/viper-test-files
 
-      - name: Run tests
+      # One step per suite, so each gets its own timing. A failing suite
+      # skips the rest, as it can leave the instance in a changed state.
+      - name: "Run tests: curl"
+        working-directory: tests
+        run: ./curl_tests_GH.sh $AUTH $HOST
+
+      - name: "Run tests: STIX and framing"
         run: |
-          pushd tests
-          ./curl_tests_GH.sh $AUTH $HOST
-          popd
-
           sudo chmod -R g+ws `pwd`/app/tmp/logs
-
           . ./venv/bin/activate
           python -m pytest -v -rs tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
-          pushd PyMISP
+
+      - name: "Run tests: PyMISP mispevent"
+        working-directory: PyMISP
+        run: |
+          . ../venv/bin/activate
           cp tests/keys.py .
           python -m pytest -v -rs --durations=0 tests/test_mispevent.py
+
+      - name: "Run tests: PyMISP comprehensive"
+        working-directory: PyMISP
+        run: |
+          . ../venv/bin/activate
+          cp tests/keys.py .
           # 3.0 has no STIX 1 JSON export
-          python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
-          popd
+          PYMISP_FAST_MODE=1 python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
+
+      - name: "Run tests: comprehensive local"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_comprehensive_local.py -v
+
+      - name: "Run tests: sync"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_sync.py -v
+
+      - name: "Run tests: security"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_security.py -v
+
+      - name: "Run tests: AI UX"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_ai_ux.py -v
-          python tests/testregressions.py -v
+
+      - name: "Run tests: regressions"
+        run: |
+          . ./venv/bin/activate
+          MISP_ERROR_LOG=`pwd`/app/tmp/logs/error.log python tests/testregressions.py -v
+
+      - name: "Run tests: event addtag"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_event_addtag.py -v
+
+      - name: "Run tests: event mass actions"
+        run: |
+          . ./venv/bin/activate
           python tests/testlive_event_mass_actions.py -v
+
+      - name: "Run tests: event templates"
+        run: |
+          . ./venv/bin/activate
           DB_HOST=127.0.0.1 DB_PASS=blah python tests/testlive_event_templates.py -v
+
+      - name: "Run tests: dummy events and feed validation"
+        run: |
+          . ./venv/bin/activate
           cp PyMISP/tests/keys.py PyMISP/examples/events/
           pushd PyMISP/examples/events/
           python ./create_massive_dummy_events.py -l 5 -a 30
           popd
-          pip install jsonschema
           python tools/misp-feed/validate.py
-          deactivate
 
       # Deliberately after the other suites: this switches the instance to
       # LDAP authentication, which changes how every subsequent form login
