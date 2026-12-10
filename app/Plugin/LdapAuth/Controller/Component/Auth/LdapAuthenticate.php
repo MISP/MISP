@@ -119,12 +119,13 @@ class LdapAuthenticate extends BaseAuthenticate
         ldap_set_option($ldapconn, LDAP_OPT_PROTOCOL_VERSION, self::$conf['ldapProtocol']);
         ldap_set_option($ldapconn, LDAP_OPT_REFERRALS, self::$conf['ldapAllowReferrals']);
 
-        if (self::$conf['starttls'] == true) {
-            # Default is false, sine STARTTLS support is a new feature
-            # Ignored on ldaps://, but can trigger problems for orgs
-            # using unencrypted LDAP. Loose comparison allows users to
-            # use # true / 1 / etc.
-            ldap_start_tls($ldapconn);
+        // Loose comparison: true / 1 / etc. ldaps:// already runs TLS.
+        if (self::$conf['starttls'] == true && stripos(ltrim(self::$conf['ldapServer']), 'ldaps://') !== 0) {
+            // A refused StartTLS leaves the connection in clear: never bind on it
+            if (!ldap_start_tls($ldapconn)) {
+                CakeLog::error("[LdapAuth] StartTLS failed: " . ldap_error($ldapconn));
+                throw new UnauthorizedException(__('User could not be authenticated by LDAP.'));
+            }
         }
 
         return $ldapconn;
