@@ -217,6 +217,23 @@ jobs:
           fi
           grep -E '^\s*opcache.revalidate_freq' "$ini"
 
+      # Ubuntu 26.04's apache2.service keeps /home read-only for Apache
+      # (ProtectHome), where the checkout lives, and forbids executable memory
+      # (MemoryDenyWriteExecute), so PCRE's JIT would warn into the responses
+      - name: Let Apache write to the checkout
+        env:
+          php_version: ${{ matrix.php }}
+        run: |
+          if [ "$(systemctl show -p ProtectHome --value apache2)" != no ]; then
+            sudo mkdir -p /etc/systemd/system/apache2.service.d
+            printf '[Service]\nProtectHome=no\n' | sudo tee /etc/systemd/system/apache2.service.d/ci-checkout.conf
+            sudo systemctl daemon-reload
+          fi
+          if [ "$(systemctl show -p MemoryDenyWriteExecute --value apache2)" = yes ]; then
+            echo 'pcre.jit = 0' | sudo tee -a /etc/php/$php_version/apache2/php.ini > /dev/null
+          fi
+          sudo systemctl restart apache2
+
       # Runs a set of commands using the runners shell
       - name: Install deps
         run: |
