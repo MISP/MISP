@@ -1,0 +1,423 @@
+// Unicorn component layer: the jelly shine on buttons, rainbow stripes, the
+// sparkly page and the candy rail, which Bootstrap's variables can't express.
+
+// ---------------------------------------------------------------- page
+
+:root {
+  color-scheme: light;
+  accent-color: $uni-pink;
+}
+
+html {
+  scrollbar-color: $gray-400 $uni-blush;
+}
+
+html[data-misp-mode] body {
+  background-image:
+    radial-gradient(ellipse at 0 0, rgba($uni-rainbow-6, .14), transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgba($uni-rainbow-2, .1), transparent 50%),
+    url($uni-sparkles);
+  background-size: auto, auto, 120px 120px;
+  background-attachment: fixed, fixed, scroll;
+}
+
+::selection {
+  background: rgba($uni-pink-bright, .3);
+  color: $uni-ink;
+}
+
+// ---------------------------------------------------------------- buttons
+
+// Jelly candy: a shine along the top, a darker lip along the bottom.
+@mixin uni-jelly($lip: rgba($black, .14), $glow: rgba($uni-pink, .22)) {
+  box-shadow:
+    inset 0 2px 0 rgba($white, .45),
+    inset 0 -3px 0 $lip,
+    0 2px 6px $glow;
+}
+
+.btn {
+  letter-spacing: .01em;
+  transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+
+@each $name, $value in $theme-colors {
+  .btn-#{$name} {
+    @include uni-jelly(rgba($black, .14), rgba($value, .25));
+
+    &:hover {
+      transform: translateY(-1px);
+      box-shadow:
+        inset 0 2px 0 rgba($white, .5),
+        inset 0 -3px 0 rgba($black, .14),
+        0 4px 12px rgba($value, .35);
+    }
+    &:active,
+    &.active,
+    .btn-check:checked + & {
+      transform: translateY(1px);
+      box-shadow: inset 0 3px 4px rgba($black, .18);
+    }
+    &:disabled,
+    &.disabled {
+      box-shadow: none;
+      transform: none;
+    }
+  }
+  .btn-outline-#{$name}:hover {
+    transform: translateY(-1px);
+  }
+}
+
+// A light button would vanish on the white clouds: give it a candy edge.
+html[data-misp-mode] .btn-light {
+  --#{$prefix}btn-color: #{$uni-ink};
+  --#{$prefix}btn-bg: #{$uni-petal};
+  --#{$prefix}btn-border-color: #{$uni-line};
+  --#{$prefix}btn-hover-color: #{$uni-ink};
+  --#{$prefix}btn-hover-bg: #{$uni-candy};
+  --#{$prefix}btn-hover-border-color: #{$gray-400};
+  --#{$prefix}btn-active-color: #{$uni-ink};
+  --#{$prefix}btn-active-bg: #{$uni-candy};
+  --#{$prefix}btn-active-border-color: #{$gray-400};
+}
+
+.btn-link,
+.btn.bg-transparent {
+  box-shadow: none;
+  &:hover,
+  &:active {
+    box-shadow: none;
+    transform: none;
+  }
+}
+
+// Buttons inside table rows stay still.
+.table .btn,
+.table .btn:hover,
+.table .btn:active {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:hover,
+  .btn:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+// ---------------------------------------------------------------- forms
+
+.form-label,
+.col-form-label {
+  color: $uni-grape;
+}
+
+.input-group-text {
+  font-weight: 700;
+}
+
+.form-check-input:checked {
+  box-shadow: 0 0 0 .2rem rgba($uni-pink-bright, .18);
+}
+
+// ---------------------------------------------------------------- clouds
+
+.card {
+  box-shadow: $box-shadow-sm;
+}
+.card > .card-header {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.card-title {
+  font-family: $uni-display;
+  color: $uni-grape;
+}
+.card > .card-footer {
+  background: $uni-petal;
+}
+
+// A cloud inside a cloud keeps the hairline and drops the shadow.
+.card .card,
+.modal .card {
+  box-shadow: none;
+}
+
+// ---------------------------------------------------------------- tables
+
+.table > thead > tr > th,
+.table > thead > tr > td {
+  background-color: $uni-petal;
+  color: $uni-grape;
+  border-bottom: 2px solid $uni-line;
+}
+html[data-misp-mode] .table-light {
+  --#{$prefix}table-bg: #{$uni-petal};
+  --#{$prefix}table-color: #{$uni-grape};
+  --#{$prefix}table-border-color: #{$uni-line};
+}
+
+// ---------------------------------------------------------------- navigation
+
+.nav-tabs .nav-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.nav-tabs .nav-link.active {
+  box-shadow: inset 0 3px 0 $uni-pink-bright;
+}
+
+.nav-pills .nav-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+.nav-pills .nav-link:hover:not(.active) {
+  background: $uni-candy;
+}
+
+.dropdown-menu .dropdown-item {
+  border-radius: .6rem;
+}
+.dropdown-header {
+  font-family: $uni-display;
+  font-weight: 600;
+}
+
+.page-link {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+// ---------------------------------------------------------------- feedback
+
+.badge {
+  letter-spacing: .02em;
+}
+
+.progress-bar {
+  background-image: $uni-rainbow;
+  background-size: 100% 100%;
+  color: $uni-ink;
+  font-weight: 800;
+  box-shadow: inset 0 2px 0 rgba($white, .45);
+}
+.progress-bar-striped {
+  background-image:
+    linear-gradient(45deg, rgba($white, .3) 25%, transparent 25%, transparent 50%,
+      rgba($white, .3) 50%, rgba($white, .3) 75%, transparent 75%, transparent),
+    $uni-rainbow;
+  background-size: var(--#{$prefix}progress-height) var(--#{$prefix}progress-height), 100% 100%;
+}
+// A progress bar coloured on purpose keeps its colour.
+.progress-bar[class*="bg-"],
+.progress-bar[class*="text-bg-"] {
+  background-image: none;
+  color: $white;
+}
+
+// A rainbow along the top of every modal. Its own corners are rounded:
+// overflow: hidden on the modal would clip dropdowns opened in it.
+.modal-content::before {
+  content: "";
+  display: block;
+  flex: none;
+  height: 5px;
+  background: $uni-rainbow;
+  border-radius: $modal-content-inner-border-radius $modal-content-inner-border-radius 0 0;
+}
+.modal-title {
+  font-family: $uni-display;
+  font-weight: 600;
+}
+
+.tooltip-inner {
+  font-weight: 600;
+}
+.popover-header {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+.accordion-button {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+hr {
+  border-top-width: 2px;
+}
+
+// ---------------------------------------------------------------- the rail
+
+// A candyfloss bar: pink into purple with white sparkles, a rainbow along
+// its foot, round pills for the groups and round clouds for the panels.
+$uni-pill: inset(0 round 999px);
+
+.rail-nav {
+  --misp-rail-bg: linear-gradient(100deg, #c41f78 0%, #a12a8e 55%, #7b3bb0 100%);
+  --misp-rail-shadow: 0 10px 22px -12px #{rgba($uni-grape, .7)};
+  --misp-rail-fg: #fff;
+  --misp-rail-fg-current: #fff;
+  --misp-rail-icon: #ffd6ec;
+  --misp-rail-hover: rgba(255, 255, 255, .16);
+  --misp-rail-open: rgba(255, 255, 255, .26);
+  --misp-rail-ring: #{$uni-sun};
+  --misp-rail-mark: #{$uni-sun};
+  --misp-rail-mark-fg: #{$uni-ink};
+  --misp-rail-texture: url("#{$uni-rail-sparkles}");
+  --misp-rail-texture-size: 64px 48px;
+  --misp-rail-texture-opacity: 1;
+  --misp-rail-texture-mask: linear-gradient(270deg, #000 0, rgba(0, 0, 0, .6) 30%,
+    rgba(0, 0, 0, .15) 70%);
+  --misp-rail-brand-bg: #fff;
+  --misp-rail-brand-shape: inset(7px 2px 7px 10px round 16px);
+  --misp-rail-brand-width: 64px;
+  --misp-rail-chip-fill: rgba(255, 255, 255, .12);
+  --misp-rail-chip-line: rgba(255, 255, 255, .6);
+
+  --misp-rail-shape-pill: #{$uni-pill};
+  --misp-rail-shape-ring: none;
+  --misp-rail-shape-hex: ellipse(50% 50%);
+  --misp-rail-shape-bar: inset(0 round 3px);
+  --misp-rail-shape-count: #{$uni-pill};
+
+  --misp-rail-font: #{$uni-display};
+  --misp-rail-font-size: 15px;
+  --misp-rail-weight: 500;
+  --misp-rail-weight-strong: 600;
+  --misp-rail-panel-font: #{$font-family-sans-serif};
+  --misp-rail-panel-font-size: 14px;
+
+  --misp-rail-surface: #fff;
+  --misp-rail-surface-2: #{$uni-petal};
+  --misp-rail-border: #{$uni-line};
+  --misp-rail-rule: #{$uni-line};
+  --misp-rail-guide: #{$gray-400};
+  --misp-rail-text: #{$uni-ink};
+  --misp-rail-muted: #{$uni-ink-soft};
+  --misp-rail-icon-panel: #{$uni-pink};
+  --misp-rail-head: #{$uni-grape};
+  --misp-rail-badge-bg: #{$uni-candy};
+  --misp-rail-badge-fg: #{$uni-pink-deep};
+  --misp-rail-hover-bg: #{$uni-candy};
+  --misp-rail-hover-fg: #{$uni-ink};
+  --misp-rail-sel-bg: #{$uni-petal};
+  --misp-rail-focus: #{$uni-pink};
+  --misp-rail-on: #{$uni-pink};
+  --misp-rail-off: #{$gray-500};
+  --misp-rail-knob: #fff;
+  --misp-rail-warn: #{$danger};
+  --misp-rail-warn-bg: #fff0f2;
+  --misp-rail-panel-shadow: 0 24px 48px -20px #{rgba($uni-grape, .45)},
+    0 4px 12px -4px #{rgba($uni-pink, .18)};
+  --misp-rail-panel-radius: 0 0 20px 20px;
+  --misp-rail-panel-edge: 3px;
+  --misp-rail-panel-edge-color: #{$uni-pink-bright};
+  --misp-rail-item-radius: 12px;
+  --misp-rail-current-bg: linear-gradient(100deg, #c41f78 0%, #7b3bb0 100%);
+  --misp-rail-current-fg: #fff;
+}
+
+.rail-nav .rail-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: $uni-rainbow;
+  pointer-events: none;
+}
+
+.rail-nav .rail-trigger[aria-current]::after {
+  background: $uni-rainbow;
+}
+
+// The graph launcher: a round outline, which a clip-path ring can't draw.
+.rail-nav .rail-graph::after {
+  clip-path: none;
+  background: none;
+  border: 1.5px solid var(--misp-rail-chip-line);
+  border-radius: 999px;
+}
+
+.rail-nav .rail-phead {
+  font-family: $uni-display;
+}
+.rail-nav .rail-subhead {
+  font-family: $uni-display;
+  font-weight: 500;
+}
+
+// ---------------------------------------------------------------- MISP chrome
+
+// The page title, with a rainbow under it.
+html[data-misp-mode] [data-tour="page-title"] h1 {
+  font-family: $uni-display;
+  font-weight: 600 !important;
+  color: $uni-grape;
+  padding-bottom: .35rem;
+  background: $uni-rainbow no-repeat left bottom / 100% 4px;
+}
+
+// The view tabs: candy pills, the open one underlined in rainbow.
+html[data-misp-mode] .ov-view-tabs {
+  .nav-view {
+    font-family: $uni-display;
+    font-weight: 500;
+  }
+  .nav-view::after {
+    height: 4px;
+    border-radius: 4px;
+  }
+  .nav-view.active::after {
+    background: $uni-rainbow;
+  }
+  .ov-tab-count {
+    background: $uni-candy;
+    color: $uni-pink-deep;
+  }
+  .nav-view.active .ov-tab-count {
+    background: $uni-pink;
+    color: $white;
+  }
+}
+
+// The index tables' row checkboxes: round-cornered, pink when ticked.
+html[data-misp-mode] .checkbox-index input[type="checkbox"] {
+  border-color: $uni-line-strong;
+  border-radius: .35rem;
+
+  &:checked,
+  &.select_all:checked {
+    background: $uni-pink;
+    border-color: $uni-pink;
+  }
+}
+
+// Dashboard v2 reads its own tokens; point them at the theme.
+html[data-misp-mode="light"]:not([data-theme="midnight"]) {
+  --misp-dash-surface:        #{$uni-blush};
+  --misp-dash-surface-raised: #{$uni-cloud};
+  --misp-dash-surface-sunken: #{$uni-petal};
+  --misp-dash-border:         #{$uni-line};
+  --misp-dash-border-strong:  #{$gray-400};
+  --misp-dash-text:           #{$uni-ink};
+  --misp-dash-text-muted:     #{$uni-ink-soft};
+  --misp-dash-text-on-accent: #{$white};
+  --misp-dash-accent:         #{$uni-pink};
+  --misp-dash-accent-hover:   #{$uni-pink-deep};
+  --misp-dash-accent-muted:   #{rgba($uni-pink, .12)};
+  --misp-dash-success:        #{$success};
+  --misp-dash-danger:         #{$danger};
+  --misp-dash-warning:        #{$warning};
+  --misp-dash-info:           #{$info};
+  --misp-dash-radius-sm: .5rem;
+  --misp-dash-radius-md: .875rem;
+  --misp-dash-radius-lg: 1.25rem;
+  --misp-dash-shadow-sm: #{$box-shadow-sm};
+  --misp-dash-shadow-md: #{$box-shadow};
+  --misp-dash-shadow-lg: #{$box-shadow-lg};
+}

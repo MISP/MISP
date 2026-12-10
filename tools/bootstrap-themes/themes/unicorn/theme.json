@@ -1,0 +1,8 @@
+{
+    "label": "Unicorn",
+    "description": "Candyfloss pink and pastel rainbows: cloud-white panels on a sparkly blush page, with jelly-candy buttons.",
+    "mode": "light",
+    "fonts": ["Fredoka", "Nunito"],
+    "hide_from_users": true,
+    "navbar": "rail"
+}

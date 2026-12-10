@@ -1,0 +1,277 @@
+// Unicorn: candyfloss pink and pastel rainbows. Cloud-white panels with soft
+// round edges on a sparkly blush page, jelly-candy buttons, plum ink.
+
+// The rainbow is decoration only: stripes and ornaments, never under text.
+$uni-rainbow-1: #ff6b9d;
+$uni-rainbow-2: #ffa45c;
+$uni-rainbow-3: #ffd84d;
+$uni-rainbow-4: #6edb8f;
+$uni-rainbow-5: #5cc3f2;
+$uni-rainbow-6: #a98bf5;
+$uni-rainbow: linear-gradient(90deg, $uni-rainbow-1, $uni-rainbow-2,
+  $uni-rainbow-3, $uni-rainbow-4, $uni-rainbow-5, $uni-rainbow-6);
+
+// Surfaces, lightest first.
+$uni-cloud:       #fff;      // cards, tables, menus
+$uni-petal:       #fff4fa;   // card heads, table heads, footers
+$uni-blush:       #fdeef6;   // the page between panels
+$uni-candy:       #ffe0ef;   // hover fills
+$uni-line:        #f4cfe2;   // hairlines
+$uni-line-strong: #c77aa5;   // input frames, 3:1 on white
+
+// Ink and accents.
+$uni-ink:         #4a1942;   // body text
+$uni-ink-soft:    #7d5476;   // secondary text, 4.5:1 on the page
+$uni-grape:       #8a2b8f;   // headings
+$uni-pink:        #d6237f;   // the primary, white text reads on it
+$uni-pink-deep:   #b8156d;   // links
+$uni-pink-bright: #ff5fae;   // glows and focus
+$uni-sun:         #ffe066;   // the current-group mark on the rail
+
+// Bootstrap palette.
+$white:  #fff;
+$black:  #2e0d29;
+$blue:   #3a7bd5;
+$indigo: #6a4fd6;
+$purple: #9b4dca;
+$pink:   #e83e8c;
+$red:    #d7263d;
+$orange: #f07a1a;
+$yellow: #f5b800;
+$green:  #1b8a5a;
+$teal:   #14a38b;
+$cyan:   #1a9fd0;
+
+$gray-100: $uni-petal;
+$gray-200: #fbe4f0;
+$gray-300: $uni-line;
+$gray-400: #e0aecb;
+$gray-500: #b98aa8;
+$gray-600: #8e6585;
+$gray-700: #6c4566;
+$gray-800: #552f50;
+$gray-900: $uni-ink;
+
+$primary:   $uni-pink;
+$secondary: #7a5c86;
+$success:   #1b8253;
+$info:      #18729f;
+$warning:   $yellow;
+$danger:    $red;
+$light:     $uni-blush;
+$dark:      $uni-ink;
+
+$min-contrast-ratio:   4.5;
+$color-contrast-dark:  $uni-ink;
+$color-contrast-light: $white;
+
+// MISP's colours, deepened to read at 3:1 on white and to carry white text.
+$misp-attribute:   #557a00;
+$misp-correlation: #b35c00;
+$misp-type:        #047a60;
+$misp-report:      #2f7d4a;
+$misp-galaxy:      #7a4fdc;
+$misp-valueIntelligence: #856a00;
+
+// Body: the page is .bg-light, which maps to the tertiary background.
+$body-bg:               $uni-cloud;
+$body-color:            $uni-ink;
+$body-secondary-bg:     #fbe4f0;
+$body-secondary-color:  $uni-ink-soft;
+$body-tertiary-bg:      $uni-blush;
+$body-tertiary-color:   rgba($uni-ink, .7);
+$body-emphasis-color:   $black;
+$headings-color:        $uni-grape;
+$link-color:            $uni-pink-deep;
+$link-hover-color:      $uni-grape;
+$link-decoration:       none;
+$link-hover-decoration: underline;
+
+$border-color:             $uni-line;
+$border-color-translucent: rgba($uni-grape, .14);
+
+// Type: Nunito for reading, Fredoka for headings, buttons and the rail.
+$uni-display: "Fredoka", "Nunito", system-ui, sans-serif;
+$font-family-sans-serif: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+$font-family-base:       $font-family-sans-serif;
+$headings-font-family:   $uni-display;
+$headings-font-weight:   600;
+$font-weight-semibold:   600;
+$font-weight-bold:       700;
+$line-height-base:       1.5;
+
+// Shape: everything soft and round.
+$border-radius:      .75rem;
+$border-radius-sm:   .5rem;
+$border-radius-lg:   1rem;
+$border-radius-xl:   1.25rem;
+$border-radius-xxl:  1.5rem;
+$border-radius-pill: 50rem;
+
+$box-shadow:    0 .5rem 1.25rem rgba($uni-pink, .12);
+$box-shadow-sm: 0 .125rem .5rem rgba($uni-pink, .1);
+$box-shadow-lg: 0 1rem 2.5rem rgba($uni-grape, .18);
+
+$component-active-color: $white;
+$component-active-bg:    $uni-pink;
+
+$focus-ring-width:   .25rem;
+$focus-ring-opacity: .35;
+$focus-ring-color:   rgba($uni-pink-bright, .35);
+
+// Buttons: candy pills; the jelly shine is drawn in the component layer.
+$btn-font-family:      $uni-display;
+$btn-font-weight:      500;
+$btn-padding-x:        1rem;
+$btn-padding-x-sm:     .75rem;
+$btn-border-radius:    $border-radius-pill;
+$btn-border-radius-sm: $border-radius-pill;
+$btn-border-radius-lg: $border-radius-pill;
+$btn-link-color:       $uni-pink-deep;
+$btn-link-hover-color: $uni-grape;
+
+// Inputs.
+$input-bg:                       $white;
+$input-color:                    $uni-ink;
+$input-border-color:             $uni-line-strong;
+$input-placeholder-color:        $gray-600;
+$input-focus-border-color:       $uni-pink-bright;
+$input-focus-box-shadow:         0 0 0 .25rem rgba($uni-pink-bright, .25);
+$input-disabled-bg:              $uni-petal;
+$input-group-addon-bg:           $uni-petal;
+$input-group-addon-color:        $uni-grape;
+$input-group-addon-border-color: $uni-line-strong;
+$form-select-focus-box-shadow:   $input-focus-box-shadow;
+$form-label-font-weight:         700;
+$form-label-color:               $uni-grape;
+$form-check-input-border:        1px solid $uni-line-strong;
+$form-check-input-focus-border:  $uni-pink-bright;
+$form-check-input-focus-box-shadow: $input-focus-box-shadow;
+$form-range-thumb-bg:            $uni-pink;
+$form-range-track-bg:            $uni-candy;
+
+// Cards: white clouds.
+$card-border-color:        $uni-line;
+$card-border-radius:       1.125rem;
+$card-inner-border-radius: calc(1.125rem - 1px);
+$card-cap-bg:              $uni-petal;
+$card-cap-color:           $uni-grape;
+
+$list-group-border-color:       $uni-line;
+$list-group-hover-bg:           $uni-petal;
+$list-group-active-bg:          $uni-pink;
+$list-group-active-border-color: $uni-pink;
+$list-group-action-color:       $uni-ink;
+$list-group-action-hover-color: $uni-ink;
+
+// Tables: calm, with a blush wash on hover.
+$table-color:            $uni-ink;
+$table-border-color:     #f7dbe9;
+$table-striped-bg:       rgba($uni-pink, .035);
+$table-hover-bg:         rgba($uni-pink, .07);
+$table-active-bg:        rgba($uni-pink, .12);
+$table-th-font-weight:   700;
+$table-group-separator-color: $uni-line;
+
+// Dropdowns: rounded menus whose rows are rounded too.
+$dropdown-border-color:         $uni-line;
+$dropdown-border-radius:        1rem;
+$dropdown-box-shadow:           $box-shadow-lg;
+$dropdown-padding-x:            .375rem;
+$dropdown-link-color:           $uni-ink;
+$dropdown-link-hover-color:     $uni-ink;
+$dropdown-link-hover-bg:        $uni-candy;
+$dropdown-link-active-color:    $white;
+$dropdown-link-active-bg:       $uni-pink;
+$dropdown-header-color:         $uni-grape;
+$dropdown-divider-bg:           $uni-line;
+$dropdown-item-padding-x:       .75rem;
+
+// Navigation.
+$nav-link-font-weight:        600;
+$nav-tabs-border-color:       $uni-line;
+$nav-tabs-border-radius:      .875rem;
+$nav-tabs-link-hover-border-color: $uni-candy $uni-candy $uni-line;
+$nav-tabs-link-active-color:  $uni-pink-deep;
+$nav-tabs-link-active-border-color: $uni-line $uni-line $white;
+$nav-pills-border-radius:     $border-radius-pill;
+
+// Pagination: separate bubbles.
+$pagination-color:              $uni-pink-deep;
+$pagination-border-color:       $uni-line;
+$pagination-border-radius:      $border-radius-pill;
+$pagination-margin-start:       .25rem;
+$pagination-hover-color:        $uni-ink;
+$pagination-hover-bg:           $uni-candy;
+$pagination-hover-border-color: $uni-line;
+$pagination-focus-color:        $uni-ink;
+$pagination-focus-bg:           $uni-candy;
+$pagination-active-bg:          $uni-pink;
+$pagination-active-border-color: $uni-pink;
+$pagination-disabled-color:     $gray-500;
+$pagination-disabled-border-color: $uni-line;
+
+$breadcrumb-divider-color: $gray-500;
+$breadcrumb-active-color:  $uni-ink-soft;
+
+$badge-font-weight:   700;
+$badge-border-radius: $border-radius-pill;
+$badge-padding-x:     .7em;
+
+$alert-border-radius:    1rem;
+$alert-link-font-weight: 800;
+
+$progress-bg:            $uni-candy;
+$progress-bar-bg:        $uni-pink;
+$progress-border-radius: $border-radius-pill;
+$progress-height:        1rem;
+
+$modal-content-border-color:   $uni-line;
+$modal-content-border-radius:  1.5rem;
+$modal-content-inner-border-radius: calc(1.5rem - 1px);
+$modal-content-box-shadow-xs:  $box-shadow-lg;
+$modal-content-box-shadow-sm-up: $box-shadow-lg;
+$modal-header-border-color:    $uni-line;
+$modal-footer-border-color:    $uni-line;
+$modal-footer-bg:              $uni-petal;
+$modal-backdrop-bg:            $uni-ink;
+$modal-backdrop-opacity:       .35;
+
+$toast-border-color:            $uni-line;
+$toast-border-radius:           1rem;
+$toast-header-background-color: $uni-petal;
+$toast-header-color:            $uni-grape;
+$toast-box-shadow:              $box-shadow;
+
+$popover-border-color:  $uni-line;
+$popover-border-radius: 1rem;
+$popover-header-bg:     $uni-petal;
+$popover-header-color:  $uni-grape;
+$popover-box-shadow:    $box-shadow-lg;
+
+$tooltip-bg:            $uni-grape;
+$tooltip-border-radius: .625rem;
+$tooltip-opacity:       1;
+
+$accordion-border-color:        $uni-line;
+$accordion-border-radius:       1rem;
+$accordion-inner-border-radius: calc(1rem - 1px);
+$accordion-button-active-bg:    $uni-candy;
+$accordion-button-active-color: $uni-grape;
+
+$hr-color:   $uni-line;
+$hr-opacity: 1;
+
+// Correlation graph: this event in pony pink, its values in purple, the
+// events they reach in blue.
+$misp-surface-overrides: (
+  "graph-node-source":    $uni-pink,
+  "graph-node-attribute": $purple,
+  "graph-node-target":    $blue,
+  "graph-link-attribute": mix($purple, $white, 45%),
+  "graph-link-target":    mix($blue, $white, 50%),
+  "graph-lane":           rgba($uni-pink, .05),
+  "graph-current":        $uni-pink,
+  "graph-current-ink":    $uni-pink-deep,
+  "graph-current-on":     $white
+);
