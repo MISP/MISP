@@ -2302,6 +2302,31 @@ class User extends AppModel
         }
     }
 
+    /**
+     * MISP.baseurl as saved in the environment, the database or config.php. Not
+     * the runtime value: bootstrap.php fills that from the request's Host header.
+     *
+     * @return string|null
+     */
+    protected function savedBaseurl()
+    {
+        App::uses('EnvSetting', 'Tools');
+        $env = EnvSetting::readSettings();
+        if (!empty($env['MISP.baseurl'])) {
+            return $env['MISP.baseurl'];
+        }
+        if (Configure::read('MISP.system_setting_db')) {
+            $saved = ClassRegistry::init('SystemSetting')->getSettings();
+            if (!empty($saved['MISP.baseurl'])) {
+                return $saved['MISP.baseurl'];
+            }
+        }
+        App::uses('PhpReader', 'Configure');
+        $reader = new PhpReader();
+        $config = $reader->read('config');
+        return isset($config['MISP']['baseurl']) ? $config['MISP']['baseurl'] : null;
+    }
+
     public function forgot($email, $ip)
     {
         $user = $this->find('first', [
@@ -2315,8 +2340,8 @@ class User extends AppModel
             return false;
         }
         $baseurl = Configure::read('MISP.external_baseurl');
-        if (empty($baseurl) && !Configure::read('BaseurlFromRequest')) {
-            $baseurl = Configure::read('MISP.baseurl');
+        if (empty($baseurl)) {
+            $baseurl = $this->savedBaseurl();
         }
         if (empty($baseurl)) {
             $this->log('Password reset needs MISP.baseurl or MISP.external_baseurl to be set, no reset mail was sent.', LOG_ERR);
