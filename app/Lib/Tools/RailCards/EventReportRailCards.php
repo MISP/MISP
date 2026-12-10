@@ -42,8 +42,6 @@ class EventReportRailCards
      * once. Attributes, objects and galaxies count only when the user can
      * see them.
      *
-     * @param array $user
-     * @param array $report
      * @return array
      */
     public function mentions(array $user, array $report)
@@ -144,8 +142,6 @@ class EventReportRailCards
     /**
      * The event the report belongs to, then its other reports.
      *
-     * @param array $user
-     * @param array $report
      * @return array
      */
     public function siblings(array $user, array $report)

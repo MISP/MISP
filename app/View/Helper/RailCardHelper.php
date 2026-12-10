@@ -24,7 +24,6 @@ class RailCardHelper extends AppHelper
      * A card missing from $cards is skipped, a slot becomes a lazy entry.
      *
      * @param array $cards card id => card or slot
-     * @param array $ids
      * @param string $tab the tab the rail belongs to
      * @return array
      */
@@ -72,7 +71,6 @@ class RailCardHelper extends AppHelper
     }
 
     /**
-     * @param array $card
      * @return bool
      */
     public function isEmpty(array $card)
@@ -96,7 +94,6 @@ class RailCardHelper extends AppHelper
     }
 
     /**
-     * @param array $card
      * @return array the rows that have at least one value
      */
     public function factRows(array $card)
@@ -109,7 +106,6 @@ class RailCardHelper extends AppHelper
     /**
      * The header link, unless it points at the tab the card sits on.
      *
-     * @param array $card
      * @param string|null $tab
      * @return array|null
      */
@@ -248,7 +244,6 @@ class RailCardHelper extends AppHelper
     }
 
     /**
-     * @param array $paint
      * @param string $class
      * @return string
      */
@@ -319,7 +314,6 @@ class RailCardHelper extends AppHelper
      * A "+N" chip, linking where the card's header link goes.
      *
      * @param int $more
-     * @param array $card
      * @param string|null $tab
      * @param string $prefix HTML before the label
      * @return string

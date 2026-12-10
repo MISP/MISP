@@ -736,7 +736,6 @@ class TagCollectionsController extends AppController
      * index's lanes, and the Filters panel worked out over every collection
      * the reader sees (TagCollectionIndexFilters).
      *
-     * @param array $user
      * @param array $conditions what the reader may see
      */
     private function __index(array $user, array $conditions)

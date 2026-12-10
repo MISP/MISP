@@ -126,7 +126,6 @@ class ValueEnrichmentRun extends AppModel
      *
      * One statement over the unique key's leading column.
      *
-     * @param array $user
      * @return int
      */
     public function countFor(array $user)
@@ -149,7 +148,6 @@ class ValueEnrichmentRun extends AppModel
      * order is as good as a random sample, so the share stays honest when
      * the count is past the cap and the cost does not grow with the store.
      *
-     * @param array $user
      * @param int $cap
      * @return array `total`, `read`, `errors`
      */
@@ -219,7 +217,6 @@ class ValueEnrichmentRun extends AppModel
      * organisations read two numbers off one tab bar — the same
      * property the Occurrences and Sightings badges already have.
      *
-     * @param array $user
      * @param string $value
      * @return int
      */
@@ -253,7 +250,6 @@ class ValueEnrichmentRun extends AppModel
      * cost more than the queries it saves. `one()` fetches it, for the
      * single module actually being shown.
      *
-     * @param array $user
      * @param string $value
      * @return array
      */
@@ -291,7 +287,6 @@ class ValueEnrichmentRun extends AppModel
     /**
      * One stored run, payload included.
      *
-     * @param array $user
      * @param string $value
      * @param string $module
      * @param string $type
@@ -323,7 +318,6 @@ class ValueEnrichmentRun extends AppModel
      * which is when the page is slowest and a duplicate outbound query
      * costs most.
      *
-     * @param array $user
      * @param string $value
      * @param string $module
      * @param string $type
@@ -361,9 +355,7 @@ class ValueEnrichmentRun extends AppModel
      * through `RedisTool`'s helpers because they are the codebase's
      * one pair for this and the column is a blob either way.
      *
-     * @param array $user
      * @param string $value
-     * @param array $run
      * @return void
      */
     public function record(array $user, $value, array $run)
@@ -397,7 +389,6 @@ class ValueEnrichmentRun extends AppModel
      * the caller falls back to *"asked, nothing held"*, which is a
      * state the tab draws anyway once a payload has been purged.
      *
-     * @param array $row
      * @return array|null
      */
     public static function unpack(array $row)
@@ -545,7 +536,6 @@ class ValueEnrichmentRun extends AppModel
     /**
      * Insert or replace one row, addressed by the unique key.
      *
-     * @param array $row
      * @return void
      */
     private function upsert(array $row)
@@ -573,7 +563,6 @@ class ValueEnrichmentRun extends AppModel
     /**
      * The stored payload: the shaped run without the chips.
      *
-     * @param array $run
      * @return string
      */
     private static function pack(array $run)

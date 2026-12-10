@@ -311,7 +311,6 @@ class WorkflowBaseTriggerModule extends WorkflowBaseModule
     /**
      * normalizeData Massage the data before entering the workflow
      *
-     * @param array $data
      * @return array|false
      */
     public function normalizeData(array $data)
@@ -329,7 +328,6 @@ class WorkflowBaseTriggerModule extends WorkflowBaseModule
     /**
      * convertData function
      *
-     * @param array $data
      * @return array
      */
     protected function convertData(array $data): array

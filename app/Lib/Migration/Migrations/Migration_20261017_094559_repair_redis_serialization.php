@@ -28,7 +28,6 @@ class Migration_20261017_094559_repair_redis_serialization extends AbstractMigra
     /**
      * No DDL.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

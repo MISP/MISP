@@ -28,7 +28,6 @@ class Dashboard extends AppModel
     );
 
     /**
-     * @param array $user
      * @param string $name
      * @param bool $returnOnException
      * @return false|mixed

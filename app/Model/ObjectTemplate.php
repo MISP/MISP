@@ -51,7 +51,6 @@ class ObjectTemplate extends AppModel
      * Zero priorities are left out. A version the instance does not carry
      * resolves to its newest installed version.
      *
-     * @param array $user
      * @param int $eventId
      * @return array
      */
@@ -464,7 +463,6 @@ class ObjectTemplate extends AppModel
     }
 
     /**
-     * @param array $template
      * @param array $attributeTypes Array of attribute types to check, can contains multiple types
      * @return array
      */

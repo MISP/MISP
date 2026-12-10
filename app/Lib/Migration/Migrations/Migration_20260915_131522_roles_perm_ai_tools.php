@@ -22,7 +22,6 @@ class Migration_20260915_131522_roles_perm_ai_tools extends AbstractMigration
      * summaries, tag suggestions. Guarded: an instance that gained the column
      * through legacy update 161 declares nothing.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

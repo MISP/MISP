@@ -976,7 +976,6 @@ class ValueIntelligence extends AppModel
      * conflates *not read yet* with *nothing there*, which is the
      * conflation the contents strip's placeholder was built to prevent.
      *
-     * @param array $user
      * @param string $value
      * @param array $counts The frame's counts
      * @return array The same, with the badges that can be told truly
@@ -1007,7 +1006,6 @@ class ValueIntelligence extends AppModel
      * group, an accent variant above all, is only offered: MISP shows
      * them together, but an accent can make a different domain.
      *
-     * @param array $user
      * @param string $value A value, already normalised
      * @param array $options As conditionsFor
      * @return array `value` as asked, `recorded`, `stored` — how the
@@ -1071,7 +1069,6 @@ class ValueIntelligence extends AppModel
      * statement scoped to what the reader can see. Two spellings of one
      * value collapse into one row after that.
      *
-     * @param array $user
      * @param array<string> $values Normalised, deduplicated, in the
      *                              order they were pasted
      * @param array $options As conditionsFor
@@ -1121,7 +1118,6 @@ class ValueIntelligence extends AppModel
      * held, one page of them, as `Value::matchesFor` reads them. The text
      * is refanged first, as the box reads a lookup.
      *
-     * @param array $user
      * @param string $raw What was typed
      * @param int $page
      * @param bool $anywhere Match inside words too (reads every value)
@@ -1208,7 +1204,6 @@ class ValueIntelligence extends AppModel
      * free text a past release wrote and a future one may reshape, and
      * a block that cannot draw an entry has nothing to say about it.
      *
-     * @param array $user
      * @return array<array{value: string, at: int}> At most RECENT_CAP
      */
     public function forRecent(array $user)
@@ -1272,7 +1267,6 @@ class ValueIntelligence extends AppModel
      * exotic one. A per-viewer list that an administrator can read out
      * of the log is not per-viewer.
      *
-     * @param array $user
      * @param string $value As the reader opened it
      * @return void
      */
@@ -1358,7 +1352,6 @@ class ValueIntelligence extends AppModel
      * have already asked, so the statement is paid only on the plain
      * load that has nothing else to pay for.
      *
-     * @param array $user
      * @return array{id: int|null, name: string, scope: string,
      *               revision: int, editable: bool}|null
      */
@@ -1418,7 +1411,6 @@ class ValueIntelligence extends AppModel
      * memoises per request and the strip has already asked it, so the
      * profile is free here and only the `COUNT(*)` is new.
      *
-     * @param array $user
      * @return array{count: int, max_age_hours: int}
      */
     public function forEnrichmentStore(array $user)
@@ -1442,7 +1434,6 @@ class ValueIntelligence extends AppModel
      * here grows with the instance. They are instance totals, the same
      * kind `/users/statistics` shows every user, and name no value.
      *
-     * @param array $user
      * @return array{store: array, warninglists: int,
      *               dictionary: array|null, dictionaryPending: bool,
      *               overCorrelating: array|null}
@@ -1470,7 +1461,6 @@ class ValueIntelligence extends AppModel
      * How many values MISP has stopped correlating for exceeding the
      * correlation limit. Null when correlation is switched off.
      *
-     * @param array $user
      * @return array{count: int, limit: int, review: bool}|null
      */
     private function forOverCorrelating(array $user)
@@ -1528,7 +1518,6 @@ class ValueIntelligence extends AppModel
      * which lists matched — they are two readings of one answer rather
      * than two answers (§4.3, D8).
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -1591,7 +1580,6 @@ class ValueIntelligence extends AppModel
      *
      * Withdrawn proposals are left out: they no longer ask for anything.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array|null `count`, `oldest`, `newest`; null when none
@@ -1643,7 +1631,6 @@ class ValueIntelligence extends AppModel
      * A yes that the panel then contradicts costs one empty container;
      * a no would hide a panel that had something to say.
      *
-     * @param array $user
      * @param string $value
      * @param array $types `typesFor` output
      * @return bool
@@ -1693,7 +1680,6 @@ class ValueIntelligence extends AppModel
      * this value*, which distinguishes absent from hidden without
      * quantifying the gap (§1.1 D3).
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -1824,7 +1810,6 @@ class ValueIntelligence extends AppModel
      * silence* off it — so the span is filled in here rather than left
      * to the template to infer from the keys it was handed.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -1995,7 +1980,6 @@ class ValueIntelligence extends AppModel
      * cluster does not come back is absent from the card, uncounted and
      * unmentioned.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -2291,7 +2275,6 @@ class ValueIntelligence extends AppModel
      * galaxy the value's occurrences, or the events holding it, are
      * tagged with, by tactic.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `value` and `matrix`, as EventMatrixTool::compact()
@@ -2322,7 +2305,6 @@ class ValueIntelligence extends AppModel
     /**
      * One matrix galaxy in full, for the matrix modal.
      *
-     * @param array $user
      * @param string $value
      * @param int $galaxyId
      * @param string|null $tab The tab to draw; the busiest when null
@@ -2361,7 +2343,6 @@ class ValueIntelligence extends AppModel
      * `Value::topTagsFor` at the widest caps its two callers draw, held
      * in Redis.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `fresh`
      * @return array `tags` and `galaxy`, as Value::topTagsFor
@@ -2390,7 +2371,6 @@ class ValueIntelligence extends AppModel
      * occurrence is the strong state, one only on the events holding the
      * value the weaker, counted in events.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -2470,7 +2450,6 @@ class ValueIntelligence extends AppModel
      * correlations* would be false rather than merely unhelpful, since
      * the correlations exist and are simply not counted here (§1.1 D2).
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -2511,7 +2490,6 @@ class ValueIntelligence extends AppModel
      * steps and the same override map. It costs the profile, which is
      * why the banner chip does not use it.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `hits`, `lists_checked`, `category`
@@ -2540,7 +2518,6 @@ class ValueIntelligence extends AppModel
      * hundred. The pickers' options are counted over the unfiltered,
      * non-deleted rows, so a choice never empties the others.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `filters` (Value::occurrenceFilterConditions,
      *     plus `deleted`: '1' include, '2' only), `page`, `limit`,
@@ -2712,7 +2689,6 @@ class ValueIntelligence extends AppModel
      * report panel keeps withdrawn reports: a proposal somebody
      * discarded is still a dated thing that happened to this value.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array|null Null where there are none at all
@@ -2779,7 +2755,6 @@ class ValueIntelligence extends AppModel
      * split stays, because the reasons for it in `ValuesController` were
      * never only the envelope.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved; `types` reaches `Value`
      * @return array
@@ -2875,9 +2850,7 @@ class ValueIntelligence extends AppModel
      * not wait for the axis, and the three counts it shows are not part
      * of it.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forSightings(array $user, $value,
@@ -2915,9 +2888,7 @@ class ValueIntelligence extends AppModel
      * endpoint: the table is the part of the tab a reader can act on and
      * it should not wait for the overlay beside it.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forSightingList(array $user, $value,
@@ -2957,9 +2928,7 @@ class ValueIntelligence extends AppModel
      * the card closes with. It is now cheap enough that the argument
      * barely needs making.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forRelevance(array $user, $value,
@@ -2996,9 +2965,7 @@ class ValueIntelligence extends AppModel
      * The rail's reporters card: one bar per organisation, every report
      * it filed of any type.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forSightingReporters(array $user, $value,
@@ -3023,9 +2990,7 @@ class ValueIntelligence extends AppModel
      * occurrences the sighting *list* beside it can show, and it is the
      * write's number that this card owes the reader.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forSightingAdd(array $user, $value,
@@ -3070,9 +3035,7 @@ class ValueIntelligence extends AppModel
      * soft-deleted ids the fetcher returns nothing and `listSightings`
      * throws `MethodNotAllowedException` rather than an empty list.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array `summary`, `sighted`, `sightings`, `totals`, `span`
      */
     private function sightingContext(array $user, $value,
@@ -3117,9 +3080,7 @@ class ValueIntelligence extends AppModel
      * panels and asking them to wait for it made them four times
      * slower for nothing.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array From `Value::occurrenceSummaryFor`
      */
     private function summaryFor(array $user, $value, array $options)
@@ -3137,10 +3098,8 @@ class ValueIntelligence extends AppModel
      * viewer can see — there is then no axis to draw and no window to
      * invent one over.
      *
-     * @param array $user
      * @param string $value
      * @param array $context From sightingContext
-     * @param array $options
      * @return array|null
      */
     private function spanFor(array $user, $value, array $context,
@@ -3207,7 +3166,6 @@ class ValueIntelligence extends AppModel
      * `last_independent_corroboration` has exactly that problem and
      * exactly that answer, so the clock names what supplied it.
      *
-     * @param array $user
      * @param string $value
      * @param array $context From sightingContext
      * @param array $options As conditionsFor, plus `profile` to score
@@ -3317,7 +3275,6 @@ class ValueIntelligence extends AppModel
      * view, and a tag the reader can see on the event page should not
      * disappear here.
      *
-     * @param array $rows
      * @return void
      */
     private function attachTags(array &$rows)
@@ -3452,7 +3409,6 @@ class ValueIntelligence extends AppModel
      * the attribute *and* on its event is one entry. They carry their
      * galaxy, because the column groups by it and the rail names it.
      *
-     * @param array $user
      * @param array $rows Occurrence rows, by reference
      * @return void
      */
@@ -3569,8 +3525,6 @@ class ValueIntelligence extends AppModel
      * out of the contained record, because `fetchSimpleEvents` fixes its
      * own `contain` at `Orgc.name` and the facet token is the id.
      *
-     * @param array $user
-     * @param array $rows
      * @return array Rows whose event this viewer may open
      */
     private function attachCreatorOrgs(array $user, array $rows)
@@ -3633,8 +3587,6 @@ class ValueIntelligence extends AppModel
      * happens to own. A level-4 row whose group does not resolve keeps
      * its badge and loses only the name.
      *
-     * @param array $user
-     * @param array $rows
      * @return void
      */
     private function attachEffectiveDistribution(array $user, array &$rows)
@@ -3669,8 +3621,6 @@ class ValueIntelligence extends AppModel
      * them: the same call, so the two agree, and it enforces
      * `perm_view_feed_correlations` itself.
      *
-     * @param array $user
-     * @param array $rows
      * @return void
      */
     private function attachFeedHits(array $user, array &$rows)
@@ -3911,7 +3861,6 @@ class ValueIntelligence extends AppModel
      * and dropping the scale for it would leave the card rendering the
      * tag with no way to read it.
      *
-     * @param array $tagNames
      * @return array namespace => `predicates`
      */
     private function taxonomyFold(array $tagNames)
@@ -4042,7 +3991,6 @@ class ValueIntelligence extends AppModel
      * here. Sends nothing when no tag is a galaxy tag, because an empty
      * `IN ()` is not a query worth issuing.
      *
-     * @param array $user
      * @param array $tags `Value::topTagsFor`
      * @return array Tag name => a `fetchGalaxyClusters` row
      */
@@ -4130,7 +4078,6 @@ class ValueIntelligence extends AppModel
      * for a non-site-admin, and one more for sharing-group names when
      * some neighbour resolves to distribution 4.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved; `types` reaches `Value`
      * @return array
@@ -4190,7 +4137,6 @@ class ValueIntelligence extends AppModel
      * meta-category, template and attributes in the template's order, as
      * the objects index draws them.
      *
-     * @param array $user
      * @param array $co The fold
      * @return array The fold with `event_peeks`, object rows completed
      */
@@ -4272,7 +4218,6 @@ class ValueIntelligence extends AppModel
      * an exact match once written; both engines are therefore
      * re-derived here from the same inputs the engine itself uses.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved; `types` reaches `Value`
      * @return array
@@ -4302,7 +4247,6 @@ class ValueIntelligence extends AppModel
     /**
      * Section three: relationships somebody wrote down on purpose.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved; `types` reaches `Value`
      * @return array
@@ -4326,9 +4270,7 @@ class ValueIntelligence extends AppModel
      * this endpoint's cost is the scan's — usually a Redis read — and
      * never a second object join. `03-relationships.md` §23.5.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forRelationDated(array $user, $value,
@@ -4367,9 +4309,7 @@ class ValueIntelligence extends AppModel
      * A reader whose co-occurrence panel is still working should not be
      * waiting on it to learn that this address is `hosted-by` something.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forRelationReferences(array $user, $value,
@@ -4414,7 +4354,6 @@ class ValueIntelligence extends AppModel
      * its own panel discloses, which is the honest figure since the
      * panels no longer land together.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Unused; the panel reads no fold
      * @return array
@@ -4441,9 +4380,7 @@ class ValueIntelligence extends AppModel
      * through the value, which is the read every peer platform leads
      * with and the one this tab had no answer for.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forRelationThreats(array $user, $value,
@@ -4464,7 +4401,6 @@ class ValueIntelligence extends AppModel
      * The Overview card: how many feeds and sync servers hold this value,
      * counting only the ones this reader may be told about.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved
      * @return array
@@ -4487,7 +4423,6 @@ class ValueIntelligence extends AppModel
      * stricter one's accuracy becomes decorative
      * (`tabs/03-relationships.md` §20.1).
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved
      * @return array
@@ -4572,7 +4507,6 @@ class ValueIntelligence extends AppModel
      * Everything it returns is a property of the instance and the
      * reader's role, never of a value.
      *
-     * @param array $user
      * @return array
      */
     private function externalVisibility(array $user)
@@ -4723,9 +4657,7 @@ class ValueIntelligence extends AppModel
      * `8.8.8.8`'s 19 events, against 4.8 seconds for the neighbour scan
      * it then avoided.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array `co` and the scan's own numbers
      */
     private function cooccurrenceContext(array $user, $value,
@@ -4861,9 +4793,7 @@ class ValueIntelligence extends AppModel
      * `buildConditions($user)`. `read_at` is the scan's stamp, the
      * oldest thing in here.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array `threats`, `tactics`, `read_at`
      */
     private function relationDigest(array $user, $value,
@@ -4901,9 +4831,7 @@ class ValueIntelligence extends AppModel
      * Split out so `cachedFold` can hold the single-flight lock over
      * it.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function readRelationDigest(array $user, $value,
@@ -5019,7 +4947,6 @@ class ValueIntelligence extends AppModel
      * `value` and `neighbour` in both rank tables — grep either name to
      * find them.
      *
-     * @param array $user
      * @param array $co The co-occurrence fold, `$context['co']`
      * @param array $claims `assertedClaims()['claims']` — the list,
      *     not the section that wraps it
@@ -5760,7 +5687,6 @@ class ValueIntelligence extends AppModel
      * share the fold, and a reader moved to another organisation or role
      * stops reading the old one at once.
      *
-     * @param array $user
      * @return string
      */
     private static function cacheScope(array $user)
@@ -5859,9 +5785,7 @@ class ValueIntelligence extends AppModel
     /**
      * The scan itself: choose the scope, then read it completely.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function readRelationScan(array $user, $value, array $options)
@@ -6145,7 +6069,6 @@ class ValueIntelligence extends AppModel
      * reading, and the reading itself goes through
      * `buildConditions($user)` like everything else here.
      *
-     * @param array $eventIds
      * @return array event id => attribute count
      */
     private function eventSizes(array $eventIds)
@@ -6179,8 +6102,6 @@ class ValueIntelligence extends AppModel
      * whose only neighbour rows were dropped, so the roll-up cannot
      * name an event it has no title for.
      *
-     * @param array $user
-     * @param array $eventIds
      * @return array event id => info, date, orgc_id, distribution, tags
      */
     private function eventMetadata(array $user, array $eventIds)
@@ -6265,7 +6186,6 @@ class ValueIntelligence extends AppModel
      * attribute index in MISP. The only thing resolved here is an id
      * into the name beside it.
      *
-     * @param array $rows
      * @param array $extra Further ids the caller holds — the events a
      *     label was read on reach past the events the rows came from
      * @return array org id => name
@@ -6302,8 +6222,6 @@ class ValueIntelligence extends AppModel
      * `attachEffectiveDistribution` gives: a group name must not be
      * readable off a row whose event the reader happens to own.
      *
-     * @param array $user
-     * @param array $rows
      * @param array $extra Further distribution levels the caller holds
      *     — a label row's audience is its event's, and labels are read
      *     over events no row came from
@@ -6341,9 +6259,7 @@ class ValueIntelligence extends AppModel
      * scan still has something on this tab, and the reason the
      * suppressed band above it does not short-circuit the panel.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param array $orgs Names already resolved for the neighbour rows
      * @return array
      */
@@ -6452,9 +6368,7 @@ class ValueIntelligence extends AppModel
      * it: this value's own rows beside the others, the object's
      * template fields in order, and its event ready for the preview.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param array $objects `Value::occurrenceObjectIdsFor`
      * @param array $rows The sibling rows
      * @param array $context The sibling fold's context
@@ -6524,9 +6438,7 @@ class ValueIntelligence extends AppModel
      * objects` — the cap's number, not the value's — which is the one
      * number a roll-up exists to carry.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param int $fetched
      * @return array `total`, and `templates` as name => objects
      */
@@ -6596,9 +6508,7 @@ class ValueIntelligence extends AppModel
      * on the tab wait for the most expensive one, which is the same
      * argument `ValuesController` makes for splitting the endpoints.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array As ValueRelationTool::references returns
      */
     private function referenceSection(array $user, $value,
@@ -6645,9 +6555,7 @@ class ValueIntelligence extends AppModel
      * The reference read itself: our two id sets, the reference rows
      * that touch them, and the far ends resolved through the ACL.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function readReferences(array $user, $value, array $options)
@@ -6833,7 +6741,6 @@ class ValueIntelligence extends AppModel
      * an object's meta-category, template version and every attribute
      * this reader may see, in the template's order; the events' previews.
      *
-     * @param array $user
      * @param array $section `ValueRelationTool::references`
      * @return array The section, its `records` completed
      */
@@ -6936,9 +6843,6 @@ class ValueIntelligence extends AppModel
      * this value's own objects is dropped, so the only near objects
      * that survive are ones whose template we still want to print.
      *
-     * @param array $user
-     * @param array $objectIds
-     * @param array $attributeIds
      * @return array `objects` and `attributes`, keyed by id
      */
     private function referenceFaces(array $user, array $objectIds,
@@ -7013,7 +6917,6 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * @param array $faces
      * @param array $end `kind` and `id`
      * @return array|null
      */
@@ -7036,7 +6939,6 @@ class ValueIntelligence extends AppModel
      * applicable* there would be a lie about the value; saying *no
      * engine* would be a lie about MISP.
      *
-     * @param array $user
      * @param string $value
      * @param array $types From `Value::typesFor`
      * @return array
@@ -7108,7 +7010,6 @@ class ValueIntelligence extends AppModel
      * may see; a block shows its newest CIDR_SHOWN addresses and counts
      * the ones read, `capped` when the CIDR_ROWS occurrence read ran out.
      *
-     * @param array $user
      * @param string $value
      * @param array $types Type name => true
      * @return array
@@ -7216,7 +7117,6 @@ class ValueIntelligence extends AppModel
      * the same occurrence whose event, reporter and audience the rest of
      * the row already reports.
      *
-     * @param array $row
      * @param string $label
      * @param int $closeness Prefix length, or an ssdeep score
      * @param string|null $addresses
@@ -7247,7 +7147,6 @@ class ValueIntelligence extends AppModel
      * one context, rather than one row shape carrying three fields
      * that mean nothing on a third of its rows.
      *
-     * @param array $row
      * @return array
      */
     private function matchContext(array $row)
@@ -7276,8 +7175,6 @@ class ValueIntelligence extends AppModel
      * §14.4's batching rule applied to the near-match section — a
      * section that can name a `/8` block held in a hundred events.
      *
-     * @param array $user
-     * @param array $rows
      * @return array
      */
     private function decorate(array $user, array $rows)
@@ -7313,9 +7210,7 @@ class ValueIntelligence extends AppModel
      * `Correlation::ssdeepCorrelation` computes the number only to test
      * the threshold and then throws it away.
      *
-     * @param array $user
      * @param string $value
-     * @param array $types
      * @return array
      */
     private function ssdeepEngine(array $user, $value, array $types)
@@ -7459,7 +7354,6 @@ class ValueIntelligence extends AppModel
      * finding about the ssdeep candidate cap, and the reason this one
      * is reported rather than merely bounded.
      *
-     * @param array $user
      * @param string $value
      * @param array $types Type name => true
      * @return array
@@ -7570,9 +7464,7 @@ class ValueIntelligence extends AppModel
      * `analystThreadItems` as the Collaboration tab reads its thread, so
      * the card draws it through the shared AnalystData/thread.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param bool $replies Read each claim's notes and opinions
      * @return array
      */
@@ -7769,8 +7661,6 @@ class ValueIntelligence extends AppModel
      * matched on the pair — type *and* uuid — so an `Event` uuid can
      * never be mistaken for an `Attribute` one.
      *
-     * @param array $user
-     * @param array $row
      * @param array $near kind => uuid => anything, from `assertedClaims`
      * @return array|null
      */
@@ -7895,7 +7785,6 @@ class ValueIntelligence extends AppModel
      * read finds nothing and every claim silently reports *Unknown
      * organisation*.
      *
-     * @param array $relationship
      * @param string $key `Org` or `Orgc`
      * @return array|null id and name, or null when it did not resolve
      */
@@ -7929,7 +7818,6 @@ class ValueIntelligence extends AppModel
      * and those resolve in the same fetch as the clusters a claim
      * points *at* rather than in a second one.
      *
-     * @param array $user
      * @param array $claims Keyed by relationship UUID
      * @return array The same claims, targets in display shape
      */
@@ -7988,7 +7876,6 @@ class ValueIntelligence extends AppModel
      * analyst reaching for context is looking for, and the tag name is
      * how the event stores it.
      *
-     * @param array $claims
      * @return array plain => event id => tag rows, galaxy => name => true
      */
     private function claimEventTags(array $claims)
@@ -8082,8 +7969,6 @@ class ValueIntelligence extends AppModel
      * tag name that stores it. Both are `GalaxyCluster` rows under the
      * same ACL, so they are one `OR` rather than two round trips.
      *
-     * @param array $user
-     * @param array $claims
      * @param array $tagNames Galaxy tag names found on the events
      * @return array by_uuid => uuid => row, by_tag => tag name => row
      */
@@ -8130,7 +8015,6 @@ class ValueIntelligence extends AppModel
      * contain at all and a cluster with only its galaxy. Those two hold
      * an id and nothing to print, and the id is what this fills in.
      *
-     * @param array $claims
      * @return array id => name
      */
     private function claimTargetOrgs(array $claims)
@@ -8334,7 +8218,6 @@ class ValueIntelligence extends AppModel
      * the whole row is already here.
      *
      * @param array $row An Attribute or Object, as rearranged
-     * @param array $lookups
      * @return array|null
      */
     private function claimTargetEvent(array $row, array $lookups)
@@ -8473,7 +8356,6 @@ class ValueIntelligence extends AppModel
     /**
      * A first/last seen stamp, only where one was actually recorded.
      *
-     * @param array $row
      * @param string $key
      * @return string
      */
@@ -8493,7 +8375,6 @@ class ValueIntelligence extends AppModel
      * arrive named. An Event target and a cluster arrive with an id,
      * and `claimTargetOrgs` is what turned that into a name.
      *
-     * @param array $row
      * @param array $orgs id => name
      * @return array|null
      */
@@ -8515,7 +8396,6 @@ class ValueIntelligence extends AppModel
      * The engine settings this tab depends on, and where this value
      * stands against each of them.
      *
-     * @param array $user
      * @param string $value
      * @return array
      */
@@ -8548,9 +8428,7 @@ class ValueIntelligence extends AppModel
      * row and not a correlation, which is the distinction the rail
      * card exists to state.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param array $parts Any of `cooccurrence`, `near`, `asserted`
      * @return array
      */
@@ -8715,7 +8593,6 @@ class ValueIntelligence extends AppModel
      * the answer is a different list under the same chart rather than
      * a different chart.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `types` reaches `Value`; `window` is a
      *                       `from`/`to` pair of `Y-m-d` scoping the
@@ -8910,9 +8787,7 @@ class ValueIntelligence extends AppModel
      * 152 ms to an org admin, and it is the largest number on this
      * endpoint.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array `occurrences`, `objects`, `events`, `scope`
      */
     private function timelineContext(array $user, $value, array $options)
@@ -9002,9 +8877,7 @@ class ValueIntelligence extends AppModel
      * The count is the viewer's, as every count on this page is, and
      * this tab must not restate it as the instance's.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function timelineSightingEntries(array $user, $value,
@@ -9343,7 +9216,6 @@ class ValueIntelligence extends AppModel
      * edit lane's own hatch takes.
      *
      * @param array $context From `timelineContext`
-     * @param array|null $window
      * @return array Two lane payloads, edits first
      */
     private function timelineAuditLanes(array $context,
@@ -9474,10 +9346,8 @@ class ValueIntelligence extends AppModel
      * that did not log — and dropping it would make the lane claim the
      * value was untagged until its oldest datable tag.
      *
-     * @param array $user
      * @param string $value
      * @param array $context From `timelineContext`
-     * @param array $options
      * @return array Oldest first, undatable last: `name`, `colour`,
      *               `galaxy`, `at`
      */
@@ -9684,7 +9554,6 @@ class ValueIntelligence extends AppModel
      * tag, not the attribute — and `AUDIT_SUBJECT` is that list.
      *
      * @param array $row From `auditRowsFor`
-     * @param array $context
      * @return array
      */
     private function timelineEditEntry(array $row, array $context)
@@ -9784,9 +9653,7 @@ class ValueIntelligence extends AppModel
      * the edit lane does: `0.0.0.0` sits in 32,922 objects holding
      * 32,893 `datetime` rows.
      *
-     * @param array $user
      * @param array $context From `timelineContext`
-     * @param array|null $window
      * @return array One lane, in `forTimeline`'s shape
      */
     private function timelineObjectDateEntries(array $user, array $context,
@@ -10429,8 +10296,6 @@ class ValueIntelligence extends AppModel
      * distinction `timelineFirstHere` already drew in prose for
      * `first_seen` without the code drawing it anywhere.
      *
-     * @param array $lanes
-     * @param array $entries
      * @return string|null
      */
     private static function timelineFirstRecord(array $lanes, array $entries)
@@ -10791,7 +10656,6 @@ class ValueIntelligence extends AppModel
      * never on `object_type`, so a bad type cannot mislabel a row; it
      * can only fail to match, which is what it does.
      *
-     * @param array $user
      * @param string $value
      * @param array $context From `timelineContext`
      * @return array
@@ -10970,9 +10834,7 @@ class ValueIntelligence extends AppModel
      * one, which makes it a branch written from the schema rather than
      * from an observation.
      *
-     * @param array $user
      * @param string $value
-     * @param array|null $window
      * @return array
      */
     private function timelineProposalEntries(array $user, $value,
@@ -11116,9 +10978,7 @@ class ValueIntelligence extends AppModel
      * date of its last content edit, where a resolved proposal is
      * stamped with its resolution.
      *
-     * @param array $user
      * @param array $context From `timelineContext`
-     * @param array|null $window
      * @return array
      */
     private function timelineReportEntries(array $user, array $context,
@@ -11281,10 +11141,7 @@ class ValueIntelligence extends AppModel
      * folding `8.8.8.8`'s 69 event-tag rows in would make that sentence
      * false about a value nothing has tagged.
      *
-     * @param array $user
      * @param string $value
-     * @param array $context
-     * @param array $options
      * @return array
      */
     private function timelineUndated(array $user, $value, array $context,
@@ -11364,7 +11221,6 @@ class ValueIntelligence extends AppModel
      * @param string $key Stable, and what the template matches on —
      *                    never the translated `kind`
      * @param string $kind Translated, displayed
-     * @param array $chips
      * @param string $reason
      * @return array
      */
@@ -11401,7 +11257,6 @@ class ValueIntelligence extends AppModel
      * own — one pipeline, and the key stays spelled in the model that
      * writes it.
      *
-     * @param array $feedIds
      * @return string|null `Y-m-d H:i:s`
      */
     private function feedCacheAsOf(array $feedIds)
@@ -11452,7 +11307,6 @@ class ValueIntelligence extends AppModel
      * they name are a handful — measured at 8 on `443` and 4 on
      * `8.8.8.8`.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `window`: `all`, a from/to pair of `Y-m-d`,
      *                       or absent for the default period
@@ -11610,7 +11464,6 @@ class ValueIntelligence extends AppModel
      * because this branch does no audit work at all: on an instance
      * with `MISP.log_new_audit` off, it is the only query this tab runs.
      *
-     * @param array $user
      * @param string $value
      * @param array $context From `timelineContext`
      * @param bool $recorded
@@ -11874,7 +11727,6 @@ class ValueIntelligence extends AppModel
      * An edit that changed several fields is filed once, under all of
      * them, so every entry still sits in exactly one section.
      *
-     * @param array $row
      * @return array `key`, `label`
      */
     private static function historyFieldKey(array $row)
@@ -12003,7 +11855,6 @@ class ValueIntelligence extends AppModel
      * The ids of the event reports this reader may see on the value's
      * events.
      *
-     * @param array $user
      * @param array $context From `timelineContext`
      * @return array
      */
@@ -12459,7 +12310,6 @@ class ValueIntelligence extends AppModel
      * the same reason: which organisation acted is the part that
      * survives.
      *
-     * @param array $user
      * @return array|null id => true, or null for no redaction
      */
     private function auditActorScope(array $user)
@@ -12796,9 +12646,7 @@ class ValueIntelligence extends AppModel
      * actions in `ValuesController` expected this panel to be the cheap
      * one; live, it is the same union as the thread's.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forAnalystStanding(array $user, $value,
@@ -12815,7 +12663,6 @@ class ValueIntelligence extends AppModel
      * shadow attributes about this value, newest first. One read, without
      * the thread's five-anchor union.
      *
-     * @param array $user
      * @param string $value
      * @param array $options Reserved
      * @return array
@@ -12834,9 +12681,7 @@ class ValueIntelligence extends AppModel
     /**
      * The argument, in the order it happened.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forAnalystThread(array $user, $value,
@@ -12900,9 +12745,7 @@ class ValueIntelligence extends AppModel
      * And the standing, which is free: the card states the opinions'
      * average off it.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forAnalystPreview(array $user, $value,
@@ -12975,9 +12818,7 @@ class ValueIntelligence extends AppModel
      * the thread's event anchors take, and the same sentence phase 25's
      * report lane carries.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forAnalystReports(array $user, $value,
@@ -13019,9 +12860,7 @@ class ValueIntelligence extends AppModel
      * are stated in those words on the panel rather than dressed up as
      * *written by* and *written on*.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function forAnalystComments(array $user, $value,
@@ -13105,8 +12944,6 @@ class ValueIntelligence extends AppModel
      * shape `Attributes/event_peek` reads: one read for the whole card,
      * through `createEventConditions` again.
      *
-     * @param array $user
-     * @param array $ids
      * @return array event id => event fields, Orgc and SharingGroup
      */
     private function eventPeeks(array $user, array $ids)
@@ -13181,7 +13018,6 @@ class ValueIntelligence extends AppModel
      * narrower than the panel's would be the cross-panel disagreement
      * this whole card exists to have stopped.
      *
-     * @param array $user
      * @param array $eventIds From `analystAnchors`
      * @return int
      */
@@ -13207,9 +13043,7 @@ class ValueIntelligence extends AppModel
      * anchor. One query, and never the cluster resolution the thread's
      * union pays for.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array ids => event ids, capped => whether the occurrence
      *               read stopped at its cap
      */
@@ -13256,8 +13090,6 @@ class ValueIntelligence extends AppModel
      * asymmetry with a resolved proposal, which *is* stamped at
      * resolution, is worth knowing and both rows say which they are.
      *
-     * @param array $user
-     * @param array $eventIds
      * @return array
      */
     private function analystReports(array $user, array $eventIds)
@@ -13380,7 +13212,6 @@ class ValueIntelligence extends AppModel
      *
      * The same read carries what the card's event peek shows.
      *
-     * @param array $user
      * @param array $rows fetchReports-shaped
      * @return array event id => `eventPeeks` row (distribution,
      *  sharing_group_id and the peek's fields)
@@ -13463,9 +13294,7 @@ class ValueIntelligence extends AppModel
      * the thread beside it would be a panel a reader could catch out by
      * counting.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function analystContext(array $user, $value,
@@ -13511,9 +13340,7 @@ class ValueIntelligence extends AppModel
      * cost is those two rows, and it is named in `26-analyst.md` §5.1
      * rather than absorbed.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array targets => uuid => attachment, occurrences => int
      */
     private function analystAnchors(array $user, $value,
@@ -13596,7 +13423,6 @@ class ValueIntelligence extends AppModel
      * reader can see holds. Only visibly held spellings, so a note on a
      * spelling nobody visibly holds cannot say the instance stores it.
      *
-     * @param array $user
      * @param string $value
      * @return array lowercase hex => spelling, the page's own spelling first
      */
@@ -13644,9 +13470,6 @@ class ValueIntelligence extends AppModel
      * because a cluster has its own distribution and this is the reader
      * that applies it.
      *
-     * @param array $user
-     * @param array $attributeIds
-     * @param array $eventIds
      * @return array uuid => attachment
      */
     private function analystClusterAnchors(array $user,
@@ -13738,7 +13561,6 @@ class ValueIntelligence extends AppModel
      * written below this one is flagged but not fetched* a measurement
      * rather than an assumption.
      *
-     * @param array $user
      * @param array $targets From `analystAnchors`
      * @return array Root items, newest first, children nested
      */
@@ -13808,9 +13630,6 @@ class ValueIntelligence extends AppModel
      * Two queries per kind of address whatever the frontier's width,
      * which is the whole point of reading per level.
      *
-     * @param array $user
-     * @param array $uuids
-     * @param array $hexes
      * @return array parent uuid or SHA-256 => type => rows
      */
     private function analystRowsFor(array $user, array $uuids,
@@ -13966,7 +13785,6 @@ class ValueIntelligence extends AppModel
      * The flat set, nested and ordered newest first at every level.
      *
      * @param array $items uuid => item
-     * @param array $roots
      * @param array $children parent uuid => child uuids
      * @return array
      */
@@ -13993,7 +13811,6 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * @param array $items
      * @return array
      */
     private static function analystNewestFirst(array $items)
@@ -14010,7 +13827,6 @@ class ValueIntelligence extends AppModel
      * Top-level items are what the tab counts, because a reply is
      * written on an item and not on the value.
      *
-     * @param array $thread
      * @return array
      */
     private function analystCounts(array $thread)
@@ -14038,7 +13854,6 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * @param array $thread
      * @param callable $fn Called with every item at every depth
      * @return void
      */
@@ -14071,7 +13886,6 @@ class ValueIntelligence extends AppModel
      * a group by score, so the panel still reads highest-first as a
      * scale — which is what the third sort click restores.
      *
-     * @param array $thread
      * @return array orgs => rows, aggregate => array|null
      */
     private function analystStanding(array $thread)
@@ -14181,7 +13995,6 @@ class ValueIntelligence extends AppModel
      * apart does not exist. Phase 25's proposals lane records the same
      * two facts.
      *
-     * @param array $user
      * @param string $value
      * @return array
      */
@@ -14290,7 +14103,6 @@ class ValueIntelligence extends AppModel
      * organisations that no longer resolve to a name cannot merge into
      * one lane group.
      *
-     * @param array $item
      * @return string
      */
     private static function analystOrgKey(array $item)
@@ -14512,7 +14324,6 @@ class ValueIntelligence extends AppModel
      * The sub-line under the panel title, shaped by what the numbers
      * turned out to be rather than written once and left to go stale.
      *
-     * @param array $clusters
      * @param array|null $gap
      * @param int $n
      * @param int $orgs
@@ -14651,7 +14462,6 @@ class ValueIntelligence extends AppModel
      * yet. The widget is 84 KB of that at the same 199 objects, and
      * it is the half that reads at a glance.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `profile` to resolve the enrichment
      *                       declaration against one other than the
@@ -14681,9 +14491,7 @@ class ValueIntelligence extends AppModel
      * the timeline over their dates, Summary's widgets, one per topic, and
      * the readout above them.
      *
-     * @param array $user
      * @param string $value
-     * @param array $catalogue
      * @param array $runs Stored runs
      * @param array $facts From `rendererFacts()`
      * @param array|null|false $profile false resolves the viewer's
@@ -14798,7 +14606,6 @@ class ValueIntelligence extends AppModel
      * each row as its title and its evidence or reason. No points: those
      * depend on the rest of the assessment.
      *
-     * @param array $user
      * @param string $value
      * @param array $runs Stored runs
      * @param array $facts From `rendererFacts()`
@@ -14914,8 +14721,6 @@ class ValueIntelligence extends AppModel
      * topic in the Findings order, and what no widget draws.
      *
      * @param array $all From `ValueFindingsTool::all()`
-     * @param array $runs
-     * @param array $facts
      * @return array `shapes` (each with its `topic`), `undrawn` (Findings
      *     topics), `textOnly` (modules), `answered`
      */
@@ -14980,7 +14785,6 @@ class ValueIntelligence extends AppModel
      * merged into the row, each with the module that returned it. Reads
      * the store only.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `row`, a finding's id
      * @return array `value`, `row`, `sources` [`module`, `type`, `kind`,
@@ -15044,7 +14848,6 @@ class ValueIntelligence extends AppModel
      * widgets, read again from the store once a run has changed it. Asks
      * no module.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As `forEnrichment`
      * @return array `value`, `enrichment`, `findings`, `timeline`, `summary`
@@ -15072,7 +14875,6 @@ class ValueIntelligence extends AppModel
      * in the stored answers. Findings picked from the list carry no item,
      * since the list ships rows rather than objects.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `fps`, fingerprints
      * @return array fp => item
@@ -15120,7 +14922,6 @@ class ValueIntelligence extends AppModel
      * share. Asked after the tab is drawn, so a reader who never looks
      * does not wait for it. Reads the store; asks no module.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As `forEnrichment`
      * @return array From `ValueEnrichmentKnownTool::build`
@@ -15260,7 +15061,6 @@ class ValueIntelligence extends AppModel
      * them, newest occurrence first: what a known value's count opens onto
      * in the Enrichment tab. Asked for one value at a time, on demand.
      *
-     * @param array $user
      * @param string $value
      * @return array `events`: id, info, date, org, published
      */
@@ -15368,7 +15168,6 @@ class ValueIntelligence extends AppModel
      * Read only when an answer holds a `whois` object; every other value
      * pays nothing.
      *
-     * @param array $user
      * @param string $value
      * @param array $runs Unpacked runs
      * @param array|null|false $profile false resolves the viewer's
@@ -15430,7 +15229,6 @@ class ValueIntelligence extends AppModel
      * this panel's ACL band (§14.6) and it is the reason the run is
      * built from the catalogue rather than from the request.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `module`, `type`, `mode`; `all` for every kept
      *     element rather than the first `ENRICHMENT_ELEMENT_CAP`; `shapes`
@@ -15486,7 +15284,6 @@ class ValueIntelligence extends AppModel
      * profile's `ticked` and `auto` both pre-tick, `never` hides; the
      * graph runs nothing unpressed.
      *
-     * @param array $user
      * @return array `types`, `modules`, `profile`
      */
     public function forEnrichmentTypes(array $user)
@@ -15545,7 +15342,6 @@ class ValueIntelligence extends AppModel
      * not per reader, and it says nothing about a value this reader
      * cannot see.
      *
-     * @param array $user
      * @param array $items `[{value, type}]`
      * @return array One entry per item, `{value, type, modules}`
      */
@@ -15613,7 +15409,6 @@ class ValueIntelligence extends AppModel
      * panel will draw, which is bounded by what has actually been run
      * against this value.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `profile`, as `forEnrichment`
      * @return array
@@ -15636,7 +15431,6 @@ class ValueIntelligence extends AppModel
      * controller renders it into, which is the whole of the Overview's
      * claim on this machinery.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `module`, `type`, `mode`
      * @return array
@@ -15664,7 +15458,6 @@ class ValueIntelligence extends AppModel
      * A reader who holds no occurrence gets a `typing` block and is
      * matched on the types it names instead; null otherwise.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `profile`, `roles`, `as` (a type to match on
      *     when the reader holds no occurrence)
@@ -15853,7 +15646,6 @@ class ValueIntelligence extends AppModel
      * and so are input names MISP has no attribute type for.
      *
      * @param array|string $enabled From `getEnabledModules`
-     * @param array $plan
      * @return array type => module names, sorted by type
      */
     private function enrichmentOfferedTypes($enabled, array $plan)
@@ -15967,7 +15759,6 @@ class ValueIntelligence extends AppModel
      * against something this instance will not run on its own is
      * answering a question nobody asked.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `profile`
      * @return array
@@ -16150,7 +15941,6 @@ class ValueIntelligence extends AppModel
      * costs one indexed lookup per module that has actually answered,
      * and nothing at all on a value nobody has enriched.
      *
-     * @param array $user
      * @param string $value
      * @param array $catalogue From `enrichmentCatalogue`
      * @return array module => shaped run carrying `ran_at`, or null
@@ -16199,7 +15989,6 @@ class ValueIntelligence extends AppModel
      * the permanently-present sentence that makes readers stop reading
      * notes.
      *
-     * @param array $catalogue
      * @return string|null
      */
     private function enrichmentGateNote(array $catalogue)
@@ -16312,7 +16101,6 @@ class ValueIntelligence extends AppModel
      * resolves cleanly, and the shipped default that declares nothing,
      * pay nothing.
      *
-     * @param array $user
      * @param array|null $profile
      * @param array $plan From `ValueEnrichmentTool::planFor`
      * @param array $types `typesFor` output
@@ -16400,7 +16188,6 @@ class ValueIntelligence extends AppModel
      * conditions then land as `module.unresolved`, which says the
      * question was not answered instead of picking an answer.
      *
-     * @param array $user
      * @param array $names The declared names needing an explanation
      * @return array `offered` and `modules`, or empty
      */
@@ -16545,7 +16332,6 @@ class ValueIntelligence extends AppModel
      * kept element in template field order, before any cut and before
      * the *already in MISP* marks.
      *
-     * @param array $user
      * @param string $value
      * @param string|null $name
      * @param string|null $type
@@ -16911,7 +16697,6 @@ class ValueIntelligence extends AppModel
      * Matched on the template name: a shaped answer, stored or fresh,
      * no longer carries the template uuid.
      *
-     * @param array $run
      * @return array
      */
     private function enrichmentFieldOrder(array $run)
@@ -16966,8 +16751,6 @@ class ValueIntelligence extends AppModel
      * time* from *nothing answered at the address*, and the two get
      * different wording, a different dot and different advice.
      *
-     * @param array $run
-     * @param Exception $e
      * @return array
      */
     private function enrichmentFailure(array $run, Exception $e)
@@ -16990,7 +16773,6 @@ class ValueIntelligence extends AppModel
      * resolves to rows, and §14.3 is the promise that when the value
      * table lands, one file changes.
      *
-     * @param array $user
      * @param string $value
      * @param string $type
      * @return array
@@ -17073,7 +16855,6 @@ class ValueIntelligence extends AppModel
      * which is a finding rather than a failure. Anything else is an
      * answer.
      *
-     * @param array $run
      * @param array|string|false $result
      * @return array
      */
@@ -17231,7 +17012,6 @@ class ValueIntelligence extends AppModel
      * for whoever reads the graph keeping them. The same filter applies,
      * so only values MISP would correlate on are asked about.
      *
-     * @param array $user
      * @param array $contents Answer contents, as a graph document stores them
      * @return string[]
      */
@@ -17346,7 +17126,6 @@ class ValueIntelligence extends AppModel
      * only the types the module says the value could be taken as. If
      * none of them is one MISP correlates on, neither is the value.
      *
-     * @param array $element
      * @return bool
      */
     private function enrichmentElementCorrelates(array $element)
@@ -17367,7 +17146,6 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @return array
      */
     private function enrichmentAttribute(array $attribute)
@@ -17404,7 +17182,6 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * @param array $module
      * @return string
      */
     private function enrichmentFormat(array $module)
@@ -17461,7 +17238,6 @@ class ValueIntelligence extends AppModel
      * simulator and phase 10's worker agree with the page. Any cache
      * added later sits behind that seam or the guarantee is gone.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `profile` scores against one other than the
      *                       viewer's — the simulator's seam; the rest
@@ -17566,7 +17342,6 @@ class ValueIntelligence extends AppModel
      * `with_opinions` is deliberately not passed: the analyst union is
      * 7 to 28 queries and the card shows no opinion.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As `verdictContextFor`
      * @return array `value` and `card`, the envelope
@@ -17758,7 +17533,6 @@ class ValueIntelligence extends AppModel
      * it is a lean-side reading that belongs with the conflicted
      * layout's cases.
      *
-     * @param array $context
      * @param array|null $standing The Collaboration tab's standing,
      *                             where the caller paid for it
      * @return array One row per organisation, widest reporter first
@@ -17896,7 +17670,6 @@ class ValueIntelligence extends AppModel
      * The note is `WarninglistCategory`'s, not this method's: what a
      * category claims is knowledge about the category.
      *
-     * @param array $context
      * @return array|null
      */
     private function verdictWarninglistBand(array $context)
@@ -17941,7 +17714,6 @@ class ValueIntelligence extends AppModel
      * would make the shipped default look like an instance where
      * nothing had ever been asked.
      *
-     * @param array $user
      * @param string $value
      * @param array|null $profile
      * @param array $options `scored_enrichment => false` builds none
@@ -18109,7 +17881,6 @@ class ValueIntelligence extends AppModel
      * this and they have to agree, so what the context contains is
      * decided by the profile's own policy rather than by server load.
      *
-     * @param array $user
      * @param string $value
      * @param array|null $profile The profile in force; its
      *                            `exclusions` set the budget and its
@@ -18414,9 +18185,7 @@ class ValueIntelligence extends AppModel
      * derivation (phase 3) counts them per organisation, and it will
      * find them here rather than issuing the query again.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     private function verdictOrgs(array $user, $value, array $options)
@@ -18502,7 +18271,6 @@ class ValueIntelligence extends AppModel
     /**
      * `id` and `name` pairs, in the order the ids arrived.
      *
-     * @param array $ids
      * @param array $names id => name
      * @return array
      */
@@ -18732,10 +18500,8 @@ class ValueIntelligence extends AppModel
      * its own blindness as evidence. It goes to `missing`, and the
      * signal lands in `not_counted` (§4.3).
      *
-     * @param array $user
      * @param string $value
      * @param ValueExclusionTool|null $exclusions
-     * @param array $plan
      * @param array $reporters The value's reporting organisation ids,
      *                         for `feeds.reporters`
      * @return array `facts`, `missing`, `excluded` (mirrors folded)
@@ -18891,11 +18657,8 @@ class ValueIntelligence extends AppModel
      * is what makes §14.6's *every count is the viewer's* true of the
      * ledger too.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param int $now
-     * @param array $budget
      * @return array `facts` and `windowed`, the rows the window cut
      */
     private function verdictSightings(array $user, $value,
@@ -19049,10 +18812,7 @@ class ValueIntelligence extends AppModel
      * a threat. A profile declaring none leaves `attribution` null and
      * the signal counts what it counts today.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
-     * @param array $budget
      * @param int $now
      * @param array|null $profile The profile in force, for the
      *                            eligibility list alone
@@ -19157,10 +18917,7 @@ class ValueIntelligence extends AppModel
     /**
      * The events this value occurs in, cut to the evidence window.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
-     * @param array $budget
      * @param int $now
      * @return array As Value::occurrenceEventsFor
      */
@@ -19189,9 +18946,7 @@ class ValueIntelligence extends AppModel
      * global tag on it. Local tags are left out at both levels — they
      * are this instance's notes on somebody else's report.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @param array $events From verdictEvents()
      * @return array `events`: event id => `org`, `last`, `flagged`,
      *               `attribute` and `event` (each `name`, `number`)
@@ -19397,7 +19152,6 @@ class ValueIntelligence extends AppModel
      * attribution, and counting one would put *T1071.001* behind a
      * sentence about actors, families and campaigns.
      *
-     * @param array $user
      * @param array $events The windowed event set, keyed by id
      * @param array $flaggedIds The ids among them in which the value
      *                          has a `to_ids = 1` occurrence

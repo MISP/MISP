@@ -34,7 +34,6 @@ class PivotGraphTool
     /**
      * What the canvas opens on.
      *
-     * @param array $user
      * @param array $event Event.id, uuid, timestamp, attribute_count
      * @return array the event as /events/view shapes it, and `meta`
      */
@@ -81,7 +80,6 @@ class PivotGraphTool
      * read, grouped by kind and category, gives the total under every other
      * narrowing and each facet's counts.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $options q, kinds (attribute|object), category, exclude (uuids)
      * @return array 'total' under every narrowing; 'kinds' and 'by_category'
@@ -193,7 +191,6 @@ class PivotGraphTool
     }
 
     /**
-     * @param array $user
      * @param int $eventId
      * @param array $options as for countElements()
      * @return array|null as seed() returns it, without `meta`; null above the budget
@@ -271,7 +268,6 @@ class PivotGraphTool
      * The tags and galaxy clusters on the event and on its attributes the
      * user may see, as one record carrying them: `Tag` and `Galaxy`.
      *
-     * @param array $user
      * @param int $eventId
      * @return array
      */
@@ -341,7 +337,6 @@ class PivotGraphTool
      * The attributes of the event a feed or server has seen, read once per
      * event version and kept briefly for the user who asked.
      *
-     * @param array $user
      * @param array $event Event.id, timestamp
      * @param array $options q, exclude (uuids)
      * @return array 'rows': [attribute id, object id, uuid, object uuid,
@@ -406,7 +401,6 @@ class PivotGraphTool
     }
 
     /**
-     * @param array $user
      * @param int $eventId
      * @param array $rows as feedHits() returns them
      * @return array|null as fetchElements()
@@ -429,10 +423,7 @@ class PivotGraphTool
     }
 
     /**
-     * @param array $user
      * @param int $eventId
-     * @param array $attributeIds
-     * @param array $objectIds
      * @return array the event as /events/view shapes it
      */
     public function fetch(array $user, $eventId, array $attributeIds, array $objectIds)

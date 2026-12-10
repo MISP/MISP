@@ -295,7 +295,6 @@ class MysqlGrammar extends AbstractGrammar
      *
      * @param string $table
      * @param string|array $columns
-     * @param array $options
      * @return string
      */
     private function indexClause($table, $columns, array $options = array())
@@ -327,7 +326,6 @@ class MysqlGrammar extends AbstractGrammar
      * or a column => length map for a composite one.
      *
      * @param string $column
-     * @param array $options
      * @return string
      */
     private function prefixLength($column, array $options)
@@ -343,7 +341,6 @@ class MysqlGrammar extends AbstractGrammar
     }
 
     /**
-     * @param array $options
      * @return string
      */
     private function positionClause(array $options)

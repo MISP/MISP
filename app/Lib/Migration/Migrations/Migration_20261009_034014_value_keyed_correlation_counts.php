@@ -25,7 +25,6 @@ class Migration_20261009_034014_value_keyed_correlation_counts extends AbstractM
      * the OnDemand top list regenerates attr_value_counts. A table already
      * at its target is left alone, so a retry declares only what is left.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

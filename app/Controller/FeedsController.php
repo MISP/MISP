@@ -1593,7 +1593,6 @@ class FeedsController extends AppController
      * by uuid (a server previews by id) and the remote index can only be filtered
      * with a free-text searchall.
      *
-     * @param array $feed
      * @param string $eventUuid
      * @return array
      */

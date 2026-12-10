@@ -25,7 +25,6 @@ class FeedRailCards extends LazyRailCards
     }
 
     /**
-     * @param array $feed
      * @return array
      */
     public function freshness(array $feed)
@@ -58,7 +57,6 @@ class FeedRailCards extends LazyRailCards
      * The other cached feeds and servers sharing the most values with this
      * one, from Feed::getAllCachingEnabledFeeds($id, true).
      *
-     * @param array $feed
      * @param array $otherFeeds ['Feed' => [...], 'Server' => [...]], each with matching_values
      * @return array
      */
@@ -106,7 +104,6 @@ class FeedRailCards extends LazyRailCards
      * Recent fetch jobs that covered this feed. Fetches started for all
      * feeds at once say "all feeds" in their input.
      *
-     * @param array $feed
      * @return array
      */
     public function fetches(array $feed)

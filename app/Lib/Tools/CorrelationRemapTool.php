@@ -35,9 +35,6 @@ class CorrelationRemapTool
     /** @var DboSource */
     private $db;
 
-    /**
-     * @param AttributeValue $AttributeValue
-     */
     public function __construct(AttributeValue $AttributeValue)
     {
         $this->AttributeValue = $AttributeValue;
@@ -283,7 +280,6 @@ class CorrelationRemapTool
      * @param string $table
      * @param int $after
      * @param int $upto
-     * @param array $byRow
      * @param int $bound
      * @return int[] [rows remapped through the map, rows dropped]
      */
@@ -324,7 +320,6 @@ class CorrelationRemapTool
 
     /**
      * @param string $table
-     * @param array $state
      * @return void
      */
     private function saveState($table, array $state)
@@ -349,7 +344,6 @@ class CorrelationRemapTool
     }
 
     /**
-     * @param PDOException $e
      * @return bool
      */
     private function isDuplicate(PDOException $e)

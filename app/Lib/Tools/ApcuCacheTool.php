@@ -6,9 +6,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
     /** @var string */
     private $prefix;
 
-    /**
-     * @param string $prefix
-     */
     public function __construct(string $prefix)
     {
         $this->prefix = $prefix;
@@ -167,7 +164,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
     }
 
     /**
-     * @param iterable $keys
      * @return array
      */
     private function keysToFetch(iterable $keys): array
@@ -180,7 +176,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
     }
 
     /**
-     * @param null|int|\DateInterval $ttl
      * @return int
      */
     private function tllToInt(null|int|\DateInterval $ttl = null): int

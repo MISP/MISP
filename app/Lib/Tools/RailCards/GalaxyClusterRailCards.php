@@ -67,7 +67,6 @@ class GalaxyClusterRailCards extends LazyRailCards
      * The newest events the user can see that carry the cluster's tag, and
      * how many carry it.
      *
-     * @param array $user
      * @param int|null $tagId
      * @return array [rows as RailCard::rows(), int count, string|null newest date]
      */
@@ -116,8 +115,6 @@ class GalaxyClusterRailCards extends LazyRailCards
     /**
      * Visible events tagged with the cluster, per month of their event date.
      *
-     * @param array $user
-     * @param array $cluster
      * @return array
      */
     public function activity(array $user, array $cluster)

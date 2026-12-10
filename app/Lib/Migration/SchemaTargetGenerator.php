@@ -467,7 +467,6 @@ class SchemaTargetGenerator
     }
 
     /**
-     * @param array $schema
      * @return void
      */
     private function checkListedTables(array $schema)
@@ -598,7 +597,6 @@ class SchemaTargetGenerator
     /**
      * @param string $table
      * @param string $column
-     * @param array $spec
      * @param string|null $tableCollation
      * @return array array(collation or token, why)
      */
@@ -638,7 +636,6 @@ class SchemaTargetGenerator
     /**
      * A column spec's keys in one order, so that two targets diff cleanly.
      *
-     * @param array $spec
      * @return array
      */
     private static function ordered(array $spec)
@@ -654,7 +651,6 @@ class SchemaTargetGenerator
     }
 
     /**
-     * @param array $spec
      * @param string|null $tableCollation Shown when the column has none of its own.
      * @return string
      */
@@ -687,7 +683,6 @@ class SchemaTargetGenerator
      * @param string $table
      * @param array $reference name => readSchema() declaration
      * @param array $columns The target's columns.
-     * @param array $retired
      * @return array
      */
     private function indexes($table, array $reference, array $columns, array $retired)
@@ -771,7 +766,6 @@ class SchemaTargetGenerator
      * same order, with prefixes no shorter: it serves every lookup, range and
      * sort $index serves.
      *
-     * @param array $index
      * @param array $indexes name => index
      * @param string|null $self The name of $index, to skip it.
      * @return string|null
@@ -810,7 +804,6 @@ class SchemaTargetGenerator
 
     /**
      * @param string $table
-     * @param array $target
      * @return void
      */
     private function checkRedundancy($table, array $target)
@@ -824,7 +817,6 @@ class SchemaTargetGenerator
     }
 
     /**
-     * @param array $index
      * @return string
      */
     private static function indexColumns(array $index)
@@ -843,7 +835,6 @@ class SchemaTargetGenerator
 
     /**
      * @param string $table
-     * @param array $target
      * @return void
      */
     private function checkKeyLengths($table, array $target)
@@ -883,7 +874,6 @@ class SchemaTargetGenerator
      * limit and PostgreSQL's btree entry limit are measured against.
      *
      * @param array $columns name => target spec
-     * @param array $index
      * @param string $flavour
      * @return int|null null when nothing bounds it (a whole text column on PostgreSQL).
      */
@@ -917,7 +907,6 @@ class SchemaTargetGenerator
     }
 
     /**
-     * @param array $spec
      * @return bool
      */
     private static function isSingleByte(array $spec)
@@ -952,7 +941,6 @@ class SchemaTargetGenerator
      * One target as the array literal a migration's TARGET constant holds:
      * one line per column and per index, tokens as Collation constants.
      *
-     * @param array $target
      * @param int $indent Of the line the literal starts on.
      * @return string
      */
@@ -1003,7 +991,6 @@ class SchemaTargetGenerator
     }
 
     /**
-     * @param array $value
      * @return string
      */
     private static function exportInline(array $value)

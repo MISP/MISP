@@ -119,9 +119,7 @@ class TablePreflight
     private $defer = array();
 
     /**
-     * @param SchemaInspector $inspector
      * @param string $table
-     * @param array $target
      */
     public function __construct(SchemaInspector $inspector, $table, array $target)
     {
@@ -701,7 +699,6 @@ class TablePreflight
     }
 
     /**
-     * @param array $check
      * @param int $count
      * @return string The first rows a check found, by key.
      */
@@ -864,7 +861,6 @@ class TablePreflight
 
     /**
      * @param string $name
-     * @param array $index
      * @param bool $ownSql The PostgreSQL index is its own statement.
      * @param bool $adding
      * @param array $loosened Columns whose collation loosens.
@@ -1136,7 +1132,6 @@ class TablePreflight
     }
 
     /**
-     * @param array $columns
      * @param array $prefixes column => prefix
      * @param bool $after Measure the columns as the run leaves them.
      * @param int $keyBytes What the key adds to each entry.
@@ -1397,7 +1392,6 @@ class TablePreflight
     }
 
     /**
-     * @param array $row
      * @param string $field
      * @return bool A PostgreSQL boolean as PDO returns it.
      */

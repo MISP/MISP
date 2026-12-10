@@ -21,7 +21,6 @@ class Migration_20261109_105432_delete_orphaned_user_rows extends AbstractMigrat
     /**
      * No DDL.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

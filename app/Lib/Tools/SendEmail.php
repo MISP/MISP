@@ -310,9 +310,6 @@ class SendEmail
     /** @var string|null */
     private $transport;
 
-    /**
-     * @param CryptGpgExtended|null $gpg
-     */
     public function __construct(?CryptGpgExtended $gpg = null)
     {
         if ($gpg) {
@@ -333,7 +330,6 @@ class SendEmail
     }
 
     /**
-     * @param array $params
      * @return array|bool
      * @throws Crypt_GPG_Exception
      * @throws SendEmailException
@@ -416,11 +412,9 @@ class SendEmail
     }
 
     /**
-     * @param array $user
      * @param string $subject
      * @param SendEmailTemplate|string $body
      * @param string|false $bodyWithoutEncryption
-     * @param array $replyToUser
      * @return array
      * @throws Crypt_GPG_BadPassphraseException
      * @throws Crypt_GPG_Exception
@@ -607,8 +601,6 @@ class SendEmail
     /**
      * @param array $user User model
      * @param string $subject
-     * @param CakeEmailBody $body
-     * @param array $attachments
      * @param array $replyToUser User model
      * @return CakeEmailExtended
      */
@@ -662,8 +654,6 @@ class SendEmail
     }
 
     /**
-     * @param CakeEmailExtended $email
-     * @param array $replyToUser
      * @throws Crypt_GPG_BadPassphraseException
      * @throws Crypt_GPG_Exception
      * @throws Crypt_GPG_KeyNotFoundException
@@ -727,7 +717,6 @@ class SendEmail
     }
 
     /**
-     * @param CakeEmailExtended $email
      * @throws Crypt_GPG_Exception
      * @throws Crypt_GPG_KeyNotFoundException
      */
@@ -762,7 +751,6 @@ class SendEmail
     }
 
     /**
-     * @param CakeEmailExtended $email
      * @throws SendEmailException
      */
     private function signBySmime(CakeEmailExtended $email)
@@ -790,7 +778,6 @@ class SendEmail
     }
 
     /**
-     * @param CakeEmailExtended $email
      * @param string $publicKey
      * @throws SendEmailException
      */
@@ -942,7 +929,6 @@ class SendEmail
     /**
      * This method generates Message-ID (RFC 2392).
      *
-     * @param CakeEmail $email
      * @return string
      */
     private function generateMessageId(CakeEmail $email)

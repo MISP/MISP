@@ -263,7 +263,6 @@ class CsvExport
     }
 
     /**
-     * @param array $events
      * @return Generator[string]
      */
 	public function eventIndex(array $events)

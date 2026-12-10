@@ -167,7 +167,6 @@ class AccountPresenceRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function accountOf(array $object)
@@ -215,7 +214,6 @@ class AccountPresenceRenderer extends ValueRendererBase
      * it is the key, and the services that also reported it become
      * sources the way a second module finding one account does.
      *
-     * @param array $objects
      * @return array
      */
     private function breachesIn(array $objects)
@@ -249,7 +247,6 @@ class AccountPresenceRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function breachOf(array $object)
@@ -301,7 +298,6 @@ class AccountPresenceRenderer extends ValueRendererBase
     /**
      * A boolean the producer sent, or null where it sent nothing.
      *
-     * @param array $object
      * @param string $relation
      * @return bool|null
      */
@@ -319,7 +315,6 @@ class AccountPresenceRenderer extends ValueRendererBase
      * capitalisation of the same class and a reader counting *what was
      * exposed* should not be told `Passwords` and `passwords` twice.
      *
-     * @param array $breaches
      * @return array
      */
     private function exposedIn(array $breaches)
@@ -345,7 +340,6 @@ class AccountPresenceRenderer extends ValueRendererBase
      * `Security questions and answers` are their own classes and are
      * weaker facts, and a substring test reads a hint as a password.
      *
-     * @param array $breaches
      * @return bool
      */
     private function passwordsIn(array $breaches)
@@ -364,7 +358,6 @@ class AccountPresenceRenderer extends ValueRendererBase
      * The oldest or newest breach date in the set, ignoring the
      * undated — which is an absent date and not an old one.
      *
-     * @param array $breaches
      * @param bool $oldest
      * @return int|null
      */

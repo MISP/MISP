@@ -49,7 +49,6 @@ class AnalystDataBehavior extends ModelBehavior
      * The analyst data on values, by the SHA-256 of their text. Like
      * fetchForUuids, only the analyst data's own ACL applies, not the value's.
      *
-     * @param Model $Model
      * @param array $hexes
      * @param array|null $user
      * @return array [lowercase hex => [type => rows]]
@@ -90,7 +89,6 @@ class AnalystDataBehavior extends ModelBehavior
     /**
      * The analyst data of the current type that $user may read.
      *
-     * @param Model $Model
      * @param array|null $user
      * @return array Conditions, empty for a site admin.
      */

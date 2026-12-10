@@ -784,7 +784,6 @@ class ServerSettingGroups
      * standard ones are shown in their section, advanced ones only on demand,
      * deprecated ones only through search and All settings.
      *
-     * @param array $setting
      * @return string essential|standard|advanced|deprecated
      */
     public static function tier(array $setting)
@@ -1089,7 +1088,6 @@ class ServerSettingGroups
     }
 
     /**
-     * @param array $sections
      * @return array [0 => int, 1 => int, 2 => int] settings in error per level
      */
     public static function counters(array $sections)
@@ -1111,7 +1109,6 @@ class ServerSettingGroups
      * skips them for the same reason. Unset essentials, and unset parameters
      * of an enabled module (bar its organisation restriction), still count.
      *
-     * @param array $setting
      * @return bool
      */
     public static function inError(array $setting)
@@ -1131,7 +1128,6 @@ class ServerSettingGroups
      * Give a setting read on its own (row reload) the module marks
      * byDestination() would have given it.
      *
-     * @param array $setting
      * @param string $module The module the row was rendered for
      * @return array
      */
@@ -1157,7 +1153,6 @@ class ServerSettingGroups
      * counted as a problem (an unset API key matters only once the module
      * runs).
      *
-     * @param array $settings
      * @return array
      */
     private static function markModules(array $settings)
@@ -1414,7 +1409,6 @@ class ServerSettingGroups
      * appended alphabetically with a neutral style.
      *
      * @param string $tab
-     * @param array $settings
      * @return array
      */
     private static function splitBySubGroup($tab, array $settings)
@@ -1456,7 +1450,6 @@ class ServerSettingGroups
      * and falls back to the same derivation for settings that reach the view
      * without it.
      *
-     * @param array $setting
      * @return string
      */
     private static function subGroupOf(array $setting)
@@ -1477,7 +1470,6 @@ class ServerSettingGroups
      * down by severity. Deprecated settings are never counted, as the tab
      * badges don't count them either.
      *
-     * @param array $section
      * @return array With `errorsByLevel` => [0 => int, 1 => int, 2 => int].
      */
     private static function withCounters(array $section)

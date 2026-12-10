@@ -29,7 +29,6 @@ class Migration_20260930_131927_value_enrichment_runs extends AbstractMigration
      * `result` holds a compressed payload that can pass 64 KB, which is all a
      * MySQL BLOB takes, hence longblob (bytea on PostgreSQL).
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

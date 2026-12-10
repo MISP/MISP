@@ -156,9 +156,6 @@ class ValueRelevanceTool
      * happen to be null.
      *
      * @param string $reason `no_record` or `rows_not_read`
-     * @param array $clock
-     * @param array $ttl
-     * @param array $precision
      * @return array
      */
     private static function noClock($reason, array $clock, array $ttl,
@@ -644,7 +641,6 @@ class ValueRelevanceTool
      * provenance is how a reader concludes the page is wrong about a
      * value they know well.
      *
-     * @param array $context
      * @param array $section From section()
      * @return array `days`, `type`, `rule`, `candidates`, `spread`
      */
@@ -721,7 +717,6 @@ class ValueRelevanceTool
      * answer depends on row order is a rule that changes its mind
      * between two page loads.
      *
-     * @param array $candidates
      * @param string $rule
      * @return array
      */
@@ -775,8 +770,6 @@ class ValueRelevanceTool
      * `fallback` says so: this is the majority case in production and
      * it must render as a stated condition rather than as a blank.
      *
-     * @param array $context
-     * @param array $section
      * @return array `at`, `kind`, `by`, `held_by`, `fallback`, `events`
      */
     public static function clockFor(array $context, array $section)
@@ -840,7 +833,6 @@ class ValueRelevanceTool
      * moment the chart is drawn and invisible to every assertion.
      * `runwaySeries()` walks forward for that reason.
      *
-     * @param array $context
      * @param string $clock
      * @return array Ascending by `at`; each `at`, `kind`, `by`,
      *               optionally `held_by`
@@ -882,7 +874,6 @@ class ValueRelevanceTool
      * organisation's join date is when it says it saw the value rather
      * than when it last touched the row.
      *
-     * @param array $context
      * @return array
      */
     private static function joinEvents(array $context)
@@ -916,7 +907,6 @@ class ValueRelevanceTool
      * one — a tie bare stamps could lose on a report filed at exactly
      * midnight.
      *
-     * @param array $context
      * @param string $which `sightings` or `foreign`
      * @return array
      */
@@ -956,7 +946,6 @@ class ValueRelevanceTool
      * fallback is not a guess dressed up as a measurement; it is the
      * measurement the record actually supports, labelled as such.
      *
-     * @param array $context
      * @return array|null
      */
     private static function fallbackFor(array $context)
@@ -983,7 +972,6 @@ class ValueRelevanceTool
      * So a renamed setting can keep reading the name a stored profile
      * wrote, without the caller branching on which one it found.
      *
-     * @param array $section
      * @param array $keys In precedence order
      * @param int $fallback
      * @return int
@@ -1035,8 +1023,6 @@ class ValueRelevanceTool
      * `first_seen` to show MISP holds real observation dates for this
      * value at all.
      *
-     * @param array $context
-     * @param array $section
      * @param array|null $clock From `clockFor()`, when the caller has it
      * @return array `uncertain`, `reasons`, `note`, plus the raw counts
      */
@@ -1078,7 +1064,6 @@ class ValueRelevanceTool
      * differently in each. The state has to carry its reason: *never a
      * silently wrong `current`*, and never a bare *uncertain* either.
      *
-     * @param array $reasons
      * @param int|null $objectFirst An object field's first-seen, if any
      * @return string|null
      */
@@ -1206,7 +1191,6 @@ class ValueRelevanceTool
      * is a chip and nothing else; this is the one place it can say what
      * it is for.
      *
-     * @param array $relevance
      * @return array|null `axis`, `direction`, `text`
      */
     public static function changerFor(array $relevance)
@@ -1429,7 +1413,6 @@ class ValueRelevanceTool
      * profile's clock runs on. A filer whose grade counts for nothing
      * expires nothing.
      *
-     * @param array $context
      * @param array $clock From clockFor()
      * @return array|null The filing, as sightingEntry() writes it
      */
@@ -1466,7 +1449,6 @@ class ValueRelevanceTool
      * One labelled sighting, in the shape the clock names its source
      * with.
      *
-     * @param array $row
      * @param int $at
      * @return array
      */
@@ -1707,7 +1689,6 @@ class ValueRelevanceTool
     }
 
     /**
-     * @param array $context
      * @return array type => occurrences
      */
     private static function typeList(array $context)
@@ -1728,7 +1709,6 @@ class ValueRelevanceTool
     }
 
     /**
-     * @param array $context
      * @return array
      */
     private static function orgRows(array $context)
@@ -1739,7 +1719,6 @@ class ValueRelevanceTool
     }
 
     /**
-     * @param array $org
      * @return string
      */
     private static function orgLabel(array $org)

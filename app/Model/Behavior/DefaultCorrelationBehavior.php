@@ -69,7 +69,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
      * @param string $value
      * @param array $a
      * @param array $b
@@ -211,7 +210,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
 
     /**
      * Fetch correlations for given event.
-     * @param array $user
      * @param int|array $eventId
      * @param array $sgids
      * @param bool $primary
@@ -264,8 +262,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
      * checkCorrelationACL() as SQL conditions on one side of the row, for the
      * queried event's own attributes: a hidden one would otherwise hand out
      * its id and value through the matching row.
-     * @param array $user
-     * @param array $sgids
      * @param string $prefix '' or '1_'
      * @return array
      */
@@ -490,11 +486,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
      *
      * Follows the same pattern as runGetRelatedAttributes.
      *
-     * @param Model $Model
-     * @param array $user
      * @param int $eventId
-     * @param array $sgids
-     * @param array $attributeIds
      * @return array Keyed by source attribute ID
      */
     public function runGetAttributeCorrelations(
@@ -667,11 +659,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
      * How many events fetchRelatedEventIds(..., true) finds within $limit
      * correlations each way, and whether either way held more.
      *
-     * @param Model $Model
-     * @param array $user
-     * @param int $eventId
-     * @param array $sgids
-     * @param int $limit
      * @return array [int $count, bool $more]
      */
     public function fetchRelatedEventCount(Model $Model, array $user, int $eventId, array $sgids, int $limit)
@@ -683,11 +670,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
      * fetchRelatedEventCount() for several events, in one correlation read
      * and one visibility check.
      *
-     * @param Model $Model
-     * @param array $user
      * @param int[] $eventIds
-     * @param array $sgids
-     * @param int $limit
      * @return array event id => [int $count, bool $more]
      */
     public function fetchRelatedEventCounts(Model $Model, array $user, array $eventIds, array $sgids, int $limit)
@@ -718,10 +701,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
      * branch of one UNION ALL, so the cap stays per event; the database
      * returns one row per related event and set of distribution columns.
      *
-     * @param array $user
      * @param int[] $eventIds
-     * @param array $sgids
-     * @param int $limit
      * @return array event id => [int[] $eventIds, int $read] the most
      *      correlations read one way
      */
@@ -819,9 +799,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
      * The correlation row's distribution columns are a snapshot and carry no
      * published flag, so scope the related events against the live rows.
      *
-     * @param Model $Model
-     * @param array $user
-     * @param array $eventIds
      * @return array
      */
     private function __filterVisibleEventIds(Model $Model, array $user, array $eventIds)
@@ -842,11 +819,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $Model
-     * @param array $user
-     * @param int $eventId
-     * @param array $sgids
-     * @param bool $primary
      * @return array|int[]
      */
     private function __filterRelatedEvents(Model $Model, array $user, int $eventId, array $sgids, bool $primary)
@@ -898,7 +870,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
     }
 
     /**
-     * @param array $user
      * @param array $correlation
      * @param array $sgids
      * @param string $prefix

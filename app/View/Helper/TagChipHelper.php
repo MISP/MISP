@@ -220,7 +220,6 @@ class TagChipHelper extends AppHelper
     /**
      * A single tag, never grouped.
      *
-     * @param array $tag
      * @param array $options as collection()
      * @return string
      */
@@ -291,7 +290,6 @@ class TagChipHelper extends AppHelper
      * stored colour, and whether its taxonomy wears that colour as a tint
      * (TLP, PAP...) rather than on the chip's edge only.
      *
-     * @param array $parsed
      * @param string $colour
      * @return array{0: int, 1: string, 2: ?string, 3: bool}
      */
@@ -321,7 +319,6 @@ class TagChipHelper extends AppHelper
      * semantic palette, or tags recoloured by hand): each member then keeps
      * its own edge.
      *
-     * @param array $group
      * @return array{0: string, 1: bool} style, varied
      */
     private function groupHue(array $group)
@@ -362,7 +359,6 @@ class TagChipHelper extends AppHelper
     }
 
     /**
-     * @param array $cluster
      * @return array|null a row as normalise() builds it, plus the cluster's
      *                    own hue, icon, link, title and grouping
      */
@@ -473,10 +469,8 @@ class TagChipHelper extends AppHelper
     }
 
     /**
-     * @param array $row
      * @param string $mode 'flow' stands alone; 'member' sits in a group
      *                     block whose header already carries the namespace
-     * @param array $options
      * @return string
      */
     private function renderChip(array $row, $mode, array $options)

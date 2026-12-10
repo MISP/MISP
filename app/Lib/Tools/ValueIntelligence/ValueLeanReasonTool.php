@@ -87,7 +87,6 @@ class ValueLeanReasonTool
      * The exit sentence alone, without the context and voices sentences
      * reasonFor() adds: for a header that shows those beside it.
      *
-     * @param array $verdict
      * @return string|null
      */
     public static function exitFor(array $verdict)
@@ -108,7 +107,6 @@ class ValueLeanReasonTool
      * and five recording it with `to_ids` off reads 3 of 3, and the
      * five are named here rather than vanishing.
      *
-     * @param array $stances
      * @return string|null
      */
     private static function contextSentence(array $stances)
@@ -133,8 +131,6 @@ class ValueLeanReasonTool
      * The sentence for the exit itself.
      *
      * @param string $decidedBy
-     * @param array $verdict
-     * @param array $stances
      * @return string|null
      */
     private static function exitSentence($decidedBy, array $verdict,
@@ -331,7 +327,6 @@ class ValueLeanReasonTool
      * Null on the ordinary record — nobody graded, no dispute, no
      * verdict — whose headcounts already are the share.
      *
-     * @param array $stances
      * @return string|null
      */
     private static function voicesSentence(array $stances)
@@ -375,7 +370,6 @@ class ValueLeanReasonTool
     /**
      * One dispute or verdict, as the voices sentence lists it.
      *
-     * @param array $dispute
      * @return string
      */
     private static function disputePhrase(array $dispute)
@@ -438,7 +432,6 @@ class ValueLeanReasonTool
      * it *two thirds* would print a threshold the engine does not use.
      * `66%` is what it is.
      *
-     * @param array $stances
      * @return string
      */
     private static function thresholdLabel(array $stances)

@@ -439,7 +439,6 @@ class SchemaInspector
     }
 
     /**
-     * @param DboSource $db
      * @param string $database
      * @param string|null $table
      * @return string
@@ -457,7 +456,6 @@ class SchemaInspector
     }
 
     /**
-     * @param DboSource $db
      * @param string $database
      * @param string|null $table
      * @return string
@@ -770,7 +768,6 @@ class SchemaInspector
     }
 
     /**
-     * @param DboSource $db
      * @param string|null $table
      * @return string
      */
@@ -1264,7 +1261,6 @@ class SchemaInspector
      * Run a reader with the datasource's schema caching switched off, restoring
      * the flag afterwards even if the reader throws.
      *
-     * @param Closure $reader
      * @return mixed Whatever the reader returned.
      */
     private function uncached(Closure $reader)

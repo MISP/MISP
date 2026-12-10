@@ -56,7 +56,6 @@ class TagCollectionIndexFilters extends IndexFacetFilters
     /**
      * @param array $collection a TagCollection row, with its TagCollectionTag (each with its Tag)
      * @param array $lanes EventCardBatch::lanes() for it
-     * @param array $user
      * @return array facet => the values the collection carries
      */
     public static function facetsOf(array $collection, array $lanes, array $user)

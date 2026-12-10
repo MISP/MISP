@@ -40,7 +40,6 @@ class Migration_20260909_175232_add_id_to_keyless_tables extends AbstractMigrati
      * Each table is guarded: a re-run after a partial failure declares only
      * what is still missing.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

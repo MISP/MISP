@@ -223,7 +223,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $document
      * @return string
      */
     public static function encode(array $document)
@@ -402,7 +401,6 @@ class AnalystGraphDocumentTool
      * absent like one the document does not hold.
      *
      * @param array $document A stored document, decoded
-     * @param array $items
      * @param array $kept `Type:uuid` => true
      * @return array [array $document, array $report]
      */
@@ -599,7 +597,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $nodes
      * @return string[]
      */
     private static function nodeKeysOf(array $nodes)
@@ -683,7 +680,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $node
      * @return bool
      */
     public static function isAnswer(array $node)
@@ -832,7 +828,6 @@ class AnalystGraphDocumentTool
      * An origin's identity within its answer: the node asked and the module
      * that answered.
      *
-     * @param array $origin
      * @return string
      */
     public static function originKey(array $origin)
@@ -876,7 +871,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $node
      * @param string[] $errors
      * @return array|null module, modules, origins, content and the derived uuid
      */
@@ -1018,7 +1012,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $content
      * @param string[] $errors
      * @return array|null
      */
@@ -1084,7 +1077,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $attribute
      * @param bool $withRelation
      * @param string|null $error
      * @return array|null
@@ -1137,7 +1129,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $groups
      * @param array $nodeKeys The document's node keys, as keys
      * @param string[] $errors
      * @return array
@@ -1208,7 +1199,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $notes
      * @param string[] $errors
      * @return array
      */
@@ -1308,7 +1298,6 @@ class AnalystGraphDocumentTool
     }
 
     /**
-     * @param array $view
      * @param string[] $errors
      * @return array
      */

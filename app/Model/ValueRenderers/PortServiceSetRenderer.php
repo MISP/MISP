@@ -150,7 +150,6 @@ class PortServiceSetRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function servicesOf(array $object)
@@ -162,7 +161,6 @@ class PortServiceSetRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function ipPort(array $object)
@@ -201,7 +199,6 @@ class PortServiceSetRenderer extends ValueRendererBase
      * A described service, whose port is in its URL where it is
      * anywhere.
      *
-     * @param array $object
      * @return array
      */
     private function httpRequest(array $object)

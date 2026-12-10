@@ -299,7 +299,6 @@ class Value extends AppModel
      * Event::fetchEvent()'s rule for soft-deleted rows: the event's owner
      * org reads them, and site admins (sync users too, for attributes).
      *
-     * @param array $user
      * @param string $alias Attribute or ShadowAttribute; needs Event joined
      * @return array|null
      */
@@ -320,7 +319,6 @@ class Value extends AppModel
      * The attribute ACL every value read uses: buildConditions() plus
      * the soft-deleted rule.
      *
-     * @param array $user
      * @return array
      */
     public function readConditions(array $user)
@@ -336,8 +334,6 @@ class Value extends AppModel
     /**
      * fetchAttributesSimple() under readConditions().
      *
-     * @param array $user
-     * @param array $params
      * @return array
      */
     private function fetchReadable(array $user, array $params)
@@ -457,7 +453,6 @@ class Value extends AppModel
      * event's) and `seen` (last seen) take a preset or a range, as
      * occurrenceTimeRange reads them. The caller joins Event and Object.
      *
-     * @param array $filters
      * @return array Conditions that must all hold
      */
     public function occurrenceFilterConditions(array $filters)
@@ -634,7 +629,6 @@ class Value extends AppModel
      * picked keeps its siblings. `org` is keyed by creator org id,
      * `object` by object name ('' outside any object), `ids` by 1 / 0.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor; soft-deleted rows are left
      *     out unless `deleted` says otherwise
@@ -684,7 +678,6 @@ class Value extends AppModel
      * tagged both ways counts once. Hidden tags and the tags this user
      * may not see are left out.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As occurrenceFacetsFor
      * @param int $limit
@@ -802,7 +795,6 @@ class Value extends AppModel
      * without the date (created before MISP 3.0, an unpublished event,
      * no last seen) is counted in `unset`.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As occurrenceFacetsFor
      * @return array date => [`days` => Y-m-d => count, `unset` => int]
@@ -850,7 +842,6 @@ class Value extends AppModel
      * A facet's conditions: the ACL, the value, and every filter of
      * `$options` but the facet's own.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @param string $own The filter the facet sets
@@ -904,7 +895,6 @@ class Value extends AppModel
      * number, and because its whole job is to be the total that a
      * capped row set is not — it cannot be derived from the rows.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return int
@@ -947,7 +937,6 @@ class Value extends AppModel
      * 32,922-object outlier. `ValueIntelligence::forTabCounts` has why the
      * badge is worth that where the co-occurrence total is not.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return int
@@ -999,7 +988,6 @@ class Value extends AppModel
      * `recordSummaryFor`'s single `dated`, which counts `first_seen`
      * only because the signal-strength ledger asks a different question.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `with_deleted` to
      *     count soft-deleted occurrences, which only a table that can
@@ -1008,7 +996,6 @@ class Value extends AppModel
      * so the two are over one row set and the pair reads coherently.
      * `recordSummaryFor` carries a `published` of its own over a
      * narrower set, for the same reason its `dated` differs.
-     *
      * @return array `occurrences`, `events`, `orgs`, `oldest`, `newest`,
      *     `dated_from`, `dated_at`, `published`
      */
@@ -1091,7 +1078,6 @@ class Value extends AppModel
      * uncapped, and split here: it is one row per distinct tag, and a
      * read per kind scanned the same tag rows twice.
      *
-     * @param array $user
      * @param string $value
      * @param int $limit Plain tags kept
      * @param int $galaxyLimit Galaxy tags kept
@@ -1237,7 +1223,6 @@ class Value extends AppModel
      * still taken, on `topTagsFor`'s reasoning rather than on a
      * measurement of this one.
      *
-     * @param array $user
      * @param string $value
      * @param int $limit
      * @param array $options As conditionsFor, plus `galaxy`: true for
@@ -1334,7 +1319,6 @@ class Value extends AppModel
      * lets `eventTagsFor` read `event_tags` with no visibility test of
      * its own.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array Event ids
@@ -1421,7 +1405,6 @@ class Value extends AppModel
      * number links to matters more than agreeing with the number beside
      * it, which counts a different thing.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `total` and `fp`
@@ -1503,7 +1486,6 @@ class Value extends AppModel
      * other count on this page uses, grouped so the note can name the
      * type rather than say *some type*.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array [['type' => 'domain|ip', 'count' => 1], …]
@@ -1558,9 +1540,7 @@ class Value extends AppModel
      * creation time, `with_created` counts them, and `recorded_created`
      * counts those whose `recordedAt()` reads it.
      *
-     * @param array $user
      * @param string $value
-     * @param array $options
      * @return array
      */
     public function timelineFactsFor(array $user, $value,
@@ -1647,7 +1627,6 @@ class Value extends AppModel
      * can see has to be in the total above it — and an assessment has
      * the opposite obligation.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array
@@ -1711,7 +1690,6 @@ class Value extends AppModel
      * the Organisation model's, and the caller resolves it in one
      * lookup.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array Rows of `Event.orgc_id` and, under `0`,
@@ -1785,7 +1763,6 @@ class Value extends AppModel
      * long-lived value's continuity at three months — turning the
      * signal's own subject into an artefact of the budget.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `YYYY-MM` => occurrences, oldest month first
@@ -1879,7 +1856,6 @@ class Value extends AppModel
      * column, so a value nobody holds is a range lookup that finds
      * nothing.
      *
-     * @param array $user
      * @param array $values Value strings, as the caller keys them, most
      *                      locally frequent first — the tail past
      *                      `PREVALENCE_PROBE_CAP` goes unprobed
@@ -1948,7 +1924,6 @@ class Value extends AppModel
      * spread over one event — the distinct count off a truncated read
      * is not a small number, it is a meaningless one.
      *
-     * @param array $user
      * @param array $keys Value strings, already capped and stringified
      * @param array $options As prevalenceFor
      * @return array `counts` and `capped`
@@ -2123,7 +2098,6 @@ class Value extends AppModel
      * included; the caller filters them before
      * `listSightings`, which forces `deleted = 0` on its own re-fetch.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array The same shape as occurrenceIdsFor
@@ -2190,7 +2164,6 @@ class Value extends AppModel
      * for, and doing it by materialising rows cost seconds on the two
      * heaviest values on the instance.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `limit`/`order`
      * @return array attribute id => event_id, type, timestamp,
@@ -2257,7 +2230,6 @@ class Value extends AppModel
      * The shape both id-set accessors return, keyed by
      * attribute id.
      *
-     * @param array $rows
      * @return array
      */
     private static function keyById(array $rows)
@@ -2313,7 +2285,6 @@ class Value extends AppModel
      * every occurrence sitting inside an object — the rows the Context
      * column exists to describe.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `types`, plus `limit` and `order` passed to
      *                       the fetcher
@@ -2376,7 +2347,6 @@ class Value extends AppModel
      * `COUNT`. The counts inside each group are over every row, capped
      * or not.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `limit`
      * @return array [['comment' => string, 'orgc_id' => int,
@@ -2476,7 +2446,6 @@ class Value extends AppModel
      * count needs anyway, which is why the exact number is affordable
      * where *more than fifty* would have been the alternative.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `comments`, `occurrences`, `events`
@@ -2542,7 +2511,6 @@ class Value extends AppModel
      * `port`, not an `ip-dst|port`. Callers asking what the value *is*
      * fold it with `asTypes()`.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array [['type' => 'ip-dst|port', 'count' => 7,
@@ -2694,7 +2662,6 @@ class Value extends AppModel
      * which the reporter marked this value for detection, which is what
      * lets the event's own attribution reach it.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `limit`
      * @return array event id => ['occurrences' => int, 'last' => int,
@@ -2774,7 +2741,6 @@ class Value extends AppModel
      * below, since those conditions name `Object.distribution` directly
      * for anybody who is not a site admin.
      *
-     * @param array $user
      * @param string $value
      * @param array $eventIds Events the caller has already resolved
      * @param array $options As conditionsFor
@@ -2893,10 +2859,8 @@ class Value extends AppModel
      * global tags only: a local tag is the host instance's note on
      * somebody else's report, not the reporter's statement.
      *
-     * @param array $user
      * @param string $value
      * @param array $eventIds Events the caller has already resolved
-     * @param array $tagIds
      * @param array $options As conditionsFor
      * @return array event id => [tag id, …]
      */
@@ -2957,7 +2921,6 @@ class Value extends AppModel
      * filed twice in one object under two relations is rare enough that
      * naming the first alphabetically beats a second query.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `limit`
      * @return array object id => ['last' =>, 'relation' =>, 'name' =>]
@@ -3012,7 +2975,6 @@ class Value extends AppModel
      * attribute rows rather than grouped: a `GROUP BY object_id` reads
      * every occurrence of a popular value before any `LIMIT` applies.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `relation` to narrow
      *                       to one object_relation and `limit` to cap
@@ -3055,7 +3017,6 @@ class Value extends AppModel
      * the object and the date row itself. Objects past
      * `OBJECT_SEEN_ROW_CAP` occurrences go unread.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor
      * @return array `first` and `last`, each int or null
@@ -3197,7 +3158,6 @@ class Value extends AppModel
      * column be ordered at all. A value table landing later has to keep
      * that property or give this method a real column.
      *
-     * @param array $user
      * @param array $objectIds The objects this value sits in
      * @param array $options `limit` reaches the fetcher
      * @return array fetchAttributesSimple rows
@@ -3273,7 +3233,6 @@ class Value extends AppModel
      * happens to be newest — and it is not a close call there:
      * `time_generated` is 32,892 of its 32,893 rows.
      *
-     * @param array $user
      * @param array $objectIds The objects this value sits in
      * @return array ['by_day' => day => n, 'by_relation' => rel => n,
      *               'total' =>, 'first' =>, 'last' =>]
@@ -3362,7 +3321,6 @@ class Value extends AppModel
      * analyst lane is the second caller — same shape, same reason, and
      * its cap is `ValueIntelligence::TIMELINE_ANALYST_CAP`.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, plus `limit`/`order`
      * @return array uuid => ['id' =>, 'event_id' =>, 'type' =>]
@@ -3500,7 +3458,6 @@ class Value extends AppModel
      * can never return one and running it is a second statement whose
      * result is discarded by construction.
      *
-     * @param array $user
      * @param string $value
      * @param array $options As conditionsFor, minus `alias`; `reach`
      *                       limits the scopes to `proposed`, `target`
@@ -3677,7 +3634,6 @@ class Value extends AppModel
      * asking about that value's history; a withdrawn attribute in the
      * same event is not something this value co-occurs with.
      *
-     * @param array $user
      * @param string $value The value to exclude — our own occurrences
      * @param array $scope `events` or `objects`, a list of ids; `own`
      *                     true reads this value's occurrences in that
@@ -3762,7 +3718,6 @@ class Value extends AppModel
      * pointing at that attribute, and hiding it because the template
      * marked it non-correlating would drop the reference entirely.
      *
-     * @param array $user
      * @param array $objectIds Far objects to identify
      * @param array $attributeIds Far attributes to resolve
      * @param int $limit
@@ -3821,8 +3776,6 @@ class Value extends AppModel
      * a `/8` block can be an attribute in a hundred events and the
      * panel names each block once.
      *
-     * @param array $user
-     * @param array $values
      * @param array $options `types` narrows, `limit` bounds
      * @return array fetchAttributesSimple rows
      */
@@ -3907,7 +3860,6 @@ class Value extends AppModel
      * These rows must not be read for anything but the value, which is
      * the trap `occurrencesForAny` documents above.
      *
-     * @param array $user
      * @param string $type
      * @param string $value The value to exclude
      * @param int $limit Rows fetched, before de-duplication
@@ -3952,7 +3904,6 @@ class Value extends AppModel
      * rather than one, so a caller can prefer the reader's own spelling
      * where the instance holds several.
      *
-     * @param array $user
      * @param array $values Values to look for, exactly as spelled
      * @param array $options As conditionsFor
      * @param int $limit Rows read, not values returned
@@ -4078,7 +4029,6 @@ class Value extends AppModel
      * so it is the reader's choice, never the default. A CIDR block is
      * matched as a block either way.
      *
-     * @param array $user
      * @param string $text
      * @param int $page
      * @param int $limit

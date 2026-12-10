@@ -24,7 +24,6 @@ class OrganisationRailCards extends LazyRailCards
     }
 
     /**
-     * @param array $user
      * @param int $orgId
      * @return array
      */
@@ -39,7 +38,6 @@ class OrganisationRailCards extends LazyRailCards
      * When the organisation last published, how many of its events the user
      * can see, the sharing groups it belongs to and, for its admins, users.
      *
-     * @param array $user
      * @param int $orgId
      * @param array $may ['users' => bool, 'sharingGroups' => bool]
      * @return array
@@ -96,7 +94,6 @@ class OrganisationRailCards extends LazyRailCards
      * Sharing groups the user can see that the organisation created or is
      * a member of.
      *
-     * @param array $user
      * @param int $orgId
      * @return int
      */
@@ -122,7 +119,6 @@ class OrganisationRailCards extends LazyRailCards
      * Visible events created by the organisation, per month of their event
      * date, with the attributes they hold.
      *
-     * @param array $user
      * @param int $orgId
      * @return array
      */

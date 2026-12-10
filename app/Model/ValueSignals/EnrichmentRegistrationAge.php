@@ -246,7 +246,6 @@ class EnrichmentRegistrationAge extends ValueSignalBase
     }
 
     /**
-     * @param array $reading
      * @return string
      */
     private function sentence(array $reading)
@@ -279,9 +278,7 @@ class EnrichmentRegistrationAge extends ValueSignalBase
      * The module, the date and the grade, then whoever agrees and
      * whoever does not.
      *
-     * @param array $chosen
      * @param array $graded Every graded reading, chosen first
-     * @param array $context
      * @return string
      */
     private function evidence(array $chosen, array $graded, array $context)
@@ -351,7 +348,6 @@ class EnrichmentRegistrationAge extends ValueSignalBase
     /**
      * A row that stays on the page and out of the sum.
      *
-     * @param array $reading
      * @param string $reason
      * @param string $kind
      * @param string $why

@@ -122,7 +122,6 @@ class AttributeValueBackfillTool
      * Read-only check that every dictionary row holds the hash of its value.
      *
      * @param int $chunkSize
-     * @param callable|null $progress
      * @return array ['total', 'mismatched', 'first_mismatch' => id or null]
      */
     public function verifyDictionary($chunkSize = self::CHUNK, ?callable $progress = null)
@@ -271,7 +270,6 @@ class AttributeValueBackfillTool
      * @param string $sql Selects the $counts keys over $table, without a WHERE.
      * @param array $counts The counts at zero, with first_mismatch null.
      * @param int $chunkSize
-     * @param callable|null $progress
      * @return array $counts summed over the table, first_mismatch the lowest.
      */
     private function verifyInChunks($table, $alias, $sql, array $counts, $chunkSize, ?callable $progress)

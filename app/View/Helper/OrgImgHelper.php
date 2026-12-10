@@ -38,7 +38,6 @@ class OrgImgHelper extends AppHelper
     }
 
     /**
-     * @param array $organisation
      * @param int $size
      * @param bool $withLink
      * @return string
@@ -56,7 +55,6 @@ class OrgImgHelper extends AppHelper
 
 
     /**
-     * @param array $organisation
      * @param int $size
      * @param bool $withLink
      * @return string
@@ -81,7 +79,6 @@ class OrgImgHelper extends AppHelper
     }
 
     /**
-     * @param array $organisation
      * @return string|null
      */
     public function getOrgLogoAsBase64(array $organisation)
@@ -142,7 +139,6 @@ class OrgImgHelper extends AppHelper
     }
 
     /**
-     * @param array $options
      * @return string|null
      */
     private function findOrgImage(array $options)

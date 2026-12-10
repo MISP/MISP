@@ -140,7 +140,6 @@ class ValueDictionaryStatsTool
     }
 
     /**
-     * @param array $state
      * @param int $liveValues Values past the snapshot's watermark, capped
      * @param int $liveAttributes Attributes past it, capped
      * @param int $now

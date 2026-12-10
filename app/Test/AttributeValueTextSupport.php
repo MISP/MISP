@@ -9,7 +9,6 @@ class AttributeValueTextSupport
     private static $present = [];
 
     /**
-     * @param DboSource $db
      * @param string $table
      * @return bool
      */
@@ -28,7 +27,6 @@ class AttributeValueTextSupport
      * so that a read of the text columns shows. Once they are dropped there is
      * nothing to point away, and a read is an SQL error.
      *
-     * @param DboSource $db
      * @param string $table
      * @param string $sql
      * @return void

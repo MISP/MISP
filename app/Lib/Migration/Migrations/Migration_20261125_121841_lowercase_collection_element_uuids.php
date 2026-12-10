@@ -23,7 +23,6 @@ class Migration_20261125_121841_lowercase_collection_element_uuids extends Abstr
     /**
      * No DDL.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

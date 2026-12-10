@@ -15,7 +15,6 @@ class EventIndexFilterCopy
     const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
     /**
-     * @param IndexFilterState $state
      * @return array unprefixed lowercase name => string|list
      */
     public static function filtersOf(IndexFilterState $state)
@@ -199,7 +198,6 @@ class EventIndexFilterCopy
     /**
      * Whether pull rules carry any condition.
      *
-     * @param array $rules
      * @return bool
      */
     public static function hasRules(array $rules)
@@ -211,7 +209,6 @@ class EventIndexFilterCopy
     /**
      * Org references pullRules() needs as UUIDs: ids and names.
      *
-     * @param array $filters
      * @return string[]
      */
     public static function orgRefs(array $filters)
@@ -228,7 +225,6 @@ class EventIndexFilterCopy
     /**
      * Tag ids pullRules() needs as names.
      *
-     * @param array $filters
      * @return string[]
      */
     public static function tagIds(array $filters)

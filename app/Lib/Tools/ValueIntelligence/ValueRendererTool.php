@@ -449,7 +449,6 @@ class ValueRendererTool
      * handed back — as a bare attribute by a `misp_standard` module,
      * as an element by a `simplified` one.
      *
-     * @param array $run
      * @param string|null $subject
      * @return bool
      */
@@ -561,7 +560,6 @@ class ValueRendererTool
      * The loose attributes belonging to the modules that produced
      * these objects, flattened.
      *
-     * @param array $objects
      * @param array $loose module => attributes
      * @return array
      */
@@ -577,7 +575,6 @@ class ValueRendererTool
     }
 
     /**
-     * @param array $objects
      * @return array
      */
     private static function modulesOf(array $objects)
@@ -596,7 +593,6 @@ class ValueRendererTool
      * What each module put into one drawing: its objects by template,
      * when it was asked, and how much of its answer is drawn.
      *
-     * @param array $objects
      * @param array $cuts module => `capped`, `total`, `shown`, `kept` of
      *                    its run
      * @return array
@@ -635,7 +631,6 @@ class ValueRendererTool
     }
 
     /**
-     * @param array $objects
      * @return int|null
      */
     private static function newestOf(array $objects)
@@ -689,7 +684,6 @@ class ValueRendererTool
      * template), then `NON_CORRELATING_TYPES` for an answer that omits
      * the flag.
      *
-     * @param array $attribute
      * @return bool
      */
     public static function correlates(array $attribute)
@@ -715,7 +709,6 @@ class ValueRendererTool
      * because `age` is what the pane states and a stamp would have to
      * be re-derived on every read anyway.
      *
-     * @param array $run
      * @return int
      */
     private static function ranAt(array $run)
@@ -730,7 +723,6 @@ class ValueRendererTool
     }
 
     /**
-     * @param array $run
      * @param string $key
      * @return array
      */

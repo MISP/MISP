@@ -124,7 +124,6 @@ class EventIndexHelper extends AppHelper
      * menu instead.
      *
      * @param string|null $grade
-     * @param array $org
      * @param array|null $grading OrgGradeTool::reading()
      */
     public function grade($grade, array $org, $grading = null)
@@ -150,7 +149,6 @@ class EventIndexHelper extends AppHelper
      * square. Given the index's filters, each slot links to the index
      * narrowed to it (EventsController's `marking` filter), or back out.
      *
-     * @param array $markings
      * @param IndexFilterState|null $filter
      */
     public function markings(array $markings, $filter = null)

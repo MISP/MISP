@@ -55,7 +55,6 @@ class KeylessTablesMigrationTest extends TestCase
 
     /**
      * @param string $table
-     * @param array $clauses
      * @return string One statement, as the grammar lays out several clauses.
      */
     private static function alter($table, array $clauses)
@@ -64,7 +63,6 @@ class KeylessTablesMigrationTest extends TestCase
     }
 
     /**
-     * @param array $tables
      * @return SchemaBuilder
      */
     private function declared(array $tables)

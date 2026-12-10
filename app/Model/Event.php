@@ -702,8 +702,6 @@ class Event extends AppModel
 
     /**
      * Gets the logged in user + an array of events, attaches the correlation count to each
-     * @param array $user
-     * @param array $events
      * @param bool $excludeNonCorrelating Count only the related events that the
      *      event view can actually show a correlation for, within
      *      INDEX_CORRELATION_LIMIT correlations; `correlation_count_more` marks
@@ -752,7 +750,6 @@ class Event extends AppModel
      *  - `attribute_count_no_objects`: number of (non-deleted) attributes that
      *    are NOT part of an object (object_id = 0).
      *
-     * @param array $events
      * @return array
      */
     public function attachObjectAndAttributeCountToEvents(array $events)
@@ -781,7 +778,6 @@ class Event extends AppModel
      * Attaches `object_count`, the number of (non-deleted) objects, to each
      * event of an index list.
      *
-     * @param array $events
      * @param int|null $limit Read at most this many objects per event;
      *      `object_count_more` marks a count that stopped there
      * @return array
@@ -842,7 +838,6 @@ class Event extends AppModel
 
     /**
      * @param Model $model Object or Attribute
-     * @param array $eventIds
      * @param int $limit
      * @param array $conditions on top of the event and not deleted
      * @return array event id => non-deleted rows, at most $limit
@@ -906,7 +901,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $eventId
      * @param array $sgids
      * @param bool $excludeNonCorrelating Count only the related events that
@@ -969,7 +963,6 @@ class Event extends AppModel
 
     /**
      * Get related attributes for event
-     * @param array $user
      * @param int|array $eventIds Event IDs
      * @return array
      */
@@ -988,7 +981,6 @@ class Event extends AppModel
      * correlated event — the same correlations getRelatedAttributes()
      * returns, bounded by MISP.max_correlations_per_event like it.
      *
-     * @param array $user
      * @param int $eventId
      * @return array
      */
@@ -1027,9 +1019,7 @@ class Event extends AppModel
      * getCorrelationCounts() for attributes of other events drawn beside
      * this one, leaving out what correlates back into it.
      *
-     * @param array $user
      * @param int $eventId
-     * @param array $attributeUuids
      * @return array
      */
     public function getForeignCorrelationCounts(array $user, $eventId, array $attributeUuids)
@@ -1042,9 +1032,7 @@ class Event extends AppModel
     /**
      * Correlations of attributes outside the event, into any event but it.
      *
-     * @param array $user
      * @param int $eventId
-     * @param array $attributeUuids
      * @return array [rows keyed by attribute id as getRelatedAttributes()
      *               shapes them, the attributes as ['id', 'uuid', 'object_uuid']]
      */
@@ -1097,7 +1085,6 @@ class Event extends AppModel
      * count, as pairs: a source attribute and the attribute it correlates
      * with elsewhere.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $attributeUuids only these attributes, the event's or drawn
      *              beside it from other events; all of the event's when empty
@@ -1190,8 +1177,6 @@ class Event extends AppModel
      * What the Pivot Explorer's event card draws for each of these events:
      * the index row, its tags and galaxy clusters, none of its content.
      *
-     * @param array $user
-     * @param array $eventIds
      * @return array keyed by event id
      */
     public function correlatedEventCards(array $user, array $eventIds)
@@ -1257,7 +1242,6 @@ class Event extends AppModel
      * How many landing units an event's slice holds: each matching attribute
      * inside an object stands for that object, each other one for itself.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $options slice ('all'|'ids'|'network'), q, types, category,
      *                       ids (null|bool), exclude (object and attribute uuids)
@@ -1292,7 +1276,6 @@ class Event extends AppModel
      * attribute, with all their live attributes, and the matching attributes
      * outside any object.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $options as for cardElementCounts()
      * @return array 'attributes': free attributes; 'objects': as
@@ -1401,9 +1384,7 @@ class Event extends AppModel
      * itself or on one of its live attributes, as correlatedEventCards()
      * draws them, newest first.
      *
-     * @param array $user
      * @param int $eventId
-     * @param array $tagNames
      * @param string $mode 'and' for events carrying every tag, 'or' for any
      * @param int $limit
      * @return array ['total' => int, 'events' => list of cards], each card
@@ -1536,7 +1517,6 @@ class Event extends AppModel
 
     /**
      * Returns list of server that event will be pushed.
-     * @param array $event
      * @return array
      */
     public function listServerToPush(array $event)
@@ -1583,8 +1563,6 @@ class Event extends AppModel
     /**
      * Check if event can be pushed to remote server.
      *
-     * @param array $event
-     * @param array $server
      * @param string $reason If method returns false, this variable contains reason why event should not be pushed
      * @return bool
      */
@@ -1616,9 +1594,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $event
-     * @param array $server
-     * @param ServerSyncTool $serverSync
      * @return false|string
      * @throws HttpSocketJsonException
      * @throws JsonException
@@ -2037,7 +2012,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $event
      * @return bool
      */
     public function quickDelete(array $event)
@@ -2446,9 +2420,7 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string|int $id Event ID or UUID
-     * @param array $params
      * @return array|null
      */
     public function fetchSimpleEvent(array $user, $id, array $params = array())
@@ -2477,7 +2449,6 @@ class Event extends AppModel
      * inside the event-view attribute and object tabs instead of falling back to the tag-derived name.
      *
      * @param array $attributes flat attributes, each with an 'AttributeTag' list
-     * @param array $user
      * @return array same attributes, with 'Galaxy' set and galaxy tags removed
      */
     private function attributeGalaxiesFromTags(array $attributes, array $user)
@@ -2550,7 +2521,6 @@ class Event extends AppModel
      * Only direct relatives are resolved — MISP's extension chain is not walked
      * recursively, mirroring fetchEvent()'s own extended handling.
      *
-     * @param array $user
      * @param array $event     event with at least Event.id, Event.uuid and
      *                         Event.extends_uuid
      * @param bool|int[] $extended merge the events extending this one: all
@@ -2636,7 +2606,6 @@ class Event extends AppModel
      * DistributionLevel::narrowerThan() the event's, per level, among the rows
      * $user can see.
      *
-     * @param array $user
      * @param array $event ['Event' => id, distribution]
      * @return array ['Attribute' => [level => count], 'Object' => [...]]
      */
@@ -2694,7 +2663,6 @@ class Event extends AppModel
      * `flatten`, the attributes of its objects too, each
      * carrying ['Object' => ['id', 'name']].
      *
-     * @param array $user
      * @param int   $eventId
      * @param array $options  Keys:
      *   - page (int, default 1)
@@ -3152,7 +3120,6 @@ class Event extends AppModel
      * Standalone "new attribute" proposals (old_id = 0) target no attribute
      * and are deliberately left out.
      *
-     * @param array $eventIds
      * @return array Attribute ids, empty when the events hold no proposal
      */
     public function proposedAttributeIds(array $eventIds)
@@ -3178,7 +3145,6 @@ class Event extends AppModel
      * soft-deleted attribute must not pull in an object whose card will then
      * show no proposal at all, because that attribute is filtered out of it.
      *
-     * @param array $eventIds
      * @param array $attrDeleted condition on Attribute.deleted
      * @return array Object ids, empty when there is none
      */
@@ -3206,8 +3172,6 @@ class Event extends AppModel
      * The events of $eventIds whose soft-deleted rows $user may see: the ones
      * its organisation owns, or all of them for a sync user, as fetchEvent().
      *
-     * @param array $user
-     * @param array $eventIds
      * @return array Event ids
      */
     public function eventIdsShowingDeleted(array $user, array $eventIds)
@@ -3230,7 +3194,6 @@ class Event extends AppModel
      * objects themselves: a deleted attribute of a live object would
      * otherwise have nowhere left to show while the Deleted filter is on.
      *
-     * @param array $eventIds
      * @return array Object ids, empty when there is none
      */
     public function objectIdsWithDeletedAttributes(array $eventIds)
@@ -3309,10 +3272,8 @@ class Event extends AppModel
      * and correlation hits match $wanted, a map of 'warning' / 'feed' /
      * 'correlation' => whether the attribute must have one.
      *
-     * @param array $user
      * @param int $eventId primary event, the one correlations are seen from
      * @param array $conditions Attribute conditions of the caller's query
-     * @param array $wanted
      * @return array Attribute ids; [-1] when nothing matches
      */
     private function __attributeIdsMatchingHits(
@@ -3340,7 +3301,6 @@ class Event extends AppModel
      * Ids of the objects holding at least one attribute selected by
      * $conditions with a warninglist, feed or correlation hit, per kind.
      *
-     * @param array $user
      * @param int $eventId primary event, the one correlations are seen from
      * @param array $conditions Attribute conditions
      * @param array $keys among 'warning', 'feed', 'correlation'
@@ -3375,7 +3335,6 @@ class Event extends AppModel
      * candidates are walked in id-ordered batches to keep memory bounded on a
      * very large event.
      *
-     * @param array $user
      * @param int $eventId primary event, the one correlations are seen from
      * @param array $conditions Attribute conditions
      * @param array $keys among 'warning', 'feed', 'correlation'
@@ -3451,7 +3410,6 @@ class Event extends AppModel
     /**
      * The events of $eventIds created by the organisation named $orgName.
      *
-     * @param array $eventIds
      * @param string $orgName
      * @return array event ids; [-1] when none
      */
@@ -3480,7 +3438,6 @@ class Event extends AppModel
      * Shared by the pagination total and __attachProposals() so the rows that
      * get rendered are exactly the rows that were counted.
      *
-     * @param array $eventIds
      * @param array $options viewAttributes filters (category/type/searchFor)
      * @return array
      */
@@ -3551,10 +3508,8 @@ class Event extends AppModel
      * @return array
      */
     /**
-     * @param array $attributes
      * @param array $eventIds every event in the (possibly extended) view
      * @param int   $page
-     * @param array $options
      * @return array
      */
     private function __attachProposals(array $attributes, array $eventIds, $page, array $options)
@@ -3934,7 +3889,6 @@ class Event extends AppModel
      * nested attributes. Includes attribute tags and
      * proposals inline.
      *
-     * @param array $user
      * @param int   $eventId
      * @param array $options  Keys:
      *   - page (int, default 1)
@@ -4533,7 +4487,6 @@ class Event extends AppModel
      * Attach feed hits, and server hits for the users allowed to see them.
      *
      * @param array $attributes Flat array of attributes
-     * @param array $user
      * @param int $eventId
      * @return array
      */
@@ -4575,7 +4528,6 @@ class Event extends AppModel
      * correlations, and sighting data.
      *
      * @param array $attributes Flat array of attributes
-     * @param array $user
      * @param int   $eventId
      * @return array [
      *   'attributes' => [...enriched...],
@@ -4696,8 +4648,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $params
      * @param bool $includeOrgc
      * @return array
      */
@@ -4776,7 +4726,6 @@ class Event extends AppModel
      * An event as the AI module receives it: the REST representation of
      * /events/view, as the given user sees it.
      *
-     * @param array $user
      * @param int $id
      * @return array|null ['Event' => ...], or null when the event does not
      *         exist or is not visible to the user
@@ -4801,7 +4750,6 @@ class Event extends AppModel
      * ACLComponent::canModifyEvent() for model and worker code, where the
      * component is not available.
      *
-     * @param array $user
      * @param array $event with an Event key holding orgc_id and user_id
      * @return bool
      */
@@ -4827,7 +4775,6 @@ class Event extends AppModel
      * change a protected event only through events/edit with a valid
      * signature: every other write path refuses it.
      *
-     * @param array $user
      * @param array $event with an Event key; `protected` is looked up when missing
      * @return bool
      */
@@ -4851,7 +4798,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $event with an Event key
      * @throws ForbiddenException
      */
@@ -4951,7 +4897,6 @@ class Event extends AppModel
      * Idempotent: a tag already on the event is skipped. Does not unpublish;
      * the caller's write already did, or decides.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $results the module's results block
      * @param bool $local attach (and replace) as local tags
@@ -5058,7 +5003,6 @@ class Event extends AppModel
      * results.Attribute and results.Object are read; results.Event is the
      * module's processed copy and is ignored. Nothing is written.
      *
-     * @param array $user
      * @param int $eventId
      * @param array|null $onlyReportUuids send only these reports (the workflow node's
      *        loop guard); null sends every report the user may read
@@ -5120,7 +5064,6 @@ class Event extends AppModel
      * every import module uses: tags captured per element, an element already
      * on the event recovered rather than duplicated, one unpublish.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $resolved {Attribute, Object, rejected?}
      * @return array {message: the saver's report, attributes, objects, rejected}
@@ -5144,7 +5087,6 @@ class Event extends AppModel
      * A4 — direct apply: query and save in one go (worker, workflow node,
      * REST). An empty answer writes nothing.
      *
-     * @param array $user
      * @param int $eventId
      * @param array|null $onlyReportUuids see aiExtractIndicators()
      * @return array {message, attributes, objects, rejected}
@@ -5162,7 +5104,6 @@ class Event extends AppModel
      * A4 — background job when MISP.background_jobs is on (cake Event
      * aiSummarize <user> extract <event> <job>), inline otherwise.
      *
-     * @param array $user
      * @param int $eventId
      * @return array {job_id} or the result of aiExtractAndApply()
      */
@@ -5289,7 +5230,6 @@ class Event extends AppModel
      * Summarise an event with the AI module: queued as a background job, or
      * run at once when background jobs are off.
      *
-     * @param array $user
      * @param int $eventId
      * @return array ['job_id' => int] when queued, else what aiSummarize() returns
      * @throws Exception see aiSummarize()
@@ -5324,7 +5264,6 @@ class Event extends AppModel
      * and the report is added the way the UI adds one (the event is
      * unpublished).
      *
-     * @param array $user
      * @param int $eventId
      * @return array ['report_id' => int, 'name' => string]
      * @throws NotFoundException|ForbiddenException|Exception with a user-facing message
@@ -5534,9 +5473,7 @@ class Event extends AppModel
      * classifyAiTagSuggestions(). Colours of unknown tags are the ones a
      * quickAdd() would give them.
      *
-     * @param array $user
      * @param array $event with an Event key holding the id
-     * @param array $names
      * @param bool $local whether the attach will be local
      * @return array see classifyAiTagSuggestions()
      */
@@ -5618,7 +5555,6 @@ class Event extends AppModel
      * Ask the AI module for tags for an event and classify its answer
      * (A3, synchronous: the suggestions are previewed, nothing is saved).
      *
-     * @param array $user
      * @param int $eventId
      * @param bool $local whether an accept would attach local tags
      * @return array {Tag: rows of classifyAiTagSuggestions(), provenance: the
@@ -5657,7 +5593,6 @@ class Event extends AppModel
      * unpublishes the event once. The caller decides the local flag and the
      * tagging permission.
      *
-     * @param array $user
      * @param array $event with an Event key holding the id
      * @param array $names accepted tag names
      * @param bool $local attach as local tags
@@ -6413,8 +6348,6 @@ class Event extends AppModel
 
     /**
      * Attach galaxy clusters to event and attributes.
-     * @param array $event
-     * @param array $user
      * @param bool $excludeGalaxy
      * @param bool $fetchFullCluster
      */
@@ -6598,9 +6531,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $event
-     * @param array $options
      * @return array
      * @throws Exception
      */
@@ -6629,9 +6559,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $event
-     * @param array $options
      * @return array
      * @throws Exception
      */
@@ -6821,7 +6748,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $tagIds
      * @return array the numeric ids as keys; anything else never matches a tag id
      */
     private function __tagIdSet(array $tagIds)
@@ -7386,7 +7312,6 @@ class Event extends AppModel
      * of them by id. A value condition tied to them reads the dictionary per
      * attribute rather than scanning it ahead of the search.
      *
-     * @param array $params
      * @return int[]|null
      */
     public function eventIdBound(array $params)
@@ -7496,7 +7421,6 @@ class Event extends AppModel
      * see, by the rules of MispAttribute::buildConditions(). The outer query
      * has already checked that the event holding them is visible.
      *
-     * @param array $user
      * @param string $alias Attribute or Object
      * @param array $conditions on the element
      * @return array
@@ -7533,8 +7457,6 @@ class Event extends AppModel
      * Events holding an attribute that the user can see and that carries one
      * of the tags.
      *
-     * @param array $user
-     * @param array $tagIds
      * @return array
      */
     public function visibleAttributeTagSubquery(array $user, array $tagIds)
@@ -7549,8 +7471,6 @@ class Event extends AppModel
      * Ids of the events holding an attribute that the user can see and that
      * carries one of the tags.
      *
-     * @param array $user
-     * @param array $tagIds
      * @return array
      */
     public function visibleAttributeTagEventIds(array $user, array $tagIds)
@@ -7563,8 +7483,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $tagIds
      * @return array conditions on AttributeTag
      */
     private function visibleAttributeTagConditions(array $user, array $tagIds)
@@ -7585,7 +7503,6 @@ class Event extends AppModel
 
     /**
      * @param string $alias
-     * @param array $sgIds
      * @return array
      */
     private function elementDistributionRules($alias, array $sgIds)
@@ -7909,7 +7826,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $event
      * @param array $user E-mail receiver
      * @param int|null $oldpublish Timestamp of previous publishing.
      * @return SendEmailTemplate
@@ -8022,10 +7938,7 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $eventReporter
      * @param string $message
-     * @param array $event
      * @return SendEmailTemplate
      */
     private function prepareContactAlertEmail(array $user, array $eventReporter, $message, array $event)
@@ -8070,8 +7983,6 @@ class Event extends AppModel
     /**
      * Is the creator organisation that _add() will store the user's own? With $fromXml, __captureObjects()
      * takes it from `Orgc`, else from `orgc`, and only otherwise keeps `orgc_id`.
-     * @param array $event
-     * @param array $user
      * @param bool $fromXml
      * @return bool
      */
@@ -8093,8 +8004,6 @@ class Event extends AppModel
     /**
      * When we receive an event via REST, we might end up with organisations, sharing groups, tags that we do not know
      * or which we need to update. All of that is controlled in this method.
-     * @param array $event
-     * @param array $user
      * @param array|false $server
      * @return array
      * @throws Exception
@@ -8193,9 +8102,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $tag
-     * @param array $user
-     * @param array $capturedTags
      * @return false|int
      * @throws Exception
      */
@@ -8216,9 +8122,6 @@ class Event extends AppModel
 
     /**
      * Capture tags for attributes and replace tags just by IDs
-     * @param array $attributes
-     * @param array $user
-     * @param array $capturedTags
      * @return array
      * @throws Exception
      */
@@ -8260,7 +8163,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $event
      * @return bool
      */
     private function checkEventBlockRules(array $event)
@@ -8293,7 +8195,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $data
      * @param bool $isXml
      * @param bool $takeOwnership
@@ -8431,9 +8332,7 @@ class Event extends AppModel
     /**
      * Low level function to add an Event based on an Event $data array.
      *
-     * @param array $data
      * @param bool $fromXml
-     * @param array $user
      * @param int $org_id
      * @param int|null $passAlong Server ID or null
      * @param bool $fromPull
@@ -9368,7 +9267,6 @@ class Event extends AppModel
      *
      * @param string $eventUuid
      * @param array $server With RemoteOrg
-     * @param array $user
      * @return array|false
      */
     public function syncedWithServer($eventUuid, array $server, array $user)
@@ -9422,7 +9320,6 @@ class Event extends AppModel
      * New variant of uploadEventToServersRouter (since 2.4.137) for pushing sightings.
      * @param array $event with event tags and whole sharing group
      * @param null|int $passAlong Server ID that should be skipped from uploading.
-     * @param array $sightingsUuidsToPush
      * @return array|bool
      * @throws Exception
      */
@@ -9473,9 +9370,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param ServerSyncTool $serverSync
-     * @param array $event
-     * @param array $sightingsUuidsToPush
      * @throws HttpSocketJsonException
      * @throws Exception
      */
@@ -9619,7 +9513,6 @@ class Event extends AppModel
 
     /**
      * @param int $id Event ID
-     * @param array $user
      * @param int|null $passAlong Server ID that should be skipped when pushing sightings.
      * @param array $sightingUuids Push just sightings with these UUIDs
      * @return array|bool
@@ -9676,8 +9569,6 @@ class Event extends AppModel
 
     /**
      * @param int|string $id Event ID or UUID
-     * @param $passAlong
-     * @param array $sightingsUuidsToPush
      * @return array|bool
      * @throws Exception
      */
@@ -10900,9 +10791,7 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $module
-     * @param array $options
      * @return array
      * @throws Exception
      */
@@ -11054,7 +10943,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $file Path
      * @param string $stixVersion
      * @param string $originalFile
@@ -11395,8 +11283,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $data
      * @param string $dataType
      * @param bool $excludeGalaxy
      * @param bool $cullGalaxyTags
@@ -11458,8 +11344,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $server
-     * @param array $event
      * @param mixed $newTextBody
      * @throws Exception
      */
@@ -11476,7 +11360,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $attributes
      * @param int $id Event ID
      * @param string $default_comment
@@ -11678,7 +11561,6 @@ class Event extends AppModel
      * attached to the same attribute, so that one row can swap one verdict for
      * another on an attribute the event already holds.
      *
-     * @param array $user
      * @param int $eventId
      * @param string $type Attribute type of the row
      * @param string $value Attribute value of the row
@@ -12349,11 +12231,8 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @param string|null $default_comment
-     * @param array $event
      * @param int $object_id
-     * @param array $user
      * @return array|bool|mixed
      * @throws Exception
      */
@@ -12485,7 +12364,6 @@ class Event extends AppModel
      * An enrichment answer as the Value Intelligence stores it keeps no object
      * template, so each object's is resolved here by name.
      *
-     * @param array $user
      * @param array $event As fetchSimpleEvent returns it
      * @param array $data `Attribute[]`, `Object[]` (each with its own
      *   `ObjectReference[]`), and `ObjectReference[]` from an object the
@@ -12854,7 +12732,6 @@ class Event extends AppModel
 
     /**
      * @param AppModel $model Attribute or Object
-     * @param array $uuids
      * @param int $eventId
      * @return array uuid => true, for those the event holds
      */
@@ -12882,7 +12759,6 @@ class Event extends AppModel
      * (an inheriting level adds nothing). Two different sharing groups in
      * that chain, or one the user cannot use, cap to the user's organisation.
      *
-     * @param array $user
      * @param array $origin `model` (Attribute or Object) and `id`
      * @return array `event` (id, uuid, orgc_id, info, distribution,
      *   sharing_group_id, threat_level_id); `attribute`, the enriched
@@ -12954,7 +12830,6 @@ class Event extends AppModel
      * skipped; additions to its object become a new object of the same
      * template that `extends` it; everything is capped at the origin's reach.
      *
-     * @param array $user
      * @param array $origin As extensionEnrichmentOrigin() takes it
      * @param int $targetId The user's organisation's extension of the
      *   origin's event; whether the user may modify it is the caller's check
@@ -13139,7 +13014,6 @@ class Event extends AppModel
      * Write the rows of a legacy-format module's answer on another event's
      * attribute into an extension of that event, at once. Never proposals.
      *
-     * @param array $user
      * @param array $origin As extensionEnrichmentOrigin() takes it
      * @param int $targetId As saveModuleResultsIntoExtension() takes it
      * @param array $items The rows the freetext results screen posts
@@ -13234,7 +13108,6 @@ class Event extends AppModel
      * What the results screen offers when an enrichment's results go to the
      * user's organisation's extension of the event rather than the event.
      *
-     * @param array $user
      * @param array $origin As extensionEnrichmentOrigin() takes it
      * @param callable $mayModify Given an event row, whether the user may
      *   modify it
@@ -13305,7 +13178,6 @@ class Event extends AppModel
      * The tags of the `extended-event` taxonomy the user could set on an
      * event, when the instance has the taxonomy enabled.
      *
-     * @param array $user
      * @return array|null In the taxonomy's order: `name`, `expanded`,
      *   `description`, `colour`, `default`, `tag_id` (null until the tag
      *   exists); null when the taxonomy is not enabled
@@ -13356,7 +13228,6 @@ class Event extends AppModel
      * Create the user's organisation's extension of $base that an
      * enrichment's results are about to be saved into. Unpublished.
      *
-     * @param array $user
      * @param array $base The extended event, as extensionEnrichmentOrigin()
      *   returns `event`
      * @param array $fields `info`, `date`, `threat_level_id`, `analysis`,
@@ -13432,9 +13303,7 @@ class Event extends AppModel
      * instance does not have yet. Whether the user may tag it is the
      * caller's check.
      *
-     * @param array $user
      * @param array $target The extension
-     * @param array $names
      * @return array `added`, `present`, `refused`: tag names
      */
     public function attachExtensionTags(array $user, array $target, array $names)
@@ -13488,10 +13357,7 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $base As extensionEnrichmentOrigin() returns `event`
-     * @param callable $mayModify
-     * @param array $mergedIds
      * @param array $tags As extendedEventTags() returns them
      * @return array `list`, `more` (not listed), `selected` (an id or "new")
      */
@@ -13584,7 +13450,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $base As extensionEnrichmentOrigin() returns `event`
      * @return array A new extension's fields as first offered, and
      *   `distribution_fallback` when the base's sharing group was replaced
@@ -13695,7 +13560,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int|string $id
      * @return array|null The object, with the attributes the user sees, or null
      */
@@ -13715,7 +13579,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $chain by => [distribution, sharing_group_id]
      * @return array As extensionEnrichmentOrigin() returns `cap`
      */
@@ -13750,7 +13613,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int|string $targetId
      * @param array $base The extended event
      * @return array The target event
@@ -13773,7 +13635,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $cap As extensionEnrichmentOrigin() returns it
      * @param array $target The extension
      * @return callable Given a result, returns it with its distribution
@@ -13827,7 +13688,6 @@ class Event extends AppModel
      * @param array $object The module's version of $initial
      * @param array $initial As __visibleObject() returns it
      * @param array $baseHeld As __uuidsHeldBy() returns it
-     * @param callable $capTo
      * @return array `object` and `capped`, or `skip` (an outcome entry)
      */
     private function __extensionPartialObject(array $object, array $initial, array $baseHeld, callable $capTo)
@@ -13960,7 +13820,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $result
      * @param array|null $attribute The enriched attribute
      * @return bool Whether $result is that attribute again, whatever its uuid
      */
@@ -13973,7 +13832,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $result
      * @return string Its uuid, or a new one
      */
     private function __resultUuid(array $result)
@@ -14035,7 +13893,6 @@ class Event extends AppModel
 
     /**
      * Attach references to objects faster than CakePHP.
-     * @param array $events
      */
     private function __attachReferences(array &$events, $loadedOnly = false)
     {
@@ -14124,7 +13981,6 @@ class Event extends AppModel
 
     /**
      * Faster way how to attach tags to events that integrated in CakePHP.
-     * @param array $events
      * @param bool $excludeLocalTags
      */
     private function __attachAttributeTags(array &$events, $excludeLocalTags = false, $loadedOnly = false)
@@ -14189,7 +14045,6 @@ class Event extends AppModel
     /**
      * Fetches all tags for event and event attributes in one query and save to cache.
      *
-     * @param array $event
      * @param bool $justExportable If true, cache just exportable tags.
      */
     private function __precacheTagsForEvent(array $event, $justExportable)
@@ -14237,7 +14092,6 @@ class Event extends AppModel
     /**
      * Attach tags to attributes, event-reports and event.
      *
-     * @param array $event
      * @param bool $justExportable If true, attach just exportable tags.
      */
     private function __attachTags(array &$event, $justExportable)
@@ -14335,7 +14189,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $returnFormat
      * @param array $filters
      * @param bool $paramsOnly
@@ -14449,9 +14302,7 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $user
      * @param mixed $complexQuery
-     * @param array $filters
      * @return array conditions for filterEventIds() and the ids of the tags to strip
      * @throws ComplexQueryException
      */
@@ -14469,8 +14320,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $filters
-     * @param array $tagIds
      * @return array
      */
     private function addBlockedTags(array $filters, array $tagIds)
@@ -14642,8 +14491,6 @@ class Event extends AppModel
     }
 
     /**
-     * @param array $requiredTaxonomies
-     * @param array $eventTags
      * @return array
      */
     private function checkMissingTaxonomies(array $requiredTaxonomies, array $eventTags)
@@ -14726,9 +14573,6 @@ class Event extends AppModel
         return $filters;
     }
 
-    /**
-     * @param array $event
-     */
     public function removeGalaxyClusterTags(array &$event)
     {
         $galaxyTagIds = array();
@@ -14752,7 +14596,6 @@ class Event extends AppModel
     /**
      * Returns all tag names attached to any elements in an event
      *
-     * @param  array $event
      * @return array All tag names in the event with tag name in key and also in value
      */
     public function extractAllTagNames(array $event)

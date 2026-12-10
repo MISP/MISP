@@ -169,7 +169,6 @@ class UserLoginProfile extends AppModel
     }
 
     /**
-     * @param array $logEntry
      * @return array|false|string[]
      * @throws JsonException
      */
@@ -226,7 +225,6 @@ class UserLoginProfile extends AppModel
     }
 
     /**
-     * @param array $userProfileToCheck
      * @param int $userId
      * @return mixed|string
      */

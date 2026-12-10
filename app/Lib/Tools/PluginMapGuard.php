@@ -43,7 +43,6 @@ class PluginMapGuard
      * CakePlugin::load() looks for the name as it is, then underscored.
      *
      * @param string $plugin
-     * @param array $paths
      * @return bool
      */
     private static function exists($plugin, array $paths)

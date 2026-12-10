@@ -66,7 +66,6 @@ class CurlClient extends HttpSocketExtended
     private $defaultOptions;
 
     /**
-     * @param array $params
      * @noinspection PhpMissingParentConstructorInspection
      */
     public function __construct(array $params)
@@ -145,7 +144,6 @@ class CurlClient extends HttpSocketExtended
     /**
      * @param string $uri
      * @param array$data
-     * @param $request
      * @return HttpSocketResponseExtended
      */
     public function put($uri = null, $data = [], $request = [])
@@ -474,7 +472,6 @@ class CurlClient extends HttpSocketExtended
 
     /**
      * @param int $code
-     * @param array $responseHeaders
      * @param string $currentUrl
      * @return string|null absolute redirect target, or null if not a redirect
      */
@@ -504,7 +501,6 @@ class CurlClient extends HttpSocketExtended
 
     /**
      * @param string $body
-     * @param array $headers
      * @param int $code
      * @return HttpSocketResponseExtended
      */

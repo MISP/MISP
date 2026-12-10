@@ -84,7 +84,6 @@ class BankAccountRenderer extends ValueRendererBase
      * is MISP's own and the other follows an external ontology — so
      * each field asks for both spellings.
      *
-     * @param array $object
      * @return array|null
      */
     private function accountOf(array $object)

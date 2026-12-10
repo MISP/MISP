@@ -37,7 +37,6 @@ class EventMatrixTool
      * A galaxy's tactics in one order across its tabs; ATT&CK's Enterprise
      * order leads so the other domains slot in around it.
      *
-     * @param array $galaxy
      * @return array
      */
     public static function tacticOrder(array $galaxy)
@@ -91,7 +90,6 @@ class EventMatrixTool
      * A matrix skeleton (Galaxy::getMatrix()) cut down to what a cell
      * needs, small enough to cache.
      *
-     * @param array $matrixData
      * @return array killChain, tabs => column => cells
      */
     public static function slimSkeleton(array $matrixData)

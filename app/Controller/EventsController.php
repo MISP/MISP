@@ -174,7 +174,6 @@ class EventsController extends AppController
      * Labels and styles for the org, tag, galaxy and sharing group values the
      * URL filters on.
      *
-     * @param array $passedArgs
      * @return array kind => value => {value, label, style}
      */
     private function __indexFilterLabels(array $passedArgs)
@@ -264,7 +263,6 @@ class EventsController extends AppController
      * carries, `!name` one it does not, `!namespace` no visible tag of that
      * namespace at all (the index's absent marking slot).
      *
-     * @param array $pieces
      * @return array|false conditions, false when a required tag is unknown
      */
     private function __markingFilterConditions(array $pieces)
@@ -411,7 +409,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param array $passedArgs
      * @param string $urlparams
      * @param bool $nothing True when nothing should be fetched from database
      * @return array
@@ -998,7 +995,6 @@ class EventsController extends AppController
      * IDs of the events carrying, on the event or on one of its attributes
      * the user can see, a cluster of one of the named galaxies.
      *
-     * @param array $galaxyNames
      * @return array
      */
     private function __eventIdsTaggedWithGalaxy(array $galaxyNames)
@@ -1042,7 +1038,6 @@ class EventsController extends AppController
      * of them: $scope['conditions'] narrows the list, and $scope['proposals']
      * attaches each event's proposals (the Overmind proposal index).
      *
-     * @param array $scope
      * @return CakeResponse|null
      */
     private function __eventIndex(array $scope = [])
@@ -1205,7 +1200,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param array $passedArgs
      * @return CakeResponse
      */
     private function __indexRestResponse(array $passedArgs)
@@ -1520,7 +1514,6 @@ class EventsController extends AppController
      * organisations that made them, most proposals first. One query for the
      * page, one for the organisations.
      *
-     * @param array $events
      * @return array with Event.Proposals: count, last, orgs (id, name, uuid, count)
      */
     private function __attachProposalsToEvents(array $events)
@@ -2036,8 +2029,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param array $user
-     * @param array $conditions
      * @return array the event, narrowed by the searchFor-style named
      *               parameters
      */
@@ -2287,7 +2278,6 @@ class EventsController extends AppController
      *                            yours to edit]
      *   extensionSuffix  string named-param suffix carrying the mode over
      *
-     * @param array $user
      * @param array $event event carrying Event.id, Event.uuid and
      *                     Event.extends_uuid
      * @return array see Event::getExtensionEventSet()
@@ -2351,7 +2341,6 @@ class EventsController extends AppController
      * The marking taxonomies the reader's analyst profile declares, split
      * into those the event carries and those it lacks.
      *
-     * @param array $user
      * @param array $eventTags EventTag rows, each with its Tag
      * @param array $clusters the event's clusters, as __flattenClusters() gives them
      * @return array ['declared' => [], 'present' => [], 'absent' => []]
@@ -2437,8 +2426,6 @@ class EventsController extends AppController
      * Attach the event's tags (EventTag with Tag) and the galaxy clusters
      * its galaxy tags resolve to (Galaxy, each with GalaxyCluster).
      *
-     * @param array $event
-     * @param array $user
      * @param array|null $eventIds an extension set, the viewed event first,
      *        whose labels are merged in
      * @return array
@@ -3179,7 +3166,6 @@ class EventsController extends AppController
      * offer exactly the same list.
      *
      * @param array $eventTags EventTag rows, each containing its Tag
-     * @param array $user
      * @return array The subset, reindexed
      */
     private function __cardEventTags(array $eventTags, array $user)
@@ -4127,8 +4113,6 @@ class EventsController extends AppController
      * The tags behind a roll-up the user may see, and the clusters its
      * galaxy tags resolve to.
      *
-     * @param array $tagIds
-     * @param array $user
      * @return array [tag id => Tag row, tag id => GalaxyCluster row carrying Galaxy]
      */
     private function __rollupLabels(array $tagIds, array $user)
@@ -4171,7 +4155,6 @@ class EventsController extends AppController
      * with the events carrying it at event level and the indicator counts
      * per event of an extension set.
      *
-     * @param array $user
      * @param array $event as __overviewEvent() returns it
      * @return array [hits, rolled up (bool), extension set]
      */
@@ -4230,7 +4213,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param array $extensionSet
      * @return array event id => role, info, org, palette, for the other events
      */
     private function __matrixOrigins(array $extensionSet)
@@ -8544,7 +8526,6 @@ class EventsController extends AppController
      * Whether the user may tag an event they created, as a new extension is
      * and a candidate they may modify counts as.
      *
-     * @param array $user
      * @return bool
      */
     private function __mayTagOwnEvent(array $user)
@@ -9954,7 +9935,6 @@ class EventsController extends AppController
     }
 
     /**
-     * @param array $event
      * @return CakeResponseFile
      * @throws Exception
      */

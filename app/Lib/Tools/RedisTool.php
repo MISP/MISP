@@ -70,7 +70,6 @@ class RedisTool
     }
 
     /**
-     * @param Redis $redis
      * @param string|array $pattern
      * @return Generator<string>
      * @throws RedisException
@@ -93,7 +92,6 @@ class RedisTool
     }
 
     /**
-     * @param Redis $redis
      * @param string|array $pattern
      * @return int|Redis Number of deleted keys or instance of Redis if used in MULTI mode
      * @throws RedisException
@@ -111,7 +109,6 @@ class RedisTool
     /**
      * Unlink is non blocking way how to delete keys from Redis, but it must be supported by PHP extension and Redis itself
      *
-     * @param Redis $redis
      * @param string|array $keys
      * @return int|Redis Number of deleted keys or instance of Redis if used in MULTI mode
      * @throws RedisException
@@ -127,7 +124,6 @@ class RedisTool
     }
 
     /**
-     * @param Redis $redis
      * @param string $prefix
      * @return array[int, int]
      * @throws RedisException

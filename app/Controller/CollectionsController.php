@@ -207,7 +207,6 @@ class CollectionsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param string|int $id Its id or uuid
      * @return array The collection, unwrapped, with its Orgc
      * @throws NotFoundException
@@ -227,7 +226,6 @@ class CollectionsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param int $id
      * @return array|null The collection as the workspace chip reads it
      */
@@ -240,7 +238,6 @@ class CollectionsController extends AppController
      * For the index page: the saved graphs the user may see on each
      * collection, and what waits for a publish on the shared ones.
      *
-     * @param array $user
      * @param array $collections A page of the index
      * @return array The same, with graph_count, changes and _canPublish
      */
@@ -957,8 +954,6 @@ class CollectionsController extends AppController
      * and who added each where the user may see it (rearrangeCollection
      * drops user_id otherwise), set as elementAdders.
      *
-     * @param array $user
-     * @param array $elements
      * @return array
      */
     private function __elementsCard(array $user, array $elements)

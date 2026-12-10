@@ -156,9 +156,6 @@ class Module_distribution_if extends WorkflowBaseLogicModule
     /**
      * __getPropagatedDistribution Get the final distribution of the attribute where distribution of its parent (events/objects) is applied
      *
-     * @param array $event
-     * @param array $object
-     * @param array $attribute
      * @return integer
      */
     private function __getPropagatedDistribution(array $event, array $object=[], array $attribute=[]): int

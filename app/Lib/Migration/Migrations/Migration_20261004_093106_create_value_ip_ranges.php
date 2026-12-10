@@ -23,7 +23,6 @@ class Migration_20261004_093106_create_value_ip_ranges extends AbstractMigration
      * met. Converged, so a retry after a partial failure declares only what
      * is still missing.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

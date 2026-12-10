@@ -170,7 +170,6 @@ class ValueVerdictTool
      * from the injected model, which is where the queries and the ACL
      * live, and a batch builder can swap in behind the same seam.
      *
-     * @param array $user
      * @param string $value
      * @param array $options `lean`, `profile`, `context`, plus
      *                       whatever the context builder takes
@@ -437,9 +436,7 @@ class ValueVerdictTool
      * The stances still come back, because they cost nothing and the
      * falsifiability line needs them either way.
      *
-     * @param array $context
      * @param array|null $profile
-     * @param array $options
      * @return array
      */
     private function derive(array $context, $profile, array $options)
@@ -475,9 +472,7 @@ class ValueVerdictTool
      * because the profile *was* in force; it simply had nothing to
      * weigh.
      *
-     * @param array $derived
      * @param int $polarity
-     * @param array $context
      * @param array|null $profile
      * @return array
      */
@@ -509,7 +504,6 @@ class ValueVerdictTool
      * independent sightings. A contested lean has no side to
      * agree with.
      *
-     * @param array $stances
      * @param string $lean
      * @return float
      */
@@ -532,7 +526,6 @@ class ValueVerdictTool
     /**
      * The exact-sum invariant, in the one place that computes it.
      *
-     * @param array $rows
      * @return int
      */
     private function sum(array $rows)
@@ -548,7 +541,6 @@ class ValueVerdictTool
      * Put a ledger back to threat-signed, which is how a contested
      * ledger renders: no side to support, so no polarity to apply.
      *
-     * @param array $rows
      * @param int $polarity The polarity they were anchored with
      * @return array
      */
@@ -604,7 +596,6 @@ class ValueVerdictTool
      * organisation stance count, which is not a ledger row at all and
      * is drawn as a count in the lean band.
      *
-     * @param array $rows
      * @param int $polarity
      * @return array
      */
@@ -632,7 +623,6 @@ class ValueVerdictTool
      * The return shape, in one place so the two paths into it cannot
      * drift apart.
      *
-     * @param array $parts
      * @return array
      */
     private function verdict(array $parts)
@@ -758,7 +748,6 @@ class ValueVerdictTool
      *
      * @param string $id
      * @param array $entry The profile's entry for it
-     * @param array $context
      * @return array `state` of fired|silent|not_counted, plus `row`
      *               and `signal`, or `entry`
      */
@@ -839,7 +828,6 @@ class ValueVerdictTool
      * silently scores it as a malformed row. A row always has the key;
      * an envelope never does.
      *
-     * @param array $returned
      * @return array|string The two lists, or why it could not be read
      */
     private function normaliseReturn(array $returned)
@@ -906,7 +894,6 @@ class ValueVerdictTool
      * signal strength is computed from what could be read.
      *
      * @param object $signal
-     * @param array $context
      * @return string|null
      */
     private function budgetBlocks($signal, array $context)
@@ -930,7 +917,6 @@ class ValueVerdictTool
      * scoring that as *absent* would turn a gap into evidence.
      *
      * @param object $signal
-     * @param array $context
      * @return string|null
      */
     private function unreadable($signal, array $context)
@@ -1016,7 +1002,6 @@ class ValueVerdictTool
      * The budget's own `not_counted` entries — the evidence window,
      * stated as the profile policy it is.
      *
-     * @param array $context
      * @return array
      */
     private function setAside(array $context)
@@ -1131,7 +1116,6 @@ class ValueVerdictTool
     /**
      * The rows on one axis.
      *
-     * @param array $rows
      * @param string $axis
      * @return array
      */
@@ -1157,7 +1141,6 @@ class ValueVerdictTool
      * template's own docblock gives: an analyst checking whether the
      * sightings were counted twice wants them next to each other.
      *
-     * @param array $rows
      * @return array
      */
     private function group(array $rows)
@@ -1283,7 +1266,6 @@ class ValueVerdictTool
      * @param int $signalStrength
      * @param array $signals As `signalStrengthBand()` takes them
      * @param array|null $profile
-     * @param array $context
      * @return array `reason` — `no_signal`, `clamped`, `min_signals`
      *               or `points` — and `floors`, the numbers in force
      */
@@ -1372,8 +1354,6 @@ class ValueVerdictTool
      * is holding a record down.
      *
      * @param string $band
-     * @param array $thresholds
-     * @param array $context
      * @return string
      */
     private static function clamped($band, array $thresholds,
@@ -1418,8 +1398,6 @@ class ValueVerdictTool
      * names a band per grade, read for the heaviest reporter; a grade
      * it does not name takes `max_band`.
      *
-     * @param array $thresholds
-     * @param array $context
      * @return array|null `band`, and `grade` when a grade set it
      */
     public static function clampCeiling(array $thresholds, array $context)
@@ -1466,7 +1444,6 @@ class ValueVerdictTool
      * How many sources the record has, each counted at most once, and
      * the grade of the heaviest.
      *
-     * @param array $context
      * @return array `voices` (float) and `grade` (string|null)
      */
     private static function sourceVoices(array $context)
@@ -1500,7 +1477,6 @@ class ValueVerdictTool
      * `corroboratingSightings()`, each filer's sightings at its grade
      * factor (at most one each) once the profile grades anybody.
      *
-     * @param array $context
      * @return float
      */
     private static function weightedCorroboration(array $context)
@@ -1536,7 +1512,6 @@ class ValueVerdictTool
      * false positive or an expiration is not a sighting at all. An
      * anonymised sighting is left out: its filer may be the reporter.
      *
-     * @param array $context
      * @return int
      */
     public static function corroboratingSightings(array $context)
@@ -1633,7 +1608,6 @@ class ValueVerdictTool
     }
 
     /**
-     * @param array $user
      * @return array|null
      */
     private function profileFor(array $user)
@@ -1645,10 +1619,8 @@ class ValueVerdictTool
     }
 
     /**
-     * @param array $user
      * @param string $value
      * @param array|null $profile
-     * @param array $options
      * @return array
      */
     private function contextFor(array $user, $value, $profile,

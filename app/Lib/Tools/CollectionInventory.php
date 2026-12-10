@@ -93,7 +93,6 @@ class CollectionInventory
     }
 
     /**
-     * @param array $element
      * @return string|null|false the facet label, null for a type without
      *                           facets, false when the target is unreadable
      */

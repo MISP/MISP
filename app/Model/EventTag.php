@@ -102,7 +102,6 @@ class EventTag extends AppModel
 
     /**
      * @param int $event_id
-     * @param array $tag
      * @param bool $nothingToChange
      * @return bool
      * @throws Exception
@@ -188,8 +187,6 @@ class EventTag extends AppModel
 
     /**
      * Find all of the event Ids that belong to the accepted tags and the rejected tags
-     * @param array $accept
-     * @param array $reject
      * @return array[]
      */
     public function fetchEventTagIds(array $accept = array(), array $reject = array())
@@ -209,7 +206,6 @@ class EventTag extends AppModel
     }
 
     /**
-     * @param array $tagIdsOrNames
      * @return array|int|null
      */
     private function findEventIdsByTagNames(array $tagIdsOrNames)
@@ -259,7 +255,6 @@ class EventTag extends AppModel
 
     /**
      * @param int $tagId
-     * @param array $user
      * @return int
      */
     public function countForTag($tagId, array $user)
@@ -273,7 +268,6 @@ class EventTag extends AppModel
      * With a user, only what fetchEvent() shows them, flattened (delegated events
      * aside); without one, every event on the instance.
      *
-     * @param array $tagIds
      * @param array|null $user
      * @param array $eventConditions further conditions on Event, such as filters
      * @return array lower-cased tag name => events; spellings of a name that differ
@@ -343,8 +337,6 @@ class EventTag extends AppModel
     }
 
     /**
-     * @param array $tagIds
-     * @param array $user
      * @return array Key is tag ID, value is event count that user can see
      */
     public function countForTags(array $tagIds, array $user)
@@ -367,8 +359,6 @@ class EventTag extends AppModel
     }
 
     /**
-     * @param array $tagIds
-     * @param array $user
      * @return int events the user can see carrying at least one of the tags
      */
     public function eventCountForTags(array $tagIds, array $user)
@@ -387,8 +377,6 @@ class EventTag extends AppModel
     }
 
     /**
-     * @param array $tagIds
-     * @param array $user
      * @return array tag id => date of the latest event the user can see
      *     carrying it
      */

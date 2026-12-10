@@ -49,9 +49,6 @@ class EventBlocklist extends AppModel
         return true;
     }
 
-    /**
-     * @param array $eventArray
-     */
     public function removeBlockedEvents(array &$eventArray)
     {
         // When event array contains a lot events, it is more efficient to fetch all blocked events

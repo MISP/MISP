@@ -225,7 +225,6 @@ class GalaxyClusterRelation extends AppModel
      * saveRelation Respecting ACL saves a relation and set correct fields where applicable.
      * Contrary to its capture equivalent, trying to save a relation for an unknown target cluster will fail.
      *
-     * @param  array $user
      * @param  array $cluster       The cluster from which the relation is originating
      * @param  array $relation      The relation to save
      * @param  bool  $captureTag    Should the tag be captured if it doesn't exists
@@ -314,7 +313,6 @@ class GalaxyClusterRelation extends AppModel
      * editRelation Respecting ACL edits a relation and set correct fields where applicable.
      * Contrary to its capture equivalent, trying to save a relation for an unknown target cluster will fail.
      *
-     * @param  array $user
      * @param  array $relation      The relation to be saved
      * @param  array $fieldList     Only edit the fields provided
      * @param  bool  $captureTag    Should the tag be captured if it doesn't exists
@@ -451,7 +449,6 @@ class GalaxyClusterRelation extends AppModel
     /**
      * Gets a relation then save it.
      *
-     * @param array $user
      * @param array $cluster    The cluster for which the relation is being saved
      * @param array $relation   The relation to be saved
      * @param bool  $fromPull   If the current capture is performed from a PULL sync. If set, it allows edition of existing relations
@@ -545,8 +542,6 @@ class GalaxyClusterRelation extends AppModel
     /**
      * syncUUIDsAndIDs Adapt IDs of source and target cluster inside the relation based on the provided two UUIDs
      *
-     * @param  array $user
-     * @param  array $relation
      * @return array The adapted relation
      */
     private function syncUUIDsAndIDs(array $user, array $relation)

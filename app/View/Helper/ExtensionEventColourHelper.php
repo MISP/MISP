@@ -12,7 +12,6 @@ class ExtensionEventColourHelper extends AppHelper
 {
     /**
      * @param int   $primaryId
-     * @param array $eventIds
      * @return array see ExtensionEventColour::assign()
      */
     public function assign($primaryId, array $eventIds)

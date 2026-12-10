@@ -200,7 +200,6 @@ class ObjectsController extends AppController
      * The relation picker's options: only once exactly one template is
      * picked, from that template's definition.
      *
-     * @param array $filters
      * @return string[]
      */
     private function __indexRelationOptions(array $filters)
@@ -603,7 +602,6 @@ class ObjectsController extends AppController
      * was never published. A source edited or dropped in the form stays as it
      * was.
      *
-     * @param array $event
      * @param int   $objectId
      * @param int[] $sourceIds
      * @return string what happened, for the save message

@@ -90,7 +90,6 @@ class AttributeValue extends AppModel
      * The key of each value's group: the lowest id among the values the
      * dictionary collation holds equal to it.
      *
-     * @param array $ids
      * @return array [id => group id], without the ids the dictionary does not hold
      */
     public function groupIds(array $ids)
@@ -236,7 +235,6 @@ class AttributeValue extends AppModel
      * Ids of every stored variant of each term that the dictionary collation
      * treats as equal.
      *
-     * @param array $terms
      * @return array [term => int[]], with an empty list for a term that
      *   matches nothing.
      */
@@ -416,7 +414,6 @@ class AttributeValue extends AppModel
      * Whether the empty string, which a NULL value2_id stands for, equals each
      * term (or matches each LIKE pattern) in the dictionary collation.
      *
-     * @param array $terms
      * @param bool $like
      * @return array [term => bool]
      */
@@ -460,7 +457,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $ids
      * @return array [id => value] for the ids that exist.
      */
     public function fetchValues(array $ids)
@@ -523,7 +519,6 @@ class AttributeValue extends AppModel
      * makes the dictionary supply the text, which only a reader who can
      * see an attribute holding it may learn.
      *
-     * @param array $user
      * @param array $address ValueUrlTool::parse()
      * @return string|null null when unknown or not readable
      */
@@ -558,7 +553,6 @@ class AttributeValue extends AppModel
     /**
      * A row counts only if its text hashes to the address it was found by.
      *
-     * @param array $hexes
      * @return array [lowercase hex => ['id' => int, 'value' => string]]
      */
     private function valuesBySha256(array $hexes)
@@ -729,7 +723,6 @@ class AttributeValue extends AppModel
      * rewrites reuse them.
      *
      * @param string $alias
-     * @param array $terms
      * @return ValueConditionRewriter
      */
     public function batchRewriter($alias, array $terms)
@@ -740,7 +733,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $options
      * @return array
      */
     private function rewriterOptions(array $options)
@@ -788,7 +780,6 @@ class AttributeValue extends AppModel
      * their ids until the find that read them returns (AppModel::find). A
      * find asked for valueText => false leaves them to its caller.
      *
-     * @param array $results
      * @param string $alias
      * @param bool $primary
      * @return void
@@ -806,7 +797,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $node
      * @return bool
      */
     private function holdsIdKeys(array $node)
@@ -843,7 +833,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $node
      * @param array $ids [id => true]
      * @return void
      */
@@ -858,7 +847,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $node
      * @param array $values [id => value]
      * @param string[]|null $keys
      * @return void
@@ -875,7 +863,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $row
      * @param array $ids [id => true]
      * @return void
      */
@@ -890,7 +877,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $row
      * @param array $values [id => value]
      * @param string[]|null $keys
      * @return void
@@ -939,7 +925,6 @@ class AttributeValue extends AppModel
      * Adds a key where Cake put a virtual field: after the row's columns,
      * before any association row nested in it.
      *
-     * @param array $row
      * @param string $key
      * @param string $value
      * @return void
@@ -1010,7 +995,6 @@ class AttributeValue extends AppModel
      * Values already primed cost nothing. A value the dictionary cannot hold
      * is left to the save that refuses it.
      *
-     * @param array $values
      * @return array The map before this call, for release().
      */
     public function prime(array $values)
@@ -1048,7 +1032,6 @@ class AttributeValue extends AppModel
     /**
      * The ids of the values the dictionary already holds, adding none.
      *
-     * @param array $values
      * @return array [value => id], without the values it does not hold.
      */
     public function idsOf(array $values)
@@ -1073,7 +1056,6 @@ class AttributeValue extends AppModel
      * A save's field list with the id of every value column it writes, so
      * the ids assignIds() set are not dropped. An empty list stays empty.
      *
-     * @param array $fields
      * @return array
      */
     public function withIdFields(array $fields)
@@ -1104,7 +1086,6 @@ class AttributeValue extends AppModel
     }
 
     /**
-     * @param array $values
      * @return array [hex hash => value]
      */
     private function hashValues(array $values)
@@ -1251,7 +1232,6 @@ class AttributeValue extends AppModel
     /**
      * Split by row count and by value bytes, keeping the keys.
      *
-     * @param array $values
      * @return array[]
      */
     private function chunks(array $values)
@@ -1588,7 +1568,6 @@ class AttributeValue extends AppModel
     /**
      * MySQL reports a deadlock as SQLSTATE 40001, PostgreSQL as 40P01.
      *
-     * @param PDOException $e
      * @return bool
      */
     private function isDeadlock(PDOException $e)

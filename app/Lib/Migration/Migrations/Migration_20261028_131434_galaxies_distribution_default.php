@@ -22,7 +22,6 @@ class Migration_20261028_131434_galaxies_distribution_default extends AbstractMi
      * MISP.default_galaxy_distribution); this only covers rows inserted from
      * outside MISP, which stay with the owning organisation.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

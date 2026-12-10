@@ -97,7 +97,6 @@ class Migration_20261204_135013_advanced_authkeys_mandatory extends AbstractMigr
     }
 
     /**
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

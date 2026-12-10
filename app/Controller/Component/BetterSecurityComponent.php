@@ -35,7 +35,6 @@ class BetterSecurityComponent extends SecurityComponent
      * is refused here - before parent::startup() computes $hasData from the
      * emptied body.
      *
-     * @param Controller $controller
      * @return void
      * @throws BadRequestException
      */
@@ -242,7 +241,6 @@ class BetterSecurityComponent extends SecurityComponent
      * the first. It still expires with the page's token, so a page left open past
      * `csrfExpires` has to be reloaded - the same deal its forms already get.
      *
-     * @param Controller $controller
      * @return bool
      * @throws SecurityException
      */
@@ -273,7 +271,6 @@ class BetterSecurityComponent extends SecurityComponent
 
     /**
      * Avoid possible timing attacks by using `hash_equals` method to compare hashes.
-     * @param Controller $controller
      * @return bool
      */
     protected function _validatePost(Controller $controller)

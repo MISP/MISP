@@ -15,8 +15,6 @@ class AnalystDataRailCards
     /**
      * What the record annotates, as far as the user can see it.
      *
-     * @param array $user
-     * @param array $record
      * @return array
      */
     public function target(array $user, array $record)
@@ -54,7 +52,6 @@ class AnalystDataRailCards
     }
 
     /**
-     * @param array $user
      * @param string $type
      * @param string $uuid A uuid, or a SHA-256 for a value
      * @return array|null ['label', 'href', 'items']
@@ -244,7 +241,6 @@ class AnalystDataRailCards
     /**
      * The notes, opinions and relationships attached to the record.
      *
-     * @param array $record
      * @return array
      */
     public function thread(array $record)

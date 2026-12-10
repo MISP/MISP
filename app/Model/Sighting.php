@@ -141,10 +141,8 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $sightings
      * @param int|null $attributeId
      * @param int $eventId
-     * @param array $user
      * @return bool
      */
     public function captureSightings(array $sightings, $attributeId, $eventId, array $user)
@@ -208,7 +206,6 @@ class Sighting extends AppModel
     /**
      * Fetch sightings with proper ACL checks
      *
-     * @param array $user
      * @param array $ids Sightings IDs
      * @param bool $includeEvent
      * @param bool $includeAttribute
@@ -332,8 +329,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $tagIds
-     * @param array $user
      * @param null|string $type
      * @return array
      */
@@ -375,7 +370,6 @@ class Sighting extends AppModel
 
     /**
      * @param array $attributes Attribute must contain Event
-     * @param array $user
      * @param bool $csvWithFalsePositive
      * @return array[]
      */
@@ -391,9 +385,7 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $attributes Attributes with `Attribute.id`, `Event.id` and `Event.org_id` fields
-     * @param array $ids
      * @return array
      */
     private function filterSightingsByAttributeACL(array $user, array $attributes, array $ids)
@@ -439,7 +431,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $attributes Attributes with `Attribute.id`, `Event.id` and `Event.org_id` fields
      * @param array $reporterCache isReporter results keyed by event ID, shared across chunks
      * @return array
@@ -519,8 +510,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $events
-     * @param array $user
      * @param bool $csvWithFalsePositive
      * @return array
      */
@@ -555,8 +544,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $conditions
-     * @param array $user
      * @return array
      */
     private function fetchGroupedSightings(array $conditions, array $user)
@@ -585,8 +572,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $tagIds
-     * @param array $conditions
      * @param string $context
      * @return array
      */
@@ -618,7 +603,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $groupedSightings
      * @param bool $csvWithFalsePositive
      * @return array[]
      */
@@ -661,7 +645,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $sparklineData
      * @param bool $csvWithFalsePositive
      * @return array
      */
@@ -696,8 +679,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $sightings
-     * @param array $user
      * @param false $forSync
      * @return array
      */
@@ -733,9 +714,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $event
-     * @param array $user
-     * @param array $sightingsUuidsToPush
      * @return Generator<array>
      */
     public function fetchUuidsForEventToPush(array $event, array $user, array $sightingsUuidsToPush = [])
@@ -773,7 +751,6 @@ class Sighting extends AppModel
      * sightings for all provided attributes are fetched with a few grouped queries.
      *
      * @param array $attributes Attributes with `Attribute.id`, `Attribute.uuid`, `Event.id` and `Event.org_id` fields
-     * @param array $user
      * @param bool $forSync
      * @return array Sightings grouped by attribute ID
      */
@@ -820,7 +797,6 @@ class Sighting extends AppModel
 
     /**
      * @param array $event Just 'Event' object is enough
-     * @param array $user
      * @param array|int|null $attribute Attribute model or attribute ID
      * @param array|bool $extraConditions
      * @param bool $forSync
@@ -1006,8 +982,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param $ids
      * @param string $context
      * @param int|false $orgId
      * @param int|false $sightingsType
@@ -1114,7 +1088,6 @@ class Sighting extends AppModel
      * With anonymised sightings, a filter on another organisation would name
      * the reporter of what it returns.
      *
-     * @param array $user
      * @param int|string|null $orgId
      * @return bool
      */
@@ -1153,9 +1126,7 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $returnFormat
-     * @param array $filters
      * @return TmpFileTool
      * @throws Exception
      */
@@ -1342,8 +1313,6 @@ class Sighting extends AppModel
 
     /**
      * @param int|string $eventId Event ID or UUID
-     * @param array $sightings
-     * @param array $user
      * @param int|null $passAlong Server ID
      * @return int Number of saved sightings
      * @throws Exception
@@ -1433,8 +1402,6 @@ class Sighting extends AppModel
 
     /**
      * Push sightings to remote server.
-     * @param array $user
-     * @param ServerSyncTool $serverSync
      * @return array
      * @throws Exception
      */
@@ -1516,8 +1483,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param ServerSyncTool $serverSync
      * @return int Number of saved sighting.
      * @throws Exception
      */
@@ -1589,9 +1554,7 @@ class Sighting extends AppModel
     /**
      * New way how to fetch sighting for events without fetching the whole event.
      *
-     * @param array $user
      * @param array $eventUuids With UUID in key and remote sighting_timestamp as value
-     * @param ServerSyncTool $serverSync
      * @return int
      * @throws Exception
      */
@@ -1640,9 +1603,7 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $eventUuids With UUID in key and remote sighting_timestamp as value
-     * @param ServerSyncTool $serverSync
      * @return int
      * @throws Exception
      */
@@ -1711,7 +1672,6 @@ class Sighting extends AppModel
     /**
      * Remove from fetching events that was already fetched with the same sighting_timestamp
      * @param int $serverId
-     * @param array $eventUuids
      * @return void
      * @throws RedisException
      */
@@ -1753,7 +1713,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $sightings
      * @return array Existing sightings UUID in key
      */
     private function existing(array $sightings)
@@ -1767,7 +1726,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $sightings
      * @return array Organisation UUID => Organisation ID
      */
     private function existingOrganisations(array $sightings)
@@ -1848,7 +1806,6 @@ class Sighting extends AppModel
      * that would count sightings on attributes the reader cannot see.
      * `Value::sightingCountsFor` is the one caller and applies both.
      *
-     * @param array $user
      * @param string $ownColumn The column that makes an event the reader's own;
      *      `Event.org_id` agrees with eventsStatistic(), the event page's count
      * @return array Conditions, empty where the reader may see all
@@ -1885,8 +1842,6 @@ class Sighting extends AppModel
      * Sightings and false positives per event that the reader may see, counted
      * as eventsStatistic() counts them for the event page.
      *
-     * @param array $user
-     * @param array $eventIds
      * @return array event id => count, absent where there is none
      */
     public function countForEvents(array $user, array $eventIds)
@@ -1960,8 +1915,6 @@ class Sighting extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $event
      * @return array|false
      */
     private function createConditions(array $user, array $event)

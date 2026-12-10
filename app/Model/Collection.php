@@ -302,7 +302,6 @@ class Collection extends AppModel
     /**
      * As for events: the edit right and perm_publish.
      *
-     * @param array $user
      * @param array $collection Unwrapped; reads org_id, orgc_id and user_id
      * @return bool
      */
@@ -405,7 +404,6 @@ class Collection extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $id
      * @return int How many servers took the collection
      */
@@ -507,7 +505,6 @@ class Collection extends AppModel
     /**
      * Members added and removed since each collection was last published.
      *
-     * @param array $ids
      * @return array id => {added, removed}
      */
     public function pendingChanges(array $ids)
@@ -549,7 +546,6 @@ class Collection extends AppModel
      * labelled as the user sees them (label null when they cannot), members
      * also with `at` (added or removed) and `user_id`.
      *
-     * @param array $user
      * @param array $collection Unwrapped, with Orgc
      * @return array {added, removed, graphs, relationships}, each {count, items}
      */
@@ -642,7 +638,6 @@ class Collection extends AppModel
      * attribute the user can see holding them shares more narrowly than the
      * collection, and the members whose origin asked about such a value.
      *
-     * @param array $user
      * @param array $collection Unwrapped
      * @return array [values {count, items: [{type, address, label, meta}]},
      *      origins {count, items: [{type, address, text, asked}]}]
@@ -720,9 +715,6 @@ class Collection extends AppModel
     /**
      * Label the members and relationship ends of a review, in one pass.
      *
-     * @param array $user
-     * @param array $collection
-     * @param array $review
      * @return array
      */
     private function labelReview(array $user, array $collection, array $review)
@@ -786,7 +778,6 @@ class Collection extends AppModel
      * members, those the user may change that reach fewer than $to. One that
      * already reached fewer than the collection is not ticked.
      *
-     * @param array $user
      * @param array $collection Unwrapped, as stored before the change
      * @param array $to [distribution, sharing_group_id]
      * @return array {graphs, relationships}, each {count, items}
@@ -829,7 +820,6 @@ class Collection extends AppModel
     /**
      * Shares as $to what shareAlong() lists and $picked names.
      *
-     * @param array $user
      * @param array $collection Unwrapped, as stored before the change
      * @param array $to [distribution, sharing_group_id]
      * @param array $picked {graphs: [uuid], relationships: [uuid]}
@@ -875,7 +865,6 @@ class Collection extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $collection Unwrapped
      * @param array $to [distribution, sharing_group_id]
      * @return array {graphs: [row], relationships: [row]}, unwrapped
@@ -973,7 +962,6 @@ class Collection extends AppModel
     /**
      * Each collection's member addresses, lowercased.
      *
-     * @param array $ids
      * @return array id => [address => true]
      */
     private function memberAddresses(array $ids)
@@ -1316,7 +1304,6 @@ class Collection extends AppModel
     }
 
     /**
-     * @param array $uuids
      * @return array
      */
     private static function spellingsOf(array $uuids)
@@ -1343,7 +1330,6 @@ class Collection extends AppModel
     /**
      * mayModify() for a collection row already at hand.
      *
-     * @param array $user
      * @param array $collection Unwrapped; reads org_id, orgc_id and user_id
      * @return bool
      */
@@ -1370,7 +1356,6 @@ class Collection extends AppModel
      * Collections as the workspace chooser and the navbar chip show them,
      * newest first.
      *
-     * @param array $user
      * @param array $conditions ANDed with what the user may see
      * @param int|null $limit
      * @return array [{id, uuid, name, type, distribution, sharing_group_id,
@@ -1733,9 +1718,7 @@ class Collection extends AppModel
      * Chunk-fetch the deduped UUID list and hand each RAW remote collection to the shared
      * capture sink. Mirrors AnalystData::pullInChunks (100/chunk); no type layer.
      *
-     * @param array $user
      * @param array $uuids UUIDs already deduped by Collection::pull.
-     * @param ServerSyncTool $serverSync
      * @return int Number of collections imported.
      */
     private function pullCollectionsInChunks(array $user, array $uuids, ServerSyncTool $serverSync)
@@ -2136,7 +2119,6 @@ class Collection extends AppModel
      * Collection so the remote sink can resolve orgc_id / sharing_group_id by UUID and replace
      * the element corpus. Mirrors AnalystData::collectDataForPush, flattened.
      *
-     * @param array $server
      * @param int|null $onlyId This collection alone
      * @return array List of collections, each nested under 'Collection'.
      */
@@ -2373,7 +2355,6 @@ class Collection extends AppModel
      * Who added a member stays inside the collection's organisation; when
      * it was added travels.
      *
-     * @param array $user
      * @param array $collection Unwrapped; reads orgc_id
      * @return bool
      */

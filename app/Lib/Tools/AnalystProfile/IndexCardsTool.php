@@ -92,7 +92,6 @@ class IndexCardsTool
     /**
      * Whether the modules service is switched on and answering.
      *
-     * @param callable $read
      * @param array|null $catalogue
      * @return string
      */
@@ -233,7 +232,6 @@ class IndexCardsTool
      *
      * @param string $name
      * @param array $catalogue From `catalogue()`
-     * @param callable $read
      * @param array $failing From `failing()`
      * @param int|null $orgId The reader's organisation; null for the
      *                        instance view, where a restriction is reported
@@ -378,7 +376,6 @@ class IndexCardsTool
      * @param array $profiles Every enabled profile, with `name` and
      *                        `parameters`
      * @param mixed $modules What `Module::getModules()` returned
-     * @param callable $read
      * @param array $answers Recent stored answers, newest first
      * @param array $taxonomies namespace (lowercased) => `id`,
      *                          `namespace`, `enabled`, for the namespaces
@@ -442,8 +439,6 @@ class IndexCardsTool
      *
      * @param array|null $profile The profile in force for them
      * @param mixed $modules What `Module::getModules()` returned
-     * @param callable $read
-     * @param array $user
      * @return array
      */
     public static function reader($profile, $modules, callable $read,

@@ -52,8 +52,6 @@ class AttributeValuesMigrationTest extends TestCase
 
     /**
      * @param string $class
-     * @param SchemaInspector $inspector
-     * @param DboSource $db
      * @return array
      */
     private function render($class, SchemaInspector $inspector, DboSource $db)
@@ -67,7 +65,6 @@ class AttributeValuesMigrationTest extends TestCase
 
     /**
      * @param string $version
-     * @param array $schema
      * @return MigrationTestInspector
      */
     private static function mysqlInspector($version, array $schema = array())

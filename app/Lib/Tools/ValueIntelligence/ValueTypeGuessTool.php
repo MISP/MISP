@@ -75,7 +75,6 @@ class ValueTypeGuessTool
      * what MISP would refuse it as. Input order is kept within a group.
      *
      * @param string $value
-     * @param array $types
      * @return array `fits`, `any_text`, `fails`, each a list of type names
      */
     public static function rank($value, array $types)

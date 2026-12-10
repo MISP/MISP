@@ -446,7 +446,6 @@ class MispQLParser
      * Only the value is kept, or for IN the list of values: nothing points
      * at the literal itself.
      *
-     * @param array $field
      * @param string $op
      * @param mixed $value
      */

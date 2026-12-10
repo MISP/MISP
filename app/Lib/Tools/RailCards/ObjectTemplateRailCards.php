@@ -25,8 +25,6 @@ class ObjectTemplateRailCards extends LazyRailCards
      * Objects the user can see that were built from any version of the
      * template, split by whether they follow the installed version.
      *
-     * @param array $user
-     * @param array $template
      * @return array
      */
     public function usage(array $user, array $template)
@@ -92,7 +90,6 @@ class ObjectTemplateRailCards extends LazyRailCards
     }
 
     /**
-     * @param array $template
      * @return array
      */
     public function inventory(array $template)
@@ -183,7 +180,6 @@ class ObjectTemplateRailCards extends LazyRailCards
     /**
      * Every version of the template kept on the instance, newest first.
      *
-     * @param array $template
      * @return array
      */
     public function versions(array $template)
@@ -214,8 +210,6 @@ class ObjectTemplateRailCards extends LazyRailCards
     /**
      * Event templates the user can see that need this template.
      *
-     * @param array $user
-     * @param array $template
      * @return array
      */
     public function requiredBy(array $user, array $template)

@@ -31,7 +31,6 @@ class Migration_20260901_082657_taxii_servers_auth_type_width extends AbstractMi
      * the server pick its default collation, which is not the utf8mb4_unicode_ci
      * the neighbouring columns use.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

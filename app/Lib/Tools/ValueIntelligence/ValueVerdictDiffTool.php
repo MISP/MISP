@@ -138,8 +138,6 @@ class ValueVerdictDiffTool
      * shows per row, without the ledger.
      *
      * @param string $value
-     * @param array $before
-     * @param array $after
      * @return array
      */
     public static function headline($value, array $before, array $after)
@@ -162,8 +160,6 @@ class ValueVerdictDiffTool
     }
 
     /**
-     * @param array $before
-     * @param array $after
      * @return string
      */
     private static function direction(array $before, array $after)
@@ -188,8 +184,6 @@ class ValueVerdictDiffTool
      * without touching a single ledger row. A diff that showed no
      * change there would be wrong about the only thing that moved.
      *
-     * @param array $before
-     * @param array $after
      * @return array
      */
     private static function axes(array $before, array $after)
@@ -252,7 +246,6 @@ class ValueVerdictDiffTool
      * the state is one word and the uncertainty also a flag —
      * *"expired · timeline uncertain"* is two of them at once.
      *
-     * @param array $verdict
      * @return string|null
      */
     private static function relevanceState(array $verdict)
@@ -296,8 +289,6 @@ class ValueVerdictDiffTool
     }
 
     /**
-     * @param array $before
-     * @param array $after
      * @return bool
      */
     private static function axesMoved(array $before, array $after)
@@ -311,7 +302,6 @@ class ValueVerdictDiffTool
     }
 
     /**
-     * @param array $notCounted
      * @return bool
      */
     private static function notCountedMoved(array $notCounted)
@@ -396,7 +386,6 @@ class ValueVerdictDiffTool
      * keys its second and later rows `id#2`, `id#3`, so every row is
      * diffed and summed; each row keeps its own `id`.
      *
-     * @param array $verdict
      * @param string|null $axis One of `ValueVerdictTool`'s axis
      *                          constants to take only that ledger;
      *                          null for both
@@ -481,8 +470,6 @@ class ValueVerdictDiffTool
      * goes after the rows that are still there rather than into a
      * position the new ledger never had.
      *
-     * @param array $before
-     * @param array $after
      * @return array
      */
     private static function mergedOrder(array $before, array $after)
@@ -499,8 +486,6 @@ class ValueVerdictDiffTool
     /**
      * Whether each column adds up to the signal strength printed under it.
      *
-     * @param array $beforeRows
-     * @param array $afterRows
      * @param int $beforeSignalStrength
      * @param int $afterSignalStrength
      * @return array
@@ -540,8 +525,6 @@ class ValueVerdictDiffTool
      * a diff that only compared ledgers would show a signal-strength drop with
      * nothing to attribute it to.
      *
-     * @param array $before
-     * @param array $after
      * @return array
      */
     private static function notCounted(array $before, array $after)
@@ -592,7 +575,6 @@ class ValueVerdictDiffTool
      * id; a budget note may carry neither, and falls back to its title —
      * which is stable for the same reason the note exists at all.
      *
-     * @param array $verdict
      * @return array
      */
     private static function notCountedById(array $verdict)

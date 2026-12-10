@@ -139,7 +139,6 @@ class Migration_20261006_131940_legacy_templates_to_event_templates extends Abst
     }
 
     /**
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
@@ -153,7 +152,6 @@ class Migration_20261006_131940_legacy_templates_to_event_templates extends Abst
 
     /**
      * @param array $template A templates row
-     * @param array $definition
      * @return string|null Why it was not saved, null once it is
      */
     private function saveEventTemplate(array $template, array $definition)
@@ -356,7 +354,6 @@ class Migration_20261006_131940_legacy_templates_to_event_templates extends Abst
     }
 
     /**
-     * @param array $field
      * @param string|null $section
      * @param string|null $help
      * @return array

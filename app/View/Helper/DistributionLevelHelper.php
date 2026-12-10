@@ -36,7 +36,6 @@ class DistributionLevelHelper extends AppHelper
     }
 
     /**
-     * @param array $meta
      * @param string $role
      * @param string $alpha
      * @return string see DistributionLevel::themed()

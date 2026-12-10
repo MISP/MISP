@@ -16,7 +16,6 @@ class RemoteEventPreviewFilter
     /**
      * The filters set among the request's named parameters.
      *
-     * @param array $named
      * @param array $names one of the *_FILTERS lists
      * @return array name => value, `searchFor` included
      */
@@ -84,7 +83,6 @@ class RemoteEventPreviewFilter
     }
 
     /**
-     * @param array $attributes
      * @param array $filters as active() returns them
      * @return array the matching attributes
      */
@@ -100,7 +98,6 @@ class RemoteEventPreviewFilter
      * attribute that matches the attribute filters. The search also reads
      * the object's own name, meta-category and comment.
      *
-     * @param array $objects
      * @param array $filters as active() returns them
      * @return array
      */

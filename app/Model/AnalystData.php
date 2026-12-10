@@ -285,7 +285,6 @@ class AnalystData extends AppModel
      * unique keys over these columns depend on it. On create, a column left
      * out is added as NULL so that its validation rule runs.
      *
-     * @param array $row
      * @param string $end
      * @param bool $creating
      * @return array
@@ -311,7 +310,6 @@ class AnalystData extends AppModel
     }
 
     /**
-     * @param array $row
      * @param string $column An address column, such as 'object_uuid'.
      * @return string|null Why the column does not fit the row's target type.
      */
@@ -411,8 +409,6 @@ class AnalystData extends AppModel
     /**
      * Checks if user can modify given analyst data
      *
-     * @param array $user
-     * @param array $analystData
      * @return bool
      */
     public function canEditAnalystData(array $user, array $analystData, $modelType): bool
@@ -556,8 +552,6 @@ class AnalystData extends AppModel
      * Rows as the REST index returns them (afterFind), with one organisation
      * lookup for all instead of two per row.
      *
-     * @param array $user
-     * @param array $rows
      * @return array
      */
     protected function restSearchRows(array $user, array $rows)
@@ -673,8 +667,6 @@ class AnalystData extends AppModel
      * The type of the analyst data the user may read under this uuid. One
      * they may not read is as unknown as a missing one.
      *
-     * @param array $user
-     * @param string $uuid
      * @return string
      * @throws NotFoundException
      */
@@ -709,7 +701,6 @@ class AnalystData extends AppModel
      * A value is missing whether the dictionary lacks it or no attribute
      * the user can see holds it.
      *
-     * @param array $user
      * @param array $targets list of ['type' => string, 'address' => string],
      *                       a SHA-256 for the SHA256_TARGETS, else a uuid
      * @return array address => true for every target that resolves; a
@@ -740,8 +731,6 @@ class AnalystData extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $hexes
      * @return array [lowercase hex => value id] for the values an attribute
      *               the user can see holds; any attribute for a site admin
      */
@@ -759,9 +748,7 @@ class AnalystData extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $type one of self::valid_targets
-     * @param array $addresses
      * @return array the subset of $addresses that exists and is visible to $user
      */
     private function __resolveTargetsOfType(array $user, string $type, array $addresses): array
@@ -825,7 +812,6 @@ class AnalystData extends AppModel
      * existingTargets(); the label is then read without callbacks, save an
      * attribute's, whose value only its find callbacks can read.
      *
-     * @param array $user
      * @param array $targets list of ['type' => string, 'address' => string]
      * @return array address => ['label' => string, 'meta' => string[]]; a
      *               SHA-256 in lower case, whose entry also holds the
@@ -928,7 +914,6 @@ class AnalystData extends AppModel
      * The event of each described attribute, object and report, an object's
      * attribute count and leading attribute, and a cluster's galaxy.
      *
-     * @param array $user
      * @param array $described as describeTargets() builds it
      * @return array
      */
@@ -987,7 +972,6 @@ class AnalystData extends AppModel
      * each of $uuids, a relationship counted from either end. One grouped
      * query per type and end.
      *
-     * @param array $user
      * @param string[] $uuids
      * @return array uuid => ['Note' => int, 'Opinion' => int, 'Relationship' => int]
      */
@@ -1227,7 +1211,6 @@ class AnalystData extends AppModel
      * relationships with their target resolved, and inbound relationships with
      * their source resolved in related_object.
      *
-     * @param array $user
      * @param string $objectType
      * @param string $objectUuid
      * @return array ['Note' => [], 'Opinion' => [], 'Relationship' => [], 'RelationshipInbound' => []]
@@ -1333,7 +1316,6 @@ class AnalystData extends AppModel
     /**
      * Gets a cluster then save it.
      *
-     * @param array $user
      * @param array $analystData Analyst data to be saved
      * @param bool  $fromPull If the current capture is performed from a PULL sync
      * @param int   $orgId The organisation id that should own the analyst data
@@ -1474,7 +1456,6 @@ class AnalystData extends AppModel
      * Captures the records of a batched push, each on its own: one refused
      * or broken record does not stop the others.
      *
-     * @param array $user
      * @param array $records A list of {Type: record}
      * @return array {imported, ignored, failed, results: [{type, uuid, result, errors}]},
      *               one result per record, in order
@@ -1538,9 +1519,7 @@ class AnalystData extends AppModel
     /**
      * Push Analyst Data to remote server. Collect eligible data locally and propose the list to the remote.
      * Remote will then return the list of UUIDs it's willing to get. Then, upload these entries.
-     * 
-     * @param array $user
-     * @param ServerSyncTool $serverSync
+     *
      * @param array|null $only [type => conditions]: these records alone, as a collection's publish sends them
      * @return array
      * @throws Exception
@@ -1610,8 +1589,6 @@ class AnalystData extends AppModel
     /**
      * Collect eligible data to be pushed on a server
      *
-     * @param array $server
-     * @param array $types
      * @param array $only [type => conditions] narrowing what each type collects
      * @return array
      */
@@ -1773,9 +1750,6 @@ class AnalystData extends AppModel
 
     /**
      * Get an array of analyst data that the remote is willing to get and returns analyst data that should be pushed.
-     * @param ServerSyncTool $serverSync
-     * @param array $localAnalystData
-     * @param array $conditions
      * @return array
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -1865,9 +1839,7 @@ class AnalystData extends AppModel
     }
 
     /**
-     * @param array $user
      * @param array $filters
-     * @param array $types
      * @return array [type => [uuid => modified]]; a Graph entry is
      *               {modified, size}, its content size in bytes
      */
@@ -1918,8 +1890,6 @@ class AnalystData extends AppModel
      * getAllAnalystData Collect the analyst data of the given types
      *
      * @param string $findType
-     * @param array $findOptions
-     * @param array $types
      * @param array $typeOptions Find options of one type, over $findOptions
      * @return array
      */
@@ -1949,9 +1919,7 @@ class AnalystData extends AppModel
      * records and PUSH_BATCH_BYTES bytes, a larger record alone. A graph's
      * content is read as its batch fills, so a push holds one batch at most.
      *
-     * @param array $user
      * @param array $analystDataToPush [type => [record]]
-     * @param ServerSyncTool $serverSync
      * @return array The records the remote imported
      */
     private function pushInBatches(array $user, array $analystDataToPush, ServerSyncTool $serverSync): array
@@ -2124,8 +2092,6 @@ class AnalystData extends AppModel
      * Collect all UUIDs with their modified time on the remote side, then filter the list based on what we have locally.
      * Afterward, iteratively pull what should be pulled.
      *
-     * @param array $user
-     * @param ServerSyncTool $serverSync
      * @return int Number of saved analysis
      */
     public function pull(array $user, ServerSyncTool $serverSync)
@@ -2176,7 +2142,6 @@ class AnalystData extends AppModel
      * modified time and size. The size is null when the remote gives none or
      * an unusable one.
      *
-     * @param array $remoteData
      * @return array [type => [uuid => ['modified' => string, 'size' => int|null]]]
      */
     public static function readRemoteIndex(array $remoteData): array
@@ -2230,8 +2195,6 @@ class AnalystData extends AppModel
      * alone, gets a batch of its own.
      *
      * @param array $sizes [key => int|null]
-     * @param int $maxBytes
-     * @param int $maxCount
      * @return array[] Lists of keys
      */
     public static function sizedBatches(array $sizes, int $maxBytes, int $maxCount): array
@@ -2335,7 +2298,6 @@ class AnalystData extends AppModel
      * Apply updatePulledAnalystData() to the analyst data nested in a pulled element
      * (an event, attribute, object, report or another analyst data row).
      *
-     * @param array $element
      * @param bool $downgrade
      * @return array
      */

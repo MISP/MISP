@@ -199,7 +199,6 @@ class GeolocationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $sources
      * @param string|null $module
      * @return array
      */
@@ -212,7 +211,6 @@ class GeolocationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return bool
      */
     private function isExtent(array $object)
@@ -225,7 +223,6 @@ class GeolocationRenderer extends ValueRendererBase
      * in the first two and absent from uav, so `box` is null where any edge
      * is missing.
      *
-     * @param array $object
      * @return array
      */
     private function extentOf(array $object)
@@ -264,7 +261,6 @@ class GeolocationRenderer extends ValueRendererBase
      * together, because a country alone from one source and a city
      * from another are not the same answer.
      *
-     * @param array $object
      * @return string|null
      */
     private function placeOf(array $object)
@@ -280,7 +276,6 @@ class GeolocationRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null `[lat, lon]`
      */
     private function pointOf(array $object)
@@ -309,7 +304,6 @@ class GeolocationRenderer extends ValueRendererBase
      * country-level answer is placed at the country's centre and says so
      * here, often as 1000.
      *
-     * @param array $object
      * @return float|null
      */
     private function radiusOf(array $object)

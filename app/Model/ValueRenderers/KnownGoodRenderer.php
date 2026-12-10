@@ -126,7 +126,6 @@ class KnownGoodRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function recordOf(array $object)

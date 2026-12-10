@@ -79,7 +79,6 @@ class XlsxWriterTool
     /**
      * Row repeated at the top of every sheet the workbook rolls over into.
      *
-     * @param array $row
      * @throws Exception
      */
     public function setHeader(array $row)
@@ -91,7 +90,6 @@ class XlsxWriterTool
     }
 
     /**
-     * @param array $row
      * @throws Exception
      */
     public function addRow(array $row)

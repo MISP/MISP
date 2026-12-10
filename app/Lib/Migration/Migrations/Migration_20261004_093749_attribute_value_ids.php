@@ -20,7 +20,6 @@ class Migration_20261004_093749_attribute_value_ids extends AbstractMigration
      * primary key and needs none of them. Guarded, so a retry after a partial
      * failure declares only what is still missing.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -130,7 +130,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $in
      * @param array $drawn shape id => shape
      * @return array
      */
@@ -217,7 +216,6 @@ class ValueEnrichmentReadoutTool
      * Record types and registrable domains over the resolution topic's
      * rows.
      *
-     * @param array $all
      * @param array|null $suffixes
      * @return array|null
      */
@@ -313,7 +311,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $shape
      * @return string
      */
     private static function shapeSentence(array $shape)
@@ -328,7 +325,6 @@ class ValueEnrichmentReadoutTool
      * The shape line in parts, each marked when the resolutions reading
      * already says it.
      *
-     * @param array $shape
      * @param bool $read Whether the resolutions reading is shown
      * @return array [`kind` (count, types, top, approx), `text`, `said`]
      */
@@ -382,7 +378,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $top
      * @return string
      */
     private static function topPhrase(array $top)
@@ -408,11 +403,7 @@ class ValueEnrichmentReadoutTool
      * At most three sentences, one per rule whose facts exist, in the
      * topics' order.
      *
-     * @param array $drawn
-     * @param array $agreement
      * @param array|null $shape
-     * @param array $all
-     * @param array $timeline
      * @return array [`text`, `sources`, `topic`, `shapes` (the widgets
      *     it speaks for)]
      */
@@ -442,8 +433,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $drawn
-     * @param array $agreement
      * @return array|null
      */
     private static function whoAndWhere(array $drawn, array $agreement)
@@ -500,10 +489,7 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $drawn
      * @param array|null $shape
-     * @param array $all
-     * @param array $timeline
      * @return array|null
      */
     private static function names(array $drawn, $shape, array $all,
@@ -578,9 +564,6 @@ class ValueEnrichmentReadoutTool
      * Days between the lane's last date and the latest time one of its
      * modules was asked, past a week, as the timeline draws the gap.
      *
-     * @param array $lane
-     * @param array $all
-     * @param array $timeline
      * @return int|null
      */
     private static function quiet(array $lane, array $all, array $timeline)
@@ -608,8 +591,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $drawn
-     * @param array $agreement
      * @return array|null
      */
     private static function registration(array $drawn, array $agreement)
@@ -660,8 +641,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $drawn
-     * @param array $agreement
      * @return array|null
      */
     private static function verdicts(array $drawn, array $agreement)
@@ -706,7 +685,6 @@ class ValueEnrichmentReadoutTool
     }
 
     /**
-     * @param array $agreement
      * @return string
      */
     private static function splitList(array $agreement)

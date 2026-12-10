@@ -359,7 +359,6 @@ class AttributesController extends AppController
      * Clusters, named by their tag, as a filter of their own: an attribute must
      * match it and the tag filter both, as on the events index.
      *
-     * @param array $conditions
      * @param array $params the filters, with the clusters as `tags`
      * @return array
      */
@@ -381,7 +380,6 @@ class AttributesController extends AppController
      * Attributes have no creator of their own, so filtering on one lands on the
      * event they belong to. Only a site admin may look up somebody else's.
      *
-     * @param array $conditions
      * @param string $email
      * @return array
      */
@@ -434,7 +432,6 @@ class AttributesController extends AppController
      * rows are read in order until the page is full, so every page holds
      * $params['limit'] rows and whether a next one exists is known for sure.
      *
-     * @param array $user
      * @param array $params fetchAttributes() options, page and limit included
      * @return array [rows of the page, whether a next page exists]
      */
@@ -1908,8 +1905,6 @@ class AttributesController extends AppController
     }
 
     /**
-     * @param array $attributes
-     * @param array $user
      * @return array|array[]
      */
     private function __searchUI(array $attributes, array $user)
@@ -3393,7 +3388,6 @@ class AttributesController extends AppController
      * The selected attributes the user can see, keyed by ID, each with its
      * Event (for the permission checks) and its AttributeTag rows.
      *
-     * @param array  $user
      * @param string $ids JSON list of attribute IDs
      * @return array
      */
@@ -3421,7 +3415,6 @@ class AttributesController extends AppController
     /**
      * The non-galaxy tags the selection carries, per locality.
      *
-     * @param array $attributes
      * @return array [0 => [tagId => [entry, count]], 1 => [...]]
      */
     private function __carriedTags(array $attributes)
@@ -3452,8 +3445,6 @@ class AttributesController extends AppController
      * The galaxy clusters the selection carries, per locality, plus which
      * attribute carries which (cluster ID => locality) for the POST.
      *
-     * @param array $attributes
-     * @param array $user
      * @return array
      */
     private function __carriedClusters(array $attributes, array $user)
@@ -4173,7 +4164,6 @@ class AttributesController extends AppController
      * ACL::canModifyEvent(), which edit() already calls, so without this the delete
      * actions disagreed with edit() about the very same attribute.
      *
-     * @param array $eventIds
      * @return void
      * @throws NotFoundException
      * @throws ForbiddenException

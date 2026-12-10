@@ -487,7 +487,6 @@ class Correlation extends AppModel
     /**
      * Every value of a chunk resolved in one go, for its lookups.
      *
-     * @param array $attributes
      * @return ValueConditionRewriter|null
      */
     private function chunkRewriter(array $attributes)
@@ -508,7 +507,6 @@ class Correlation extends AppModel
     /**
      * The facet rows holding each single address of a chunk, in one go.
      *
-     * @param array $attributes
      * @return array|null value1 => [value id => bool]
      */
     private function cidrProbe(array $attributes)
@@ -661,7 +659,6 @@ class Correlation extends AppModel
     }
 
     /**
-     * @param array $correlations
      * @return array|bool|bool[]|mixed
      */
     private function __saveCorrelations(array $correlations)
@@ -1127,7 +1124,6 @@ class Correlation extends AppModel
     }
     
     /**
-     * @param array $query
      * @return array|false
      * @throws RedisException
      */
@@ -1229,10 +1225,6 @@ class Correlation extends AppModel
      * Count the events getRelatedEventIds($user, $eventId, $sgids, true)
      * returns, reading at most $limit correlations each way.
      *
-     * @param array $user
-     * @param int $eventId
-     * @param array $sgids
-     * @param int $limit
      * @return array [int $count, bool $more] $more when correlations were left unread
      */
     public function countRelatedEvents(array $user, int $eventId, array $sgids, int $limit)
@@ -1244,10 +1236,7 @@ class Correlation extends AppModel
      * countRelatedEvents() for several events, batched where the engine
      * supports it.
      *
-     * @param array $user
      * @param int[] $eventIds
-     * @param array $sgids
-     * @param int $limit
      * @return array event id => [int $count, bool $more]
      */
     public function countRelatedEventsFor(array $user, array $eventIds, array $sgids, int $limit)
@@ -1267,7 +1256,6 @@ class Correlation extends AppModel
      * attribute IDs. Returns correlated attributes from
      * other events, grouped by the source attribute ID.
      *
-     * @param array $user
      * @param int $eventId
      * @param array $sgids Authorised sharing group IDs
      * @param array $attributeIds Attribute IDs to scope
@@ -1305,7 +1293,6 @@ class Correlation extends AppModel
     }
 
     /**
-     * @param array $attributes
      * @return array
      */
     public function attachCorrelationExclusion(array $attributes)

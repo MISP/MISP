@@ -26,7 +26,6 @@ class Migration_20261009_074646_value_group_correlations extends AbstractMigrati
      * stays until the gated text drop removes it. A table already at its
      * target is left alone, so a retry declares only what is left.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -65,7 +65,6 @@ class Migration_20261010_103316_drop_attribute_value_text extends AbstractMigrat
      * Every index naming a text column goes first: MySQL would keep the rest
      * of a multi-column index. Guarded, so a retry declares only what is left.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)
