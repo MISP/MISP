@@ -13,19 +13,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: Model/Datasource/Database/MysqlExtendedLogging.php:350
+#: Model/Datasource/Database/MysqlExtendedLogging.php:352
+#, php-format
 msgid "Could not describe table for %s"
 msgstr ""
 
-#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:128
+#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:155
 msgid "LinOTP: Missing \"baseUrl\" configuration - access denied!"
 msgstr ""
 
-#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:147
+#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:174
 msgid "Missing OTP Token."
 msgstr ""
 
-#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:197
+#: Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php:235
 msgid "User could not be authenticated by LinOTP."
 msgstr ""
 
@@ -33,3 +34,14 @@ msgstr ""
 msgid "CakePHP: the rapid development php framework"
 msgstr ""
 
+#: Plugin/BinaryFileCache/Engine/BinaryFileEngine.php:203
+msgid "Could not apply permission mask \"%s\" on cache file \"%s\""
+msgstr ""
+
+#: Plugin/BinaryFileCache/Engine/BinaryFileEngine.php:254
+msgid "Could not write to file %s"
+msgstr ""
+
+#: Lib/cakephp/lib/Cake/Controller/Component/SecurityComponent.php:829
+msgid "The request has been black-holed"
+msgstr ""

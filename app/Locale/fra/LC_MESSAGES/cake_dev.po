@@ -14,10 +14,15 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Language: fr_FR\n"
 
-#: Controller/AppController.php:398
+#: Lib/cakephp/lib/Cake/Controller/Component/SecurityComponent.php:829
 msgid "The request has been black-holed"
 msgstr "La requête a été bloquée"
 
 #: View/Layouts/error.ctp:19
 msgid "CakePHP: the rapid development php framework"
 msgstr "CakePHP: cadriciel php de développement rapide"
+
+#: Model/Datasource/Database/MysqlExtendedLogging.php:352
+#, php-format
+msgid "Could not describe table for %s"
+msgstr "Impossible de décrire la table %s"
