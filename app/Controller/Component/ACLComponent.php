@@ -798,6 +798,7 @@ class ACLComponent extends Component
             'changePriority' => array(),
             'checkout' => array(),
             'clearWorkerQueue' => array(),
+            'compareServers' => array(),
             'delete' => array(),
             'deleteSelection' => ['perm_site_admin'],
             'deleteFile' => array(),
