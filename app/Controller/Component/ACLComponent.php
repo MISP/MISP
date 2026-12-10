@@ -699,7 +699,7 @@ class ACLComponent extends Component
         ),
         'restClientHistory' => array(
             'delete' => array('not_read_only_authkey'),
-            'index' => array('*')
+            'index' => array('not_read_only_authkey')
         ),
         'roles' => array(
             'admin_add' => array(),
