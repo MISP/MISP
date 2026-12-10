@@ -232,7 +232,8 @@ jobs:
           if [ "$(systemctl show -p MemoryDenyWriteExecute --value apache2)" = yes ]; then
             echo 'pcre.jit = 0' | sudo tee -a /etc/php/$php_version/apache2/php.ini > /dev/null
           fi
-          sudo systemctl restart apache2
+          # only if already running: "Install deps" starts it with the MISP site
+          sudo systemctl try-restart apache2
 
       # Runs a set of commands using the runners shell
       - name: Install deps
