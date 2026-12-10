@@ -213,7 +213,7 @@ error_check "Launching MariaDB"
 
 print_status "Installing PHP and the list of required extensions..."
 dnf module install php:8.3 -y &>> $logfile
-declare -a packages=( redis php php-devel php-pear php-mysqlnd php-devel php-zip php-gd php-intl php-bcmath php-pecl-apcu);
+declare -a packages=( redis php php-devel php-pear php-mysqlnd php-mbstring php-xml php-zip php-gd php-intl php-bcmath php-pecl-apcu);
 install_packages ${packages[@]}
 
 print_status "Opening port 80 and 443 in the firewall..."
@@ -315,16 +315,16 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation"
-sudo echo "extension=brotli.so" >> $PHP_INI
+echo "extension=brotli.so" | sudo tee /etc/php.d/40-brotli.ini > /dev/null
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation"
-sudo echo "extension=zstd.so" >> $PHP_INI
+echo "extension=zstd.so" | sudo tee /etc/php.d/40-zstd.ini > /dev/null
 yes 'no' | sudo pecl install redis &>> $logfile
 error_check_soft "PECL redis extension installation"
-sudo echo "extension=redis.so" >> $PHP_INI
+echo "extension=redis.so" | sudo tee /etc/php.d/40-redis.ini > /dev/null
 sudo pecl install gnupg &>> $logfile
 error_check_soft "PECL gnupg extension installation"
-sudo echo "extension=gnupg.so" >> $PHP_INI
+echo "extension=gnupg.so" | sudo tee /etc/php.d/40-gnupg.ini > /dev/null
 
 if [ $INSTALL_SSDEEP == "y" ]; then
     sudo dnf install make -y &>> $logfile
@@ -339,8 +339,19 @@ sudo service httpd restart &>> $logfile
 error_check "Apache restart"
 
 print_status "Cloning MISP"
-sudo git clone -b 3.0_wip https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
-error_check "MISP cloning"
+if [ -d "${MISP_PATH}" ]; then
+    if [ -d "${MISP_PATH}/.git" ]; then
+        pushd "${MISP_PATH}" &>> $logfile && git pull &>> $logfile || exit 1
+        error_check "MISP updating"
+        popd &>> $logfile || exit 1
+    else
+        print_error "Directory exists, aborting, please use an non existing repository"
+        exit 1
+    fi
+else
+    sudo git clone -b 3.0_wip https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+    error_check "MISP cloning"
+fi
 cd ${MISP_PATH}
 git fetch origin 3.0_wip &>> $logfile
 error_check "Fetching 3.0_wip branch"
@@ -391,6 +402,11 @@ if [ ! -z "${DBUSER_MISP}" ]; then
 fi
 
 DBPASSWORD_MISP_STRING=''
+if [ -f "Config/database.php" ]; then
+    print_status "Using existing misp password for database"
+    DBPASSWORD_MISP=$(cd Config && php -r 'include "database.php"; $a = new DATABASE_CONFIG(); echo $a->default["password"];')
+    error_check "Existing user password"
+fi
 if [ ! -z "${DBPASSWORD_MISP}" ]; then
     DBPASSWORD_MISP_STRING='-p'"${DBPASSWORD_MISP}"
 fi
@@ -407,13 +423,21 @@ fi
 DBCONN_ADMIN_STRING="${DBPORT_STRING} ${DBHOST_STRING} ${DBUSER_ADMIN_STRING} ${DBPASSWORD_ADMIN_STRING}"
 DBCONN_MISP_STRING="${DBPORT_STRING} ${DBHOST_STRING} ${DBUSER_MISP_STRING} ${DBPASSWORD_MISP_STRING}"
 
-sudo mysql $DBCONN_ADMIN_STRING -e "CREATE DATABASE ${DBNAME};"  &>> $logfile
-sudo mysql $DBCONN_ADMIN_STRING -e "CREATE USER '${DBUSER_MISP}'@'localhost' IDENTIFIED BY '${DBPASSWORD_MISP}';"  &>> $logfile
+sudo mysql $DBCONN_ADMIN_STRING -e "CREATE DATABASE IF NOT EXISTS ${DBNAME};"  &>> $logfile
+sudo mysql $DBCONN_ADMIN_STRING -e "CREATE USER IF NOT EXISTS '${DBUSER_MISP}'@'localhost' IDENTIFIED BY '${DBPASSWORD_MISP}';"  &>> $logfile
 sudo mysql $DBCONN_ADMIN_STRING -e "GRANT USAGE ON *.* to '${DBUSER_MISP}'@'localhost';"  &>> $logfile
 sudo mysql $DBCONN_ADMIN_STRING -e "GRANT ALL PRIVILEGES on ${DBNAME}.* to '${DBUSER_MISP}'@'localhost';"  &>> $logfile
 sudo mysql $DBCONN_ADMIN_STRING -e "FLUSH PRIVILEGES;"  &>> $logfile
-mysql $DBCONN_MISP_STRING $DBNAME < "${MISP_PATH}/INSTALL/MARIADB.sql"  &>> $logfile
-error_check "MISP database schema import"
+if [ "$(sudo mysql $DBCONN_ADMIN_STRING -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DBNAME}';")" -eq 0 ]; then
+    mysql $DBCONN_MISP_STRING $DBNAME < "${MISP_PATH}/INSTALL/MARIADB.sql"  &>> $logfile
+    error_check "MISP database schema import"
+fi
+
+# get the current gpg passphrase if already set before the config files are overriden
+if gpg_existing_pass=$(sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin getSetting "GnuPG.password" 2>/dev/null | grep value | cut -d'"' -f 4) && [ -n "$gpg_existing_pass" ]; then
+    print_notification "Reusing existing PGP passphrase"
+    GPG_PASSPHRASE="$gpg_existing_pass"
+fi
 
 print_status "Moving and configuring MISP php config files.."
 
@@ -531,8 +555,14 @@ print_status "Generating PGP key"
 # The email address should match the one set in the config.php
 # set in the configuration menu in the administration menu configuration file
 
-sudo -u ${APACHE_USER} gpg --homedir $MISP_PATH/.gnupg --quick-generate-key --batch --passphrase $GPG_PASSPHRASE ${GPG_EMAIL_ADDRESS} ed25519 sign never  &>> $logfile
+if ! sudo -u ${APACHE_USER} gpg --homedir $MISP_PATH/.gnupg --list-key "${GPG_EMAIL_ADDRESS}" &>/dev/null; then
+    sudo -u ${APACHE_USER} gpg --homedir $MISP_PATH/.gnupg --quick-generate-key --batch --passphrase "$GPG_PASSPHRASE" "${GPG_EMAIL_ADDRESS}" ed25519 sign never  &>> $logfile
+fi
 error_check "PGP key generation"
+GPG_TTY=$(tty)
+export GPG_TTY
+echo misp | sudo --preserve-env=GPG_TTY -u ${APACHE_USER} gpg --homedir $MISP_PATH/.gnupg -o /dev/null --batch --passphrase "$GPG_PASSPHRASE" --local-user "${GPG_EMAIL_ADDRESS}" --pinentry-mode loopback -as -
+error_check "PGP key passphrase"
 # Export the public key to the webroot
 sudo -u ${APACHE_USER} gpg --homedir $MISP_PATH/.gnupg --export --armor ${GPG_EMAIL_ADDRESS} | sudo -u ${APACHE_USER} tee $MISP_PATH/app/webroot/gpg.asc  &>> $logfile
 error_check "PGP key export"
