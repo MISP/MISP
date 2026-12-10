@@ -6351,6 +6351,62 @@ class LoginChangeExternalAuth(unittest.TestCase):
         target, stored = self._run('site_admin', True)
         self.assertEqual(target, stored)
 
+    def _find_users(self, email):
+        found = send(self.admin, 'GET', 'admin/users/index')
+        return [u['User'] for u in found if u['User']['email'] == email]
+
+    def _add(self, api, external):
+        """POST admin/users/add as `api`; returns (response, ids of rows with that e-mail)."""
+        email = 'regression-add-%s@example.org' % random()
+        data = {'email': email, 'org_id': int(self.org.id), 'role_id': self._role('User'),
+                'change_pw': 0}
+        self._external_auth(external)
+        try:
+            response = api._prepare_request('POST', 'admin/users/add', data=data)
+            ids = [int(u['id']) for u in self._find_users(email)]
+        finally:
+            self._external_auth(False)
+        try:
+            return response, ids
+        finally:
+            for user_id in ids:
+                self.admin.delete_user(user_id)
+
+    def test_org_admin_add_refused_with_external_auth(self):
+        response, ids = self._add(self.clients['org_admin'], True)
+        self.assertEqual(403, response.status_code, response.text[:300])
+        self.assertEqual([], ids, 'the user was created')
+
+    def test_org_admin_add_allowed_without_external_auth(self):
+        response, ids = self._add(self.clients['org_admin'], False)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(1, len(ids))
+
+    def test_site_admin_add_allowed_with_external_auth(self):
+        response, ids = self._add(self.admin, True)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        self.assertEqual(1, len(ids))
+
+    def _sub(self):
+        return send(self.admin, 'GET', 'admin/users/view/%s' % self.plain.id)['User']['sub']
+
+    def test_org_admin_cannot_set_sub(self):
+        before = self._sub()
+        marker = 'regression-sub-%s' % random()
+        self.clients['org_admin']._prepare_request(
+            'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': marker})
+        self.assertEqual(before, self._sub())
+
+    def test_site_admin_can_set_sub(self):
+        marker = 'regression-sub-%s' % random()
+        try:
+            self.admin._prepare_request(
+                'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': marker})
+            self.assertEqual(marker, self._sub())
+        finally:
+            self.admin._prepare_request(
+                'POST', 'admin/users/edit/%s' % self.plain.id, data={'sub': ''})
+
 
 class CustomAuthBrowserSessionOtp(unittest.TestCase):
     """A CustomAuth header that opens a browser session still owes MISP's own OTP.

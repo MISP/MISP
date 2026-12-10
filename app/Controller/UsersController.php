@@ -1126,6 +1126,7 @@ class UsersController extends AppController
                 $blockedFields = array('id', 'invited_by', 'date_modified');
                 if (!$this->_isSiteAdmin()) {
                     $blockedFields[] = 'org_id';
+                    $blockedFields[] = 'sub';
                 }
                 if (!$this->__canChangeLogin()) {
                     $blockedFields[] = 'email';
@@ -3846,9 +3847,7 @@ class UsersController extends AppController
         }
         // External backends find accounts by e-mail: a self-chosen address
         // would capture a directory identity on its first login.
-        return empty(Configure::read('Security.auth')) &&
-            !Configure::read('ApacheSecureAuth.apacheEnv') &&
-            !Configure::read('Plugin.CustomAuth_enable');
+        return !User::externalAuthEnabled();
     }
 
     /**
