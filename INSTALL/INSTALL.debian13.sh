@@ -292,13 +292,8 @@ fi
 
 
 print_status "Cloning MISP"
-sudo git clone https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+sudo git clone -b 3.0 https://github.com/MISP/MISP.git "${MISP_PATH}" &>> $logfile
 error_check "MISP cloning"
-cd ${MISP_PATH}
-git fetch origin 3.0_wip &>> $logfile
-error_check "Fetching 3.0_wip branch"
-git checkout 3.0_wip &>> $logfile
-error_check "Checking out 3.0_wip branch"
 
 print_status "Cloning MISP submodules..."
 if ! sudo git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then

@@ -33,7 +33,7 @@ random_string() {
 : "${MISP_PATH:=/var/www/MISP}"
 : "${APACHE_USER:=www-data}"
 : "${MISP_REPO:=https://github.com/MISP/MISP.git}"
-: "${MISP_BRANCH:=3.0_wip}"
+: "${MISP_BRANCH:=3.0}"
 
 ### DB settings, if you want to use a different DB host, name, user, or password, please change these
 : "${DBHOST:=localhost}"

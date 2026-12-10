@@ -349,14 +349,14 @@ if [ -d "${MISP_PATH}" ]; then
         exit 1
     fi
 else
-    sudo git clone -b 3.0_wip https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+    sudo git clone -b 3.0 https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
     error_check "MISP cloning"
 fi
 cd ${MISP_PATH}
-git fetch origin 3.0_wip &>> $logfile
-error_check "Fetching 3.0_wip branch"
-git checkout 3.0_wip &>> $logfile
-error_check "Checking out 3.0_wip branch"
+git fetch origin 3.0 &>> $logfile
+error_check "Fetching 3.0 branch"
+git checkout 3.0 &>> $logfile
+error_check "Checking out 3.0 branch"
 
 print_status "Cloning MISP submodules..."
 if ! sudo git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then
