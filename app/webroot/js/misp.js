@@ -3565,8 +3565,9 @@ function lookupPGPKey() {
 
 function zeroMQServerAction(action) {
     xhr({
-        type: "get",
+        type: action === 'status' ? "get" : "post",
         url: "/servers/" + action + "ZeroMQServer/",
+        headers: {'X-CSRF-Token': (window.csrfToken || '')},
         success: function (data) {
             if (action !== 'status') {
                 window.location.reload();
@@ -5201,7 +5202,8 @@ function moveIndexRow(id, direction, endpoint) {
     var row = $('tr[data-row-id="' + (id-1) + '"]');
     $.ajax({
         url: baseurl + endpoint + '/' + id + '/' + direction,
-        type: 'GET',
+        type: 'POST',
+        headers: {'X-CSRF-Token': (window.csrfToken || '')},
         success: function(data) {
             if (direction === 'up') {
                 if (row.prev().length) {

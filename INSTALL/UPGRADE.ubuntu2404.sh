@@ -184,8 +184,6 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation"
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation"
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation"
 

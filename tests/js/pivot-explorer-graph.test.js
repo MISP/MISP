@@ -2355,7 +2355,8 @@ test('its summaries are dropped whenever a node comes or goes', async () => {
         ok(evt + ' is watched', (g.graph.listeners[evt] || []).length >= 1);
         g.graph.listeners[evt].forEach(f => f(pnode({})));
     });
-    const once = ['event-elements', 'feed-hits', 'object-surroundings', 'card-attributes', 'card-ids', 'card-network', 'card-correlations'];
+    const once = ['event-elements', 'feed-hits', 'object-surroundings', 'card-attributes', 'card-ids', 'card-network',
+                  'card-correlations', 'where-else'];
     eq('each drops this pivot\'s cache, and those of the pivots that leave out what is drawn',
        g.graph.pivots.invalidated, once.concat(once));
 });

@@ -37,14 +37,6 @@ if ($isEditor) {
     ];
 }
 
-$actions[] = [
-    'url' => "$baseurl/galaxies/viewGraph/$id",
-    'icon' => 'fas fa-share-nodes',
-    'entity' => 'correlation',
-    'label' => __('View correlation graph'),
-    'short' => __('Correlations'),
-];
-
 if ($this->Acl->canAccess('collectionElements', 'addItems') && !$isDeleted) {
     $actions = array_merge($actions, $this->IntelGraph->launchActions(
         [['type' => 'GalaxyCluster', 'uuid' => $uuid, 'label' => $data['value']]]
