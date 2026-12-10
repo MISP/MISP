@@ -2,6 +2,7 @@
 App::uses('AppModel', 'Model');
 App::uses('TmpFileTool', 'Tools');
 App::uses('ComplexQueryTool', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -935,7 +936,8 @@ class GalaxyCluster extends AppModel
             }
             $cluster['GalaxyCluster'] = self::__placeInGalaxy(
                 $cluster['GalaxyCluster'],
-                $galaxy['Galaxy']
+                $galaxy['Galaxy'],
+                true
             );
             // Cake adds the primary key to any fieldList: dropping or forcing the id is what pins the row.
             unset($cluster['GalaxyCluster']['id']);
@@ -946,7 +948,9 @@ class GalaxyCluster extends AppModel
                 $existing = $existingGalaxyCluster['GalaxyCluster'];
                 $localGalaxy = $this->Galaxy->find('first', [
                     'recursive' => -1,
-                    'fields' => ['Galaxy.id', 'Galaxy.type'],
+                    'fields' => [
+                        'Galaxy.id', 'Galaxy.type', 'Galaxy.default',
+                    ],
                     'conditions' => ['Galaxy.id' => $existing['galaxy_id']],
                 ]);
                 $cluster['GalaxyCluster']['id'] = $existing['id'];
@@ -955,7 +959,8 @@ class GalaxyCluster extends AppModel
                     $localGalaxy['Galaxy'] ?? [
                         'id' => $existing['galaxy_id'],
                         'type' => $existing['type'],
-                    ]
+                    ],
+                    !empty($cluster['GalaxyCluster']['GalaxyElement'])
                 );
                 $saveSuccess = $this->save($cluster, [
                     'fieldList' => array_values(array_diff(self::CAPTURE_FIELDS, ['org_id', 'orgc_id'])),
@@ -999,14 +1004,24 @@ class GalaxyCluster extends AppModel
 
     /**
      * A captured cluster goes into a local galaxy: its galaxy, type and cluster
-     * tag are that galaxy's, whichever galaxy type the payload names.
+     * tag are that galaxy's, whichever galaxy type the payload names. A
+     * legacy STIX cluster placed in its STIX galaxy keeps its spec version.
      *
      * @param array $cluster The payload cluster, without its model alias
      * @param array $galaxy The local galaxy, at least its id and type
+     * @param bool $writesElements Whether the capture writes the elements:
+     *   a new cluster, or a payload replacing them
      * @return array
      */
-    private static function __placeInGalaxy(array $cluster, array $galaxy)
-    {
+    private static function __placeInGalaxy(
+        array $cluster,
+        array $galaxy,
+        $writesElements
+    ) {
+        $specVersion = LegacyStixIngest::specVersionElement($cluster, $galaxy);
+        if ($specVersion !== null && $writesElements) {
+            $cluster['GalaxyElement'][] = $specVersion;
+        }
         $cluster['galaxy_id'] = $galaxy['id'];
         $cluster['type'] = $galaxy['type'];
         $cluster['tag_name'] = sprintf(
