@@ -13,24 +13,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: View/Errors/error400.ctp:7
-#: View/Errors/error500.ctp:4
 #: View/Errors/missing_connection.ctp:5
 #: View/Errors/missing_datasource_config.ctp:4
 #: View/Errors/pdo_error.ctp:4
 msgid "Error"
 msgstr ""
 
-#: View/Errors/error400.ctp:11
+#: View/Errors/error400.ctp:17
 msgid "The requested address %s was not found on this server."
-msgstr ""
-
-#: View/Errors/error400.ctp:14
-msgid "You don't have permission to access %s."
-msgstr ""
-
-#: View/Errors/error500.ctp:5
-msgid "An Internal Error Has Occurred. Please try your action again. If the problem persists, please contact administrator."
 msgstr ""
 
 #: View/Errors/missing_connection.ctp:6
@@ -39,3 +29,6 @@ msgstr ""
 msgid "An Internal Error Has Occurred."
 msgstr ""
 
+#: View/Errors/error500.ctp:5
+msgid "An Internal Error Has Occurred. please try your action again. If the problem persists, contact your administrator. For administrators, refer to the error.log (normally found at MISP/app/tmp/logs/error.log)"
+msgstr ""
