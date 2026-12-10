@@ -10883,5 +10883,198 @@ class AdminEmailPreviewStaysInOrg(unittest.TestCase):
             self.assertNotIn(self.user_c.email, text, params)
 
 
+class SyncPushUpdateVisibility(unittest.TestCase):
+    """A sync user could overwrite analyst data or a collection of another organisation that it
+    cannot see by pushing the same uuid with a newer modified, and the update re-owned the row to
+    the pusher's organisation. An update now needs the stored row to be visible to the sync user
+    and keeps the stored owner (and, for collections, creator and user).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.note_uuids = []
+        cls.collection_uuids = []
+        try:
+            sync_role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if role['name'] == 'Sync user':
+                    sync_role = role
+            if sync_role is None or not int(sync_role['perm_sync']) \
+                    or not int(sync_role['perm_analyst_data']):
+                raise unittest.SkipTest('no usable Sync user role')
+            cls.org_a = make_org(cls.admin, 'regression push vis org A')
+            cls.org_b = make_org(cls.admin, 'regression push vis org B')
+            cls.created_orgs = [cls.org_a, cls.org_b]
+            cls.sync_a = make_user(cls.admin, cls.org_a.id, int(sync_role['id']))
+            cls.sync_b = make_user(cls.admin, cls.org_b.id, int(sync_role['id']))
+            cls.created_users = [cls.sync_a, cls.sync_b]
+            cls.event_uuid = str(uuidlib.uuid4())
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for note_uuid in getattr(cls, 'note_uuids', []):
+            cls._call(key, 'POST', 'analystData/delete/Note/%s' % note_uuid)
+        for collection_uuid in getattr(cls, 'collection_uuids', []):
+            cls._call(key, 'POST', 'collections/delete/%s' % collection_uuid)
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+
+    @staticmethod
+    def _call(authkey, method, path, data=None):
+        return requests.request(method, '%s/%s' % (url, path), json=data, timeout=120,
+                                verify=False, allow_redirects=False,
+                                headers={'Authorization': authkey, 'Accept': 'application/json',
+                                         'Content-Type': 'application/json'})
+
+    @staticmethod
+    def _later(seconds):
+        return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(time.time() + seconds))
+
+    def _pushed(self, response):
+        """Whether the push reported at least one record imported and none failed."""
+        text = response.text
+        self.assertIn(response.status_code, (200, 400, 403), text[:300])
+        return response.status_code == 200 and ' 0 failed' in text and ' 1 imported' in text
+
+    # analyst data
+
+    def _note(self, note_uuid, text, distribution, modified):
+        return {'Note': {'uuid': note_uuid, 'note': text, 'distribution': distribution,
+                         'locked': True, 'language': 'en', 'object_uuid': self.event_uuid,
+                         'object_type': 'Event', 'modified': modified}}
+
+    def _push_note(self, user, note_uuid, text, distribution, modified):
+        if note_uuid not in self.note_uuids:
+            self.note_uuids.append(note_uuid)
+        return self._call(user.authkey, 'POST', 'analystData/pushAnalystData',
+                          self._note(note_uuid, text, distribution, modified))
+
+    def _stored_note(self, note_uuid):
+        response = self._call(key, 'GET', 'analystData/view/Note/%s' % note_uuid)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.json()['Note']
+
+    def _add_note(self, user, distribution):
+        note_uuid = str(uuidlib.uuid4())
+        text = 'regression push %s' % random()
+        response = self._push_note(user, note_uuid, text, distribution, self._later(-100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        stored = self._stored_note(note_uuid)
+        self.assertEqual(text, stored['note'])
+        self.assertEqual(self.org_a.uuid, stored['org_uuid'])
+        self.assertTrue(int(stored['locked']))
+        return note_uuid, stored
+
+    def test_note_update_by_a_sync_user_that_cannot_see_it_is_refused(self):
+        note_uuid, stored = self._add_note(self.sync_a, 0)
+        seen = self._call(self.sync_b.authkey, 'GET', 'analystData/view/Note/%s' % stored['id'])
+        self.assertIn(seen.status_code, (403, 404, 405), seen.text[:300])
+        response = self._push_note(self.sync_b, note_uuid, 'overwritten %s' % random(), 0,
+                                   self._later(100))
+        self.assertFalse(self._pushed(response), response.text[:300])
+        self.assertIn('cannot see', response.text)
+        after = self._stored_note(note_uuid)
+        for field in ('note', 'org_uuid', 'orgc_uuid', 'modified'):
+            self.assertEqual(stored[field], after[field], field)
+
+    def test_note_update_by_the_owner_is_accepted(self):
+        note_uuid, stored = self._add_note(self.sync_a, 0)
+        text = 'updated %s' % random()
+        response = self._push_note(self.sync_a, note_uuid, text, 0, self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_note(note_uuid)
+        self.assertEqual(text, after['note'])
+        self.assertEqual(self.org_a.uuid, after['org_uuid'])
+        self.assertEqual(stored['orgc_uuid'], after['orgc_uuid'])
+
+    def test_note_update_by_a_visible_sync_user_keeps_the_owner(self):
+        note_uuid, stored = self._add_note(self.sync_a, 1)
+        text = 'updated %s' % random()
+        response = self._push_note(self.sync_b, note_uuid, text, 1, self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_note(note_uuid)
+        self.assertEqual(text, after['note'])
+        self.assertEqual(self.org_a.uuid, after['org_uuid'])
+        self.assertEqual(stored['orgc_uuid'], after['orgc_uuid'])
+
+    # collections
+
+    def _collection(self, collection_uuid, name, distribution, modified):
+        return {'Collection': {'uuid': collection_uuid, 'name': name, 'type': 'other',
+                               'description': 'regression', 'distribution': distribution,
+                               'modified': modified}}
+
+    def _push_collection(self, user, collection_uuid, name, distribution, modified):
+        if collection_uuid not in self.collection_uuids:
+            self.collection_uuids.append(collection_uuid)
+        return self._call(user.authkey, 'POST', 'collections/captureCollection',
+                          self._collection(collection_uuid, name, distribution, modified))
+
+    def _stored_collection(self, collection_uuid):
+        response = self._call(key, 'GET', 'collections/view/%s' % collection_uuid)
+        self.assertEqual(200, response.status_code, response.text[:300])
+        return response.json()['Collection']
+
+    def _add_collection(self, user, distribution):
+        collection_uuid = str(uuidlib.uuid4())
+        name = 'regression push %s' % random()
+        response = self._push_collection(user, collection_uuid, name, distribution,
+                                         self._later(-100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        stored = self._stored_collection(collection_uuid)
+        self.assertEqual(name, stored['name'])
+        self.assertEqual(str(self.org_a.id), str(stored['org_id']))
+        self.assertTrue(int(stored['locked']))
+        return collection_uuid, stored
+
+    def assertOwnerKept(self, stored, after):
+        for field in ('org_id', 'orgc_id', 'user_id'):
+            self.assertEqual(str(stored[field]), str(after[field]), field)
+
+    def test_collection_update_by_a_sync_user_that_cannot_see_it_is_refused(self):
+        collection_uuid, stored = self._add_collection(self.sync_a, 0)
+        seen = self._call(self.sync_b.authkey, 'GET', 'collections/view/%s' % stored['id'])
+        self.assertIn(seen.status_code, (403, 404, 405), seen.text[:300])
+        response = self._push_collection(self.sync_b, collection_uuid,
+                                         'overwritten %s' % random(), 0, self._later(100))
+        self.assertFalse(self._pushed(response), response.text[:300])
+        self.assertIn('cannot see', response.text)
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(stored['name'], after['name'])
+        self.assertEqual(stored['modified'], after['modified'])
+        self.assertOwnerKept(stored, after)
+
+    def test_collection_update_by_the_owner_is_accepted(self):
+        collection_uuid, stored = self._add_collection(self.sync_a, 0)
+        name = 'updated %s' % random()
+        response = self._push_collection(self.sync_a, collection_uuid, name, 0,
+                                         self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(name, after['name'])
+        self.assertOwnerKept(stored, after)
+
+    def test_collection_update_by_a_visible_sync_user_keeps_the_owner(self):
+        # A push downgrades distribution one step, so 2 is stored as community (1)
+        collection_uuid, stored = self._add_collection(self.sync_a, 2)
+        self.assertEqual('1', str(stored['distribution']))
+        name = 'updated %s' % random()
+        response = self._push_collection(self.sync_b, collection_uuid, name, 2,
+                                         self._later(100))
+        self.assertTrue(self._pushed(response), response.text[:300])
+        after = self._stored_collection(collection_uuid)
+        self.assertEqual(name, after['name'])
+        self.assertOwnerKept(stored, after)
+
+
 if __name__ == '__main__':
     unittest.main()
