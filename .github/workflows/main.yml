@@ -27,14 +27,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 8.3 is the floor and noble's own PHP; newer ones come from the
-        # ondrej PPA that setup-php adds
+        # Each job runs its Ubuntu's own PHP: 8.3 (the floor) on noble, 8.5
+        # on resolute. A PHP newer than the distribution's takes mod_php from
+        # the ondrej PPA (see "Install system deps")
         include:
           - os: ubuntu-24.04
             php: '8.3'
-          # newest PHP: does not fail the run until it has passed once
-          - os: ubuntu-24.04
-            php: '8.6'
+          # newest Ubuntu LTS with its own PHP: does not fail the run until
+          # it has passed once
+          - os: ubuntu-26.04
+            php: '8.5'
             experimental: true
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
