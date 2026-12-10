@@ -3014,7 +3014,12 @@ class UsersController extends AppController
         if (!$fingerprint) {
             throw new NotFoundException('No fingerprint provided.');
         }
-        $key = $this->User->fetchGpgKey($fingerprint);
+        // doc: the email the original search ran on - a WKD-only result
+        // (searchGpgKey()'s 'source' => 'wkd') has nothing to re-fetch by
+        // fingerprint alone from a keyserver, since it was never uploaded
+        // to one.
+        $email = $this->request->query('email');
+        $key = $this->User->fetchGpgKey($fingerprint, $email ?: null);
         if (!$key) {
             throw new NotFoundException('No key with given fingerprint found.');
         }
