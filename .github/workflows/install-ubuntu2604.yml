@@ -4,9 +4,9 @@ name: install ubuntu 26.04
 # under test, then checks the instance it produced
 on:
   push:
-    branches: [ '3.0' ]
+    branches: [ '3.0', develop ]
   pull_request:
-    branches: [ '3.0' ]
+    branches: [ '3.0', develop ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

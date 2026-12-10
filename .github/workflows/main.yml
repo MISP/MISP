@@ -6,9 +6,9 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '3.0', '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
-    branches: [ '2.5', '3.0', '2.4', '2.4-develop', misp-stix]
+    branches: [ '2.5', '3.0', develop, '2.4', '2.4-develop', misp-stix]
 
 # A newer push to the same branch or PR cancels the run still going
 concurrency:
@@ -433,6 +433,27 @@ jobs:
           sudo systemctl status apache2 --no-pager -l
           sudo apache2ctl -S
           curl -sS http://${HOST}
+
+      # Compares the jobs' PHP: the 26.04 job's PHP is about twice as slow on the
+      # CLI and three times through Apache
+      - name: PHP diagnostics
+        continue-on-error: true
+        run: |
+          php -v
+          php -m | grep -i -E 'xdebug|pcov|opcache' || true
+          cat > app/webroot/ci-php-state.php <<'EOF'
+          <?php
+          header('Content-Type: text/plain');
+          $s = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+          $st = $s['opcache_statistics'] ?? [];
+          echo PHP_VERSION, ' ', PHP_SAPI, "\n";
+          echo 'opcache: ', json_encode($s ? ['enabled' => $s['opcache_enabled'], 'full' => $s['cache_full'], 'scripts' => $st['num_cached_scripts'] ?? null, 'hits' => $st['hits'] ?? null, 'misses' => $st['misses'] ?? null, 'jit' => $s['jit']['on'] ?? null] : 'unavailable'), "\n";
+          echo 'xdebug: ', var_export(extension_loaded('xdebug'), true), ', pcre.jit: ', ini_get('pcre.jit'), ', revalidate_freq: ', ini_get('opcache.revalidate_freq'), ', assertions: ', ini_get('zend.assertions'), "\n";
+          EOF
+          curl -sS http://${HOST}/ci-php-state.php
+          for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://${HOST}/users/login; done | awk '{s += $1} END {printf "users/login: %.3f s on average over %d requests\n", s / NR, NR}'
+          curl -sS http://${HOST}/ci-php-state.php
+          rm -f app/webroot/ci-php-state.php
 
       - name: Check if dependencies working as expected
         run: |
