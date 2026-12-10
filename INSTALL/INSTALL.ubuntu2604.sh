@@ -234,9 +234,12 @@ if grep -q "^session.save_path =" "$PHP_INI"; then
 else
     sed -i "/session.save_handler/a session.save_path = 'tcp:\/\/localhost:6379'" "$PHP_INI"
 fi
-# 26.04's apache2.service denies executable memory, so PCRE's JIT would warn in every process
+# 26.04's apache2.service denies executable memory: PCRE's JIT would warn in every process, and
+# OPcache's JIT buffer fails mprotect() and crashes Apache children
 sed -i "s/^;\?\(pcre.jit\).*/\1 = 0/" "$PHP_INI"
 grep -q "^pcre.jit" "$PHP_INI" || echo "pcre.jit = 0" >> "$PHP_INI"
+sed -i "s/^;\?\(opcache.jit_buffer_size\).*/\1 = 0/" "$PHP_INI"
+grep -q "^opcache.jit_buffer_size" "$PHP_INI" || echo "opcache.jit_buffer_size = 0" >> "$PHP_INI"
 
 MYCNF="/etc/mysql/mariadb.conf.d/z-misp.cnf"
 # We go for an innodb buffer pool size of 50% of the available memory
