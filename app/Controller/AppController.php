@@ -1169,9 +1169,9 @@ class AppController extends Controller
     {
         $isSiteAdmin = !empty($user['Role']['perm_site_admin']);
         if ($isSiteAdmin) {
-            $message = __('The database of this MISP instance needs an upgrade that only runs from the command line. Back up the database first: the upgrade is one-way.');
+            $message = __('The database of this MISP instance needs an upgrade that only runs from the command line and can take hours. Back up the database first: the upgrade is one-way.');
         } else {
-            $message = __('This MISP instance is being upgraded and is unavailable until the upgrade is done. Please try again later.');
+            $message = __('This MISP instance is being upgraded, which can take some time. It is unavailable until the upgrade is done: please try again later.');
         }
         if ($this->_isRest() || $this->request->is('ajax')) {
             $response = $this->RestResponse->throwException(503, $message);
