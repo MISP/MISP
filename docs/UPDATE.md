@@ -9,11 +9,11 @@ It is **very strongly recommended** to upgrade MISP via the web interface. This 
 
 ## Option 1
 
-To update to the latest commit from the 3.0_wip branch simply pull the latest commit
+To update to the latest commit from the 3.0 branch simply pull the latest commit
 ```bash
 cd /var/www/MISP
 # Replace www-data with whoever is your webserver user (apache/httpd)
-sudo -u www-data git pull --no-recurse-submodules origin 3.0_wip
+sudo -u www-data git pull --no-recurse-submodules origin 3.0
 sudo -u www-data git submodule sync
 sudo -u www-data git submodule update --init --recursive
 ```
