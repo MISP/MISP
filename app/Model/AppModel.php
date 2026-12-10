@@ -36,6 +36,7 @@ App::uses('MigrationManager', 'Migration');
 App::uses('SchemaInspector', 'Migration');
 App::uses('SqlDialect', 'Migration');
 App::uses('LegacyMigrationsTrait', 'Migration');
+App::uses('CakeCacheTool', 'Tools');
 
 class AppModel extends Model
 {
@@ -252,18 +253,7 @@ class AppModel extends Model
 
     public function cleanCacheFiles()
     {
-        Cache::clear();
-        Cache::clear(false, '_cake_core_');
-        Cache::clear(false, '_cake_model_');
-        clearCache();
-
-        $files = glob(CACHE . 'models' . DS . 'myapp*');
-        $files = array_merge($files, glob(CACHE . 'persistent' . DS . 'myapp*'));
-        foreach ($files as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
+        CakeCacheTool::clear();
         return true;
     }
 

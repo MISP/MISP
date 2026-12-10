@@ -9,6 +9,7 @@ App::uses('SyncTool', 'Tools');
 App::uses('BlowfishConstantPasswordHasher', 'Controller/Component/Auth');
 App::uses('BetterCakeEventManager', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
+App::uses('CakeCacheTool', 'Tools');
 
 /**
  * Application Controller
@@ -86,6 +87,8 @@ class AppController extends Controller
 
     public function __construct($request = null, $response = null)
     {
+        // Before any model is loaded, so none is built from a stale cache.
+        CakeCacheTool::clearIfCodeChanged();
         parent::__construct($request, $response);
         $this->defaultModel = $this->modelClass;
     }
