@@ -341,11 +341,14 @@ jobs:
           git fetch --depth 1 origin tag v2.5.45
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "create database misp_legacy; grant all privileges on misp_legacy.* to misp@'%';"
           git show v2.5.45:INSTALL/MYSQL.sql | mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp_legacy
+          # what its migrations queue would run against this instance's database
+          app/Console/cake Admin setSetting "MISP.background_jobs" false
           MISP_DB_NAME=misp_legacy app/Console/cake Admin runUpgrade
           MISP_DB_NAME=misp_legacy app/Console/cake Admin schemaDiagnostics
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables upgrade
           MISP_DB_NAME=misp_legacy app/Console/cake LogTables finish
+          app/Console/cake Admin setSetting "MISP.background_jobs" true
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 
       - name: Configure MISP
