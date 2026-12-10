@@ -711,7 +711,7 @@ class AppModel extends Model
                     }
                 }
                 $this->changeLockState(false);
-                $this->__queueCleanDB();
+                $this->queueCleanDB();
             } else {
                 if (!empty($job)) {
                     $job['Job']['message'] = __('Update done in another worker. Gracefully stopping.');
@@ -939,7 +939,12 @@ class AppModel extends Model
         return $this->getMigrationRunner()->UpdateFailNumberReached();
     }
 
-    private function __queueCleanDB()
+    /**
+     * Have the next web request that checks for updates clear its own caches.
+     *
+     * @return void
+     */
+    public function queueCleanDB()
     {
         $this->AdminSetting = ClassRegistry::init('AdminSetting');
         $cleanDB = $this->AdminSetting->find('first', array('conditions' => array('setting' => 'clean_db')));
