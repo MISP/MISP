@@ -317,7 +317,11 @@ class AppController extends Controller
         $this->__waiveFormSecurityForApiCaller($action, $userLoggedIn);
 
         if (!$this->_isRest()) {
-            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
+            // The sign-in pages always show the instance default theme.
+            App::uses('OvermindPages', 'Tools');
+            $themeUser = OvermindPages::isAuthPage($this->request->params['controller'], $action)
+                ? null : $this->Auth->user();
+            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($themeUser));
         }
 
 

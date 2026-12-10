@@ -351,6 +351,26 @@ $uni-pill: inset(0 round 999px);
   font-weight: 500;
 }
 
+// ---------------------------------------------------------------- sign-in
+
+// A sparkly blush sky; the panel a round cloud with a rainbow along its top.
+html[data-misp-mode] .oml {
+  background-image:
+    url($uni-sparkles),
+    radial-gradient(120% 70% at 50% 110%, var(--oml-ground-glow), transparent 60%),
+    linear-gradient(170deg, var(--oml-ground-top) 0%, var(--oml-ground-mid) 55%, var(--oml-ground-bottom) 130%);
+  background-size: 120px 120px, auto, auto;
+}
+html[data-misp-mode] .oml-panel {
+  border-radius: 1.5rem;
+}
+html[data-misp-mode] .oml-rule {
+  background: $uni-rainbow;
+}
+html[data-misp-mode] .oml-title {
+  color: $uni-grape;
+}
+
 // ---------------------------------------------------------------- MISP chrome
 
 // The page title, with a rainbow under it.

@@ -894,12 +894,22 @@ html[data-misp-mode] .checkbox-index input[type="checkbox"] {
   }
 }
 
-// The sign-in page stands on the factory floor instead of MISP's gradient.
-html[data-misp-mode] body[data-controller="users"][data-action] {
-  background:
+// The sign-in pages stand on the factory floor; the panel is a framed plate.
+html[data-misp-mode] .oml {
+  background-image:
     radial-gradient(ellipse at 50% 30%, rgba(255, 170, 70, .08), transparent 60%),
-    url($fac-floor-tile) $fac-floor;
+    url($fac-floor-tile);
   background-size: auto, 96px 96px;
+}
+html[data-misp-mode] .oml-panel {
+  border-radius: 0;
+  border-color: #2b2523 #1c1816 #050404;
+  border-top-color: $fac-rim;
+  outline: 3px solid $fac-band;
+}
+html[data-misp-mode] .oml-title {
+  color: $fac-cream;
+  font-weight: 900;
 }
 
 // Dashboard v2 reads its own tokens; point them at the theme.

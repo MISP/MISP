@@ -319,3 +319,6 @@ $misp-surface-overrides-dark: (
   "graph-current-ink":      $hx-abyss,
   "graph-current-on":       $hx-abyss
 );
+
+// The sign-in pages stand on the rail in both modes.
+$misp-login-dark-ground: true;

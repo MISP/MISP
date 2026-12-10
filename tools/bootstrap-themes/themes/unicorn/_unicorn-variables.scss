@@ -275,3 +275,13 @@ $misp-surface-overrides: (
   "graph-current-ink":    $uni-pink-deep,
   "graph-current-on":     $white
 );
+
+// The sign-in pages: the constellation in rainbow candy.
+$misp-login-overrides: (
+  "c-node-b":   misp-rgb($uni-grape),
+  "c-node-c":   misp-rgb($uni-rainbow-6),
+  "c-facets": unquote("#{misp-rgb($uni-rainbow-1)} | #{misp-rgb($uni-rainbow-2)} | #{misp-rgb($uni-rainbow-3)} | "
+    + "#{misp-rgb($uni-rainbow-4)} | #{misp-rgb($uni-rainbow-5)} | #{misp-rgb($uni-rainbow-6)}"),
+  "c-sat-left": misp-rgb($uni-rainbow-5),
+  "port-ring":  $uni-pink-bright
+);

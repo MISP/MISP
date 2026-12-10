@@ -35,16 +35,6 @@ body{
     padding-top: 56px;
 }
 
-body[data-controller="users"][data-action="login"],
-body[data-controller="users"][data-action="register"],
-body[data-controller="users"][data-action="forgot"],
-body[data-controller="users"][data-action="change_pw"],
-body[data-controller="users"][data-action="password_reset"] {
-    background: var(--misp-login-bg, linear-gradient(180deg, var(--primary) 0%, #12718E 50%, #0B394A 100%));
-    min-height: 100vh;
-    padding-top: 56px;  /* Adjust for fixed navbar height */
-}
-
 .main-wrapper {
     flex: 1;
 }
@@ -52,26 +42,6 @@ body[data-controller="users"][data-action="password_reset"] {
 
 
 
-
-.main-logo {
-    max-height: 200px;
-    max-width: 400px;
-    height: 100%;
-    width: 100%;
-    object-fit: contain;
-}
-
-.misp-artwork-logo {
-    filter: var(--misp-login-logo-filter, none);
-}
-
-.welcome-logo {
-    max-height: 100px;
-    max-width: 200px;
-    height: 100%;
-    width: 100%;
-    object-fit: contain;
-}
 
 /* Overmind's own look; other themes keep Bootstrap's button colours. */
 :where([data-misp-theme="overmind"]) .btn.active{

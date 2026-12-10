@@ -1,0 +1,198 @@
+// The sign-in pages (overmind-login.css, js/overmind-login.js), whose backdrop
+// error pages share, draw everything from --oml-* custom properties on .oml:
+// the ground, the glass panel, the form and the constellation. Their own
+// values are Overmind's; this repaints them from the theme's palette, in each
+// of its modes.
+//
+// To change a token, set it in $misp-login-overrides (or -dark) before
+// misp-bootstrap; misp-rgb() spells the constellation's "c-*" colours. A
+// theme that keeps Overmind's sign-in page sets $misp-login-tokens and
+// $misp-login-tokens-dark to (). $misp-login-dark-ground: true keeps the
+// dark palette's ground and constellation under a light panel. Background
+// art goes on `html[data-misp-mode] .oml` in the theme's own CSS.
+
+$misp-login-overrides: () !default;
+$misp-login-overrides-dark: () !default;
+$misp-login-dark-ground: false !default;
+
+@function _misp-login-tokens($dark) {
+  $page: $body-bg;
+  $text: $body-emphasis-color;
+  $muted: $body-secondary-color;
+  $accent: $misp-accent;
+  $button: $primary;
+  $link: $link-color;
+  @if $dark and not $_dark-only {
+    $page: $body-bg-dark;
+    $text: $body-emphasis-color-dark;
+    $muted: $body-secondary-color-dark;
+    $accent: $misp-accent-dark;
+    $button: $misp-accent-dark;
+    $link: $link-color-dark;
+  }
+  @if type-of($link) != color {
+    $link: $accent;
+  }
+
+  $panel: mix($accent, $page, 3%);
+  $panel-glass: rgba($page, .62);
+  $edge: rgba($white, .85);
+  $deep: shade-color($accent, 55%);
+  $shadow: 0 30px 80px -30px rgba($deep, .35), 0 2px 6px rgba($deep, .06);
+  $ground: (mix($accent, $page, 4%), mix($accent, $page, 12%), mix($accent, $page, 26%));
+  $glow: rgba($accent, .22);
+  $field: rgba($page, .9);
+  $field-alt: rgba($page, .75);
+  $field-line: mix($accent, $page, 45%);
+  $field-line-hover: mix($accent, $page, 65%);
+  $alt-hover: $page;
+  $ring: rgba($accent, .35);
+  $nodes: (shade-color($accent, 45%), tint-color($accent, 20%));
+  $pulse: tint-color($accent, 20%);
+  $ramp: (tint-color($accent, 50%), tint-color($accent, 25%), $accent,
+    shade-color($accent, 25%), shade-color($accent, 50%));
+  $alphas: (.28, .55, .88);
+  $port-lit: shade-color($accent, 45%);
+  @if $dark {
+    $panel: mix($accent, $page, 6%);
+    $panel-glass: rgba(shade-color($page, 30%), .55);
+    $edge: rgba($accent, .14);
+    $shadow: 0 30px 90px -30px rgba($black, .7), 0 2px 6px rgba($black, .25);
+    $ground: (shade-color($page, 35%), mix($accent, $page, 14%), mix($accent, $page, 38%));
+    $glow: rgba($accent, .28);
+    $field: rgba(shade-color($page, 40%), .6);
+    $field-alt: rgba(shade-color($page, 40%), .45);
+    $field-line: mix($accent, $page, 40%);
+    $field-line-hover: mix($accent, $page, 60%);
+    $alt-hover: rgba($accent, .3);
+    $ring: rgba($accent, .4);
+    $nodes: (shade-color($accent, 20%), tint-color($accent, 60%));
+    $pulse: tint-color($accent, 75%);
+    $ramp: (tint-color($accent, 65%), tint-color($accent, 30%), $accent,
+      shade-color($accent, 15%), shade-color($accent, 35%));
+    $alphas: (.22, .7, .92);
+    $port-lit: $white;
+  }
+  $node-b: nth($nodes, 1);
+  $node-c: nth($nodes, 2);
+  $corr: mix($accent, $node-c, 50%);
+  $facets: ($node-c, $accent, $corr, $node-b, $accent, $corr);
+  $facet-list: misp-rgb(nth($facets, 1));
+  @for $i from 2 through length($facets) {
+    $facet-list: $facet-list + " | " + misp-rgb(nth($facets, $i));
+  }
+
+  $button-text: color-contrast($button);
+  $button-hover: shade-color($button, 25%);
+  @if lightness($button-text) < 50% {
+    $button-hover: tint-color($button, 25%);
+  }
+  $danger: _misp-theme-tone("danger", $dark);
+  $info: _misp-theme-tone("info", $dark);
+
+  @return (
+    "font-sans":          $font-family-base,
+    "font-mono":          var(--#{$prefix}font-monospace),
+    "sky":                tint-color($accent, 30%),
+    "ground-top":         nth($ground, 1),
+    "ground-mid":         nth($ground, 2),
+    "ground-bottom":      nth($ground, 3),
+    "ground-glow":        $glow,
+    "panel-bg":           $panel-glass,
+    "panel-solid":        $panel,
+    "panel-border":       rgba($accent, .2),
+    "panel-edge":         $edge,
+    "panel-shadow":       $shadow,
+    "text":               $text,
+    "text-muted":         _misp-text-on($muted, ($panel,)),
+    "label":              $text,
+    "hairline":           rgba($accent, .2),
+    "input-bg":           $field,
+    "input-border":       $field-line,
+    "input-border-hover": $field-line-hover,
+    "input-text":         $text,
+    "placeholder":        _misp-text-on($muted, ($panel,)),
+    "btn-bg":             $button,
+    "btn-bg-hover":       $button-hover,
+    "btn-text":           $button-text,
+    "btn2-bg":            $field-alt,
+    "btn2-border":        $field-line,
+    "btn2-text":          $text,
+    "btn2-hover":         $alt-hover,
+    "link":               _misp-text-on($link, ($panel,)),
+    "focus":              $accent,
+    "focus-ring":         $ring,
+    "danger-bg":          map-get($danger, "bg"),
+    "danger-border":      map-get($danger, "border"),
+    "danger-text":        map-get($danger, "fg"),
+    "danger-icon":        map-get($danger, "fg"),
+    "info-bg":            map-get($info, "bg"),
+    "info-border":        map-get($info, "border"),
+    "info-text":          map-get($info, "fg"),
+    "info-icon":          map-get($info, "fg"),
+    "c-node-a":           misp-rgb($accent),
+    "c-node-b":           misp-rgb($node-b),
+    "c-node-c":           misp-rgb($node-c),
+    "c-link":             misp-rgb($accent),
+    "c-pulse":            misp-rgb($pulse),
+    "c-link-alpha":       nth($alphas, 1),
+    "c-node-alpha":       nth($alphas, 2),
+    "c-corr":             misp-rgb($corr),
+    "c-badge":            misp-rgb($panel),
+    "c-inst-alpha":       nth($alphas, 3),
+    "c-facets":           unquote($facet-list),
+    "c-sat-left":         misp-rgb($node-c),
+    "c-sat-right":        misp-rgb($accent),
+    "port-ring":          $node-c,
+    "port-lit":           $port-lit,
+    "port-stroke":        $accent,
+    "rule-1":             nth($ramp, 1),
+    "rule-2":             nth($ramp, 2),
+    "rule-3":             nth($ramp, 3),
+    "rule-4":             nth($ramp, 4),
+    "rule-5":             nth($ramp, 5)
+  );
+}
+
+// The ground and the constellation: what $misp-login-dark-ground borrows.
+@function _misp-login-ground($tokens) {
+  $kept: ();
+  @each $name, $value in $tokens {
+    @each $prefix in ("ground-", "c-", "port-", "rule-", "sky") {
+      @if str-index($name, $prefix) == 1 {
+        $kept: map-merge($kept, ($name: $value));
+      }
+    }
+  }
+  @return $kept;
+}
+
+$_misp-login-base: _misp-login-tokens($_dark-only);
+@if $misp-login-dark-ground and not $_dark-only {
+  // Light glass over a dark ground turns muddy: the panel stays nearly opaque.
+  $_misp-login-base: map-merge($_misp-login-base, _misp-login-ground(_misp-login-tokens(true)));
+  $_misp-login-base: map-merge($_misp-login-base, ("panel-bg": rgba($body-bg, .94)));
+}
+$misp-login-tokens: map-merge($_misp-login-base, $misp-login-overrides) !default;
+$misp-login-tokens-dark: map-merge(_misp-login-tokens(true), $misp-login-overrides-dark) !default;
+
+// Above overmind-login.css's `.oml` and `[data-misp-mode="dark"] .oml`.
+@if length($misp-login-tokens) > 0 {
+  html[data-misp-mode] .oml {
+    @each $name, $value in $misp-login-tokens {
+      --oml-#{$name}: #{$value};
+    }
+  }
+  @if $headings-font-family {
+    html[data-misp-mode] .oml-title {
+      font-family: $headings-font-family;
+    }
+  }
+}
+@if $misp-theme-mode == "both" and length($misp-login-tokens-dark) > 0 {
+  html[data-misp-mode="dark"] .oml {
+    @each $name, $value in $misp-login-tokens-dark {
+      --oml-#{$name}: #{$value};
+    }
+  }
+}

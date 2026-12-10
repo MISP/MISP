@@ -530,9 +530,8 @@ html[data-misp-mode] {
   --misp-dash-shadow-lg: 0 0 1.5rem -.4rem #{rgba($neon-primary, .35)}, 0 .75rem 2rem #{rgba($black, .5)};
 }
 
-// Login: the sign-in card keeps its white face for the logo, framed in
-// indigo over the full horizon, a magenta core in its sun.
-html[data-misp-mode] body:is([data-action="login"], [data-action="register"], [data-action="forgot"], [data-action="change_pw"])[data-controller="users"] {
+// The sign-in pages: the full horizon, a magenta core in its sun.
+html[data-misp-mode] .oml {
   background-image:
     repeating-linear-gradient(180deg, rgba($white, .02) 0 1px, transparent 1px 3px),
     linear-gradient(180deg, $neon-void, rgba($neon-void, 0) 40%),
@@ -542,50 +541,6 @@ html[data-misp-mode] body:is([data-action="login"], [data-action="register"], [d
     radial-gradient(ellipse 80% 40vh at 50% 62vh, rgba($neon-violet, .2), transparent),
     linear-gradient(180deg, $neon-void 0%, #14113a 62%, $neon-void 62.1%);
   background-repeat: no-repeat;
-  background-attachment: fixed;
   background-position: 0 0, 0 62vh, bottom, 0 0, 0 0, 0 0, 0 0;
   background-size: auto, 100% 38vh, 100% 38vh, auto, auto, auto, auto;
-}
-
-html[data-misp-mode] .card[data-bs-theme="light"] {
-  border: 1px solid $neon-primary;
-  box-shadow: 0 0 0 1px rgba($neon-primary, .35), 0 0 2.5rem -.25rem rgba($neon-primary, .55), 0 1.5rem 3rem rgba($black, .6);
-
-  &::before {
-    left: 0;
-    right: 0;
-    height: 2px;
-    opacity: 1;
-  }
-
-  .form-control {
-    color: $gray-900;
-    background-color: $white;
-    border-color: #c2c0e6;
-  }
-
-  .form-control:focus {
-    border-color: #0fb8bc;
-    box-shadow: 0 0 0 .2rem rgba($neon-cyan, .3);
-  }
-
-  .form-floating > label {
-    color: #55527f;
-  }
-
-  .btn-primary {
-    @include button-variant(
-      $neon-primary, $neon-primary,
-      $color: $neon-void,
-      $hover-background: tint-color($neon-primary, 15%), $hover-border: tint-color($neon-primary, 15%), $hover-color: $neon-void
-    );
-  }
-
-  .text-muted {
-    color: #55527f !important;
-  }
-
-  a {
-    color: #3f37c9;
-  }
 }

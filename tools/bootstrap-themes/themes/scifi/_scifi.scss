@@ -731,32 +731,19 @@ html:root[data-misp-mode] {
   --misp-dash-shadow-lg: 0 6px 20px rgba(0, 0, 0, .6);
 }
 
-// ---------------------------------------------------------------- login
+// ---------------------------------------------------------------- sign-in
 
-html[data-misp-mode] body[data-controller="users"]:is([data-action="login"], [data-action="register"], [data-action="forgot"], [data-action="change_pw"]) {
-  background:
+html[data-misp-mode] .oml {
+  background-image:
     radial-gradient(ellipse 60% 55% at 50% 45%, rgba($sc-blue, .2), transparent 70%),
-    sc-hex("%2378a8ff", .06),
-    $sc-void;
+    sc-hex("%2378a8ff", .06);
 }
 
-// The login card asks for a light surface in its markup; the console draws
-// it dark, so its dark logo turns white and its inline heading colour is
-// painted over.
-.card[data-bs-theme="light"] {
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-.card[data-bs-theme="light"] .main-logo {
-  filter: brightness(0) invert(1);
-}
-
-.card[data-bs-theme="light"] h4 {
+// The console's title: Orbitron capitals in a blue glow.
+html[data-misp-mode] .oml-title {
   font-family: $sc-display;
-  font-size: .9rem;
+  font-size: 1.05rem;
   text-transform: uppercase;
   letter-spacing: .1em;
-  -webkit-text-fill-color: $white;
   text-shadow: 0 0 10px rgba($sc-glow, .75);
 }
