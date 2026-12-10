@@ -14,6 +14,7 @@ class LogRedactionTool
         'password',
         'api_key',
         'authkey',
+        'authkey_hmac',
         'headers',
         'api_token',
         'token',
