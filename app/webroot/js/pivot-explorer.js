@@ -1779,10 +1779,10 @@
             var out = [];
             function own(uuid) {
                 var a = index.byUuid[uuid] || {};
-                return { uuid: uuid, name: a.object_relation || a.type, value: a.value };
+                return { uuid: uuid, name: a.object_relation || a.type, type: a.type, value: a.value };
             }
             function drawn(d) {
-                return { uuid: d.uuid, name: d.object_relation || d['attr-type'], value: d.value };
+                return { uuid: d.uuid, name: d.object_relation || d['attr-type'], type: d['attr-type'], value: d.value };
             }
             nodes.forEach(function (n) {
                 var d = n.getData() || {};
@@ -3144,6 +3144,181 @@
             };
         }
 
+        /* ── pivot: where else a value appears ─────────────────── */
+        // Other attributes holding the same values, newest first, each landed in
+        // its object beside its event's card. Matched on the value rather than
+        // read from the correlation table, so it needs no page event.
+        var WHERE_ELSE_PIVOT = 'where-else';
+        // What one run lands (ValueGraph::PIVOT_BUDGET).
+        var OCCURRENCE_BUDGET = 200;
+
+        // The relations an object files the values under, from its held attributes.
+        function heldRelations(obj) {
+            var held = {};
+            (obj.holds || []).forEach(function (uuid) { held[uuid] = true; });
+            var names = {};
+            (obj.Attribute || []).forEach(function (a) {
+                if (held[a.uuid] && a.object_relation) names[a.object_relation] = true;
+            });
+            return Object.keys(names).sort().join(', ');
+        }
+
+        // Occurrences as the explorer lands elements: each object closed with its
+        // attributes, each event-level attribute free, each beside its event card,
+        // and every one joined to the node `holderOf` names for it.
+        function landOccurrences(land, slice, holderOf, kind) {
+            kind = kind || 'occurrence';
+            var cards = slice.events || {};
+            mergePriorities(slice.ui_priorities);
+            function card(id) {
+                var c = cards[id];
+                return c ? land.node(eventCardNode(c)) : null;
+            }
+            (slice.Object || []).forEach(function (obj) {
+                var c = cards[obj.event_id] || {};
+                var node = foreignObjectNode(obj, provenance(obj.event_id, c.uuid));
+                var held = {};
+                (obj.holds || []).forEach(function (uuid) { held[uuid] = true; });
+                node.children.forEach(function (child) {
+                    if (held[child.data.uuid]) child.data.holds_value = true;
+                });
+                var id = land.node(node);
+                var cid = card(obj.event_id);
+                if (cid) land.edge(inEventEdge(id, cid));
+                var hid = holderOf(obj);
+                if (hid) {
+                    if (kind === 'occurrence') node.data.occurrence_of = hid;
+                    land.edge({ id: kind + ':' + hid + ':' + id, from: hid, to: id,
+                                data: { kind: kind, label: heldRelations(obj) } });
+                }
+            });
+            (slice.Attribute || []).forEach(function (a) {
+                var c = cards[a.event_id] || {};
+                var data = attributeNodeData(a, provenance(a.event_id, c.uuid));
+                var id = land.node({ id: 'attr:' + a.uuid, data: data });
+                var cid = card(a.event_id);
+                if (cid) land.edge(inEventEdge(id, cid));
+                var hid = holderOf(a);
+                if (hid) {
+                    if (kind === 'occurrence') data.occurrence_of = hid;
+                    land.edge({ id: kind + ':' + hid + ':' + id, from: hid, to: id,
+                                data: { kind: kind, label: a.type || '' } });
+                }
+            });
+        }
+
+        function drawnElementUuids() {
+            var out = [];
+            (_graph ? _graph.getMutableNodes() : []).forEach(function (n) {
+                var d = n.getData() || {};
+                if ((d.type === 'object' || d.type === 'attribute') && d.uuid) out.push(d.uuid);
+            });
+            return out.sort();
+        }
+
+        function occurrenceFacets(c) {
+            function options(counts, label) {
+                return Object.keys(counts || {}).map(function (k) {
+                    return { label: label ? label(k) : k, value: k, count: counts[k] };
+                }).sort(function (a, b) { return b.count - a.count; });
+            }
+            return [
+                { key: 'template', label: 'Object', type: 'multiselect',
+                  options: options(c.by_template, function (k) { return k === '' ? 'Not in an object' : k; }) },
+                { key: 'org', label: 'Creator org', type: 'multiselect',
+                  options: (c.by_org || []).map(function (o) { return { label: o.name, value: String(o.id), count: o.count }; }) },
+                { key: 'year', label: 'Year', type: 'multiselect',
+                  options: options(c.by_year).sort(function (a, b) { return b.value.localeCompare(a.value); }) }
+            ];
+        }
+
+        // spec: { id, label, kind, applies(node), valuesOf(nodes), holderOf(nodes) → unit → node id }
+        function occurrencesPivot(spec) {
+            var cache = {};
+            function body(nodes, narrowing, count) {
+                narrowing = narrowing || {};
+                return { values: spec.valuesOf(nodes), exclude: drawnElementUuids(),
+                         template: narrowing.template || [], org: narrowing.org || [],
+                         year: narrowing.year || [], count: count };
+            }
+            function ask(b, signal) {
+                var key = JSON.stringify(b);
+                if (!cache[key]) {
+                    cache[key] = postJson('/values/graphOccurrences.json', b, signal).catch(function (err) {
+                        delete cache[key];
+                        throw err;
+                    });
+                }
+                return cache[key];
+            }
+            return {
+                id:            spec.id,
+                label:         spec.label,
+                maxCandidates: OCCURRENCE_BUDGET,
+                appliesTo:     function (nodes) { return nodes.filter(spec.applies); },
+                summarize: function (nodes, narrowing, ctx) {
+                    // `total` is what a run lands; `matched` the whole set.
+                    return ask(body(nodes, narrowing, true), ctx && ctx.signal).then(function (c) {
+                        return { total: Math.min(c.total || 0, OCCURRENCE_BUDGET), matched: c.total || 0,
+                                 facets: occurrenceFacets(c) };
+                    });
+                },
+                fetch: function (nodes, narrowing, ctx) {
+                    return ask(body(nodes, narrowing, false), ctx && ctx.signal).then(function (slice) {
+                        var land = landing();
+                        landOccurrences(land, slice, spec.holderOf(nodes), spec.kind);
+                        return land.result();
+                    });
+                }
+            };
+        }
+
+        // MISP stores a composite value as two, and matches each on its own.
+        function valuePartsOf(a) {
+            var v = a.value == null ? '' : String(a.value);
+            var at = String(a.type || '').indexOf('|') !== -1 ? v.indexOf('|') : -1;
+            return (at === -1 ? [v] : [v.slice(0, at), v.slice(at + 1)]).filter(Boolean);
+        }
+
+        function valueHolders(nodes) {
+            return nodes.map(function (n) {
+                var parts = [];
+                attributesOf([n]).forEach(function (a) { parts = parts.concat(valuePartsOf(a)); });
+                return { id: n.id, parts: parts };
+            });
+        }
+
+        function whereElsePivot() {
+            return occurrencesPivot({
+                id:      WHERE_ELSE_PIVOT,
+                label:   'Where else this appears',
+                kind:    'correlation',
+                applies: function (n) { return valueHolders([n])[0].parts.length > 0; },
+                valuesOf: function (nodes) {
+                    var seen = {};
+                    valueHolders(nodes).forEach(function (h) { h.parts.forEach(function (p) { seen[p] = true; }); });
+                    return Object.keys(seen);
+                },
+                holderOf: function (nodes) {
+                    var byValue = {};
+                    valueHolders(nodes).forEach(function (h) {
+                        h.parts.forEach(function (p) { if (!(p in byValue)) byValue[p] = h.id; });
+                    });
+                    return function (unit) {
+                        var attrs = unit.Attribute ? unit.Attribute.filter(function (a) {
+                            return (unit.holds || []).indexOf(a.uuid) !== -1;
+                        }) : [unit];
+                        for (var i = 0; i < attrs.length; i++) {
+                            var a = attrs[i];
+                            var hit = byValue[String(a.value)] || byValue[String(a.value1)] || byValue[String(a.value2)];
+                            if (hit) return hit;
+                        }
+                        return null;
+                    };
+                }
+            });
+        }
+
         // The library caches summaries until told otherwise, and what this pivot
         // offers is exactly what the canvas lacks.
         function watchElementPivot(graph) {
@@ -3154,6 +3329,7 @@
                 graph.pivots.invalidate(SURROUNDINGS_PIVOT);
                 Object.keys(CARD_SLICES).forEach(function (k) { graph.pivots.invalidate(CARD_SLICES[k].id); });
                 graph.pivots.invalidate(MORE_CORRELATIONS_PIVOT);
+                graph.pivots.invalidate(WHERE_ELSE_PIVOT);
                 _cardElements = {};
             };
             graph.on('nodeAdd', drop);
@@ -6016,6 +6192,7 @@
             isDeleted:        isDeleted,
             provenance:       provenance,
             landing:          landing,
+            landOccurrences:  landOccurrences,
             mergePriorities:  mergePriorities,
             postJson:         postJson,
             attributeNodeData: attributeNodeData,
@@ -6024,6 +6201,9 @@
             eventNodeData:    eventNodeData,
             eventCardNode:    eventCardNode,
             foreignObjectNode: foreignObjectNode,
+            tagNode:          function (t) { return labelNode(tagNodeId(t), { tag: t }); },
+            tagNodeId:        tagNodeId,
+            tagEdge:          tagEdge,
             clusterNode:      clusterNode,
             clusterNodeId:    clusterNodeId,
             clusterRef:       clusterRef,
@@ -6071,6 +6251,8 @@
                 relatingClusters: function () { return relatedClustersPivot('inbound'); },
                 surroundings:    surroundingsPivot,
                 cardElements:    cardElementsPivot,
+                occurrences:     occurrencesPivot,
+                whereElse:       whereElsePivot,
                 // Null for a reader who may not run modules.
                 enrich:          function () { return canEnrich ? enrichPivot() : null; }
             }

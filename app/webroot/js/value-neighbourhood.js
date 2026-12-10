@@ -24,9 +24,6 @@
     'use strict';
 
     var MORE_PIVOT  = 'more-occurrences';
-    var WHERE_PIVOT = 'where-else';
-    // What one More occurrences run lands (ValueGraph::PIVOT_BUDGET).
-    var PIVOT_BUDGET = 200;
 
     function valueNodeId(b64) {
         return 'value:' + b64;
@@ -63,58 +60,13 @@
         return Object.keys(names).sort().join(', ');
     }
 
-    // Occurrences as the explorer lands elements: each object closed with its
-    // attributes, each event-level attribute free, each beside its event card,
-    // and every one joined to the value node that holds it.
-    function landOccurrences(kit, land, slice, valueIdOf, kind) {
-        kind = kind || 'occurrence';
-        var cards = slice.events || {};
-        kit.mergePriorities(slice.ui_priorities);
-        function card(eventId) {
-            var c = cards[eventId];
-            return c ? land.node(kit.eventCardNode(c)) : null;
-        }
-        (slice.Object || []).forEach(function (obj) {
-            var c = cards[obj.event_id] || {};
-            var owner = kit.provenance(obj.event_id, c.uuid);
-            var node = kit.foreignObjectNode(obj, owner);
-            var held = {};
-            (obj.holds || []).forEach(function (uuid) { held[uuid] = true; });
-            node.children.forEach(function (child) {
-                if (held[child.data.uuid]) child.data.holds_value = true;
-            });
-            var id = land.node(node);
-            var cid = card(obj.event_id);
-            if (cid) land.edge(kit.inEventEdge(id, cid));
-            var vid = valueIdOf(obj);
-            if (vid) {
-                if (kind === 'occurrence') node.data.occurrence_of = vid;
-                land.edge({ id: kind + ':' + vid + ':' + id, from: vid, to: id,
-                            data: { kind: kind, label: heldRelations(obj) } });
-            }
-        });
-        (slice.Attribute || []).forEach(function (a) {
-            var c = cards[a.event_id] || {};
-            var data = kit.attributeNodeData(a, kit.provenance(a.event_id, c.uuid));
-            var id = land.node({ id: 'attr:' + a.uuid, data: data });
-            var cid = card(a.event_id);
-            if (cid) land.edge(kit.inEventEdge(id, cid));
-            var vid = valueIdOf(a);
-            if (vid) {
-                if (kind === 'occurrence') data.occurrence_of = vid;
-                land.edge({ id: kind + ':' + vid + ':' + id, from: vid, to: id,
-                            data: { kind: kind, label: a.type || '' } });
-            }
-        });
-    }
-
     // The seed as pivotick data.
     function graphData(seed, kit) {
         var land = kit.landing();
         var centre = valueNodeId(seed.value.b64);
         land.node({ id: centre, data: valueNodeData(seed.value, true) });
 
-        landOccurrences(kit, land, seed, function () { return centre; });
+        kit.landOccurrences(land, seed, function () { return centre; });
 
         // Reference far ends, each beside its event card.
         var cards = seed.events || {};
@@ -507,82 +459,9 @@
     }
 
     /* ── pivots: more of a value's occurrences ─────────────── */
-    function drawnUuids(graph) {
-        var out = [];
-        (graph ? graph.getMutableNodes() : []).forEach(function (n) {
-            var d = n.getData() || {};
-            if ((d.type === 'object' || d.type === 'attribute') && d.uuid) out.push(d.uuid);
-        });
-        return out.sort();
-    }
-
-    function facetOptions(counts, label) {
-        return Object.keys(counts || {}).map(function (k) {
-            return { label: label ? label(k) : k, value: k, count: counts[k] };
-        }).sort(function (a, b) { return b.count - a.count; });
-    }
-
-    function occurrenceFacets(c) {
-        return [
-            { key: 'template', label: 'Object', type: 'multiselect',
-              options: facetOptions(c.by_template, function (k) { return k === '' ? 'Not in an object' : k; }) },
-            { key: 'org', label: 'Creator org', type: 'multiselect',
-              options: (c.by_org || []).map(function (o) { return { label: o.name, value: String(o.id), count: o.count }; }) },
-            { key: 'year', label: 'Year', type: 'multiselect',
-              options: facetOptions(c.by_year).sort(function (a, b) { return b.value.localeCompare(a.value); }) }
-        ];
-    }
-
-    function occurrencesPivot(kit, spec) {
-        var cache = {};
-        function body(nodes, narrowing, count) {
-            narrowing = narrowing || {};
-            return { values: spec.valuesOf(nodes), exclude: drawnUuids(kit.graph()),
-                     template: narrowing.template || [], org: narrowing.org || [],
-                     year: narrowing.year || [], count: count };
-        }
-        function ask(b, signal) {
-            var key = JSON.stringify(b);
-            if (!cache[key]) {
-                cache[key] = kit.postJson('/values/graphOccurrences.json', b, signal).catch(function (err) {
-                    delete cache[key];
-                    throw err;
-                });
-            }
-            return cache[key];
-        }
-        return {
-            id:            spec.id,
-            label:         spec.label,
-            maxCandidates: PIVOT_BUDGET,
-            appliesTo:     function (nodes) { return nodes.filter(spec.applies); },
-            summarize: function (nodes, narrowing, ctx) {
-                // A fetch lands the newest PIVOT_BUDGET, which is what the run is
-                // judged on; `matched` is the whole set, which the value's rim
-                // count shows.
-                return ask(body(nodes, narrowing, true), ctx && ctx.signal).then(function (c) {
-                    return { total: Math.min(c.total || 0, PIVOT_BUDGET), matched: c.total || 0,
-                             facets: occurrenceFacets(c) };
-                });
-            },
-            fetch: function (nodes, narrowing, ctx) {
-                return ask(body(nodes, narrowing, false), ctx && ctx.signal).then(function (slice) {
-                    var land = kit.landing();
-                    landOccurrences(kit, land, slice, spec.holderOf(nodes), spec.kind);
-                    return land.result();
-                });
-            }
-        };
-    }
-
     function isValueNode(n) {
         var d = n.getData() || {};
         return d.type === 'value';
-    }
-
-    function isAttributeNode(n) {
-        var d = n.getData() || {};
-        return d.type === 'attribute' && d.value !== undefined && d.value !== '';
     }
 
     function valuesOf(nodes) {
@@ -609,16 +488,12 @@
     }
 
     function valuePivots(kit) {
-        var more = occurrencesPivot(kit, {
+        var p = kit.pivots;
+        var more = p.occurrences({
             id: MORE_PIVOT, label: 'More occurrences', kind: 'occurrence',
             applies: isValueNode, valuesOf: valuesOf, holderOf: holderOf
         });
-        var where = occurrencesPivot(kit, {
-            id: WHERE_PIVOT, label: 'Where else this appears', kind: 'correlation',
-            applies: isAttributeNode, valuesOf: valuesOf, holderOf: holderOf
-        });
-        var p = kit.pivots;
-        return [more, where, p.feedEvents(), p.tags(), p.taggedEvents(), p.relatedClusters(),
+        return [more, p.whereElse(), p.feedEvents(), p.tags(), p.taggedEvents(), p.relatedClusters(),
                 p.relatingClusters(), p.surroundings(), p.cardElements('ids'), p.cardElements('network'), p.cardElements('all'),
                 p.enrich()].filter(Boolean);
     }
@@ -700,7 +575,6 @@
             if (typeof graph.on === 'function' && graph.pivots) {
                 var changed = function () {
                     graph.pivots.invalidate(MORE_PIVOT);
-                    graph.pivots.invalidate(WHERE_PIVOT);
                     rimCount(graph, seed);
                 };
                 graph.on('nodeAdd', changed);
