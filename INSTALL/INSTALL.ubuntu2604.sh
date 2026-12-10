@@ -189,8 +189,8 @@ apt-get update &>>$logfile
 apt-get upgrade -y &>>$logfile
 error_check "Base system update"
 
-print_status "Installing apt packages (git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor)..."
-declare -a packages=(git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor)
+print_status "Installing apt packages (git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor python3-dev libfuzzy-dev)..."
+declare -a packages=(git curl python3 python3-pip python3-virtualenv apache2 zip gcc sudo binutils openssl supervisor python3-dev libfuzzy-dev)
 install_packages "${packages[@]}"
 error_check "Basic dependencies installation"
 
