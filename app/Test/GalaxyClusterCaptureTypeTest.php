@@ -51,6 +51,8 @@ class GalaxyClusterCaptureTypeTest extends TestCase
         if (is_file(__DIR__ . '/../Lib/Tools/ComplexQueryTool.php')) {
             require_once __DIR__ . '/../Lib/Tools/ComplexQueryTool.php';
         }
+        require_once __DIR__ . '/../Lib/Tools/LegacyStixGalaxies.php';
+        require_once __DIR__ . '/../Lib/Tools/LegacyStixIngest.php';
         require_once __DIR__ . '/../Model/GalaxyCluster.php';
         if (!class_exists('GalaxyClusterCaptureProbe', false)) {
             eval('class GalaxyClusterCaptureProbe extends GalaxyCluster {
@@ -85,7 +87,8 @@ class GalaxyClusterCaptureTypeTest extends TestCase
                             return true;
                         }
                     }
-                    $this->records[] = $row;
+                    $id = 100 + count($this->records);
+                    $this->records[] = $row + ["id" => $id];
                     return true;
                 }
             }');
@@ -98,6 +101,22 @@ class GalaxyClusterCaptureTypeTest extends TestCase
         $model = (new ReflectionClass('GalaxyClusterCaptureProbe'))
             ->newInstanceWithoutConstructor();
         $model->records = $clusters;
+        $model->GalaxyElement = new class {
+            public $deleted = [];
+            public $captured = [];
+            public function deleteAll(
+                $conditions,
+                $cascade = true,
+                $callbacks = false
+            ) {
+                $this->deleted[] = $conditions;
+                return true;
+            }
+            public function captureElements($user, $elements, $clusterId)
+            {
+                $this->captured[$clusterId] = $elements;
+            }
+        };
         $model->Galaxy = new class($galaxies) {
             private $rows;
             public function __construct(array $rows)
@@ -125,9 +144,14 @@ class GalaxyClusterCaptureTypeTest extends TestCase
         return $model;
     }
 
-    private static function galaxy($id, $uuid, $type)
+    private static function galaxy($id, $uuid, $type, $default = false)
     {
-        return [$id => ['id' => $id, 'uuid' => $uuid, 'type' => $type]];
+        return [$id => [
+            'id' => $id,
+            'uuid' => $uuid,
+            'type' => $type,
+            'default' => $default,
+        ]];
     }
 
     private static function heldCluster($galaxyId, $type, $tagName)
@@ -288,5 +312,82 @@ class GalaxyClusterCaptureTypeTest extends TestCase
         $this->assertSame(99, $saved['galaxy_id']);
         $this->assertSame('stix-malware', $saved['type']);
         $this->assertSame(self::STIX_TAG, $saved['tag_name']);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testANewLegacyClusterGetsItsSpecVersion(): void
+    {
+        $model = self::model(
+            self::galaxy(7, self::LOCAL_GALAXY, 'stix-malware', true)
+        );
+
+        $saved = $this->savedOnce($model, self::capture($model, [
+            'type' => 'stix-2.1-malware',
+            'Galaxy' => [
+                'uuid' => self::LOCAL_GALAXY,
+                'type' => 'stix-2.1-malware',
+            ],
+            'GalaxyElement' => [['key' => 'synonyms', 'value' => 'Geodo']],
+        ]));
+
+        $this->assertSame('stix-malware', $saved['type']);
+        $this->assertSame([100 => [
+            ['key' => 'synonyms', 'value' => 'Geodo'],
+            ['key' => 'spec_version', 'value' => '2.1'],
+        ]], $model->GalaxyElement->captured);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testANewerLegacyPayloadKeepsTheSpecVersion(): void
+    {
+        $model = self::model(
+            self::galaxy(7, self::LOCAL_GALAXY, 'stix-malware', true)
+                + self::galaxy(3, self::PAYLOAD_GALAXY, 'stix-2.1-malware'),
+            [self::heldCluster(7, 'stix-malware', self::STIX_TAG)]
+        );
+
+        $this->savedOnce($model, self::capture($model, [
+            'type' => 'stix-2.1-malware',
+            'galaxy_id' => 3,
+            'Galaxy' => [
+                'uuid' => self::PAYLOAD_GALAXY,
+                'type' => 'stix-2.1-malware',
+            ],
+            'GalaxyElement' => [['key' => 'synonyms', 'value' => 'Geodo']],
+        ]));
+
+        $this->assertSame([12 => [
+            ['key' => 'synonyms', 'value' => 'Geodo'],
+            ['key' => 'spec_version', 'value' => '2.1'],
+        ]], $model->GalaxyElement->captured);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testALegacyPayloadWithoutElementsKeepsThem(): void
+    {
+        $model = self::model(
+            self::galaxy(7, self::LOCAL_GALAXY, 'stix-malware', true),
+            [self::heldCluster(7, 'stix-malware', self::STIX_TAG)]
+        );
+
+        $this->savedOnce($model, self::capture($model, [
+            'type' => 'stix-2.1-malware',
+            'Galaxy' => [
+                'uuid' => self::PAYLOAD_GALAXY,
+                'type' => 'stix-2.1-malware',
+            ],
+        ]));
+
+        $this->assertSame([], $model->GalaxyElement->deleted);
+        $this->assertSame([], $model->GalaxyElement->captured);
     }
 }
