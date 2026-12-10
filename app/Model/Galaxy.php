@@ -175,12 +175,14 @@ class Galaxy extends AppModel
      * @param bool $force
      * @param array $otherGalaxyIds Set to the galaxies that were not bundled
      *  galaxies before this update (ID => ID)
+     * @param string|null $baseDir Base directory to load the galaxies from, defaults to APP/files
      * @return array Galaxy type => ID of the bundled galaxy of that type
      * @throws Exception
      */
-    private function __load_galaxies($force = false, &$otherGalaxyIds = [])
+    private function __load_galaxies($force = false, &$otherGalaxyIds = [], $baseDir = null)
     {
-        $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'galaxies' . DS . '*.json');
+        $baseDir = $baseDir ?: APP . 'files';
+        $files = new GlobIterator($baseDir . DS . 'misp-galaxy' . DS . 'galaxies' . DS . '*.json');
         $galaxies = array();
         foreach ($files as $file) {
             $galaxies[] = FileAccessTool::readJsonFromFile($file->getPathname());
@@ -459,10 +461,16 @@ class Galaxy extends AppModel
         $Cluster->deleteAll(['GalaxyCluster.id' => $ids], false);
     }
 
-    public function update($force = false)
+    /**
+     * @param bool $force
+     * @param string|null $baseDir Base directory to load the galaxies and clusters from, defaults to APP/files
+     * @return bool
+     * @throws Exception
+     */
+    public function update($force = false, $baseDir = null)
     {
-        $galaxies = $this->__load_galaxies($force, $otherGalaxyIds);
-        $files = new GlobIterator(APP . 'files' . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
+        $galaxies = $this->__load_galaxies($force, $otherGalaxyIds, $baseDir);
+        $files = new GlobIterator(($baseDir ?: APP . 'files') . DS . 'misp-galaxy' . DS . 'clusters' . DS . '*.json');
         $force = (bool)$force;
         $allRelations = [];
         foreach ($files as $file) {
