@@ -1435,6 +1435,8 @@ class AdminShell extends AppShell
 
         // Whatever runs next must not describe a table from before this ran.
         $manager->inspector()->flushSchemaCacheFiles();
+        // A failed migration may have landed part of its DDL too.
+        $this->Server->queueCleanDB();
         if (in_array(true, $results, true)) {
             $this->__adviseWebRestart();
         }
