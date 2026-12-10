@@ -188,13 +188,15 @@ jobs:
             ls /etc/php/$php_version/apache2/conf.d/
           fi
 
-      # The runner images enable Xdebug, and MISP's CI collects no coverage:
-      # in Apache's PHP it only slows every request down
-      - name: No Xdebug in Apache's PHP
+      # The runner images enable Xdebug and setup-php turns OPcache's JIT on for
+      # every SAPI (99-pecl.ini); production runs neither, and under Ubuntu
+      # 26.04's MemoryDenyWriteExecute the JIT crashes Apache's children
+      - name: Apache's PHP as in production
         env:
           php_version: ${{ matrix.php }}
         run: |
           sudo phpdismod -v "$php_version" -s apache2 xdebug pcov || true
+          printf 'opcache.jit = disable\nopcache.jit_buffer_size = 0\n' | sudo tee /etc/php/$php_version/apache2/conf.d/zz-ci-no-jit.ini
           ls /etc/php/$php_version/apache2/conf.d/
 
       # mod_php (libapache2-mod-php) ships its own php.ini under
@@ -230,7 +232,6 @@ jobs:
       # Ubuntu 26.04's apache2.service keeps /home read-only for Apache
       # (ProtectHome), where the checkout lives, and forbids executable memory
       # (MemoryDenyWriteExecute), so PCRE's JIT would warn into the responses
-      # and OPcache's JIT buffer would fail mprotect() and crash Apache children
       - name: Let Apache write to the checkout
         env:
           php_version: ${{ matrix.php }}
@@ -241,7 +242,7 @@ jobs:
             sudo systemctl daemon-reload
           fi
           if [ "$(systemctl show -p MemoryDenyWriteExecute --value apache2)" = yes ]; then
-            printf 'pcre.jit = 0\nopcache.jit_buffer_size = 0\n' | sudo tee -a /etc/php/$php_version/apache2/php.ini > /dev/null
+            echo 'pcre.jit = 0' | sudo tee -a /etc/php/$php_version/apache2/php.ini > /dev/null
           fi
           # only if already running: "Install deps" starts it with the MISP site
           sudo systemctl try-restart apache2
