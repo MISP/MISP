@@ -26,38 +26,52 @@ $hostSteps = [
         'note' => __('Restart whichever runs PHP for MISP: Apache with mod_php, or PHP-FPM, whose service name carries your PHP version. This clears the PHP caches that still hold the old database layout; until then, pages can fail and some changes are not saved.'),
     ],
 ];
-// No -u: the image runs as its own (on OpenShift arbitrary) UID, which MISP.osuser matches.
-$dockerCake = 'docker exec -it <container_name> /var/www/MISP/app/Console/cake';
 $dockerSteps = [
     [
-        'title' => __('Review what will run'),
-        'commands' => [$dockerCake . ' Admin migrationStatus'],
+        'title' => __('Back up the database'),
+        'commands' => [
+            'docker compose exec -T db sh -c \'mariadb-dump --single-transaction \\',
+            '  --routines --triggers -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" \\',
+            '  --databases "$MYSQL_DATABASE"\' > misp-backup.sql',
+        ],
+        'note' => __('This uses the credentials of the %s container. If your database runs outside Docker, back it up the way you usually do. Check that the backup restores before you go on.', '<code>db</code>'),
     ],
     [
-        'title' => __('Run the upgrade'),
-        'commands' => [$dockerCake . ' Admin runUpgrade'],
-        'note' => __('It takes MISP offline and stops the background workers, applies every pending update, then brings both back. On a large instance this can take hours: start it on the Docker host in a session that survives a disconnect, such as tmux or screen. If it stops, MISP stays offline; fix the cause it reports and run it again, it carries on from there.'),
+        'title' => __('Get the new image'),
+        'commands' => ['docker compose pull'],
+        'note' => __('If your %s pins %s, set it to the latest release first.', '<code>.env</code>', '<code>CORE_RUNNING_TAG</code>'),
     ],
     [
-        'title' => __('Restart the containers (mandatory)'),
-        'commands' => ['docker compose restart'],
-        'note' => __('Run it in the directory that holds your %s, or restart each MISP container with %s. This clears the PHP caches that still hold the old database layout; until then, pages can fail and some changes are not saved.', '<code>docker-compose.yml</code>', '<code>docker restart</code>'),
+        'title' => __('Start MISP on the new image'),
+        'commands' => [
+            'docker compose up -d',
+            'docker compose logs -f misp-core',
+        ],
+        'note' => __('The MISP container runs the upgrade as it starts, and MISP stays offline until it is done. On a large instance this can take hours; the logs show how far it has got.'),
     ],
 ];
-$guideUrl = 'https://github.com/MISP/MISP/blob/3.0_wip/docs/UPGRADE.md#attribute-values-move-to-a-value-table-misp-30';
+// No -u: the image runs as its own (on OpenShift arbitrary) UID, which MISP.osuser matches.
+$dockerManual = 'docker exec -it <container_name> /var/www/MISP/app/Console/cake Admin runUpgrade';
+$guideUrl = 'https://github.com/MISP/MISP/blob/3.0/docs/UPGRADE.md#attribute-values-move-to-a-value-table-misp-30';
 $guideLink = '<a href="' . h($guideUrl) . '" target="_blank" rel="noopener">' . __('upgrade guide') . '</a>';
 $variants = [
     'host' => [
+        'lead' => __('The MISP code on this instance is newer than its database. The upgrade only runs from the command line, and MISP stays unavailable until it is done.'),
         'heading' => __('Upgrade steps'),
         'toggle' => __('Not running MISP in Docker?'),
         'intro' => __('Run these from the MISP installation directory (for example %s), as the user your web server runs as. The %s explains each step and what changes; it is also in %s in that directory.', '<code>/var/www/MISP</code>', $guideLink, '<code>docs/UPGRADE.md</code>'),
         'steps' => $hostSteps,
     ],
     'docker' => [
-        'heading' => __('Upgrade steps for Docker'),
+        'lead' => __('The MISP code in this container is newer than its database. The current MISP Docker image runs this upgrade by itself when the container starts, so this container was started from an older image.'),
+        'heading' => __('Get the new MISP image'),
         'toggle' => __('Running MISP in Docker?'),
-        'intro' => __('Run these on the Docker host. Replace %s with the name of your MISP container, as %s lists it. The %s explains each step and what changes.', '<code>&lt;container_name&gt;</code>', '<code>docker ps</code>', $guideLink),
+        'intro' => __('Run these on the Docker host, in the directory that holds your %s. The %s explains what the upgrade changes.', '<code>docker-compose.yml</code>', $guideLink),
         'steps' => $dockerSteps,
+        'outro' => [
+            'text' => __('Built your own image? Run the upgrade inside the container instead, then restart the containers.'),
+            'commands' => [$dockerManual, 'docker compose restart'],
+        ],
     ],
 ];
 // `/.dockerenv` is the reliable marker; the cgroup check only works on cgroup v1.
@@ -81,6 +95,12 @@ $renderSteps = function (array $variant) {
             </li>
             <?php endforeach; ?>
         </ol>
+        <?php if (!empty($variant['outro'])): ?>
+        <div class="outro">
+            <p class="note"><?= h($variant['outro']['text']) ?></p>
+            <pre><code><?= h(implode("\n", $variant['outro']['commands'])) ?></code></pre>
+        </div>
+        <?php endif; ?>
     <?php
 };
 $started = $isSiteAdmin && ($progress['running'] || $progress['stopped'] || !$isLive);
@@ -115,6 +135,8 @@ $duration = function ($seconds) {
             --warn-bg: #fff4e5;
             --warn-border: #f0a202;
             --warn-text: #7a4b00;
+            --info-bg: #e8f4fa;
+            --info-text: #0d4d66;
             --accent: #1b8db3;
         }
         @media (prefers-color-scheme: dark) {
@@ -128,6 +150,8 @@ $duration = function ($seconds) {
                 --warn-bg: #2b2112;
                 --warn-border: #d68f00;
                 --warn-text: #f7c873;
+                --info-bg: #132a35;
+                --info-text: #a6dcef;
                 --accent: #3fb5dc;
             }
         }
@@ -150,7 +174,7 @@ $duration = function ($seconds) {
         .logo img { height: 44px; width: auto; }
         h1 { margin: 24px 0 8px; font-size: 24px; }
         .lead { margin: 0 0 24px; color: var(--muted); font-size: 16px; }
-        .warning {
+        .warning, .duration {
             margin: 0 0 28px;
             padding: 14px 18px;
             background: var(--warn-bg);
@@ -158,8 +182,14 @@ $duration = function ($seconds) {
             border-radius: 4px;
             color: var(--warn-text);
         }
-        .warning strong { display: block; margin-bottom: 4px; font-size: 16px; }
-        .warning p { margin: 0; }
+        .duration {
+            margin-bottom: 12px;
+            background: var(--info-bg);
+            border-left-color: var(--accent);
+            color: var(--info-text);
+        }
+        .warning strong, .duration strong { display: block; margin-bottom: 4px; font-size: 16px; }
+        .warning p, .duration p { margin: 0; }
         h2 { margin: 0 0 12px; font-size: 17px; }
         ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
         li { position: relative; padding: 0 0 18px 40px; counter-increment: step; }
@@ -193,6 +223,8 @@ $duration = function ($seconds) {
         p code { padding: 1px 4px; background: var(--code-bg); border-radius: 3px; font-size: 13px; }
         .note { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
         .note.intro { margin: -6px 0 16px; }
+        .outro { margin: 0 0 20px; }
+        .outro .note { margin: 0 0 6px; }
         details.alternate { margin: 0 0 18px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 6px; }
         details.alternate summary { cursor: pointer; color: var(--accent); font-weight: 600; }
         details.alternate[open] summary { margin-bottom: 16px; }
@@ -223,7 +255,7 @@ $duration = function ($seconds) {
         <p class="lead"><?= h($message) ?></p>
         <p class="footer"><a href="<?= $baseurl ?>/users/logout"><?= __('Log out') ?></a></p>
         <?php else: ?>
-        <p class="lead"><?= __('The MISP code on this instance is newer than its database. The rest of the upgrade can take hours, so it only runs from the command line. MISP stays unavailable until it is done.') ?></p>
+        <p class="lead"><?= h($primary['lead']) ?></p>
 
         <?php if ($started): ?>
         <section class="progress" aria-live="polite">
@@ -257,6 +289,11 @@ $duration = function ($seconds) {
             <?php endif; ?>
         </section>
         <?php endif; ?>
+
+        <div class="duration">
+            <strong><?= __('The upgrade can take a long time.') ?></strong>
+            <p><?= __('Depending on the size of the database, it runs from a few minutes to several hours, and MISP is unavailable the whole time. Plan for the downtime, and let it finish.') ?></p>
+        </div>
 
         <div class="warning" role="alert">
             <strong><?= __('This is a one-way process. Make a database backup first.') ?></strong>
