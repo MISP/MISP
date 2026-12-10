@@ -19,7 +19,7 @@ if ($this->Acl->canAccess('servers', 'eventBlockRule')) {
 if ($this->Acl->canAccess('eventBlocklists', 'add')) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add event blocklist'),
+        'label' => __('Add Event Blocklist'),
         'icon' => 'plus',
         'url' => $baseurl . '/eventBlocklists/add'
     ];
@@ -28,6 +28,11 @@ if ($this->Acl->canAccess('eventBlocklists', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Event Blocklists'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $canEdit = $this->Acl->canAccess('eventBlocklists', 'edit');
 $canDelete = $this->Acl->canAccess('eventBlocklists', 'delete');

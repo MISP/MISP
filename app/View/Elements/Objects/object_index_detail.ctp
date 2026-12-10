@@ -16,6 +16,7 @@
  *   readonly           bool   for an event held elsewhere: no selection box or
  *                             action menu, the IDS and correlation states
  *                             without their toggles, no sightings
+ *   inlineEdit         bool   the attributes' values change in place
  *
  * Read from the view: $baseurl, $me, $extensionEvents.
  */
@@ -34,6 +35,7 @@
                 'remote' => !empty($readonly),
                 // A deleted object is restored or deleted whole.
                 'locked' => $ctx['deleted'],
+                'inlineEdit' => !empty($inlineEdit),
             ]) ?>
             <?= $this->element('Objects/object_foot', [
                 'object' => $object,

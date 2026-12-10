@@ -42,16 +42,15 @@ $fields = [
         'data_path' => 'EventReport.id',
         'card_section' => 'selector',
     ],
+    // Inside an event, as on its Attributes tab; the instance-wide index leaves it out.
     [
-        'name' => __('Report'),
-        // Unprefixed: the event tab's own paging only knows the report's fields.
-        'sort' => 'name',
-        'class' => 'er-col-report',
+        'name' => __('Distribution'),
+        'header_html' => '<i class="fas fa-share-nodes"></i>',
+        'header_title' => __('Distribution'),
+        'data_path' => 'EventReport.distribution',
+        'element' => 'distribution',
         'display_in' => ['table'],
-        'element' => 'custom',
-        'function' => function ($row) {
-            return $this->element('EventReports/index_report_cell', ['row' => $row]);
-        },
+        'requirement' => !empty($eventView),
     ],
     // The index of every event's reports: each one's event, a peek on hover.
     [
@@ -62,6 +61,17 @@ $fields = [
         'header_class' => 'idx-col-event_peek',
         'display_in' => ['table'],
         'requirement' => empty($eventView),
+    ],
+    [
+        'name' => __('Report'),
+        // Unprefixed: the event tab's own paging only knows the report's fields.
+        'sort' => 'name',
+        'class' => 'er-col-report',
+        'display_in' => ['table'],
+        'element' => 'custom',
+        'function' => function ($row) {
+            return $this->element('EventReports/index_report_cell', ['row' => $row]);
+        },
     ],
     // An extended event's tab keeps the origin's id and title beside the report.
     [

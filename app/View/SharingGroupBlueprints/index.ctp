@@ -6,7 +6,7 @@ $canAdd = $this->Acl->canAccess('SharingGroupBlueprints', 'add');
 if ($canAdd) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add blueprint'),
+        'label' => __('Add Blueprint'),
         'icon' => 'plus',
         'url' => $baseurl . '/SharingGroupBlueprints/add'
     ];
@@ -14,6 +14,11 @@ if ($canAdd) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Sharing Group Blueprints'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 $canManage = !empty($me['Role']['perm_sharing_group']);
 
 $fields = [

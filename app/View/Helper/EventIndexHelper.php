@@ -53,18 +53,20 @@ class EventIndexHelper extends AppHelper
     }
 
     /**
+     * The Attributes tab opens with its Object attributes switch on, so it
+     * lists every attribute the count counts.
+     *
      * @param array $event Event row: id, and uuid when it has one
      * @param string $tab the event view's tab, e.g. 'attributes'
      * @return string
      */
     public function tabUrl(array $event, $tab)
     {
-        return $this->viewUrl($event, '#tab-' . $tab);
+        return $this->viewUrl($event, ($tab === 'attributes' ? '/flatten:1' : '') . '#tab-' . $tab);
     }
 
     /**
-     * Where an event's attribute count leads, and what it says: its Objects
-     * tab when they all sit in objects, since the Attributes tab leaves those out.
+     * Where an event's attribute count leads, and what it says.
      *
      * @param array $event Event row
      * @return array [tab, title]
@@ -73,7 +75,7 @@ class EventIndexHelper extends AppHelper
     {
         $n = (int)($event['attribute_count'] ?? 0);
         if (!empty($event['attributes_in_objects_only'])) {
-            return ['objects', $this->plural($n, '%s attribute, in an object', '%s attributes, all in objects')];
+            return ['attributes', $this->plural($n, '%s attribute, in an object', '%s attributes, all in objects')];
         }
         return ['attributes', $this->plural($n, '%s attribute', '%s attributes')];
     }
@@ -145,55 +147,147 @@ class EventIndexHelper extends AppHelper
     /**
      * The marking slots: the profile's markings, present or absent, then its
      * other pinned taxonomies — admiralty as the org's claim, an outlined
-     * square.
+     * square. Given the index's filters, each slot links to the index
+     * narrowed to it (EventsController's `marking` filter), or back out.
+     *
+     * @param array $markings
+     * @param IndexFilterState|null $filter
      */
-    public function markings(array $markings)
+    public function markings(array $markings, $filter = null)
     {
         $html = '';
         foreach ($markings['slots'] as $slot) {
             $kind = $slot['kind'] ?? 'marking';
             if ($kind === 'admiralty') {
-                $html .= sprintf(
-                    '<span class="dk-grade is-claim" role="img" title="%s" aria-label="%s">%s</span>',
-                    h($slot['title']),
-                    h(__('Admiralty scale: %s', $slot['title'])),
+                $html .= $this->mark(
+                    $this->markingLink($filter, $slot['key'], $slot['names'] ?? []),
+                    'dk-grade is-claim',
+                    ' aria-label="' . h(__('Admiralty scale: %s', $slot['title'])) . '"',
+                    $slot['title'],
+                    __('Click: only the events with this grade'),
                     h($slot['code'])
                 );
                 continue;
             }
             if ($kind === 'pinned') {
                 foreach ($slot['tags'] as $tag) {
-                    $html .= sprintf(
-                        '<span class="dk-chip is-tag dk-pin-tag"%s title="%s"><span>%s</span></span>',
+                    $html .= $this->mark(
+                        $this->markingLink($filter, $slot['key'], [$tag['name']]),
+                        'dk-chip is-tag dk-pin-tag',
                         $this->colourStyle('--tc', $tag['colour']),
-                        h($tag['title'] . ' · ' . __('pinned by your profile')),
-                        h($tag['value'])
+                        $tag['title'] . ' · ' . __('pinned by your profile'),
+                        __('Click: only the events with this tag'),
+                        '<span>' . h($tag['value']) . '</span>'
                     );
                 }
                 continue;
             }
             if (!$slot['present']) {
-                $html .= sprintf(
-                    '<span class="dk-mk is-none" title="%s"><small>%s</small></span>',
-                    h(__('No %s marking', $slot['key'])),
-                    h($slot['key'])
+                $html .= $this->mark(
+                    $this->markingLink($filter, $slot['key'], ['!' . $slot['key']]),
+                    'dk-mk is-none',
+                    '',
+                    __('No %s marking', $slot['key']),
+                    __('Click: only the events without a %s marking', $slot['key']),
+                    '<small>' . h($slot['key']) . '</small>'
                 );
                 continue;
             }
             $colour = $slot['neutral'] ? '' : $this->colourStyle('--c', $slot['colour']);
             $value = mb_strtolower($slot['value']);
             $plus = strpos($value, '+');
-            $html .= sprintf(
-                '<span class="dk-mk%s"%s title="%s"><small>%s</small><b>%s</b></span>',
-                $colour === '' ? ' is-clear' : '',
+            $html .= $this->mark(
+                $this->markingLink($filter, $slot['key'], [$slot['name']]),
+                'dk-mk' . ($colour === '' ? ' is-clear' : ''),
                 $colour,
-                h($slot['name']),
-                h($slot['key']),
+                $slot['name'],
+                __('Click: only the events with this marking'),
                 // amber+strict reads as amber⁺, the full name in the tooltip.
-                h($plus === false ? $value : substr($value, 0, $plus) . '⁺')
+                '<small>' . h($slot['key']) . '</small><b>'
+                    . h($plus === false ? $value : substr($value, 0, $plus) . '⁺') . '</b>'
             );
         }
         return $html;
+    }
+
+    /**
+     * The `marking` filter as its chip reads it: "tlp:amber, no pap".
+     *
+     * @param string $value
+     * @return string
+     */
+    public function markingChip($value)
+    {
+        App::uses('IndexFilterState', 'Tools');
+        return implode(', ', array_map(function ($piece) {
+            [$name, $excluded] = $piece;
+            if (!$excluded) {
+                return $name;
+            }
+            return strpos($name, ':') === false ? __('no %s', $name) : '≠ ' . $name;
+        }, IndexFilterState::pieces($value, '&')));
+    }
+
+    /**
+     * One marking: a span, or on a filtered index a link toggling it.
+     *
+     * @param array|null $link markingLink()
+     * @param string $class
+     * @param string $attrs escaped attributes
+     * @param string $title
+     * @param string $hint what a click does when the filter is off
+     * @param string $inner escaped content
+     */
+    private function mark($link, $class, $attrs, $title, $hint, $inner)
+    {
+        if ($link === null) {
+            if (strpos($attrs, 'aria-label') !== false) {
+                $attrs .= ' role="img"';
+            }
+            return sprintf('<span class="%s"%s title="%s">%s</span>', $class, $attrs, h($title), $inner);
+        }
+        return sprintf(
+            '<a class="%s dk-mk-go" href="%s" data-ifp-nav%s title="%s">%s</a>',
+            $class,
+            h($link['href']),
+            $attrs,
+            h($title . "\n" . ($link['on'] ? __('Click again to remove this filter') : $hint)),
+            $inner
+        );
+    }
+
+    /**
+     * Where a marking leads: the index with only its events, its namespace's
+     * other pieces dropped; back out when the filter already holds it.
+     *
+     * @param IndexFilterState|null $filter
+     * @param string $namespace
+     * @param array $pieces tag names, or `!namespace` for none of it
+     * @return array|null href, on
+     */
+    private function markingLink($filter, $namespace, array $pieces)
+    {
+        if ($filter === null || empty($pieces)) {
+            return null;
+        }
+        $current = array_values(array_filter(
+            array_map('trim', explode('&', (string)$filter->get('marking'))),
+            'strlen'
+        ));
+        $on = !array_diff($pieces, $current);
+        if ($on) {
+            $next = array_diff($current, $pieces);
+        } else {
+            $next = array_merge(array_filter($current, function ($piece) use ($namespace) {
+                $name = ltrim($piece, '!');
+                $at = strpos($name, ':');
+                return mb_strtolower($at === false ? $name : substr($name, 0, $at)) !== $namespace;
+            }), $pieces);
+        }
+        return [
+            'href' => $filter->url(['marking' => $next ? implode('&', $next) : null]),
+            'on' => $on,
+        ];
     }
 
     /**
@@ -265,6 +359,44 @@ class EventIndexHelper extends AppHelper
             '<button type="button" class="dk-more" data-dk-lane="%s" aria-haspopup="dialog" aria-expanded="false" aria-label="%s" hidden></button>',
             h($lane),
             h(__('%s: show all', $this->laneLabel($lane)))
+        );
+    }
+
+    /**
+     * A + at the end of a lane, its menu adding labels to the row (the
+     * attribute tables). Each item: label, icon, url, opened in a modal; a
+     * null item is a divider.
+     */
+    public function laneAdd(array $items)
+    {
+        $menu = '';
+        foreach ($items as $item) {
+            if ($item === null) {
+                $menu .= '<li><hr class="dropdown-divider"></li>';
+                continue;
+            }
+            $icon = strpos($item['icon'], 'fa-') !== false ? $item['icon'] . ' fa-fw' : $item['icon'];
+            $menu .= sprintf(
+                '<li><a class="dropdown-item" href="%s" onclick="%s"><i class="%s me-2" aria-hidden="true"></i>%s</a></li>',
+                h($item['url']),
+                h('event.preventDefault(); openModal(' . json_encode($item['url']) . ", 'xl');"),
+                h($icon),
+                h($item['label'])
+            );
+        }
+        if ($menu === '') {
+            return '';
+        }
+        // Fixed, the menu leaves the table's scroll box alone.
+        return sprintf(
+            '<div class="dropdown te-add" data-dk-skip><button type="button" class="te-add-btn" data-bs-toggle="dropdown"'
+                . ' data-bs-popper-config="%s" aria-expanded="false" title="%s" aria-label="%s">'
+                . '<i class="fas fa-plus" aria-hidden="true"></i></button>'
+                . '<ul class="dropdown-menu dropdown-menu-end">%s</ul></div>',
+            h(json_encode(['strategy' => 'fixed'])),
+            h(__('Add a tag, a cluster or a relationship')),
+            h(__('Add a tag, a cluster or a relationship')),
+            $menu
         );
     }
 

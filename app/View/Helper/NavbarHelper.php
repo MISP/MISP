@@ -1062,13 +1062,6 @@ class NavbarHelper extends AppHelper {
                 'action' => 'viewPeriodicSummary',
                 'icon' => 'fas fa-envelope-open-text'
             ],
-            [
-                'label' => __('Periodic summary settings'),
-                'url' => $baseurl . '/users/notificationSettings',
-                'controller' => 'users',
-                'action' => 'notificationSettings',
-                'icon' => 'fas fa-bell'
-            ],
             ['divider' => true],
             [
                 'label' => __('Log out'),

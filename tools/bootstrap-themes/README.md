@@ -75,7 +75,7 @@ Create `themes/<name>/` with two files.
 ## Surfaces in MISP's templates
 
 Some MISP templates colour things inline: distribution badges, file-type
-tiles, tag and galaxy chips, the index checkboxes, the sign-in page. They read
+tiles, tag and galaxy chips, the index checkboxes. They read
 `var(--misp-<name>, <Overmind's colour>)`, and `scss/_misp-surfaces.scss`
 emits each `--misp-<name>` from the theme's Bootstrap palette, light and dark.
 
@@ -101,9 +101,6 @@ emits each `--misp-<name>` from the theme's Bootstrap palette, light and dark.
 | `index-check-bg`, `index-actions-bg` | `#fff` | body bg |
 | `index-check-border` | `#666` | secondary text |
 | `index-check-all` | `orangered` | `$orange` |
-| `login-bg` | teal gradient | primary shaded to 65% (dark: primary mixed into the page) |
-| `login-card-bg`, `login-heading` | `#ffffff`, `#28191B` | body bg, emphasis text |
-| `login-logo-filter` | `none` | `none`; dark `invert(1) hue-rotate(180deg)` |
 | `graph-node-*`, `graph-link-*` (`source`, `attribute`, `target`, `org`) | the correlation graph's green, orange, blue and grey | success, orange, blue; links tinted (dark: mixed into the page) |
 | `graph-label*`, `graph-lane*`, `graph-axis`, `graph-grid*`, `graph-leader` | near-black labels, green-grey rules | emphasis text, years at 70%, publishers in secondary text; rules are text at 10-35% |
 | `graph-accent`, `graph-accent-ink` | `#428bca`, `#2f6c9e` | primary, lifted to 3:1; shaded (dark: tinted) for text |
@@ -111,9 +108,7 @@ emits each `--misp-<name>` from the theme's Bootstrap palette, light and dark.
 | `graph-font`, `graph-font-display` | `sans-serif` | the body font; a theme may set a display face for the years |
 
 The `-fg` of a distribution level is its text and glyph colour; `-border` is
-its edge. MISP's own logo has near-black lettering, so on a dark card the
-filter flips its lightness and keeps its hues; a theme with other artwork in
-mind sets `login-logo-filter` itself.
+its edge.
 
 `modal-header-bg` and `modal-header-line` are read by the accented strip atop
 add/edit forms but not emitted, so the strip keeps each form's accent unless a
@@ -121,12 +116,36 @@ theme sets them.
 
 To change a token, put it in `$misp-surface-overrides` (or
 `$misp-surface-overrides-dark`) before `misp-bootstrap`, e.g.
-`$misp-surface-overrides: ("login-card-bg": #fdfbf6);`, or declare the custom
+`$misp-surface-overrides: ("chip-surface": #fdfbf6);`, or declare the custom
 property in the theme's own CSS. Overmind sets `$misp-surface-tokens` to
 `()`, so its light pages draw the templates' own values. Its dark palette
-emits the derived tokens except `chip-*` and `login-*`, which it lists in
-`$misp-surface-skip-dark`: the chips carry their own dark values and the
-sign-in card stays light.
+emits the derived tokens except `chip-*`, which it lists in
+`$misp-surface-skip-dark`: the chips carry their own dark values.
+
+## The sign-in pages
+
+The sign-in, register, forgot-password, change-password and password-reset
+pages, and the backdrop of error pages, have their own design
+(`css/overmind-login.css`, `js/overmind-login.js`): a glass panel over an
+animated constellation. Everything in it reads a `--oml-*` custom property on
+`.oml`, and `scss/_misp-login.scss` derives each one from the theme's
+palette, in each of its modes: the ground and its glow, the panel, the form,
+the alerts, and the constellation, whose colours the script reads as
+`r, g, b` (`misp-rgb()` spells them).
+
+- To change a token, put it in `$misp-login-overrides` (or `-dark`) before
+  `misp-bootstrap`, e.g. `("panel-border": $fathom-ink)`.
+- `$misp-login-dark-ground: true;` keeps the dark palette's ground and
+  constellation under the light panel, as Hex does.
+- Background art goes on `html[data-misp-mode] .oml`; the panel is
+  `.oml-panel`, its title `.oml-title` (in the theme's
+  `$headings-font-family`, when it sets one), the stripe along its top
+  `.oml-rule`.
+- Overmind sets `$misp-login-tokens` and `$misp-login-tokens-dark` to `()`:
+  the page's own values are its palette.
+
+Nobody is signed in yet on most of these pages, so they always render with
+the instance default theme (`MISP.default_bootstrap_theme`), not the user's.
 
 ## Fonts
 

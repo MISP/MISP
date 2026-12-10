@@ -3,7 +3,8 @@
  * The body of the galaxy's Composition card (GalaxyRailCards::composition()),
  * in three columns: where its clusters come from (one vertical bar), the
  * fields they fill in (a column chart) and the galaxies their relations point
- * to (one row per galaxy, the line before it as thick as its share). Styled by
+ * to (one row per galaxy, the line before it as thick as its share). The
+ * frame is the shared Composition (rail-cards.css, .cmp-*), the relations
  * galaxy-view.css (.gxc-*); the columns stack when the card is narrow.
  *
  *   $card['data']  ['galaxyId', 'total', 'shipped', 'local', 'published',
@@ -34,25 +35,25 @@ $relationCount = array_sum(array_column($links, 'count'));
 $shownFields = array_slice($fields, 0, $fieldLimit);
 $chartColumns = max(4, count($shownFields));
 ?>
-<div class="gxc-wrap">
-    <div class="gxc">
-        <div class="gxc-origin">
-            <div class="gxc-obar" role="img" aria-label="<?= h(__('%s shipped, %s made here', number_format($shipped), number_format($local))) ?>">
+<div class="cmp-wrap" style="--cmp-accent: var(--bs-galaxy);">
+    <div class="cmp">
+        <div class="cmp-origin">
+            <div class="cmp-obar" role="img" aria-label="<?= h(__('%s shipped, %s made here', number_format($shipped), number_format($local))) ?>">
                 <?php if ($shipped): ?>
-                    <span class="is-shipped" style="flex-grow: <?= $shipped ?>;" title="<?= h(__n('%s cluster shipped with the galaxy library', '%s clusters shipped with the galaxy library', $shipped, number_format($shipped))) ?>"></span>
+                    <span class="is-accent" style="flex-grow: <?= $shipped ?>;" title="<?= h(__n('%s cluster shipped with the galaxy library', '%s clusters shipped with the galaxy library', $shipped, number_format($shipped))) ?>"></span>
                 <?php endif; ?>
                 <?php if ($local): ?>
-                    <span class="is-local" style="flex-grow: <?= $local ?>;" title="<?= h(__n('%s cluster made on this instance', '%s clusters made on this instance', $local, number_format($local))) ?>"></span>
+                    <span class="is-warn" style="flex-grow: <?= $local ?>;" title="<?= h(__n('%s cluster made on this instance', '%s clusters made on this instance', $local, number_format($local))) ?>"></span>
                 <?php endif; ?>
             </div>
-            <div class="gxc-otext">
-                <div class="gxc-lede">
-                    <span class="gxc-num"><?= h(number_format($total)) ?></span>
-                    <span class="gxc-num-label"><?= h(__n('cluster', 'clusters', $total)) ?></span>
+            <div class="cmp-otext">
+                <div class="cmp-lede">
+                    <span class="cmp-num"><?= h(number_format($total)) ?></span>
+                    <span class="cmp-num-label"><?= h(__n('cluster', 'clusters', $total)) ?></span>
                 </div>
-                <div class="gxc-legend">
-                    <span class="<?= $shipped ? '' : 'is-zero' ?>"><i class="gxc-dot is-shipped" aria-hidden="true"></i><?= __('Shipped') ?> <b><?= h(number_format($shipped)) ?></b></span>
-                    <span class="<?= $local ? '' : 'is-zero' ?>"><i class="gxc-dot is-local" aria-hidden="true"></i><?= __('Made here') ?> <b><?= h(number_format($local)) ?></b></span>
+                <div class="cmp-legend">
+                    <span class="<?= $shipped ? '' : 'is-zero' ?>"><i class="cmp-dot is-accent" aria-hidden="true"></i><?= __('Shipped') ?> <b><?= h(number_format($shipped)) ?></b></span>
+                    <span class="<?= $local ? '' : 'is-zero' ?>"><i class="cmp-dot is-warn" aria-hidden="true"></i><?= __('Made here') ?> <b><?= h(number_format($local)) ?></b></span>
                     <?php if ($local): ?>
                         <span class="gxc-pub" title="<?= h(__('%s published, %s unpublished', number_format($published), number_format($local - $published))) ?>">
                             <i class="fas fa-<?= $published === $local ? 'circle-check' : 'floppy-disk' ?>" aria-hidden="true"></i><?= $published === $local
@@ -74,45 +75,45 @@ $chartColumns = max(4, count($shownFields));
                             <?php endforeach; ?>
                         </ul>
                         <?php if (count($contributors) > $orgLimit): ?>
-                            <span class="gxc-more"><?= h(__n('and %s other organisation', 'and %s other organisations', count($contributors) - $orgLimit, count($contributors) - $orgLimit)) ?></span>
+                            <span class="cmp-more"><?= h(__n('and %s other organisation', 'and %s other organisations', count($contributors) - $orgLimit, count($contributors) - $orgLimit)) ?></span>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <section class="gxc-sec gxc-fill">
-            <h4 class="gxc-h"><?= __('What its clusters fill in') ?></h4>
+        <section class="cmp-sec cmp-fill">
+            <h4 class="cmp-h"><?= __('What its clusters fill in') ?></h4>
             <?php if (empty($fields)): ?>
-                <p class="gxc-none"><?= __('Its clusters fill in no field.') ?></p>
+                <p class="cmp-none"><?= __('Its clusters fill in no field.') ?></p>
             <?php else: ?>
-                <div class="gxc-chart" style="--n: <?= $chartColumns ?>;">
+                <div class="cmp-chart" style="--n: <?= $chartColumns ?>;">
                     <?php foreach ($shownFields as $field): ?>
                         <?php $pct = $share($field['count']); ?>
-                        <div class="gxc-col" title="<?= h(__('%s: %s of %s clusters', $field['key'], number_format($field['count']), number_format($total))) ?>">
-                            <span class="gxc-cpct"><?= $pct ?>%</span>
-                            <span class="gxc-cbar<?= $pct >= 100 ? ' is-full' : '' ?>" style="--p: <?= $pct ?>;"></span>
+                        <div class="cmp-col" title="<?= h(__('%s: %s of %s clusters', $field['key'], number_format($field['count']), number_format($total))) ?>">
+                            <span class="cmp-cpct"><?= $pct ?>%</span>
+                            <span class="cmp-cbar<?= $pct >= 100 ? ' is-full' : '' ?>" style="--p: <?= $pct ?>;"></span>
                         </div>
                     <?php endforeach; ?>
                 </div>
-                <div class="gxc-clabels" style="--n: <?= $chartColumns ?>;">
+                <div class="cmp-clabels" style="--n: <?= $chartColumns ?>;">
                     <?php foreach ($shownFields as $field): ?>
                         <span><?= h($humanise($field['key'])) ?></span>
                     <?php endforeach; ?>
                 </div>
                 <?php if (count($fields) > $fieldLimit): ?>
                     <?php $others = array_slice($fields, $fieldLimit); ?>
-                    <div class="gxc-more" title="<?= h(implode(', ', array_map(function ($f) use ($humanise) {
+                    <div class="cmp-more" title="<?= h(implode(', ', array_map(function ($f) use ($humanise) {
                         return $humanise($f['key']);
                     }, $others))) ?>"><?= h(__n('and %s other field', 'and %s other fields', count($others), count($others))) ?></div>
                 <?php endif; ?>
             <?php endif; ?>
         </section>
 
-        <section class="gxc-sec gxc-rel">
-            <h4 class="gxc-h"><?= __('Its relations point to') ?><?php if ($relationCount): ?> <span class="gxc-h-count">· <?= h(number_format($relationCount)) ?></span><?php endif; ?></h4>
+        <section class="cmp-sec cmp-side">
+            <h4 class="cmp-h"><?= __('Its relations point to') ?><?php if ($relationCount): ?> <span class="cmp-h-count">· <?= h(number_format($relationCount)) ?></span><?php endif; ?></h4>
             <?php if (empty($links)): ?>
-                <p class="gxc-none"><?= __('None of its clusters has a relation.') ?></p>
+                <p class="cmp-none"><?= __('None of its clusters has a relation.') ?></p>
             <?php else: ?>
                 <ul class="gxc-links">
                     <?php foreach (array_slice($links, 0, $linkLimit) as $link): ?>
@@ -142,7 +143,7 @@ $chartColumns = max(4, count($shownFields));
                 </ul>
                 <?php if (count($links) > $linkLimit): ?>
                     <?php $others = array_slice($links, $linkLimit); ?>
-                    <div class="gxc-more" title="<?= h(implode(', ', array_map(function ($l) {
+                    <div class="cmp-more" title="<?= h(implode(', ', array_map(function ($l) {
                         return $l['galaxy']['name'];
                     }, $others))) ?>"><?= h(__n('and %s other galaxy', 'and %s other galaxies', count($others), count($others))) ?></div>
                 <?php endif; ?>

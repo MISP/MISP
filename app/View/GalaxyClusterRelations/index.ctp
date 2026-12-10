@@ -19,6 +19,11 @@ if ($this->Acl->canAccess('galaxy_cluster_relations', 'add')) {
     ];
 }
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Galaxy Cluster Relationships'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $showOwnerOrg = $isSiteAdmin || (Configure::read('MISP.showorgalternate') && Configure::read('MISP.showorg'));
 $showCreatorOrg = $isSiteAdmin || Configure::read('MISP.showorg') || (Configure::read('MISP.showorgalternate') && Configure::read('MISP.showorg'));

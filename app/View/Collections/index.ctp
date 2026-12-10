@@ -57,7 +57,6 @@ $fields = [
         'name' => __('Name'),
         'sort' => 'Collection.name',
         'data_path' => 'Collection.name, Collection.description',
-        'distribution_path' => 'Collection.distribution',
         'element' => 'name_description',
         'card_section' => 'title',
         'display_in' => ['table', 'card']
@@ -83,7 +82,7 @@ $fields = [
         'data_path' => 'Collection.distribution',
         'element' => 'distribution',
         'card_section' => 'top',
-        'display_in' => ['card']
+        'display_in' => ['table', 'card']
     ],
     [
         'name' => __('Members'),

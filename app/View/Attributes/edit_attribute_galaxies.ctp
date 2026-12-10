@@ -16,4 +16,5 @@ echo $this->element('genericElementsBS5/Modals/galaxy_picker', [
     'currentGlobalClusters' => $currentGlobalClusters,
     'currentLocalClusters'  => $currentLocalClusters,
     'mayModify'             => $mayModify,
+    'subject'               => 'attribute',
 ]);

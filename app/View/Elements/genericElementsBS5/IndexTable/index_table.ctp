@@ -140,15 +140,15 @@ foreach ($data['data'] as $k => $data_row) {
 
 <?php endif; ?>
 
-<?php if (!empty($data['data']) && $dblclickUrl !== null): ?>
+<?php if ($dblclickUrl !== null): ?>
 <script>
+// Delegated once: the filter bar swaps tables in without running their scripts
 (function () {
-    var table = document.getElementById(<?= json_encode($tableId) ?>);
-    if (!table) return;
-    table.addEventListener('dblclick', function (e) {
-        if (e.target.closest('a, button, input, label, .dropdown, td:first-child')) return;
-        var tr = e.target.closest('tr[data-view-url]');
-        if (!tr) return;
+    if (window.__ixRowDblclick) return;
+    window.__ixRowDblclick = true;
+    document.addEventListener('dblclick', function (e) {
+        var tr = e.target.closest && e.target.closest('table[data-dblclick-url] > tbody > tr[data-view-url]');
+        if (!tr || e.target.closest('a, button, input, label, .dropdown, td:first-child')) return;
         window.location.href = tr.dataset.viewUrl;
     });
 }());

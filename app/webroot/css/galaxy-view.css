@@ -1,6 +1,6 @@
 /* Galaxy view (Overmind): the General card's Tagging and Category blocks
-   (Galaxies/View/galaxies_general), the Composition and Most used rail cards
-   (Galaxies/Rail/composition, Galaxies/Rail/usage). */
+   (Galaxies/View/galaxies_general) and what only a galaxy's Composition card
+   draws (Galaxies/Rail/composition). Most used is the shared ranking. */
 
 /* ---------- General: Tagging beside Category ---------- */
 .gvc-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 1.5rem; }
@@ -39,67 +39,14 @@
 .gvc-cat.is-none { font-style: italic; color: var(--bs-tertiary-color); }
 
 /* ---------- Composition ---------- */
-/* Origin bar | field columns | relation rows; the relations drop under the
-   first two when the card is mid-wide, everything stacks when it is narrow. */
-.gxc-wrap { container-type: inline-size; }
-.gxc { display: flex; flex-direction: column; }
-.gxc-h {
-    margin: 0 0 8px; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--bs-secondary-color);
-}
-.gxc-h-count { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--bs-tertiary-color); }
-.gxc-sec { min-width: 0; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bs-border-color-translucent); }
-.gxc-more { margin-top: 6px; font-size: .74rem; color: var(--bs-tertiary-color); cursor: default; }
-.gxc-none { margin: 0; font-size: .8rem; font-style: italic; color: var(--bs-tertiary-color); }
-@container (min-width: 36rem) {
-    .gxc { display: grid; grid-template-columns: 10.6rem minmax(0, 1fr); }
-    .gxc-origin { padding-right: 1.25rem; }
-    .gxc > .gxc-fill { margin-top: 0; padding: 0 0 0 1.25rem; border-top: 0; border-left: 1px solid var(--bs-border-color-translucent); }
-    .gxc > .gxc-rel { grid-column: 1 / -1; }
-}
-@container (min-width: 56rem) {
-    .gxc { grid-template-columns: 10.6rem 20.6rem minmax(0, 1fr); }
-    .gxc > .gxc-fill { padding-right: 1.25rem; }
-    .gxc > .gxc-rel { grid-column: auto; margin-top: 0; padding: 0 0 0 1.25rem; border-top: 0; border-left: 1px solid var(--bs-border-color-translucent); }
-}
-
-/* Origin: one vertical bar, shipped above made here, as tall as the card */
-.gxc-origin { display: flex; gap: 14px; min-width: 0; }
-.gxc-obar {
-    flex: none; display: flex; flex-direction: column; gap: 2px; width: 26px; min-height: 6rem;
-    border-radius: 6px; overflow: hidden; background: var(--bs-tertiary-bg);
-}
-.gxc-obar > span { flex-basis: 0; min-height: 4px; }
-.gxc-obar .is-shipped, .gxc-dot.is-shipped { background: var(--bs-galaxy); }
-.gxc-obar .is-local, .gxc-dot.is-local { background: var(--bs-warning); }
-.gxc-otext { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; padding: 2px 0; }
-.gxc-lede { display: flex; flex-direction: column; }
-.gxc-num { font-size: 1.75rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
-.gxc-num-label { margin-top: 2px; font-size: .82rem; color: var(--bs-secondary-color); }
-.gxc-legend { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: .78rem; color: var(--bs-secondary-color); }
-.gxc-legend b { font-weight: 650; color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
-.gxc-legend .is-zero, .gxc-legend .is-zero b { color: var(--bs-tertiary-color); font-weight: 500; }
-.gxc-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: 0; }
-.gxc-legend .is-zero .gxc-dot { opacity: .35; }
+/* The frame, the origin bar and the field chart are the shared Composition
+   (rail-cards.css, .cmp-*); what only a galaxy has is here. */
 .gxc-pub { font-size: .74rem; }
 .gxc-pub i { margin-right: 4px; font-size: .7rem; color: var(--bs-tertiary-color); }
 .gxc-orgs { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .gxc-orgs li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .gxc-orgs .org-id { min-width: 0; font-size: .78rem; }
 .gxc-oc { flex: none; font-size: .76rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
-
-/* Fields: one column per field, its height the share of clusters filling it in */
-.gxc-chart, .gxc-clabels { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; }
-.gxc-chart { align-items: end; height: 150px; margin-top: 12px; border-bottom: 1px solid var(--bs-border-color); }
-.gxc-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%; cursor: default; }
-.gxc-cpct { font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
-.gxc-cbar {
-    width: 100%; max-width: 4.5rem; height: calc(var(--p) * 1.2px); min-height: 2px; border-radius: 5px 5px 0 0;
-    background: color-mix(in srgb, var(--bs-galaxy) 62%, var(--bs-body-bg));
-}
-.gxc-cbar.is-full { background: var(--bs-galaxy); }
-.gxc-clabels { margin-top: 6px; }
-.gxc-clabels span { min-width: 0; margin: 0 -5px; overflow-wrap: break-word; text-align: center; font-size: .72rem; line-height: 1.25; color: var(--bs-secondary-color); }
 
 /* Relations: kind and a line as thick as the count, then the galaxy reached */
 .gxc-links { list-style: none; margin: 0; padding: 0; }
@@ -119,43 +66,3 @@
 .gxc-lname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .82rem; font-weight: 650; }
 .gxc-link:hover .gxc-lname { color: var(--bs-link-color); }
 .gxc-lcount { text-align: right; font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-
-/* ---------- Most used ---------- */
-.gxu { display: flex; flex-direction: column; }
-.gxu-figure { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.gxu-num { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--bs-emphasis-color); }
-.gxu-num-label { font-size: .84rem; color: var(--bs-secondary-color); }
-.gxu-cov { height: 8px; margin-top: 10px; border-radius: 999px; background: var(--bs-tertiary-bg); overflow: hidden; }
-.gxu-cov i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--gxu-fg); }
-.gxu-sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: .74rem; color: var(--bs-secondary-color); }
-.gxu-sub b { font-weight: 650; color: var(--bs-emphasis-color); }
-
-.gxu-rank { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--bs-border-color-translucent); display: flex; flex-direction: column; gap: 7px; }
-.gxu-row { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
-.gxu-r {
-    flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center;
-    font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums;
-    color: var(--bs-secondary-color); border: 1px solid var(--bs-border-color);
-}
-.gxu-row.is-top .gxu-r { border-color: transparent; background: var(--gxu-solid); color: var(--gxu-solid-text); }
-.gxu-main { flex: 1 1 auto; min-width: 0; }
-.gxu-line { position: relative; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 6px; }
-.gxu-bar { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--gxu-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gxu-fg) 18%, transparent); }
-.gxu-name {
-    position: relative; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    font-size: .82rem; font-weight: 600; color: var(--bs-emphasis-color); text-decoration: none;
-}
-.gxu-name:hover { color: var(--bs-link-color); text-decoration: underline; }
-.gxu-n {
-    position: relative; flex: none; font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums;
-    color: var(--bs-emphasis-color); text-decoration: none;
-}
-.gxu-n:hover { color: var(--bs-link-color); text-decoration: underline; }
-.gxu-meta { display: flex; align-items: center; gap: 10px; min-height: 16px; margin-top: 2px; padding-left: 8px; font-size: .7rem; color: var(--bs-tertiary-color); white-space: nowrap; }
-.gxu-meta i { margin-right: 4px; font-size: .9em; }
-.gxu-id { font-family: var(--bs-font-monospace); font-size: .68rem; color: var(--bs-secondary-color); }
-.gxu-all {
-    align-self: flex-start; margin-top: 12px; font-size: .78rem; font-weight: 600; color: var(--bs-link-color); text-decoration: none;
-}
-.gxu-all:hover { text-decoration: underline; }
-.gxu-all i { font-size: .62rem; }

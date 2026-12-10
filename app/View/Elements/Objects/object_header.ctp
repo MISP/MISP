@@ -3,15 +3,18 @@
  * An object's header line, shared by the rows and the cards of the objects
  * index and of the event's Objects tab so they never drift.
  *
- * Left: distribution, then the meta-category, the template name and the
- * attribute count over the first attribute's value. Right: last change. The
- * template version is in the open object's foot (Objects/object_foot).
+ * Left: distribution (or the template's own icon), then the meta-category,
+ * the template name and the attribute count over the first attribute's value.
+ * Right: last change. The template version is in the open object's foot
+ * (Objects/object_foot).
  *
  * Parameters:
  *   object     array  one entry of $objects
  *   ctx        array  count / deleted / firstValue / firstRelation, and
  *                     distribution false for an object that has none yet
- *                     (a module's answer)
+ *                     (a module's answer) or where it has a column of its
+ *                     own; icon true then puts the template's misp-iconify
+ *                     glyph in its place
  *   asideHtml  string optional raw HTML appended to the right-hand slot, for a
  *                     surface with something of its own to put there (the
  *                     enrichment review's reference count and remove button).
@@ -31,6 +34,16 @@ $firstTitle = ($ctx['firstRelation'] !== '' ? $ctx['firstRelation'] . ': ' : '')
               title="<?= h(__('Distribution: %s', $dist['label'])) ?>">
             <i class="<?= h($dist['icon']) ?>"></i>
         </span>
+    <?php elseif (!empty($ctx['icon'])): ?>
+        <?php $glyph = $this->Icon->objectGlyph($object['name'] ?? ''); ?>
+        <?php if ($glyph !== null): ?>
+            <span class="ov-obj-icon" style="--ov-obj-glyph:<?= h('"\\' . $glyph . '"') ?>;"
+                  aria-hidden="true"></span>
+        <?php else: ?>
+            <span class="ov-obj-icon is-generic" aria-hidden="true">
+                <span class="misp-icon misp-icon-object misp-simple"></span>
+            </span>
+        <?php endif; ?>
     <?php endif; ?>
 
     <span class="ov-obj-title">

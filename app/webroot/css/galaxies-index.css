@@ -38,12 +38,6 @@
 }
 
 /* org line: the library or the creator, namespace and version on the right */
-.gxk-lib-mark {
-    width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center;
-    font-size: .72rem; color: var(--dk-gx-ink); background: var(--dk-gx-wash);
-    border: 1px solid var(--dk-gx-hair);
-}
-.gxk-lib .org-id-name { color: var(--dk-ink); font-weight: 600; }
 .gxk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
 .gxk-card .dk-marks > * { position: relative; z-index: 2; }
 .gxk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }

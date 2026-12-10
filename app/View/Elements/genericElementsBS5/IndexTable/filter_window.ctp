@@ -5,10 +5,11 @@
  *
  * A child's `group` names its section; children without one share a section.
  * A section draws its `list` children first, packed in columns, then the
- * rest as a grid of buttons.
+ * rest as a grid of buttons. A child with `quick` sits beside the toggles
+ * instead, as wide as its label.
  *
  * @var string $id
- * @var array $items picker, list, time, value and value_match children, in bar order
+ * @var array $items picker, list, time, choices, value and value_match children, in bar order
  * @var array $toggles button children
  * @var IndexFilterState $state
  * @var callable $keysOf child => the unprefixed URL keys it sets
@@ -19,19 +20,32 @@
  * @var string $filterId
  * @var bool $deferred whether filters wait for Apply; the foot is then the
  *            draft index-filters.js draws instead of the applied chips
+ * @var string $footEnd markup the index has escaped, at the end of the foot
+ *            (`panel_foot_html`; not drawn under a draft)
  */
 $sections = [];
+$quickItems = [];
 foreach ($items as $child) {
+    if (!empty($child['quick'])) {
+        $quickItems[] = $child;
+        continue;
+    }
     $sections[(string)($child['group'] ?? '')][] = $child;
 }
 $section = 0;
 ?>
 <div class="ifp-panel" id="<?= h($id) ?>" role="region" aria-label="<?= h(__('Filters')) ?>" hidden>
     <div class="ifp-panel-body">
-        <?php if ($toggles): ?>
+        <?php if ($toggles || $quickItems): ?>
             <div class="ifp-quicks">
                 <?php foreach ($toggles as $child): ?>
                     <?= $this->element('genericElementsBS5/IndexTable/filter_quick', ['child' => $child]) ?>
+                <?php endforeach; ?>
+                <?php foreach ($quickItems as $child): ?>
+                    <?= $this->element(
+                        'genericElementsBS5/IndexTable/' . ($child['type'] === 'picker' ? 'filter_picker' : 'filter_time'),
+                        ['child' => $child, 'state' => $state, 'deferred' => !empty($deferred)]
+                    ) ?>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
@@ -70,7 +84,7 @@ $section = 0;
                                 'child' => $child,
                                 'state' => $state,
                             ]) ?>
-                        <?php elseif ($child['type'] === 'time'): ?>
+                        <?php elseif ($child['type'] === 'time' || $child['type'] === 'choices'): ?>
                             <?= $this->element('genericElementsBS5/IndexTable/filter_time', [
                                 'child' => $child,
                                 'state' => $state,
@@ -104,6 +118,7 @@ $section = 0;
                 'swap' => 'win-chips',
                 'empty' => __('No filter active'),
             ]) ?>
+            <?= $footEnd ?? '' ?>
         </div>
     <?php endif; ?>
 </div>

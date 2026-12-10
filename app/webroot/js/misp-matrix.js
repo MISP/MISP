@@ -422,6 +422,8 @@
     /* ── events ─────────────────────────────────────────────── */
     function onClick(e) {
         var t = e.target;
+        // The galaxy picker's matrix belongs to the column browser that hosts it.
+        if (t.closest && t.closest('[data-mx-pick]')) return;
         if (pop && t.closest('.mx-pop-x')) {
             var back = popCell;
             closePop();

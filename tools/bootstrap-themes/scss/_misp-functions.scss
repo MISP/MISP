@@ -41,3 +41,8 @@ $enable-dark-mode: $misp-theme-mode == "both";
   }
   @return $result;
 }
+
+// "r, g, b": how js/overmind-login.js reads the sign-in constellation's colours.
+@function misp-rgb($color) {
+  @return unquote("#{round(red($color))}, #{round(green($color))}, #{round(blue($color))}");
+}

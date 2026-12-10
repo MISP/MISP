@@ -63,6 +63,9 @@
         . ($distributionFilter !== '' ? '/distribution:' . (int)$distributionFilter : '');
     $objectFilter = (int)($this->request->params['named']['object'] ?? 0);
     $objectsSuffix = $listSuffix . ($objectFilter > 0 ? '/object:' . $objectFilter : '');
+    // flatten:1 opens the Attributes tab with its Object attributes switch on.
+    $attributesSuffix = $listSuffix
+        . (empty($this->request->params['named']['flatten']) ? '' : '/flatten:1');
     $focusTab = $focusTab ?? null;
     $focusSuffix = $focusTab ? '/focus:' . rawurlencode($this->request->params['named']['focus']) : '';
 
@@ -155,14 +158,14 @@
                 'id' => 'attributes',
                 'title' => __('Attributes'),
                 'icon' => 'misp-icon misp-icon-attribute misp-simple',
-                'count' => $attribute_count ?? 0,
+                'count' => $attribute_tab_count ?? $attribute_count ?? 0,
                 'active' => $focusTab === 'attributes',
 
                 // Content
                 'left' => [
                     [
                         'ajax' => sprintf('/events/viewAttributes/%s%s', h($event['Event']['id']),
-                            $listSuffix . ($focusTab === 'attributes' ? $focusSuffix : ''))
+                            $attributesSuffix . ($focusTab === 'attributes' ? $focusSuffix : ''))
                     ]
                 ],
             ],

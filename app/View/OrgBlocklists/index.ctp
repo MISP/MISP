@@ -7,7 +7,7 @@ $headerActions = [];
 if ($this->Acl->canAccess('orgBlocklists', 'add')) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add org blocklist'),
+        'label' => __('Add Organisation Blocklist'),
         'icon' => 'plus',
         'url' => $baseurl . '/orgBlocklists/add'
     ];
@@ -16,6 +16,11 @@ if ($this->Acl->canAccess('orgBlocklists', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Organisation Blocklists'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $canEdit = $this->Acl->canAccess('orgBlocklists', 'edit');
 $canDelete = $this->Acl->canAccess('orgBlocklists', 'delete');

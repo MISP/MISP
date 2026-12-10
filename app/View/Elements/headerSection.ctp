@@ -13,6 +13,14 @@ if (!empty($currentController)) {
         }
     }
     $controllerUrl = $this->Html->url('/' . $currentController);
+    // No index at these roots: lead to the page the navbar opens first.
+    $controllerRoots = [
+        'correlations' => '/correlations/top',
+        'api' => '/api/openapi',
+    ];
+    if (isset($controllerRoots[$currentController])) {
+        $controllerUrl = $this->Html->url($controllerRoots[$currentController]);
+    }
     if ($currentController === 'users') {
         if (!empty($me['Role']['perm_site_admin'])) {
             $controllerUrl = $this->Html->url('/admin/' . $currentController);
@@ -188,6 +196,9 @@ $headerDescriptionTabbed = count(array_diff_key($headerDescriptions, ['' => true
  *   'tab'        only shown while that view_layout tab is active
  *   'primary'    this one keeps a button when its type is grouped
  *   'standalone' never folded into its type's group
+ *   'group'      folded into another type's group instead (navigate |
+ *                action | modal): it takes that group's style and keeps
+ *                its own behaviour
  *   'children'   type dropdown only, same shape + ['type' => 'divider']
  *   'attributes' more attributes of the rendered control, name => value
  *
@@ -370,20 +381,21 @@ if (!empty($headerActions)) {
     $slotIndexes = [];
     foreach ($headerActions as $action) {
         $type = $action['type'] ?? 'navigate';
-        $mode = $groupOverrides[$type]['mode'] ?? 'split';
-        if (!isset($headerActionTypes[$type]) || $mode === 'none'
+        $group = isset($headerActionTypes[$type]) ? ($action['group'] ?? $type) : $type;
+        $mode = $groupOverrides[$group]['mode'] ?? 'split';
+        if (!isset($headerActionTypes[$group]) || $mode === 'none'
             || !empty($action['standalone'])
         ) {
             $slots[] = ['kind' => 'single', 'action' => $action];
             continue;
         }
         // Tab-scoped actions only ever share the strip with their own tab.
-        $key = $type . '|' . ($action['tab'] ?? '');
+        $key = $group . '|' . ($action['tab'] ?? '');
         if (!isset($slotIndexes[$key])) {
             $slotIndexes[$key] = count($slots);
             $slots[] = [
                 'kind' => 'group',
-                'type' => $type,
+                'type' => $group,
                 'mode' => $mode,
                 'tab' => $action['tab'] ?? null,
                 'members' => [],
@@ -421,7 +433,12 @@ if (!empty($headerActions)) {
         }
 
         $members = $slot['members'];
+        $type = $slot['type'];
         if (count($members) === 1) {
+            // Alone in a group it joined, it still wears that group's style.
+            if (($members[0]['type'] ?? 'navigate') !== $type) {
+                $members[0] += ['class' => $headerActionTypes[$type]['class']];
+            }
             $headerActionStrip[] = [
                 'kind' => 'button',
                 'action' => $members[0],
@@ -429,7 +446,6 @@ if (!empty($headerActions)) {
             continue;
         }
 
-        $type = $slot['type'];
         $override = $groupOverrides[$type] ?? [];
         $style = $override['class'] ?? $headerActionTypes[$type]['class'];
         if ($slot['mode'] === 'dropdown') {

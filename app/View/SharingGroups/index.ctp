@@ -10,16 +10,20 @@ $headerActions = [];
 if ($this->Acl->canAccess('SharingGroups', 'add')) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add SharingGroups'),
+        'label' => __('Add Sharing Group'),
         'icon' => 'plus',
         'url' => $baseurl . '/SharingGroups/add'
     ];
 }
 
-$this->set('headerTitle', $headerTitle);
+$this->set('headerTitle', __('Sharing Groups'));
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
-
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Sharing Groups'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $fields = [
     [
@@ -164,8 +168,8 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'children' => [
                     [
                         'type' => 'search',
-                        'button' => 'Search',
-                        'placeholder' => 'Search by SharingGroup name',
+                        'button' => __('Search'),
+                        'placeholder' => __('Search by Sharing Group name'),
                         'name'        => 'value',
                         'mode'        => 'legacy',
                     ],

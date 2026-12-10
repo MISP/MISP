@@ -7,7 +7,7 @@ $headerActions = [];
 if ($this->Acl->canAccess('correlationRules', 'add')) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add correlation rule'),
+        'label' => __('Add Correlation Rule'),
         'icon' => 'plus',
         'url' => $baseurl . '/correlationRules/add'
     ];
@@ -16,6 +16,11 @@ if ($this->Acl->canAccess('correlationRules', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Correlation Rules'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $canEdit = $this->Acl->canAccess('correlationRules', 'edit');
 $canDelete = $this->Acl->canAccess('correlationRules', 'delete');

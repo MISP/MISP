@@ -18,9 +18,6 @@
 //                                   tag and galaxy cluster chips (tag-chips.css)
 //   index-check-bg, index-check-border, index-check-all, index-actions-bg
 //                                   the index tables' row checkboxes
-//   login-bg, login-card-bg, login-heading, login-logo-filter
-//                                   the sign-in page; the filter is applied to
-//                                   MISP's own logo, whose lettering is dark
 //   graph-*                         the event's correlation graph and its
 //                                   timeline: node-<kind> and link-<kind> for
 //                                   source, attribute, target and org; label,
@@ -175,7 +172,6 @@ $_d-tertiary-bg: $body-tertiary-bg-dark;
   $text: $body-emphasis-color;
   $muted: $body-secondary-color;
   $faint: $body-tertiary-color;
-  $logo-filter: none;
   @if $dark {
     $page: $_d-body-bg;
     $sunken: $_d-tertiary-bg;
@@ -183,8 +179,6 @@ $_d-tertiary-bg: $body-tertiary-bg-dark;
     $text: $_d-emphasis;
     $muted: $_d-secondary-color;
     $faint: $_d-tertiary-color;
-    // The lettering is near-black: flip lightness, keep the hues.
-    $logo-filter: invert(1) hue-rotate(180deg);
   }
 
   // What tokens are painted on: the page, its wells and panels, and a modal
@@ -221,15 +215,6 @@ $_d-tertiary-bg: $body-tertiary-bg-dark;
     @each $role, $value in $tone {
       $tokens: map-merge($tokens, ("dist-#{$level}-#{$role}": $value));
     }
-  }
-
-  $login-top: $primary;
-  $login-mid: shade-color($primary, 25%);
-  $login-end: shade-color($primary, 65%);
-  @if $dark {
-    $login-top: mix($primary, $page, 45%);
-    $login-mid: mix($primary, $page, 15%);
-    $login-end: shade-color($page, 30%);
   }
 
   $g-current: $success;
@@ -302,11 +287,7 @@ $_d-tertiary-bg: $body-tertiary-bg-dark;
     "index-check-bg":     $page,
     "index-check-border": $muted,
     "index-check-all":    $orange,
-    "index-actions-bg":   $page,
-    "login-bg":           linear-gradient(180deg, $login-top 0%, $login-mid 50%, $login-end 100%),
-    "login-card-bg":      $page,
-    "login-heading":      $text,
-    "login-logo-filter":  $logo-filter
+    "index-actions-bg":   $page
   ));
 }
 

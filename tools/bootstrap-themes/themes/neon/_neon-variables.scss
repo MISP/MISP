@@ -409,3 +409,20 @@ $misp-surface-overrides: (
   "graph-current-on":       $neon-void,
   "graph-font-display":     inspect($neon-font-hud)
 );
+
+// The sign-in pages: the panel framed in indigo glow, the constellation in
+// the console's tubes.
+$misp-login-overrides: (
+  "panel-border": $neon-primary,
+  "panel-shadow": (0 0 0 1px rgba($neon-primary, .35), 0 0 2.5rem -.25rem rgba($neon-primary, .55),
+    0 1.5rem 3rem rgba(#000, .6)),
+  "c-facets": unquote("#{misp-rgb($neon-pink)} | #{misp-rgb($neon-cyan)} | #{misp-rgb($neon-violet)} | "
+    + "#{misp-rgb($neon-primary)} | #{misp-rgb($neon-cyan)} | #{misp-rgb($neon-pink)}"),
+  "c-sat-left":  misp-rgb($neon-cyan),
+  "c-sat-right": misp-rgb($neon-pink),
+  "rule-1": $neon-cyan,
+  "rule-2": $neon-primary,
+  "rule-3": $neon-violet,
+  "rule-4": $neon-pink,
+  "rule-5": mix($neon-pink, $neon-void, 70%)
+);

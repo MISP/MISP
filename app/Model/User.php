@@ -1911,21 +1911,54 @@ class User extends AppModel
      */
     public function generatePeriodicSummary(int $userId, string $period, $rendered = true, $lastdays=7)
     {
-        $allowedPeriods = array_map(function($period) {
-            return substr($period, strlen('notification_'));
-        }, self::PERIODIC_NOTIFICATIONS);
-        $allowedPeriods[] = 'custom';
-        if (!in_array($period, $allowedPeriods, true)) {
-            throw new InvalidArgumentException(__('Invalid period. Must be one of %s', JsonTool::encode(self::PERIODIC_NOTIFICATIONS)));
+        App::import('Tools', 'SendEmail');
+        $summary = $this->collectPeriodicSummary($userId, $period, $lastdays);
+        if ($summary === null) {
+            return null;
         }
 
-        $user = $this->getAuthUser($userId);
-        App::import('Tools', 'SendEmail');
-        $periodicSettings = $this->fetchPeriodicSettingForUser($userId, true);
-        $filters = $this->getUsablePeriodicSettingForUser($periodicSettings, $period, $lastdays);
+        $templateName = $period == 'custom' ? 'daily' : $period;
+        $emailTemplate = $this->prepareEmailTemplate($templateName);
+        $emailTemplate->set('baseurl', $this->Event->__getAnnounceBaseurl());
+        $emailTemplate->set('events', $summary['events']);
+        $emailTemplate->set('filters', $summary['filters']);
+        $emailTemplate->set('periodicSettings', $summary['periodicSettings']);
+        $emailTemplate->set('period_days', $summary['periodDays']);
+        $emailTemplate->set('period', $period);
+        $emailTemplate->set('aggregated_context', $this->__renderAggregatedContext($summary['context']));
+        $emailTemplate->set('trending_summary', $this->__renderTrendingSummary($summary['trendData']));
+        $emailTemplate->set('security_recommendations', $this->__renderSecurityRecommendations([
+            'course_of_action' => $summary['courseOfAction'],
+        ]));
+        $emailTemplate->set('analysisLevels', $this->Event->analysisLevels);
+        $emailTemplate->set('distributionLevels', $this->Event->distributionLevels);
+        if ($rendered) {
+            $summary = $emailTemplate->render();
+            return $summary->format() === 'text' ? $summary->text : $summary->html;
+        }
+        return $emailTemplate;
+    }
+
+    /**
+     * What a periodic summary is drawn from, for the email and the summary
+     * page alike.
+     *
+     * @param int $userId
+     * @param string $period 'daily', 'weekly', 'monthly' or 'custom'
+     * @param int|false $lastdays the length of a custom period
+     * @return array|null null when no event matches
+     * @throws InvalidArgumentException
+     * @throws JsonException
+     */
+    public function collectPeriodicSummary(int $userId, string $period, $lastdays = 7)
+    {
+        $scope = $this->periodicSummaryScope($userId, $period, $lastdays);
+        $user = $scope['user'];
+        $periodicSettings = $scope['periodicSettings'];
+        $filters = $scope['filters'];
+        $lastdays = $scope['lastdays'];
+        $eventid = $scope['eventIds'];
         $filtersForRestSearch = $filters; // filters for restSearch are slightly different than fetchEvent
-        $filtersForfilterEventIds = $filters; // filters for restSearch are slightly different than fetchEvent
-        $eventid = $this->Event->filterEventIds($user, $filtersForfilterEventIds);
         unset($filters['tags']);
         $filters['last'] = $this->resolveTimeDelta($filters['last']);
         $filters['sgReferenceOnly'] = true;
@@ -1954,38 +1987,61 @@ class User extends AppModel
         }
         $finalContext = $this->Event->restSearch($user, 'context', $filtersForRestSearch, false, false, $elementCounter, $renderView);
         $finalContext = JsonTool::decode($finalContext->intoString());
-        $aggregated_context = $this->__renderAggregatedContext($finalContext);
         $rollingWindows = $periodicSettings['trending_period_amount'] ?: 2;
         $trendAnalysis = $this->Event->getTrendsForTagsFromEvents($events, $this->periodToDays($period, $lastdays), $rollingWindows, $periodicSettings['trending_for_tags']);
         $tagFilterPrefixes = $periodicSettings['trending_for_tags'] ?: array_keys($trendAnalysis['all_tags']);
-        $trendData = [
-            'trendAnalysis' => $trendAnalysis,
-            'tagFilterPrefixes' => $tagFilterPrefixes,
-        ];
-        $trending_summary = $this->__renderTrendingSummary($trendData);
-        $securityRecommendationsData = [
-            'course_of_action' => $this->Event->extractRelatedCourseOfActions($events),
-        ];
-        $security_recommendations = $this->__renderSecurityRecommendations($securityRecommendationsData);
 
-        $templateName = $period == 'custom' ? 'daily' : $period;
-        $emailTemplate = $this->prepareEmailTemplate($templateName);
-        $emailTemplate->set('baseurl', $this->Event->__getAnnounceBaseurl());
-        $emailTemplate->set('events', $events);
-        $emailTemplate->set('filters', $filters);
-        $emailTemplate->set('periodicSettings', $periodicSettings);
-        $emailTemplate->set('period_days', $this->periodToDays($period, $lastdays));
-        $emailTemplate->set('period', $period);
-        $emailTemplate->set('aggregated_context', $aggregated_context);
-        $emailTemplate->set('trending_summary', $trending_summary);
-        $emailTemplate->set('security_recommendations', $security_recommendations);
-        $emailTemplate->set('analysisLevels', $this->Event->analysisLevels);
-        $emailTemplate->set('distributionLevels', $this->Event->distributionLevels);
-        if ($rendered) {
-            $summary = $emailTemplate->render();
-            return $summary->format() === 'text' ? $summary->text : $summary->html;
+        return [
+            'user' => $user,
+            'periodicSettings' => $periodicSettings,
+            'filters' => $filters,
+            'eventIds' => $eventid,
+            'events' => $events,
+            'period' => $period,
+            'periodDays' => $this->periodToDays($period, $lastdays),
+            'context' => $finalContext,
+            'trendData' => [
+                'trendAnalysis' => $trendAnalysis,
+                'tagFilterPrefixes' => $tagFilterPrefixes,
+            ],
+            'courseOfAction' => $this->Event->extractRelatedCourseOfActions($events),
+        ];
+    }
+
+    /**
+     * Which events a periodic summary covers, without fetching them: the
+     * user's settings turned into filters, and the ids they match.
+     *
+     * @param int $userId
+     * @param string $period 'daily', 'weekly', 'monthly' or 'custom'
+     * @param int|false $lastdays the length of a custom period
+     * @return array user, periodicSettings, filters, lastdays, eventIds
+     * @throws InvalidArgumentException
+     * @throws JsonException
+     */
+    public function periodicSummaryScope(int $userId, string $period, $lastdays = 7)
+    {
+        $allowedPeriods = array_map(function($period) {
+            return substr($period, strlen('notification_'));
+        }, self::PERIODIC_NOTIFICATIONS);
+        $allowedPeriods[] = 'custom';
+        if (!in_array($period, $allowedPeriods, true)) {
+            throw new InvalidArgumentException(__('Invalid period. Must be one of %s', JsonTool::encode(self::PERIODIC_NOTIFICATIONS)));
         }
-        return $emailTemplate;
+        // Only a custom period has a length of its own
+        $lastdays = $period === 'custom' ? max(1, (int)$lastdays) : false;
+
+        $user = $this->getAuthUser($userId);
+        $periodicSettings = $this->fetchPeriodicSettingForUser($userId, true);
+        $filters = $this->getUsablePeriodicSettingForUser($periodicSettings, $period, $lastdays);
+        $filtersForfilterEventIds = $filters;
+        return [
+            'user' => $user,
+            'periodicSettings' => $periodicSettings,
+            'filters' => $filters,
+            'lastdays' => $lastdays,
+            'eventIds' => $this->Event->filterEventIds($user, $filtersForfilterEventIds),
+        ];
     }
 
     private function __renderAggregatedContext(array $restSearchOutput): string
@@ -2048,7 +2104,7 @@ class User extends AppModel
         return $this->periodToDays($period) . 'd';
     }
 
-    private function periodToDays(string $period='daily', $lastdays = false): int
+    public function periodToDays(string $period='daily', $lastdays = false): int
     {
         if ($lastdays !== false) {
             return $lastdays;

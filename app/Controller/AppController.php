@@ -9,6 +9,7 @@ App::uses('SyncTool', 'Tools');
 App::uses('BlowfishConstantPasswordHasher', 'Controller/Component/Auth');
 App::uses('BetterCakeEventManager', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
+App::uses('CakeCacheTool', 'Tools');
 
 /**
  * Application Controller
@@ -46,10 +47,10 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '267';
+    private $__queryVersion = '282';
     public $pyMispVersion = '3.0.0';
-    public $phpmin = '8.1';
-    public $phprec = '8.2';
+    public $phpmin = '8.3';
+    public $phprec = '8.3';
     public $phptoonew = '9.0';
     private $isApiAuthed = false;
 
@@ -86,6 +87,8 @@ class AppController extends Controller
 
     public function __construct($request = null, $response = null)
     {
+        // Before any model is loaded, so none is built from a stale cache.
+        CakeCacheTool::clearIfCodeChanged();
         parent::__construct($request, $response);
         $this->defaultModel = $this->modelClass;
     }
@@ -314,7 +317,11 @@ class AppController extends Controller
         $this->__waiveFormSecurityForApiCaller($action, $userLoggedIn);
 
         if (!$this->_isRest()) {
-            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
+            // The sign-in pages always show the instance default theme.
+            App::uses('OvermindPages', 'Tools');
+            $themeUser = OvermindPages::isAuthPage($this->request->params['controller'], $action)
+                ? null : $this->Auth->user();
+            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($themeUser));
         }
 
 
@@ -1166,9 +1173,9 @@ class AppController extends Controller
     {
         $isSiteAdmin = !empty($user['Role']['perm_site_admin']);
         if ($isSiteAdmin) {
-            $message = __('The database of this MISP instance needs an upgrade that only runs from the command line. Back up the database first: the upgrade is one-way.');
+            $message = __('The database of this MISP instance needs an upgrade that only runs from the command line and can take hours. Back up the database first: the upgrade is one-way.');
         } else {
-            $message = __('This MISP instance is being upgraded and is unavailable until the upgrade is done. Please try again later.');
+            $message = __('This MISP instance is being upgraded, which can take some time. It is unavailable until the upgrade is done: please try again later.');
         }
         if ($this->_isRest() || $this->request->is('ajax')) {
             $response = $this->RestResponse->throwException(503, $message);

@@ -50,6 +50,7 @@
  *   $sgId          string  id of the sharing-group select
  *   $sgLabel       string  its section label (default 'Sharing Group')
  *   $sgHint        string  muted line under it
+ *   $sgMultiple    bool    several sharing groups may be picked
  *   $sgEmpty       mixed   placeholder option (default false — no placeholder,
  *                          so the first sharing group is preselected and a
  *                          level-4 form cannot post an empty one; pass a string
@@ -179,11 +180,13 @@ $sgWrapperId = 'dist-sg-'
             ]) ?>
             <?= $this->Form->select($sgField, $sharingGroups, [
                 'class' => 'form-select tom-select',
-                'empty' => $sgEmpty ?? false,
+                // A multiple list shows $sgEmpty as its placeholder, never as an option
+                'empty' => empty($sgMultiple) ? ($sgEmpty ?? false) : false,
                 'data-placeholder' => is_string($sgEmpty ?? false)
                     ? $sgEmpty
                     : __('Select a sharing group…'),
-            ] + (empty($sgId) ? [] : ['id' => $sgId])) ?>
+            ] + (empty($sgId) ? [] : ['id' => $sgId])
+              + (empty($sgMultiple) ? [] : ['multiple' => true])) ?>
             <?php if (!empty($sgHint)): ?>
                 <?= $this->element('genericElementsBS5/Forms/field_hint', [
                     'text' => $sgHint,

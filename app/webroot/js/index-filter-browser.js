@@ -8,7 +8,9 @@
  * mount() draws the same browser inside a host element instead (the tag and
  * galaxy picker modals): a pick is either global or local rather than
  * included or excluded, and the host owns the selection, handing it back with
- * select(). A tag host may add its tag collections as one more scope.
+ * select(). A tag host may add its tag collections as one more scope. A
+ * galaxy host that passes `matrix` (GalaxiesController::pickerMatrix) can
+ * show a matrix galaxy as its matrix instead of tactics and clusters.
  */
 (function () {
     'use strict';
@@ -33,6 +35,10 @@
     var BROWSE = 200;
     var GLOBAL = 80;
     var EMBED_ROWS = [8, 14];
+    // A matrix wants height more than a list does: it may grow on a tall window.
+    var MX_ROWS = 20;
+    var MX_HEAD = 46;
+    var VIEW_KEY = 'misp-ifb-galaxy-view';
 
     var st = null;
     // Height of everything but the lists (search bar, column heads, tray),
@@ -203,7 +209,7 @@
         var add = function (s) { byId[s.id] = s; return s; };
         var scopes = list.map(function (g) {
             return add({
-                id: 'gal:' + lc(g.type), kind: 'galaxy', type: g.type, label: g.name, ns: lc(g.namespace),
+                id: 'gal:' + lc(g.type), kind: 'galaxy', gid: g.id || null, type: g.type, label: g.name, ns: lc(g.namespace),
                 icon: iconClass(g.icon), desc: g.description || '', size: g.clusters, inUse: g.in_use || 0,
                 tactics: g.kill_chain && g.kill_chain.length > 1 ? g.kill_chain : null,
                 pinned: g.pinned, preferred: g.preferred, direct: !!(g.pinned || g.preferred),
@@ -470,6 +476,12 @@
         var key = wantKey();
         if (st.timer) { clearTimeout(st.timer); st.timer = null; }
         if (st.req) { st.req.abort(); st.req = null; }
+        if (mxActive()) {
+            st.loading = false;
+            mxEnsure(currentScope());
+            render();
+            return;
+        }
         if (key === st.dataKey && !st.error) { st.loading = false; render(); return; }
         st.error = false;
         if (key === null) { st.loading = false; st.dataKey = null; render(); return; }
@@ -823,6 +835,7 @@
                 + '<button type="button" class="ifb-seg-b' + (st.inUse ? '' : ' is-on') + '" data-ifb-go="'
                 + act(function () { st.inUse = false; refresh(); }) + '" aria-pressed="' + !st.inUse + '">' + esc(T('all')) + ' <span>'
                 + num(scope.size) + '</span></button></span>';
+            if (canMatrix(scope)) { col.ctrl += viewSwitch(false); }
         }
         if (st.error) {
             col.lines = [{ t: 'msg', h: 110, html: '<div class="ifb-empty"><i class="fas fa-triangle-exclamation"></i>'
@@ -996,6 +1009,7 @@
             cols.push(resultsCol(tl));
             return cols;
         }
+        if (scope && mxActive()) { return mxCols(scope); }
         var first = st.path[0];
         if (first && first.k === 'group' && st.model.groups[first.id]) {
             var gc = groupCol(st.model.groups[first.id], scope);
@@ -1018,6 +1032,366 @@
             mids.slice(0, -1).forEach(function (c) { c.spine = true; });
         }
         return cols;
+    }
+
+    /* ── matrix view: a matrix galaxy drawn as its matrix ─────────────── */
+
+    function readView() {
+        try { return window.localStorage.getItem(VIEW_KEY) === 'matrix' ? 'matrix' : 'list'; } catch (e) { return 'list'; }
+    }
+
+    function canMatrix(scope) {
+        return !!(st.embedded && st.urls.matrix && scope && scope.kind === 'galaxy' && scope.tactics && scope.gid);
+    }
+
+    function mxActive() { return st.view === 'matrix' && canMatrix(currentScope()); }
+
+    function setView(view) {
+        if (view === st.view) { return; }
+        st.view = view;
+        try { window.localStorage.setItem(VIEW_KEY, view); } catch (e) { /* the choice holds for this browser only */ }
+        var sub = currentSub();
+        if (view === 'matrix' && sub) {
+            st.mxTactic = sub.id;
+            st.path = st.path.filter(function (s) { return s.k !== 'sub'; });
+        }
+        st.active = null;
+        refresh();
+    }
+
+    function viewSwitch(on) {
+        return '<span class="ifb-seg ifb-view" role="group" aria-label="' + esc(T('showAs')) + '">'
+            + '<button type="button" class="ifb-seg-b' + (on ? '' : ' is-on') + '" data-ifb-view="list" aria-pressed="' + !on + '">'
+            + '<i class="fas fa-list" aria-hidden="true"></i>' + esc(T('list')) + '</button>'
+            + '<button type="button" class="ifb-seg-b' + (on ? ' is-on' : '') + '" data-ifb-view="matrix" aria-pressed="' + on + '">'
+            + '<i class="fas fa-table-cells" aria-hidden="true"></i>' + esc(T('matrixView')) + '</button></span>';
+    }
+
+    // The galaxy folds into a spine, as its group would; the matrix takes the rest.
+    function mxCols(scope) {
+        var group = st.model.groups[scope.group] || null;
+        return [{
+            key: 'group', spine: true, title: group ? group.label : st.model.root, spineText: scope.label,
+            spineIcon: group ? group.icon : st.model.rootIcon,
+            spineGo: function () {
+                st.path = [{ k: 'group', id: scope.group || st.model.defaultGroup }];
+                st.wide = false;
+                refresh();
+            },
+        }, { key: 'mx', isMx: true, title: scope.label }];
+    }
+
+    function pickedIds() {
+        return st.selection.map(function (s) { return s.id; }).filter(function (id) { return id; });
+    }
+
+    function mxEnsure(scope) {
+        if (st.mx && st.mx.gid === scope.gid) { return; }
+        if (st.mx && st.mx.req) { st.mx.req.abort(); }
+        st.mx = {
+            gid: scope.gid, scope: scope, tab: null, node: mxNode(scope), full: null, cells: [],
+            open: {}, req: null, loading: false, error: false,
+        };
+        st.mx.body = st.mx.node.querySelector('[data-ifb-mx-body]');
+        mxFetch(null);
+    }
+
+    function mxNode(scope) {
+        var el = document.createElement('div');
+        el.className = 'ifb-mx';
+        var sw = function (pick, label) {
+            return '<span><span class="mx-pk-sw" data-pick="' + pick + '"></span>' + esc(label) + '</span>';
+        };
+        el.innerHTML = '<div class="ifb-colhead ifb-mx-head">'
+            + '<i class="' + esc(scope.icon) + '" aria-hidden="true"></i>'
+            + '<span class="ifb-colhead-t">' + esc(scope.label) + '</span>'
+            + '<span class="ifb-colhead-m" data-ifb-mx-note></span>'
+            + '<span class="ifb-spin" data-ifb-mx-spin role="status" aria-label="' + esc(T('loading')) + '" hidden></span>'
+            + viewSwitch(true) + '</div>'
+            + '<div class="ifb-mx-body" data-ifb-mx-body><div class="ifb-loading"><span class="ifb-spin"></span>'
+            + esc(T('loading')) + '</div></div>'
+            + '<div class="ifb-mx-legend">' + sw('g', T('mxPicked')) + sw('l', T('mxPickedLocal')) + sw('h', T('mxHolds'))
+            + '<span class="ifb-mx-hint">' + esc(T('mxHint')) + '</span></div>';
+        return el;
+    }
+
+    function mxFetch(tab) {
+        var mx = st.mx;
+        if (mx.req) { mx.req.abort(); }
+        var ctrl = new AbortController();
+        mx.req = ctrl;
+        mx.loading = true;
+        mx.error = false;
+        mx.body.classList.add('is-stale');
+        mxHead();
+        var params = {};
+        if (tab) { params.tab = tab; }
+        var ids = pickedIds();
+        if (ids.length) { params.picked = ids.join(','); }
+        if (!st.mxIndex[mx.gid]) { params.index = 1; }
+        var state = st;
+        fetch(st.urls.matrix + '/' + encodeURIComponent(mx.gid) + '?' + new URLSearchParams(params).toString(), {
+            credentials: 'same-origin',
+            headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+            signal: ctrl.signal,
+        }).then(function (r) {
+            if (!r.ok) { throw new Error('HTTP ' + r.status); }
+            return r.text();
+        }).then(function (html) {
+            if (st !== state || st.mx !== mx || mx.req !== ctrl) { return; }
+            mx.req = null;
+            mxLoaded(html);
+        }, function (err) {
+            if (err && err.name === 'AbortError') { return; }
+            if (st !== state || st.mx !== mx || mx.req !== ctrl) { return; }
+            mx.req = null;
+            mx.loading = false;
+            mx.error = true;
+            mx.body.classList.remove('is-stale');
+            mx.full = null;
+            mx.body.innerHTML = '<div class="ifb-empty"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><b>'
+                + esc(T('loadMatrixFailed')) + '</b><button type="button" class="ifb-link" data-ifb-mx-retry>'
+                + esc(T('tryAgain')) + '</button></div>';
+            mxHead();
+        });
+    }
+
+    function mxLoaded(html) {
+        var mx = st.mx;
+        var tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        var full = tpl.content.querySelector('.mx-full');
+        var cells = full && full.querySelector('[data-mx-cells]');
+        var index = tpl.content.querySelector('[data-mx-tab-index]');
+        if (index) { st.mxIndex[mx.gid] = JSON.parse(index.textContent); }
+        mx.cells = cells ? JSON.parse(cells.textContent) : [];
+        mx.tab = full ? full.getAttribute('data-mx-tab') : null;
+        mx.loading = false;
+        mx.body.classList.remove('is-stale');
+        mx.body.innerHTML = '';
+        mx.full = full;
+        if (!full) { mxHead(); return; }
+        var tabs = full.querySelector('.mx-full-tabs');
+        if (!tabs) {
+            // A galaxy of one tab draws no strip; "Picked only" still needs its row.
+            tabs = document.createElement('div');
+            tabs.className = 'mx-full-tabs';
+            full.insertBefore(tabs, full.firstChild);
+        }
+        tabs.insertAdjacentHTML('beforeend', '<label class="ifb-mx-only"><input type="checkbox" data-ifb-mx-only'
+            + (st.mxOnly ? ' checked' : '') + '>' + esc(T('pickedOnly')) + '</label>');
+        mx.body.appendChild(full);
+        mxPaint();
+        if (st.mxTactic) {
+            var col = Array.prototype.find.call(full.querySelectorAll('.mx-col'), function (c) {
+                return c.getAttribute('data-mx-col') === st.mxTactic;
+            });
+            var scroller = full.querySelector('.mx-full-scroll');
+            if (col && scroller) { scroller.scrollLeft = col.offsetLeft - scroller.offsetLeft - 12; }
+            st.mxTactic = null;
+        }
+        mxRevealPending();
+    }
+
+    // A render rebuilds the columns: the matrix moves to the new ones, scrolled as it was.
+    function mxScroll() {
+        var scroller = st.mx && st.mx.full && st.mx.full.querySelector('.mx-full-scroll');
+        return scroller && scroller.isConnected ? { top: scroller.scrollTop, left: scroller.scrollLeft } : null;
+    }
+
+    function mxAttach(kept, g) {
+        var slot = st.cols.querySelector('[data-ifb-mx-slot]');
+        if (!slot) { return; }
+        mxEnsure(currentScope());
+        st.mx.node.style.height = (g.H + MX_HEAD) + 'px';
+        slot.replaceWith(st.mx.node);
+        var scroller = kept && st.mx.full && st.mx.full.querySelector('.mx-full-scroll');
+        if (scroller) {
+            scroller.scrollTop = kept.top;
+            scroller.scrollLeft = kept.left;
+        }
+        mxPaint();
+    }
+
+    function mxHit(d, term) { return has(d.l, term) || has(d.t, term); }
+
+    function mxCell(el, pick, held, dim, hide) {
+        var current = el.getAttribute('data-pick') || '';
+        if (current !== pick) {
+            if (pick) { el.setAttribute('data-pick', pick); } else { el.removeAttribute('data-pick'); }
+            el.setAttribute('aria-pressed', String(pick === 'g' || pick === 'l'));
+            var tid = el.querySelector('.mx-tid');
+            var icon = tid && tid.querySelector('.mx-pk-i');
+            if (icon) { icon.remove(); }
+            if (tid && (pick === 'g' || pick === 'l')) {
+                tid.insertAdjacentHTML('afterbegin', '<i class="fas ' + (pick === 'g' ? 'fa-check' : 'fa-user') + ' mx-pk-i" aria-hidden="true"></i>');
+            }
+        }
+        var pill = el.querySelector('.mx-held');
+        if (held && !pill) {
+            el.querySelector('.mx-meta').insertAdjacentHTML('beforeend', '<span class="mx-held"></span>');
+            pill = el.querySelector('.mx-held');
+        }
+        if (pill) {
+            pill.hidden = !held;
+            if (held && pill.textContent !== held) { pill.textContent = held; }
+        }
+        el.classList.toggle('is-dim', !!dim);
+        if (el.hidden !== !!hide) { el.hidden = !!hide; }
+    }
+
+    // Picks, the filter and "Picked only" drawn onto the loaded tab.
+    function mxPaint() {
+        var mx = st.mx;
+        if (!mx || !mx.full) { return; }
+        var term = lc(st.term.trim());
+        var picks = {};
+        st.selection.forEach(function (s) { picks[s.value] = s.local ? 'l' : 'g'; });
+        var only = st.mxOnly;
+        var matches = {};
+        var pickOf = function (d) { return d && d.g ? picks[d.g] || '' : ''; };
+        mx.full.querySelectorAll('.mx-col').forEach(function (col) {
+            var picked = 0;
+            col.querySelectorAll(':scope > .mx-row').forEach(function (row) {
+                var cell = row.querySelector('.mx-cell');
+                var d = mx.cells[+cell.getAttribute('data-i')] || {};
+                var subs = row.nextElementSibling && row.nextElementSibling.classList.contains('mx-subs') ? row.nextElementSibling : null;
+                var own = pickOf(d);
+                var held = 0;
+                var total = 0;
+                var subHit = false;
+                if (subs) {
+                    subs.querySelectorAll('.mx-cell').forEach(function (sc) {
+                        var sd = mx.cells[+sc.getAttribute('data-i')] || {};
+                        var p = pickOf(sd);
+                        var hit = !term || mxHit(sd, term);
+                        total++;
+                        if (p) { held++; }
+                        if (term && hit) { subHit = true; if (sd.c) { matches[sd.c] = true; } }
+                        mxCell(sc, p, '', !hit, only && !p);
+                    });
+                }
+                var selfHit = !term || mxHit(d, term);
+                if (term && selfHit && d.c) { matches[d.c] = true; }
+                if (own || held) { picked++; }
+                mxCell(cell, own || (held ? 'h' : ''), !own && held ? held + '/' + total : '', !selfHit && !subHit, false);
+                var hidden = only && !own && !held;
+                if (row.hidden !== hidden) { row.hidden = hidden; }
+                if (subs) {
+                    var key = col.getAttribute('data-mx-col') + '|' + (d.t || d.l);
+                    var open = !hidden && (!!mx.open[key] || (!!term && subHit) || (only && held > 0));
+                    subs.hidden = !open;
+                    var fold = row.querySelector('.mx-fold');
+                    if (fold) { fold.setAttribute('aria-expanded', String(open)); }
+                }
+            });
+            var pill = col.querySelector('.mx-col-pk');
+            if (pill) {
+                pill.hidden = !picked;
+                pill.textContent = picked ? String(picked) : '';
+            }
+        });
+        var index = st.mxIndex[mx.gid];
+        if (index) {
+            var ids = {};
+            pickedIds().forEach(function (id) { ids[id] = true; });
+            mx.full.querySelectorAll('[data-mx-tab-n]').forEach(function (badge) {
+                var n = (index[badge.getAttribute('data-mx-tab-n')] || []).filter(function (id) { return ids[id]; }).length;
+                badge.hidden = !n;
+                badge.textContent = String(n);
+            });
+        }
+        mx.matches = term ? Object.keys(matches).length : null;
+        mxHead();
+    }
+
+    function mxHead() {
+        var mx = st.mx;
+        if (!mx) { return; }
+        var note = mx.node.querySelector('[data-ifb-mx-note]');
+        var term = st.term.trim();
+        var text = '';
+        if (term && mx.full) {
+            text = mx.matches === 1 ? T('mxMatchOne', term)
+                : (mx.matches ? T('mxMatchMany', num(mx.matches), term) : T('mxMatchNone', term));
+        } else if (mx.full) {
+            text = T('mxSize', num(mx.scope.size), mx.full.querySelectorAll('.mx-col').length);
+        }
+        if (note.textContent !== text) { note.textContent = text; }
+        mx.node.querySelector('[data-ifb-mx-spin]').hidden = !mx.loading;
+    }
+
+    function mxRow(d) {
+        var scope = st.mx.scope;
+        return { value: d.g, id: d.c, label: d.v || d.l, style: { galaxy: scope.label, icon: scope.icon } };
+    }
+
+    function mxClick(t) {
+        var mx = st.mx;
+        if (!mx) { return; }
+        var hit;
+        if ((hit = t.closest('[data-ifb-mx-only]'))) {
+            st.mxOnly = hit.checked;
+            mxPaint();
+        } else if (t.closest('[data-ifb-mx-retry]')) {
+            mxFetch(mx.tab);
+        } else if ((hit = t.closest('[data-mx-tab-pick]'))) {
+            mxFetch(hit.getAttribute('data-mx-tab-pick'));
+        } else if ((hit = t.closest('.mx-fold'))) {
+            mxFold(hit.closest('.mx-row'));
+        } else if ((hit = t.closest('[data-matrix-cell]'))) {
+            var d = mx.cells[+hit.getAttribute('data-i')];
+            if (d && d.g) {
+                toggle(mxRow(d), false);
+            } else if (hit.closest('.mx-row')) {
+                // A parent the galaxy has no cluster for only opens its sub-techniques.
+                mxFold(hit.closest('.mx-row'));
+            }
+        } else {
+            return;
+        }
+        if (st) { st.input.focus(); }
+    }
+
+    function mxFold(row) {
+        var mx = st.mx;
+        var cell = row && row.querySelector('.mx-cell');
+        if (!cell || !row.nextElementSibling || !row.nextElementSibling.classList.contains('mx-subs')) { return; }
+        var d = mx.cells[+cell.getAttribute('data-i')] || {};
+        var key = row.closest('.mx-col').getAttribute('data-mx-col') + '|' + (d.t || d.l);
+        mx.open[key] = row.nextElementSibling.hidden;
+        mxPaint();
+    }
+
+    // A chip below asked where its technique lives: open the tab holding it and flash it.
+    function mxRevealPending() {
+        var value = st.mxReveal;
+        var mx = st.mx;
+        if (!value || !mx || !mx.full || mx.loading) { return; }
+        var i = mx.cells.findIndex(function (d) { return d.g === value; });
+        if (i === -1) {
+            st.mxReveal = null;
+            var picked = st.selection.find(function (s) { return s.value === value; });
+            var index = st.mxIndex[mx.gid] || {};
+            var order = Array.prototype.map.call(mx.full.querySelectorAll('[data-mx-tab-pick]'), function (b) {
+                return b.getAttribute('data-mx-tab-pick');
+            }).concat(Object.keys(index));
+            var tab = picked && picked.id ? order.find(function (k) { return (index[k] || []).indexOf(picked.id) !== -1; }) : null;
+            if (tab && tab !== mx.tab) {
+                st.mxReveal = value;
+                mxFetch(tab);
+            }
+            return;
+        }
+        st.mxReveal = null;
+        var el = mx.full.querySelector('[data-matrix-cell][data-i="' + i + '"]');
+        if (!el) { return; }
+        var subs = el.closest('.mx-subs');
+        if (subs && subs.hidden) { mxFold(subs.previousElementSibling); }
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        el.classList.remove('is-flash');
+        void el.offsetWidth;
+        el.classList.add('is-flash');
     }
 
     /* ── layout: columns reflow, never scroll ─────────────────────────── */
@@ -1080,10 +1454,21 @@
         return pos === 'fixed' || pos === 'sticky' ? Math.max(0, nav.getBoundingClientRect().bottom) : 0;
     }
 
+    function embedRows(max) {
+        return Math.max(EMBED_ROWS[0], Math.min(max, Math.floor((window.innerHeight - st.reserve) / ROW)));
+    }
+
     function geometry(cols) {
         var vw = document.documentElement.clientWidth;
         var vh = window.innerHeight;
         var Wmax = st.embedded ? st.panel.clientWidth : Math.min(vw - 24, MAX_W);
+        var mxc = cols.filter(function (c) { return c.isMx; })[0];
+        if (mxc) {
+            cols.forEach(function (c) { if (c.spine) { c.w = SPINE_W; } });
+            mxc.w = Wmax - SPINE_W * (cols.length - 1);
+            st.geo = { H: embedRows(MX_ROWS) * ROW, W: Wmax };
+            return st.geo;
+        }
         var fixed = 0;
         var full = [];
         cols.forEach(function (c) {
@@ -1098,7 +1483,7 @@
         if (st.embedded) {
             // A steady height, whatever the columns hold, sized to the window
             // minus what the host draws around the browser.
-            Hcap = Hmin = Math.max(EMBED_ROWS[0], Math.min(EMBED_ROWS[1], Math.floor((vh - st.reserve) / ROW))) * ROW;
+            Hcap = Hmin = embedRows(EMBED_ROWS[1]) * ROW;
         } else {
             var below = rows(vh - 12 - (st.btn.getBoundingClientRect().bottom + 6));
             Hcap = below >= Math.max(MIN_BELOW * ROW, sideH) ? below : rows(vh - 12 - navBottom() - 8);
@@ -1248,8 +1633,12 @@
     }
 
     function colHtml(c, ci, g, term) {
+        if (c.isMx) {
+            return '<section class="ifb-col ifb-col-mx" style="width:' + c.w + 'px" data-ifb-col="' + ci + '">'
+                + '<div data-ifb-mx-slot style="height:' + (g.H + MX_HEAD) + 'px"></div></section>';
+        }
         if (c.spine) {
-            var go = act(function () { popTo(c.popTo); });
+            var go = act(c.spineGo || function () { popTo(c.popTo); });
             return '<button type="button" class="ifb-spine" data-ifb-go="' + go + '" title="' + esc(T('backTo', c.title)) + '">'
                 + '<i class="' + esc(c.spineIcon || 'fas fa-folder') + '" aria-hidden="true"></i>'
                 + '<span class="ifb-spine-t"><small>' + esc(c.title) + '</small> ' + esc(c.spineText) + '</span>'
@@ -1319,7 +1708,9 @@
             st.colKeys[ci] = c.spine ? null : c.key;
             html += colHtml(c, ci, g, term);
         });
+        var kept = mxScroll();
         st.cols.innerHTML = html;
+        mxAttach(kept, g);
         renderTop();
         if (!st.embedded) {
             st.panel.style.width = g.W + 'px';
@@ -1362,29 +1753,30 @@
                 if (st.term.trim() && !currentScope()) { return; }
                 out.push({ text: m.groups[s.id].label, pop: i });
             } else if (s.k === 'scope') {
-                out.push({ text: scopeById(s.id).label, pop: i });
+                out.push({ text: scopeById(s.id).label, pop: i, go: mxActive() ? function () { setView('list'); } : null });
             } else {
                 out.push({ text: s.label, pop: i });
             }
         });
         if (st.term.trim() && !currentScope()) { out.push({ text: T('search'), pop: null }); }
+        if (mxActive()) { out.push({ text: T('matrixView'), pop: null }); }
         return out;
     }
 
     function renderTop() {
         var scope = currentScope();
         var sub = currentSub();
-        st.input.placeholder = scope
+        st.input.placeholder = mxActive() ? T('filterIn', scope.label) : scope
             ? T('searchIn', scope.label + (sub ? ' › ' + sub.label : ''))
             : (st.kind === 'tag' ? T('searchAllTags') : T('searchAllClusters'));
         var list = crumbs();
         st.crumbs.innerHTML = list.map(function (c, i) {
             var last = i === list.length - 1;
             var inner = (c.icon ? '<i class="' + esc(c.icon) + '" aria-hidden="true"></i>' : '') + esc(c.text);
-            var html = last || c.pop === null
+            var html = last || (c.pop === null && !c.go)
                 ? '<span class="ifb-crumb is-here">' + inner + '</span>'
                 : '<button type="button" class="ifb-crumb" tabindex="-1" data-ifb-go="'
-                    + act((function (pop) { return function () { if (pop < 0) { goRoot(); } else { st.term = ''; syncInput(); popTo(pop); } }; }(c.pop)))
+                    + act(c.go || (function (pop) { return function () { if (pop < 0) { goRoot(); } else { st.term = ''; syncInput(); popTo(pop); } }; }(c.pop)))
                     + '">' + inner + '</button>';
             return (i ? '<i class="fas fa-chevron-right ifb-crumb-sep" aria-hidden="true"></i>' : '') + html;
         }).join('');
@@ -1625,7 +2017,8 @@
         var collections = cfg.collections || [];
         st = {
             kind: cfg.kind, embedded: true, picker: null, bar: null, btn: null,
-            pc: { label: cfg.label || '', source: cfg.source }, urls: { scopes: cfg.scopes, tree: cfg.tree },
+            pc: { label: cfg.label || '', source: cfg.source }, urls: { scopes: cfg.scopes, tree: cfg.tree, matrix: cfg.matrix || null },
+            view: readView(), mx: null, mxOnly: false, mxIndex: {},
             model: null, selection: (cfg.selection || []).slice(), allOf: false,
             coll: collections.length ? {
                 id: 'coll', kind: 'coll', label: T('tagCollections'), icon: 'fas fa-layer-group',
@@ -1661,7 +2054,13 @@
                 // Still loading: start() opens it.
                 if (!st.model) { st.pending = value; return; }
                 var scope = scopeOfValue(value);
-                if (scope) { openScope(scope); }
+                if (!scope) { return; }
+                if (st.view === 'matrix' && canMatrix(scope)) {
+                    st.mxReveal = value;
+                    if (currentScope() === scope && st.mx && st.mx.full) { mxRevealPending(); } else { openScope(scope); }
+                    return;
+                }
+                openScope(scope);
             },
             focus: function () {
                 if (st === state) { st.input.focus(); }
@@ -1695,6 +2094,7 @@
         st = null;
         if (state.timer) { clearTimeout(state.timer); }
         if (state.req) { state.req.abort(); }
+        if (state.mx && state.mx.req) { state.mx.req.abort(); }
         state.panel.remove();
         if (state.embedded) {
             if (state.observer) { state.observer.disconnect(); }
@@ -1715,6 +2115,9 @@
 
     function onPanelClick(e) {
         var t = e.target;
+        var view = t.closest('[data-ifb-view]');
+        if (view) { setView(view.getAttribute('data-ifb-view')); if (st) { st.input.focus(); } return; }
+        if (t.closest('.ifb-mx')) { mxClick(t); return; }
         var ex = t.closest('[data-ifb-ex]');
         if (ex) { toggle(st.vals[+ex.getAttribute('data-ifb-ex')].row, true); st.input.focus(); return; }
         var val = t.closest('[data-ifb-val]');

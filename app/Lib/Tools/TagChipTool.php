@@ -52,22 +52,23 @@ class TagChipTool
     }
 
     /**
-     * Stable string -> hue, FNV-1a 32-bit. Byte-wise, as is the JS mirror,
-     * so non-ASCII namespaces agree too.
+     * A namespace's hue: the one ColourPaletteTool::generatePaletteFromString()
+     * gives a taxonomy's tags when they declare no colour, so a block or a
+     * tile wears the hue of the tags it holds.
      *
      * @param string $str
-     * @return int 0..359
+     * @return int 0..356
      */
     public static function hue($str)
     {
-        $str = strtolower((string)$str);
-        $h = 2166136261;
+        // Each non-ASCII character folds to '?', as in the JS mirror
+        $str = mb_convert_encoding(mb_strtolower((string)$str), 'ASCII', 'UTF-8');
+        $sum = 0;
         $len = strlen($str);
         for ($i = 0; $i < $len; $i++) {
-            $h ^= ord($str[$i]);
-            $h = ($h * 16777619) & 0xFFFFFFFF;
+            $sum += ord($str[$i]);
         }
-        return $h % 360;
+        return (int)round(($sum % 100) * 3.6);
     }
 
     /**

@@ -1,0 +1,38 @@
+/* Tag collections index (Overmind). The table and the cards are the events
+   index's (events-index-table.css, events-index-cards.css); what is its own
+   is here, as .tck-*. Cards: Elements/TagCollections/index_card. */
+
+/* ---------- table ---------- */
+/* the name, its description after it on the same line */
+.tck-namewrap .te-title { flex: none; max-width: 100%; cursor: default; }
+.tck-namewrap .te-title:hover,
+.te-index .te-table tr:hover .tck-namewrap .te-title { color: var(--bs-body-color); }
+.tck-desc-inline {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    font-size: .8rem; color: var(--bs-secondary-color);
+}
+/* Filters panel: an organisation with its tile */
+.tck-pf-org { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tck-pf-org > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tck-pf-org .dk-logo { width: 16px; height: 16px; font-size: .5rem; }
+
+/* ---------- card view ---------- */
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.tck-card { height: 100%; }
+.tck-card .dk-lead > i { color: var(--bs-tag); }
+.tck-card .dk-title { height: auto; }
+.tck-card .dk-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tck-desc {
+    margin: 2px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tck-state {
+    display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; cursor: default;
+    font-size: .68rem; font-weight: 600; line-height: 16px; white-space: nowrap;
+    color: var(--dk-ink2); border: 1px dashed var(--dk-line);
+}
+.tck-gx { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.tck-gx .misp-icon { width: 12px; height: 12px; flex: none; }
+.tck-ic-tag { color: var(--bs-tag); }

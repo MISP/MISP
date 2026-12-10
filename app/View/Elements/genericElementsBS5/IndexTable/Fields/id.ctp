@@ -16,8 +16,12 @@ $urlTemplate = $field['url'] ?? '';
             ? (string)$urlTemplate($row)
             : str_replace('%id%', $id, $urlTemplate);
     ?>
-        <a class="text-decoration-underline fw-semibold mb-0 text-dark" href="<?= h($currentUrl) ?>">
-            <?= sprintf('#%s', h($id)) ?>
-        </a>
+        <?php if ($currentUrl === ''): ?>
+            <span class="idx-id fw-semibold mb-0"><?= sprintf('#%s', h($id)) ?></span>
+        <?php else: ?>
+            <a class="text-decoration-underline fw-semibold mb-0 text-dark" href="<?= h($currentUrl) ?>">
+                <?= sprintf('#%s', h($id)) ?>
+            </a>
+        <?php endif; ?>
     <?php endforeach; ?>
 </div>

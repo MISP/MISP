@@ -15,154 +15,785 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:244
+#: Console/Command/APIShell.php:70
+#: Lib/Tools/ServerSettingGroups.php:1329
+#: Lib/Tools/RailCards/ObjectTemplateRailCards.php:134
+#: View/Elements/Taxonomies/View/taxonomies_actions.ctp:56
+#: View/Elements/Taxonomies/View/taxonomies_general.ctp:18
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:259
+#: View/Elements/healthElementsBS5/diagnostic_probe.ctp:253;306
+#: View/Taxonomies/index.ctp:121
+#: View/Users/register.ctp:132;148;191;208
+#: View/Values/new_event.ctp:219
 msgid "Optional"
 msgstr "Neprivaloma"
 
+#: Console/Command/APIShell.php:88
+#: Lib/EventReport/ReportFromEvent.php:124;130
 #: Lib/Tools/SharingGroupPeek.php:107
+#: Model/ValueIntelligence.php:8293
+#: View/AnalystGraphs/view.ctp:205
+#: View/Api/ajax/get_api_info.ctp:4
+#: View/Cerebrates/add.ctp:147
+#: View/CollectionElements/add.ctp:94
+#: View/CollectionElements/add_element_to_collection.ctp:106
+#: View/Collections/add.ctp:149
+#: View/DecayingModel/add.ctp:87
+#: View/Elements/Workflows/View/module_general.ctp:165
+#: View/Elements/dashboard/save_template_form.ctp:73
+#: View/Elements/eventTemplates/builder/shell.ctp:264
+#: View/Elements/healthElementsBS5/settings_overview.ctp:54
+#: View/Elements/healthElementsBS5/settings_section.ctp:58
+#: View/Events/automation.ctp:161;262
+#: View/Galaxies/add.ctp:93
+#: View/GalaxyClusters/add.ctp:109
+#: View/ObjectRelationships/add.ctp:53
+#: View/Objects/create_from_freetext.ctp:7
+#: View/Organisations/admin_add.ctp:165
+#: View/Pages/doc/categories_and_types.ctp:126
+#: View/SharingGroups/add.ctp:78
+#: View/SharingGroups/edit.ctp:55
+#: View/Sightingdb/add.ctp:172
+#: View/TagCollections/add_with_tags.ctp:81
+#: View/Tasks/add.ctp:204
+#: View/TaxiiServers/add.ctp:282
+#: View/TaxiiServers/collections_index.ctp:29
+#: View/Warninglists/add.ctp:108
+#: View/WorkflowBlueprints/add.ctp:64
+#: View/Workflows/add.ctp:51
 msgid "Description"
 msgstr "Aprašymas"
 
-#: View/Helper/NavbarHelper.php:794
+#: Controller/AccessLogsController.php:89
+#: View/AccessLogs/admin_index.ctp:4
+#: View/Helper/NavbarHelper.php:796
 msgid "Access logs"
 msgstr "Prieigos žurnalai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:233
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:123
+#: Controller/AuditLogsController.php:94;411
+#: View/AnalystData/index.ctp:183
+#: View/AnalystDataBlocklists/index.ctp:85
+#: View/AnalystProfiles/view.ctp:91
+#: View/AuthKeys/index.ctp:86
+#: View/Bookmarks/index.ctp:97
+#: View/Bookmarks/ajax/panel.ctp:69
+#: View/Cerebrates/index.ctp:101
+#: View/Collections/index.ctp:141
+#: View/CorrelationExclusions/index.ctp:108
+#: View/CorrelationRules/index.ctp:100
+#: View/DecayingModel/decaying_tool.ctp:137
+#: View/DecayingModel/index.ctp:176
+#: View/Elements/intel_graph_way_out_text.ctp:95
+#: View/Elements/AnalystData/thread.ctp:187
+#: View/Elements/AnalystData/View/analystData_actions.ctp:14
+#: View/Elements/AnalystProfiles/block_map.ctp:218
+#: View/Elements/AnalystProfiles/block_order.ctp:43
+#: View/Elements/Attributes/index.ctp:329
+#: View/Elements/AuthKeys/View/authkeys_actions.ctp:16
+#: View/Elements/Bookmarks/View/bookmarks_actions.ctp:20
+#: View/Elements/Cerebrates/View/cerebrates_actions.ctp:12
+#: View/Elements/Collections/View/collection_actions.ctp:117
+#: View/Elements/DecayingModel/View/decaying_model_actions.ctp:15
+#: View/Elements/DecayingModel/View/decaying_model_types.ctp:35
+#: View/Elements/EventReports/index.ctp:151
+#: View/Elements/EventReports/View/eventReport_actions.ctp:15
+#: View/Elements/EventReports/View/eventReport_content.ctp:272
+#: View/Elements/Events/index.ctp:250
+#: View/Elements/Events/View/event_actions.ctp:92
+#: View/Elements/Feeds/View/feeds_actions.ctp:49
+#: View/Elements/Galaxies/View/galaxies_actions.ctp:14
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_actions.ctp:25
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_elements_card.ctp:128
+#: View/Elements/Objects/attribute_actions.ctp:86
+#: View/Elements/Objects/object_row_actions.ctp:80
+#: View/Elements/Organisations/View/organisations_actions.ctp:15
+#: View/Elements/Roles/View/roles_actions.ctp:14
+#: View/Elements/Servers/pull_rules_builder.ctp:82
+#: View/Elements/SharingGroupBlueprints/View/sharingGroupBlueprints_actions.ctp:13
+#: View/Elements/SharingGroups/View/sharingGroups_actions.ctp:14
+#: View/Elements/TagCollections/index_row.ctp:45
+#: View/Elements/TaxiiServers/View/taxiiServers_actions.ctp:13
+#: View/Elements/Users/View/users_actions.ctp:14;23
+#: View/Elements/Values/View/value_timeline.ctp:135
+#: View/Elements/Warninglists/View/warninglists_actions.ctp:16
+#: View/Elements/WorkflowBlueprints/View/workflowBlueprints_actions.ctp:10;11
+#: View/Elements/Workflows/View/module_actions.ctp:66;67
+#: View/Elements/eventTemplates/View/eventTemplate_actions.ctp:17
+#: View/Elements/eventTemplates/builder/item.ctp:43
+#: View/Elements/eventTemplates/builder/shell.ctp:164
+#: View/Elements/genericElementsBS5/Cards/description.ctp:184
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:123
+#: View/EventBlocklists/index.ctp:96
+#: View/EventReportTemplateVariables/index.ctp:63
+#: View/EventTemplates/index.ctp:131
+#: View/Events/freetext_resolution.ctp:302
+#: View/Feeds/index.ctp:426
+#: View/Galaxies/index.ctp:178
+#: View/GalaxyClusterBlocklists/index.ctp:85
+#: View/GalaxyClusterRelations/index.ctp:140
+#: View/GalaxyClusters/view_relations.ctp:83
+#: View/GalaxyClusters/ajax/index.ctp:316
+#: View/News/admin_index.ctp:74
+#: View/News/ajax/panel.ctp:72
+#: View/ObjectRelationships/index.ctp:87
+#: View/OrgBlocklists/index.ctp:87
+#: View/Organisations/index.ctp:169
+#: View/Regexp/admin_index.ctp:106
+#: View/Roles/admin_edit.ctp:77
+#: View/Roles/index.ctp:155
+#: View/Servers/index.ctp:223
+#: View/SharingGroupBlueprints/index.ctp:81
+#: View/SharingGroups/index.ctp:139
+#: View/SightingBlocklists/index.ctp:87
+#: View/Sightingdb/index.ctp:132
+#: View/TagCollections/index.ctp:124
+#: View/Tags/index.ctp:99
+#: View/Tags/view_graph.ctp:40
+#: View/Tasks/index.ctp:225
+#: View/TaxiiServers/index.ctp:103
+#: View/UserSettings/index.ctp:116
+#: View/Users/admin_index.ctp:132
+#: View/Warninglists/index.ctp:156
+#: View/WorkflowBlueprints/index.ctp:122
+#: View/Workflows/adhoc.ctp:170
+#: View/Workflows/index.ctp:220
 msgid "Edit"
 msgstr "Redaguoti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:240
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:286
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:326
+#: Controller/AuditLogsController.php:96;413
+#: Lib/Tools/AnalystProfile/ProfileActionsTool.php:110
+#: View/AnalystData/index.ctp:190
+#: View/AnalystData/ajax/delete_confirmation.ctp:8
+#: View/AnalystData/ajax/delete_selection_confirmation.ctp:13
+#: View/AnalystDataBlocklists/index.ctp:91
+#: View/AnalystDataBlocklists/ajax/analystDataBlocklistDeleteConfirmationForm.ctp:12
+#: View/AnalystProfiles/ask.ctp:151;154
+#: View/Attributes/ajax/attributeConfirmationForm.ctp:16
+#: View/Attributes/ajax/attributeDeleteConfirmationForm.ctp:49
+#: View/AuthKeys/index.ctp:114
+#: View/AuthKeys/ajax/authKeyDeleteConfirmationForm.ctp:15
+#: View/Bookmarks/index.ctp:104
+#: View/Bookmarks/ajax/bookmarkDeleteConfirmationForm.ctp:12
+#: View/Bookmarks/ajax/panel.ctp:73
+#: View/Cerebrates/index.ctp:108
+#: View/Cerebrates/ajax/cerebrateDeleteConfirmationForm.ctp:12
+#: View/CollectionElements/ajax/collectionElementsDeleteConfirmationForm.ctp:12
+#: View/Collections/index.ctp:148
+#: View/Collections/ajax/collectionDeleteConfirmationForm.ctp:12
+#: View/CorrelationExclusions/index.ctp:115
+#: View/CorrelationExclusions/ajax/correlation_exclusionsDeleteConfirmationForm.ctp:12
+#: View/CorrelationRules/index.ctp:106
+#: View/CorrelationRules/ajax/correlationRuleDeleteConfirmationForm.ctp:12
+#: View/DecayingModel/index.ctp:207
+#: View/DecayingModel/ajax/delete_confirmation.ctp:35
+#: View/Elements/AnalystData/thread.ctp:188
+#: View/Elements/Api/View/endpoint_row.ctp:64
+#: View/Elements/Attributes/index.ctp:358
+#: View/Elements/EventReports/index.ctp:167
+#: View/Elements/Events/index.ctp:257
+#: View/Elements/Objects/attribute_actions.ctp:99
+#: View/Elements/Objects/index.ctp:453;487
+#: View/Elements/Objects/object_row_actions.ctp:87
+#: View/Elements/TagCollections/index_row.ctp:46
+#: View/Elements/Values/View/value_analyst_proposals.ctp:24
+#: View/Elements/WorkflowBlueprints/View/workflowBlueprints_actions.ctp:28
+#: View/Elements/genericElements/Form/hardSoftDeleteForm.ctp:43
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:804
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:301;341
+#: View/Elements/genericElementsBS5/IndexTable/Fields/row_actions.ctp:149
+#: View/Elements/genericElementsBS5/IndexTable/Fields/selector.ctp:305
+#: View/EventBlocklists/index.ctp:102
+#: View/EventBlocklists/ajax/eventBlocklistDeleteConfirmationForm.ctp:12
+#: View/EventReportTemplateVariables/index.ctp:70
+#: View/EventReportTemplateVariables/ajax/eventReportTemplateVariableDeleteConfirmationForm.ctp:12
+#: View/EventReports/managed_imported_pictures.ctp:105;173
+#: View/EventReports/ajax/eventReportDeleteConfirmationForm.ctp:12
+#: View/EventTemplates/index.ctp:181
+#: View/Events/ajax/eventDeleteConfirmationForm.ctp:12
+#: View/Feeds/index.ctp:432
+#: View/Feeds/ajax/feedDeleteConfirmationForm.ctp:12
+#: View/Galaxies/index.ctp:211
+#: View/Galaxies/ajax/galaxyDeleteConfirmationForm.ctp:12
+#: View/GalaxyClusterBlocklists/index.ctp:91
+#: View/GalaxyClusterBlocklists/ajax/galaxyClusterBlocklistDeleteConfirmationForm.ctp:12
+#: View/GalaxyClusterRelations/index.ctp:151
+#: View/GalaxyClusterRelations/ajax/galaxyClusterRelationDeleteConfirmationForm.ctp:15
+#: View/GalaxyClusters/view_relations.ctp:93
+#: View/GalaxyClusters/ajax/galaxy_cluster_delete_confirmation.ctp:54
+#: View/GalaxyClusters/ajax/index.ctp:375
+#: View/GalaxyElements/ajax/galaxyElementDeleteConfirmationForm.ctp:13
+#: View/GalaxyElements/ajax/index.ctp:70
+#: View/Jobs/index.ctp:208
+#: View/News/admin_index.ctp:80
+#: View/News/ajax/newsDeleteConfirmationForm.ctp:12
+#: View/News/ajax/panel.ctp:78
+#: View/ObjectReferences/ajax/delete.ctp:32
+#: View/ObjectRelationships/index.ctp:94
+#: View/ObjectRelationships/ajax/objectRelationshipDeleteConfirmationForm.ctp:12
+#: View/ObjectTemplates/index.ctp:117
+#: View/ObjectTemplates/ajax/objectTemplateDeleteConfirmationForm.ctp:12
+#: View/Objects/ajax/delete.ctp:19
+#: View/Objects/ajax/objectDeleteConfirmationForm.ctp:32
+#: View/Objects/ajax/objectDeleteSelectionForm.ctp:45
+#: View/OrgBlocklists/index.ctp:93
+#: View/OrgBlocklists/ajax/orgBlocklistDeleteConfirmationForm.ctp:12
+#: View/Organisations/index.ctp:175
+#: View/Regexp/admin_index.ctp:113
+#: View/Regexp/ajax/regexpDeleteConfirmationForm.ctp:12
+#: View/Roles/index.ctp:170
+#: View/Servers/index.ctp:230
+#: View/Servers/ajax/serverDeleteConfirmationForm.ctp:12
+#: View/SharingGroupBlueprints/index.ctp:88
+#: View/SharingGroupBlueprints/ajax/sharingGroupBlueprintDeleteConfirmationForm.ctp:12
+#: View/SharingGroups/index.ctp:146
+#: View/SharingGroups/ajax/sharingGroupDeleteConfirmationForm.ctp:12
+#: View/SightingBlocklists/index.ctp:93
+#: View/SightingBlocklists/ajax/sightingBlocklistDeleteConfirmationForm.ctp:12
+#: View/Sightingdb/index.ctp:139
+#: View/Sightingdb/ajax/sightingdbDeleteConfirmationForm.ctp:12
+#: View/Sightings/ajax/advanced.ctp:385
+#: View/Sightings/ajax/quickDeleteConfirmationForm.ctp:17;58
+#: View/TagCollections/index.ctp:131
+#: View/TagCollections/ajax/tagCollectionDeleteConfirmationForm.ctp:12
+#: View/Tags/index.ctp:106
+#: View/Tags/ajax/tagDeleteConfirmationForm.ctp:12
+#: View/Tasks/index.ctp:231
+#: View/TaxiiServers/index.ctp:110
+#: View/TaxiiServers/ajax/taxiiServerDeleteConfirmationForm.ctp:12
+#: View/Taxonomies/ajax/taxonomyDeleteConfirmationForm.ctp:12
+#: View/UserLoginProfiles/index.ctp:109
+#: View/UserSettings/index.ctp:127
+#: View/Users/admin_index.ctp:173
+#: View/Warninglists/index.ctp:165
+#: View/Warninglists/ajax/warninglistDeleteConfirmationForm.ctp:12
+#: View/WorkflowBlueprints/index.ctp:135
+#: View/WorkflowBlueprints/ajax/workflowBlueprintDeleteConfirmationForm.ctp:12
+#: View/Workflows/adhoc.ctp:206
+#: View/Workflows/editor.ctp:194;195
+#: View/Workflows/index.ctp:232
+#: View/Workflows/ajax/workflowDeleteConfirmationForm.ctp:12
 msgid "Delete"
 msgstr "Ištrinti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:336
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:134
+#: Controller/AuditLogsController.php:98;99;415
+#: Controller/EventsController.php:1689
+#: Lib/Tools/PullRules.php:89;249
+#: Lib/Tools/ValueIntelligence/ValueRelationTool.php:1711
+#: Model/ValueIntelligence.php:8292
+#: View/Elements/DecayingModels/View/basescore_computation_steps.ctp:5
+#: View/Elements/EventReports/View/eventReport_content.ctp:26;56;392
+#: View/Elements/Events/index.ctp:348;599
+#: View/Elements/Servers/pull_rules_builder.ctp:76
+#: View/Elements/Taxonomies/View/taxonomies_tags.ctp:11;105
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:305
+#: View/Elements/Values/View/value_timeline.ctp:149
+#: View/Elements/eventTemplates/View/eventTemplate_structure.ctp:28
+#: View/Elements/eventTemplates/builder/shell.ctp:122
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:134
+#: View/Events/ajax/aiRecommendTags.ctp:94
+#: View/Tags/add.ctp:226
+#: View/Users/statistics_tags.ctp:31
 msgid "Tag"
 msgstr "Žyma"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:254
+#: Controller/AuditLogsController.php:106;419
+#: Lib/Tools/OnboardingTour.php:1155
+#: View/Collections/ajax/publishReview.ctp:296
+#: View/Elements/Collections/View/collection_actions.ctp:78
+#: View/Elements/Events/index.ctp:271
+#: View/Elements/Events/View/event_actions.ctp:203
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_actions.ctp:63
+#: View/Events/ajax/eventPublishConfirmationForm.ctp:31;133
+#: View/Feeds/index.ctp:325
+#: View/GalaxyClusters/ajax/index.ctp:352
+#: View/GalaxyClusters/ajax/publishConfirmationForm.ctp:18
+#: View/News/add.ctp:89
+#: View/Users/accept_registrations.ctp:14
+#: View/Users/registrations.ctp:82
 msgid "Publish"
 msgstr "Paskelbti"
 
-#: View/Helper/NavbarHelper.php:784
+#: Controller/AuditLogsController.php:232
+#: View/AuditLogs/admin_index.ctp:7
+#: View/Helper/NavbarHelper.php:786
 msgid "Audit logs"
 msgstr "Audito žurnalai"
 
-#: View/Helper/NavbarHelper.php:239
+#: Controller/DashboardsController.php:177
+#: View/Dashboards/index.ctp:21
+#: View/Elements/global_menu.ctp:164
+#: View/Helper/NavbarHelper.php:241
 msgid "Dashboard"
 msgstr "Valdymo skydas"
 
-#: View/Helper/NavbarHelper.php:179
+#: Controller/EventReportsController.php:444
+#: View/Elements/EventReports/View/eventReport_help_modal.ctp:43
+#: View/Elements/Events/View/report_reader.ctp:17
+#: View/EventReports/add.ctp:15
+#: View/EventReports/index.ctp:3
+#: View/EventReports/managed_imported_pictures.ctp:10
+#: View/Helper/NavbarHelper.php:181
 msgid "Event Reports"
 msgstr "Įvykių ataskaitos"
 
-#: View/Helper/EventIndexHelper.php:52
-#: View/Themed/Overmind/Elements/Events/index.ctp:202
-#: View/Themed/Overmind/Elements/Events/index.ctp:403
-#: View/Themed/Overmind/Elements/Events/index.ctp:406
-#: View/Themed/Overmind/Elements/Events/index.ctp:424
-#: View/Themed/Overmind/Elements/Events/index.ctp:498
-#: View/Themed/Overmind/Elements/Events/index.ctp:499
+#: Controller/EventsController.php:1687
+#: Lib/Tools/PullRules.php:274
+#: Lib/Tools/ValueIntelligence/AuditActionMeta.php:209
+#: View/Elements/Collections/View/collection_actions.ctp:24
+#: View/Elements/EventReports/View/eventReport_general.ctp:44
+#: View/Elements/Events/index.ctp:219;416;419;438;556;557;602
+#: View/Elements/Events/index_card.ctp:33
+#: View/Elements/Events/peek.ctp:35
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_general.ctp:19
+#: View/Elements/Values/Renderers/vulnerability_full.ctp:56
+#: View/Elements/Values/View/value_date_sources.ctp:161
+#: View/Elements/Values/View/value_timeline.ctp:93
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:28
+#: View/Elements/genericElementsBS5/Cards/card_launch_bar.ctp:208;212
+#: View/Elements/genericElementsBS5/IndexTable/Fields/cluster_state.ctp:13
+#: View/Elements/genericElementsBS5/IndexTable/Fields/collection_state.ctp:19
+#: View/Elements/genericElementsBS5/IndexTable/Fields/published.ctp:21
+#: View/GalaxyClusters/ajax/index.ctp:143;144;147;222
+#: View/Helper/EventIndexHelper.php:93
+#: View/Servers/preview_index.ctp:208;212
 msgid "Published"
 msgstr "Paskelbta"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:196
+#: Controller/EventsController.php:1690
+#: Lib/EventReport/ReportFromEvent.php:93
+#: Lib/Tools/RailCards/AnalystDataRailCards.php:91
+#: Model/ValueIntelligence.php:8379
+#: View/Benchmarks/index.ctp:79
+#: View/DecayingModel/decaying_tool_rest_search.ctp:23
+#: View/Elements/Benchmarks/focus_panel.ctp:196
+#: View/Elements/Events/index.ctp:213
+#: View/Elements/Events/View/event_correlation_graph.ctp:18
+#: View/Elements/Servers/pull_rules_builder.ctp:161
+#: View/Elements/Values/Renderers/prefix_reputation_full.ctp:68
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:943
+#: View/Elements/Values/View/value_sighting_list.ctp:34
+#: View/Elements/genericElementsBS5/IndexTable/Fields/relatedEvents.ctp:89
+#: View/Feeds/preview_index.ctp:102
+#: View/Servers/preview_index.ctp:125
+#: View/Sightings/ajax/advanced.ctp:338
+#: View/Sightings/ajax/list_sightings.ctp:28
 msgid "Date"
 msgstr "Data"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:495
+#: Controller/EventsController.php:1692
+#: Lib/EventReport/ReportFromEvent.php:95
+#: Lib/Tools/OnboardingTour.php:884
+#: Lib/Tools/PullRules.php:283
+#: View/Elements/Events/index.ctp:553
+#: View/Elements/Events/ExtensionImport/new_fields.ctp:145
+#: View/Events/add.ctp:204
+#: View/Servers/preview_index.ctp:227
+#: View/Values/new_event.ctp:141
 msgid "Threat level"
 msgstr "Grėsmės lygis"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:193
-#: View/Themed/Overmind/Elements/Events/index.ctp:387
+#: Controller/EventsController.php:1693
+#: Lib/EventWarning/DefaultWarning.php:41;43;45
+#: Lib/Tools/AttributeFilterPanel.php:41
+#: Lib/Tools/PullRules.php:305
+#: View/AnalystData/index.ctp:27
+#: View/AnalystGraphs/view.ctp:207
+#: View/Attributes/ajax/attributeEditMassForm.ctp:15
+#: View/Collections/index.ctp:81
+#: View/Elements/intel_graph_way_out_text.ctp:62
+#: View/Elements/Attributes/index.ctp:143;145
+#: View/Elements/Events/index.ctp:210;399;601
+#: View/Elements/Events/ExtensionImport/new_fields.ctp:97;104
+#: View/Elements/Values/View/value_occurrence_table.ctp:163
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:307
+#: View/Elements/genericElementsBS5/Forms/distribution_field.ctp:137;140;153
+#: View/Emails/notification_common.ctp:398
+#: View/Events/freetext_resolution.ctp:327
+#: View/Events/resolved_attributes.ctp:42
+#: View/Events/resolved_misp_format.ctp:33;61;142;358
+#: View/Feeds/index.ctp:146;209
+#: View/Galaxies/index.ctp:158
+#: View/GalaxyClusterRelations/index.ctp:125
+#: View/GalaxyClusters/view_relations.ctp:72
+#: View/GalaxyClusters/ajax/index.ctp:151;206;295
+#: View/Objects/create_from_freetext.ctp:11;59
+#: View/Objects/index.ctp:188
+#: View/Servers/preview_index.ctp:219
 msgid "Distribution"
 msgstr "Paskirstymas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:393
-#: View/Themed/Overmind/Elements/Events/index.ctp:493
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:21
+#: Controller/EventsController.php:1694
+#: Lib/Tools/PullRules.php:308;311
+#: Lib/Tools/RailCards/SharingGroupBlueprintRailCards.php:168
+#: Lib/Tools/ValueIntelligence/ValueStatsTool.php:226
+#: Model/MispAttribute.php:106
+#: View/AnalystGraphs/view.ctp:209
+#: View/Elements/intel_graph_way_out_text.ctp:63
+#: View/Elements/AnalystData/target_ref.ctp:42
+#: View/Elements/Collections/View/collection_elements_card.ctp:21
+#: View/Elements/Events/index.ctp:406;551
+#: View/Elements/SharingGroups/peek.ctp:21
+#: View/Elements/SharingGroups/View/sharingGroups_general.ctp:39
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:309
+#: View/Elements/eventTemplates/builder/shell.ctp:165
+#: View/Objects/index.ctp:197
+#: View/SharingGroupBlueprints/index.ctp:48
+#: View/SharingGroups/add.ctp:330
 msgid "Sharing group"
 msgstr "Dalijimosi grupė"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:494
+#: Controller/EventsController.php:1695
+#: Lib/Tools/PullRules.php:288
+#: Model/ValueIntelligence.php:8380
+#: View/Elements/Collections/View/collection_general.ctp:29
+#: View/Elements/Events/index.ctp:552
+#: View/Elements/Events/View/overview_details.ctp:33
+#: View/Events/get_event_info_by_id.ctp:81
+#: View/Servers/preview_index.ctp:235
 msgid "Analysis"
 msgstr "Analizė"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:488
+#: Controller/EventsController.php:1698
+#: Lib/Tools/ValueIntelligence/ValueStatsTool.php:77
+#: Model/WorkflowModules/logic/Module_filter_timestamp.php:42
+#: View/Attributes/ajax/attributeDeleteConfirmationForm.ctp:51
+#: View/Attributes/ajax/attributeRestorationForm.ctp:26
+#: View/Collections/ajax/publishReview.ctp:29
+#: View/Elements/intel_graph_way_out_text.ctp:32
+#: View/Elements/intel_graph_working_text.ctp:31
+#: View/Elements/AnalystData/target_ref.ctp:32
+#: View/Elements/CollectionElements/index.ctp:13
+#: View/Elements/CollectionElements/index_card.ctp:16
+#: View/Elements/Collections/View/collection_elements_card.ctp:12
+#: View/Elements/EventReports/View/eventReport_content.ctp:22;53;391
+#: View/Elements/Events/index.ctp:545
+#: View/Elements/Events/View/event_actions.ctp:41
+#: View/Elements/Events/View/event_pictures.ctp:25
+#: View/Elements/Objects/object_relationships.ctp:75
+#: View/Elements/eventTemplates/View/eventTemplate_structure.ctp:26
+#: View/Elements/eventTemplates/builder/shell.ctp:120
+#: View/Elements/genericElements/Analyst_data/thread.ctp:191
+#: View/Elements/genericElementsBS5/IndexTable/Fields/cluster_relations.ctp:20
+#: View/Elements/genericElementsBS5/IndexTable/Fields/element_definition.ctp:8
+#: View/Elements/genericElementsBS5/IndexTable/Fields/value_distribution.ctp:49
+#: View/Helper/ElementTypeHelper.php:70
+#: View/ShadowAttributes/edit.ctp:148
+#: View/Sightings/ajax/advanced.ctp:170
+#: View/Sightings/ajax/list_sightings.ctp:62
 msgid "Attribute"
 msgstr "Atributas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:203
-#: View/Themed/Overmind/Elements/Events/index.ctp:61
+#: Controller/EventsController.php:1701
+#: View/Elements/Events/index.ctp:71;220
 msgid "Published at"
 msgstr "Paskelbta"
 
-#: View/Themed/Overmind/Users/login.ctp:127
+#: Controller/EventsController.php:1706
+#: View/Elements/Users/View/users_actions.ctp:34
+#: View/Jobs/index.ctp:238
+#: View/Users/admin_add.ctp:155
+#: View/Users/admin_edit.ctp:120
+#: View/Users/admin_index.ctp:51
+#: View/Users/edit.ctp:85
+#: View/Users/forgot.ctp:97
+#: View/Users/login.ctp:127
+#: View/Users/register.ctp:114
+#: View/Users/registrations.ctp:21
+#: View/Users/verify_certificate.ctp:41
+#: View/Users/verify_g_p_g.ctp:84
 msgid "Email"
 msgstr "El. paštas"
 
-#: View/Helper/NavbarHelper.php:465
+#: Controller/FeedsController.php:146
+#: Lib/Tools/OnboardingTour.php:2499;2506
+#: View/Elements/global_menu.ctp:313
+#: View/Elements/Attributes/index.ctp:266
+#: View/Elements/Feeds/View/feeds_coverage.ctp:19
+#: View/Feeds/add.ctp:126
+#: View/Feeds/import_feeds.ctp:10;29
+#: View/Feeds/index.ctp:100
+#: View/Feeds/search_caches.ctp:8
+#: View/Helper/NavbarHelper.php:467
+#: View/Helper/ValueOccurrenceHelper.php:118
 msgid "Feeds"
 msgstr "Duomenų srautai"
 
-#: View/Helper/NavbarHelper.php:143
-#: View/Themed/Overmind/Elements/Events/index.ctp:177
+#: Controller/ObjectsController.php:75
+#: Lib/Dashboard/NewDataStatsWidget.php:214
+#: Lib/EventReport/ReportFromEvent.php:78
+#: Lib/Tools/CollectionInventory.php:132
+#: Lib/Tools/RailCards/EventReportRailCards.php:76
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:66
+#: View/Elements/intel_graph_working_text.ctp:32
+#: View/Elements/Events/index.ctp:194
+#: View/Elements/Events/View/event_correlation_graph.ctp:88;965
+#: View/Elements/Events/View/overview_inventory.ctp:110
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:539
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:71
+#: View/Events/resolved_misp_format.ctp:289
+#: View/Events/view2.ctp:141
+#: View/Feeds/preview_event.ctp:81
+#: View/Feeds/preview_index.ctp:95
+#: View/Helper/NavbarHelper.php:145
+#: View/Objects/add.ctp:38;154
+#: View/Objects/index.ctp:7
+#: View/Objects/ajax/objectDeleteConfirmationForm.ctp:17
+#: View/Objects/ajax/objectDeleteSelectionForm.ctp:33
+#: View/Objects/ajax/objectRestoreConfirmationForm.ctp:16
+#: View/Servers/preview_event.ctp:84
+#: View/Servers/preview_index.ctp:116
+#: View/Users/statistics_data.ctp:31
 msgid "Objects"
 msgstr "Objektai"
 
-#: View/Helper/NavbarHelper.php:476
+#: Controller/SharingGroupsController.php:466
+#: View/Cerebrates/view.ctp:34
+#: View/Helper/NavbarHelper.php:478
+#: View/SharingGroups/add.ctp:16
 msgid "Sharing Groups"
 msgstr "Dalijimosi grupės"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:34
+#: Controller/UsersController.php:2392
+#: Lib/Tools/OnboardingTour.php:2644
+#: Lib/Tools/ValueIntelligence/ValueFactsTool.php:110
+#: View/Cerebrates/view.ctp:25
+#: View/Elements/global_menu.ctp:232
+#: View/Elements/SharingGroups/peek.ctp:34
+#: View/Elements/SharingGroups/Rail/reach.ctp:138
+#: View/Elements/Values/View/value_relation_threats.ctp:299
+#: View/Organisations/admin_add.ctp:15
+#: View/Organisations/ajax/merge.ctp:51
+#: View/Servers/index.ctp:156
+#: View/SharingGroups/add.ctp:120
+#: View/SharingGroups/edit.ctp:19
+#: View/Sightings/ajax/advanced.ctp:120
+#: View/Users/statistics.ctp:22
+#: View/Users/statistics_data.ctp:47
+#: View/Users/statistics_orgs.ctp:41
 msgid "Organisations"
 msgstr "Organizacijos"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:492
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:266
+#: Controller/UsersController.php:2394
+#: Lib/EventReport/ReportFromEvent.php:98
+#: Lib/EventWarning/DefaultWarning.php:54
+#: Lib/Tools/AttributeFilterPanel.php:39
+#: Lib/Tools/IndexPicker.php:661
+#: Lib/Tools/OnboardingTour.php:1047;1669
+#: Lib/Tools/RailCards/EventReportRailCards.php:91
+#: Lib/Tools/RailCards/TaxonomyRailCards.php:121
+#: Model/ValueIntelligence.php:11319;11892
+#: Model/WorkflowModules/action/Module_tag_operation.php:63
+#: Model/WorkflowModules/logic/Module_filter_tag.php:56
+#: Model/WorkflowModules/logic/Module_tag_if.php:51
+#: Model/WorkflowModules/trigger/Module_tag_attached_after_save.php:51
+#: View/DecayingModel/decaying_tool_rest_search.ctp:28
+#: View/Elements/Attributes/index.ctp:208;576
+#: View/Elements/Attributes/index_card_tile.ctp:50
+#: View/Elements/EventReports/View/eventReport_help_modal.ctp:100
+#: View/Elements/Events/index.ctp:550
+#: View/Elements/Events/ExtensionImport/data.ctp:24
+#: View/Elements/Events/View/overview_context.ctp:182;244
+#: View/Elements/Objects/index.ctp:119
+#: View/Elements/Objects/object_attribute_table.ctp:44
+#: View/Elements/Objects/object_taxonomy.ctp:26
+#: View/Elements/Servers/View/preview_attributes.ctp:100
+#: View/Elements/Taxonomies/View/taxonomies_tags_card.ctp:52
+#: View/Elements/Values/View/value_attributes.ctp:44
+#: View/Elements/Values/View/value_occurrence_table.ctp:168
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:1179
+#: View/Elements/Values/View/value_timeline.ctp:1317
+#: View/Elements/eventTemplates/builder/shell.ctp:66;560;581
+#: View/Elements/eventTemplates/userForm/shell.ctp:64
+#: View/Elements/genericElementsBS5/Modals/tag_picker.ctp:33;45
+#: View/Elements/genericElementsBS5/Modals/tag_relationship_picker.ctp:34
+#: View/Events/edit_event_tag_relationships.ctp:17
+#: View/Events/edit_event_tags.ctp:17
+#: View/Events/freetext_resolution.ctp:346
+#: View/Feeds/index.ctp:301
+#: View/GalaxyClusterRelations/add.ctp:172
+#: View/GalaxyClusterRelations/index.ctp:69
+#: View/GalaxyClusters/view_relations.ctp:41
+#: View/Helper/TagChipHelper.php:136
+#: View/Helper/ValueOccurrenceHelper.php:101
+#: View/Noticelists/preview_entries.ctp:56
+#: View/TagCollections/add_with_tags.ctp:18;96;112
+#: View/TagCollections/index.ctp:96
+#: View/Tags/add.ctp:53
+#: View/Tags/view_graph.ctp:34
+#: View/Taxonomies/view.ctp:28
+#: View/Users/statistics.ctp:27
+#: View/Users/statistics_tags.ctp:22
 msgid "Tags"
 msgstr "Žymos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:183
+#: Controller/UsersController.php:2796
+#: Lib/Tools/IndexPicker.php:573
+#: Model/WorkflowModules/action/Module_tag_replacement_generic.php:33
+#: View/Benchmarks/index.ctp:51
+#: View/Collections/index.ctp:27
+#: View/Correlations/over_correlations.ctp:135
+#: View/Elements/Collections/View/collection_elements_card.ctp:215
+#: View/Elements/Events/View/event_correlation_graph.ctp:73;101
+#: View/Elements/SharingGroupBlueprints/View/sharingGroupBlueprints_orgs_card.ctp:83
+#: View/Elements/SharingGroups/View/sharingGroups_members.ctp:111
+#: View/Elements/Taxonomies/View/taxonomies_tags_card.ctp:80
+#: View/Elements/Values/Index/worklist.ctp:179
+#: View/Elements/Values/View/value_enrichment.ctp:437
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:1179
+#: View/Elements/Values/View/value_relation_threats.ctp:476
+#: View/Elements/Values/View/value_sighting_chart.ctp:40
+#: View/Elements/eventTemplates/builder/item.ctp:226
+#: View/Galaxies/index.ctp:258;268
+#: View/GalaxyClusters/view_relations.ctp:143
+#: View/Objects/add.ctp:56
+#: View/Sightings/ajax/advanced.ctp:146
+#: View/Tasks/add.ctp:154
+#: View/Tasks/index.ctp:272
+#: View/Users/statistics_orgs.ctp:12
+#: View/Workflows/adhoc.ctp:216;240
+#: View/Workflows/editor.ctp:120
+#: View/Workflows/module_index.ctp:140;151;161
+#: View/Workflows/triggers.ctp:255;265
 msgid "All"
 msgstr "Visi"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:195
+#: Controller/WorkflowsController.php:712;746
+#: Lib/Tools/IndexPicker.php:585
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:645;1390;1547
+#: View/DecayingModel/add.ctp:201
+#: View/DecayingModel/index.ctp:134
+#: View/Elements/DecayingModel/View/decaying_model_general.ctp:105
+#: View/Elements/Events/View/overview_details.ctp:55
+#: View/Elements/Galaxies/View/galaxies_general.ctp:58
+#: View/Elements/Noticelists/View/noticelists_general.ctp:72
+#: View/Elements/TaxiiServers/View/taxiiServers_general.ctp:46
+#: View/Elements/Taxonomies/View/taxonomies_general.ctp:11
+#: View/Elements/Taxonomies/View/taxonomies_tags.ctp:28
+#: View/Elements/Taxonomies/View/taxonomies_tags_card.ctp:19
+#: View/Elements/Warninglists/View/warninglists_general.ctp:37
+#: View/Elements/Workflows/View/module_general.ctp:51
+#: View/Elements/eventTemplates/View/eventTemplate_general.ctp:16
+#: View/Elements/genericElementsBS5/IndexTable/Fields/enabled.ctp:22
+#: View/Elements/genericElementsBS5/IndexTable/Fields/self_registration.ctp:12
+#: View/Elements/genericElementsBS5/IndexTable/Fields/server_boolean.ctp:9
+#: View/Elements/genericElementsBS5/IndexTable/Fields/server_push_pull.ctp:18
+#: View/Elements/healthElementsBS5/ai_status.ctp:49
+#: View/Elements/healthElementsBS5/settings_modules.ctp:159
+#: View/EventTemplates/index.ctp:104
+#: View/Feeds/add.ctp:65
+#: View/Feeds/index.ctp:120;225
+#: View/Galaxies/add.ctp:149
+#: View/Galaxies/index.ctp:144;255;259
+#: View/Noticelists/index.ctp:77
+#: View/Servers/index.ctp:117;126;135;144
+#: View/Sightingdb/add.ctp:9
+#: View/Sightingdb/index.ctp:71
+#: View/Tasks/add.ctp:223
+#: View/Tasks/index.ctp:72;273
+#: View/TaxiiServers/add.ctp:18
+#: View/TaxiiServers/index.ctp:82
+#: View/Taxonomies/index.ctp:58
+#: View/Users/admin_index.ctp:214
+#: View/Warninglists/index.ctp:127;283
+#: View/Workflows/adhoc.ctp:85;96;237;241
+#: View/Workflows/editor.ctp:113
+#: View/Workflows/module_index.ctp:38;49;158;162
+#: View/Workflows/triggers.ctp:73;84;252;256
 msgid "Enabled"
 msgstr "Įjungta"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:471
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:1732;1928
+#: View/Elements/DecayingModel/View/decaying_model_curve.ctp:30
+#: View/Elements/Events/index.ctp:513
+#: View/Elements/Events/ExtensionImport/data.ctp:110
+#: View/Elements/Servers/pull_rules_builder.ctp:32
 msgid "days"
 msgstr "dienų"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:471
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:2986
+#: View/Elements/AnalystProfiles/reuse_window.ctp:92
+#: View/Elements/DecayingModel/View/decaying_model_curve.ctp:32
+#: View/Elements/Events/index.ctp:513
+#: View/Elements/Events/ExtensionImport/data.ctp:110
+#: View/Elements/Servers/pull_rules_builder.ctp:32
 msgid "hours"
 msgstr "valandų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:267
+#: Lib/Tools/IndexPicker.php:662
+#: Lib/Tools/OnboardingTour.php:1631
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:5575
+#: View/DecayingModel/decaying_tool_basescore.ctp:13
+#: View/Taxonomies/ajax/taxonomyEnableAllTagsConfirmationForm.ctp:14
 msgid "Taxonomies"
 msgstr "Taksonomijos"
 
-#: View/Helper/NavbarHelper.php:298
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:199
+#: Lib/EventReport/ReportFromEvent.php:100
+#: Lib/Tools/IndexPicker.php:589
+#: Lib/Tools/OnboardingTour.php:1087
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:5576
+#: View/DecayingModel/decaying_tool_rest_search.ctp:30
+#: View/Elements/global_menu.ctp:169
+#: View/Elements/Attributes/index_card_tile.ctp:51
+#: View/Elements/Objects/object_taxonomy.ctp:32
+#: View/Elements/genericElementsBS5/Modals/galaxy_picker.ctp:25
+#: View/Elements/genericElementsBS5/Modals/tag_relationship_picker.ctp:34
+#: View/Events/edit_event_galaxies.ctp:15
+#: View/Events/edit_event_galaxy_relationships.ctp:17
+#: View/Events/ajax/ajaxGalaxies.ctp:3
+#: View/Galaxies/add.ctp:24
+#: View/Galaxies/export.ctp:20
+#: View/Galaxies/import.ctp:19
+#: View/GalaxyClusters/update_cluster.ctp:7
+#: View/Helper/NavbarHelper.php:300
+#: View/TagCollections/index.ctp:103
 msgid "Galaxies"
 msgstr "Galaktikos"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:364
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:156
+#: Lib/Tools/AttributeFilterPanel.php:40
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:5603;5940
+#: Lib/Tools/RailCards/AnalystDataRailCards.php:155
+#: View/Elements/AnalystData/target_ref.ctp:37
+#: View/Elements/Attributes/index.ctp:222;595
+#: View/Elements/Collections/View/collection_elements_card.ctp:15
+#: View/Elements/Events/index.ctp:376;600
+#: View/Elements/Events/View/overview_context.ctp:181;275
+#: View/Elements/Galaxies/View/galaxies_general.ctp:83
+#: View/Elements/GalaxyMatrix/card.ctp:131
+#: View/Elements/GalaxyMatrix/modal.ctp:18
+#: View/Elements/Objects/object_attribute_table.ctp:45
+#: View/Elements/Servers/View/preview_attributes.ctp:108
+#: View/Elements/Values/View/value_occurrence_table.ctp:186
+#: View/Elements/eventTemplates/View/eventTemplate_structure.ctp:29
+#: View/Elements/eventTemplates/builder/shell.ctp:123
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:156
+#: View/Galaxies/add.ctp:177
+#: View/GalaxyClusters/view.ctp:19
+#: View/Helper/ValueOccurrenceHelper.php:109
+#: View/Users/statistics_galaxymatrix.ctp:32
 msgid "Galaxy"
 msgstr "Galaktika"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:169
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:5706
+#: View/Elements/Events/index.ctp:186
+#: View/Feeds/preview_index.ctp:86
+#: View/Servers/preview_index.ctp:97
 msgid "Markings"
 msgstr "Žymėjimai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_panel.ctp:60
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:45
+#: Lib/Tools/AttributeFilterPanel.php:24
+#: Model/WorkflowModules/action/Module_tag_operation.php:57
+#: Model/WorkflowModules/trigger/Module_tag_attached_after_save.php:34;45
+#: View/AuditLogs/admin_index.ctp:57
+#: View/AuditLogs/event_history.ctp:40
+#: View/AuditLogs/value_history.ctp:40
+#: View/AuthKeys/index.ctp:61
+#: View/Elements/CollectionElements/index.ctp:115;125
+#: View/Elements/Servers/pull_rules_builder.ctp:89
+#: View/Elements/Values/View/value_occurrence_table.ctp:49
+#: View/Elements/genericElementsBS5/IndexTable/filter_panel.ctp:58
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:58
+#: View/Events/filter_event_index.ctp:25;144;163;170;231;232;233;234;259;261;263
+#: View/GalaxyClusters/ajax/index.ctp:80
 msgid "Any"
 msgstr "Bet koks"
 
@@ -172,20 +803,34 @@ msgid "Sharing group %s"
 msgstr "Dalijimosi grupė %s"
 
 #: Lib/Tools/EventOverview/EventCardTool.php:373
+#: View/Elements/AnalystData/thread.ctp:127
+#: View/Elements/Events/ExtensionImport/data.ctp:107
+#: View/Elements/Values/View/value_enrichment_age.ctp:26
+#: View/Elements/Values/View/value_enrichment_result.ctp:331
+#: View/Elements/Values/View/value_read_age.ctp:25
+#: View/Elements/dashboard/Widgets/EventCards.ctp:81
+#: View/Elements/dashboard/Widgets/FeedList.ctp:85
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:48
 msgid "just now"
 msgstr "ką tik"
 
 #: Lib/Tools/EventOverview/EventCardTool.php:376
+#: View/Elements/AnalystData/thread.ctp:131
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:52
 #, php-format
 msgid "%s min ago"
 msgstr "Prieš %s min"
 
 #: Lib/Tools/EventOverview/EventCardTool.php:379
+#: View/Elements/AnalystData/thread.ctp:135
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:56
 #, php-format
 msgid "%s h ago"
 msgstr "Prieš %s val"
 
 #: Lib/Tools/EventOverview/EventCardTool.php:382
+#: View/Elements/AnalystData/thread.ctp:139
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:60
 #, php-format
 msgid "%s d ago"
 msgstr "Prieš %s d"
@@ -196,6 +841,8 @@ msgid "%s wk ago"
 msgstr "Prieš %s sav"
 
 #: Lib/Tools/EventOverview/EventCardTool.php:388
+#: View/Elements/AnalystData/thread.ctp:142
+#: View/Elements/genericElementsBS5/Badges/timestamp_pill.ctp:63
 #, php-format
 msgid "%s mo ago"
 msgstr "Prieš %s mėn"
@@ -205,116 +852,387 @@ msgstr "Prieš %s mėn"
 msgid "%s y ago"
 msgstr "Prieš %s m"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:253
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:375
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:90
+#: Lib/Tools/IndexFilterDraft.php:28
+#: Lib/Tools/IndexPicker.php:646
+#: Lib/Tools/OnboardingTour.php:403
+#: View/AnalystDataBlocklists/index.ctp:105
+#: View/AnalystProfiles/index.ctp:299
+#: View/Attributes/search.ctp:116
+#: View/Collections/index.ctp:176
+#: View/CorrelationRules/index.ctp:125
+#: View/DecayingModel/decaying_tool_simulation.ctp:45
+#: View/DecayingModel/index.ctp:230
+#: View/Elements/CollectionElements/index.ctp:104
+#: View/Elements/Events/index.ctp:604
+#: View/Elements/Events/View/event_correlation_graph.ctp:958
+#: View/Elements/Objects/index.ctp:399
+#: View/Elements/Servers/View/preview_attributes.ctp:168
+#: View/Elements/Servers/View/preview_object.ctp:219
+#: View/Elements/Taxonomies/View/taxonomies_tags.ctp:139
+#: View/Elements/Values/Index/search.ctp:10;23
+#: View/Elements/Values/View/value_occurrence_table.ctp:142;143
+#: View/Elements/genericElements/ListTopBar/group_search.ctp:24
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:367;415
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:92
+#: View/EventBlocklists/index.ctp:116
+#: View/EventDelegations/index.ctp:103
+#: View/EventTemplates/index.ctp:258
+#: View/Events/automation.ctp:105
+#: View/Feeds/index.ctp:110
+#: View/Feeds/preview_index.ctp:145
+#: View/Feeds/search_caches.ctp:35
+#: View/Galaxies/index.ctp:244
+#: View/GalaxyClusterBlocklists/index.ctp:105
+#: View/GalaxyClusterRelations/index.ctp:174
+#: View/GalaxyClusters/ajax/index.ctp:409
+#: View/Objects/index.ctp:132
+#: View/Servers/index.ctp:254
+#: View/Servers/preview_index.ctp:202
+#: View/Servers/server_settings.ctp:60
+#: View/ShadowAttributes/index.ctp:133
+#: View/SharingGroupBlueprints/index.ctp:170
+#: View/Sightingdb/index.ctp:117
+#: View/TagCollections/index.ctp:151
+#: View/Tags/index.ctp:126
+#: View/UserSettings/index.ctp:152
+#: View/Warninglists/ajax/entries.ctp:12
+#: View/WorkflowBlueprints/index.ctp:149
+#: View/Workflows/adhoc.ctp:227
+#: View/Workflows/index.ctp:246
+#: View/Workflows/module_index.ctp:127
+#: View/Workflows/triggers.ctp:236
 msgid "Search"
 msgstr "Ieškoti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:778
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:784
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:122
+#: Lib/Tools/IndexFilterDraft.php:34
+#: View/Elements/Events/View/event_correlation_graph.ctp:143
+#: View/Elements/Servers/pull_rules_builder.ctp:73
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:855;861
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:124
+#: View/Feeds/freetext_index.ctp:169
+#: View/Servers/server_settings.ctp:67
 msgid "Clear all"
 msgstr "Išvalyti viską"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:118
+#: Lib/Tools/IndexFilterDraft.php:35
+#: View/Elements/Events/View/event_correlation_graph.ctp:962
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:120
+#: View/Servers/server_settings.ctp:69
 msgid "Remove this filter"
 msgstr "Pašalinkite šį filtrą"
 
-#: View/Helper/NavbarHelper.php:258
+#: Lib/Tools/OnboardingTour.php:278
+#: View/Helper/NavbarHelper.php:260
 msgid "Data points"
 msgstr "Duomenų taškai"
 
-#: View/Helper/NavbarHelper.php:439
+#: Lib/Tools/OnboardingTour.php:289;1581
+#: View/Helper/NavbarHelper.php:441
 msgid "Data models"
 msgstr "Duomenų modeliai"
 
-#: View/Helper/NavbarHelper.php:566
+#: Lib/Tools/OnboardingTour.php:301
+#: View/Helper/NavbarHelper.php:568
+#: View/Users/accept_registrations.ctp:15
+#: View/Users/registrations.ctp:83
 msgid "Sync"
 msgstr "Sinchronizuoti"
 
-#: View/Helper/NavbarHelper.php:760
+#: Lib/Tools/OnboardingTour.php:313;2610
+#: View/Elements/global_menu.ctp:346
+#: View/Helper/NavbarHelper.php:762
+#: View/Users/admin_add.ctp:116
+#: View/Users/admin_edit.ctp:93
 msgid "Administration"
 msgstr "Administravimas"
 
-#: View/Helper/NavbarHelper.php:805
+#: Lib/Tools/OnboardingTour.php:325
+#: View/Elements/global_menu.ctp:485
+#: View/Elements/Users/View/users_actions.ctp:53
+#: View/Elements/Workflows/View/module_actions.ctp:76
+#: View/Helper/NavbarHelper.php:807
 msgid "Logs"
 msgstr "Žurnalai"
 
-#: View/Helper/NavbarHelper.php:903
+#: Lib/Tools/OnboardingTour.php:349
+#: View/Helper/NavbarHelper.php:913
 msgid "Resources"
 msgstr "Ištekliai"
 
-#: View/Helper/NavbarHelper.php:1028 View/Helper/NavbarHelper.php:961
-#: View/Helper/NavbarHelper.php:965
+#: Lib/Tools/OnboardingTour.php:360
+#: View/Bookmarks/add.ctp:12
+#: View/Elements/bookmarks_panel.ctp:24
+#: View/Elements/global_menu.ctp:540
+#: View/Elements/Api/View/library.ctp:21
+#: View/Helper/NavbarHelper.php:948;952;1017
 msgid "Bookmarks"
 msgstr "Žymės"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:19
+#: Lib/Tools/OnboardingTour.php:427
+#: View/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:19
 msgid "Pagination"
 msgstr "Puslapiavimas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:57
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:200
+#: Lib/Tools/OnboardingTour.php:729
+#: Lib/Tools/ValueIntelligence/ValueFactsTool.php:116
+#: Model/ValueSignals/SightingsVolumeRecency.php:59
+#: View/DecayingModel/decaying_tool_rest_search.ctp:33
+#: View/Elements/Attributes/index.ctp:273
+#: View/Elements/Events/index.ctp:68
+#: View/Elements/Events/View/event_actions.ctp:250
+#: View/Elements/Events/View/event_sightings.ctp:17
+#: View/Elements/Objects/object_attribute_table.ctp:50
+#: View/Elements/Servers/View/preview_attributes.ctp:143
+#: View/Elements/Values/Index/assessment.ctp:132;141
+#: View/Elements/Values/Index/worklist.ctp:324
+#: View/Elements/Values/View/value_hover_card.ctp:301
+#: View/Elements/Values/View/value_sighting_chart.ctp:32
+#: View/Elements/Values/View/value_sighting_list.ctp:21
+#: View/Elements/Values/View/value_sightings.ctp:61;72
+#: View/Elements/Values/View/value_timeline.ctp:1186
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:200
+#: View/Elements/genericElementsBS5/IndexTable/Fields/sightings.ctp:31;37
+#: View/Events/view_event_sightings.ctp:5
+#: View/Servers/edit.ctp:204
+#: View/Servers/index.ctp:113
+#: View/Sightings/ajax/advanced.ctp:40;100
+#: View/Sightings/ajax/quickAddConfirmationForm.ctp:13
+#: View/Users/statistics.ctp:37
+#: View/Users/statistics_sightings.ctp:21
+#: View/Values/view.ctp:270;657
 msgid "Sightings"
 msgstr "Stebėjimai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:197
+#: Lib/Tools/OnboardingTour.php:894
+#: Lib/Tools/PullRules.php:280
+#: View/Elements/Events/index.ctp:214;436;446;549
+#: View/Elements/Events/index_card.ctp:121
+#: View/Elements/Events/peek.ctp:128
+#: View/Elements/Values/View/value_date_sources.ctp:154
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:48
+#: View/Elements/eventTemplates/builder/shell.ctp:193;483
+#: View/Feeds/preview_index.ctp:103
+#: View/Servers/preview_index.ctp:126
 msgid "Event date"
 msgstr "Įvykio data"
 
-#: View/Helper/NavbarHelper.php:162
+#: Lib/Tools/OnboardingTour.php:1985
+#: View/Helper/NavbarHelper.php:164
+#: View/Values/index.ctp:25;26;27
+#: View/Values/new_event.ctp:28
+#: View/Values/view.ctp:152;155
 msgid "Value Intelligence"
 msgstr "Su reikšme susijusi žvalgybinė informacija"
 
-#: View/Helper/NavbarHelper.php:516
+#: Lib/Tools/OnboardingTour.php:2579
+#: Lib/Tools/ServerSettingGroups.php:853
+#: View/Helper/NavbarHelper.php:518
 msgid "Integrations"
 msgstr "Integracijos"
 
-#: View/Helper/NavbarHelper.php:727
-#: View/Themed/Overmind/Elements/Events/index.ctp:178
-#: View/Themed/Overmind/Elements/Events/index.ctp:55
+#: Lib/EventReport/ReportFromEvent.php:75
+#: Lib/Tools/OnboardingTour.php:2729
+#: Lib/Tools/ServerSettingGroups.php:871
+#: View/Attributes/ajax/attributeEditMassForm.ctp:45
+#: View/Elements/Events/index.ctp:66;195
+#: View/Elements/healthElementsBS5/correlations.ctp:146
+#: View/Feeds/freetext_index.ctp:94
+#: View/Feeds/search_caches.ctp:90
+#: View/Helper/NavbarHelper.php:729
+#: View/Users/statistics_data.ctp:34
 msgid "Correlations"
 msgstr "Koreliacijos"
 
-#: View/Helper/EventIndexHelper.php:264
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:30
+#: Lib/Tools/OnboardingTour.php:2848
+#: View/AccessLogs/admin_query_log.ctp:7
+#: View/AccessLogs/admin_request.ctp:4
+#: View/AnalystGraphs/view.ctp:173;200
+#: View/AnalystProfiles/about.ctp:81
+#: View/AnalystProfiles/compare.ctp:32
+#: View/AnalystProfiles/index.ctp:362
+#: View/AnalystProfiles/view.ctp:120
+#: View/AuthKeys/authkey_display.ctp:10
+#: View/CryptographicKeys/view.ctp:31
+#: View/Dashboards/index.ctp:263;264
+#: View/Dashboards/invalidate_user_sessions.ctp:27
+#: View/Elements/intel_graph_way_out_text.ctp:23
+#: View/Elements/intel_graph_working_text.ctp:61
+#: View/Elements/AnalystProfiles/escalation_primer.ctp:19
+#: View/Elements/AnalystProfiles/exclusion_primer.ctp:18
+#: View/Elements/AnalystProfiles/item_help.ctp:64
+#: View/Elements/AnalystProfiles/signal_primer.ctp:24
+#: View/Elements/EventReports/View/eventReport_help_modal.ctp:159
+#: View/Elements/Events/ExtensionImport/data.ctp:100
+#: View/Elements/Events/View/event_pictures.ctp:27
+#: View/Elements/Events/View/report_reader.ctp:45
+#: View/Elements/GalaxyMatrix/card.ctp:29
+#: View/Elements/GalaxyMatrix/modal.ctp:27
+#: View/Elements/SharingGroups/peek.ctp:30
+#: View/Elements/Values/View/value_enrichment.ctp:585
+#: View/Elements/Values/View/value_new_event_bar.ctp:34
+#: View/Elements/Values/View/value_relation_graph.ctp:112
+#: View/Elements/genericElementsBS5/Forms/modal_header.ctp:93
+#: View/Elements/genericElementsBS5/Modals/confirmation_form.ctp:168
+#: View/Events/import_module.ctp:26
+#: View/Events/ajax/enrich_event.ctp:88
+#: View/Events/ajax/exportChoice.ctp:67
+#: View/Events/ajax/run_workflow.ctp:77
+#: View/Galaxies/view_matrix.ctp:17
+#: View/GalaxyClusters/cluster_export_misp_galaxy.ctp:44
+#: View/GalaxyClusters/view_matrix.ctp:28
+#: View/Helper/EventIndexHelper.php:307
+#: View/Jobs/ajax/error.ctp:21
+#: View/Organisations/ajax/merge.ctp:69
+#: View/Organisations/ajax/orgDeleteConfirmationForm.ctp:88
+#: View/Roles/ajax/roleDeleteConfirmationForm.ctp:82
+#: View/Servers/server_settings.ctp:118
+#: View/Servers/ajax/update.ctp:24
+#: View/Servers/ajax/zeromqstatus.ctp:25
+#: View/Sightings/ajax/advanced.ctp:294;366
+#: View/TaxiiServers/object_view.ctp:16
+#: View/UserSettings/ajax/user_setting_delete_confirmation.ctp:76
+#: View/Users/statistics_galaxymatrix.ctp:21
+#: View/Users/ajax/fetchpgpkey.ctp:30
+#: View/Workflows/editor.ctp:257;270;284
+#: View/Workflows/index.ctp:354
 msgid "Close"
 msgstr "Uždaryti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:242
+#: Lib/Tools/IndexPicker.php:635
+#: Lib/Tools/RailCards/AnalystDataRailCards.php:52
+#: View/AnalystData/hub.ctp:114
+#: View/Elements/intel_graph_working_text.ctp:59
+#: View/Elements/Bookmarks/View/bookmarks_actions.ctp:10
+#: View/Elements/Collections/View/collection_elements_card.ctp:282
+#: View/Elements/EventReports/index_card_tile.ctp:130
+#: View/Elements/Values/Index/assessment.ctp:432
+#: View/Elements/Values/Index/search.ctp:102
+#: View/Elements/Values/Index/worklist.ctp:414
+#: View/Elements/Values/View/value_analyst_proposals.ctp:138
+#: View/Elements/eventTemplates/builder/shell.ctp:422
 msgid "Open"
 msgstr "Atidaryti"
 
-#: View/Helper/NavbarHelper.php:135
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:19
+#: Lib/Dashboard/NewDataStatsWidget.php:178
+#: Lib/Tools/CollectionInventory.php:128
+#: Lib/Tools/RailCards/OrganisationRailCards.php:60;90
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:52;126
+#: Lib/Tools/ValueIntelligence/ValueFactsTool.php:99
+#: View/Elements/intel_graph_working_text.ctp:30
+#: View/Elements/Events/index_stats.ctp:19
+#: View/Elements/Events/View/event_correlation_graph.ctp:967
+#: View/Elements/Servers/pull_rules_builder.ctp:152
+#: View/Elements/Values/View/value_hover_card.ctp:297
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:538
+#: View/Elements/eventTemplates/templatePickerModal.ctp:59
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:102
+#: View/Elements/genericElementsBS5/IndexTable/Fields/cluster_relations.ctp:16
+#: View/Elements/genericElementsBS5/IndexTable/Fields/feedHits.ctp:51
+#: View/Events/add.ctp:55
+#: View/Events/import_event.ctp:72
+#: View/Events/populate_from.ctp:64
+#: View/Events/proposal_event_index.ctp:13
+#: View/Events/ajax/eventRestSearchExportConfirmationForm.ctp:34
+#: View/GalaxyClusters/ajax/index.ctp:163
+#: View/Helper/NavbarHelper.php:137
+#: View/Organisations/view.ctp:54
+#: View/Servers/edit.ctp:197
+#: View/Users/statistics_data.ctp:29
+#: View/Users/statistics_orgs.ctp:55
+#: View/Users/statistics_tags.ctp:33
+#: View/Users/view.ctp:73
 msgid "Events"
 msgstr "Įvykiai"
 
-#: View/Helper/NavbarHelper.php:151
-#: View/Themed/Overmind/Elements/Events/index.ctp:176
+#: Lib/Dashboard/NewDataStatsWidget.php:195
+#: Lib/EventReport/ReportFromEvent.php:80
+#: Lib/Tools/AttributeFilterPanel.php:33
+#: Lib/Tools/CollectionInventory.php:130
+#: Lib/Tools/RailCards/EventReportRailCards.php:68
+#: Lib/Tools/RailCards/OrganisationRailCards.php:165
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:56
+#: Model/ValueIntelligence.php:8383
+#: Model/WorkflowModules/action/Module_assign_country_from_enrichment.php:32
+#: Model/WorkflowModules/action/Module_tag_operation.php:36
+#: Model/WorkflowModules/action/Module_tag_replacement_generic.php:32
+#: Model/WorkflowModules/logic/Module_filter_tag.php:40
+#: Model/WorkflowModules/trigger/Module_tag_attached_after_save.php:33
+#: View/Attributes/add.ctp:41
+#: View/Attributes/ajax/attributeDeleteConfirmationForm.ctp:36
+#: View/Attributes/ajax/attributeRestorationForm.ctp:17
+#: View/Attributes/ajax/hover_enrichment.ctp:46
+#: View/Elements/histogram.ctp:4
+#: View/Elements/intel_graph_working_text.ctp:31
+#: View/Elements/Attributes/index.ctp:610
+#: View/Elements/Events/index.ctp:193
+#: View/Elements/ObjectTemplates/View/objectTemplate_elements_card.ctp:21
+#: View/Elements/Values/View/value_general.ctp:27
+#: View/Elements/dashboard/Widgets/EventCards.ctp:193
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:72
+#: View/Elements/eventTemplates/View/eventTemplate_dependencies.ctp:114
+#: View/Elements/genericElementsBS5/IndexTable/Fields/cluster_relations.ctp:20
+#: View/Events/resolved_misp_format.ctp:443
+#: View/Events/view2.ctp:156
+#: View/Feeds/preview_event.ctp:90
+#: View/Feeds/preview_index.ctp:94
+#: View/Helper/NavbarHelper.php:153
+#: View/Objects/add.ctp:365
+#: View/Servers/preview_event.ctp:93
+#: View/Servers/preview_index.ctp:109
+#: View/Users/statistics_data.ctp:30
+#: View/Users/statistics_orgs.ctp:56
 msgid "Attributes"
 msgstr "Atributai"
 
-#: View/Helper/EventIndexHelper.php:54
-#: View/Themed/Overmind/Elements/Events/index.ctp:407
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:23
+#: Lib/Tools/RailCards/GalaxyClusterRailCards.php:109
+#: View/Elements/Collections/View/collection_actions.ctp:52
+#: View/Elements/EventReports/View/eventReport_general.ctp:48
+#: View/Elements/Events/index.ctp:420
+#: View/Elements/Events/index_card.ctp:36
+#: View/Elements/Events/index_stats.ctp:23
+#: View/Elements/Events/peek.ctp:37
+#: View/Elements/Galaxies/Rail/composition.ctp:60
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_general.ctp:19
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:107
+#: View/Elements/genericElementsBS5/Cards/card_launch_bar.ctp:212
+#: View/Elements/genericElementsBS5/IndexTable/Fields/cluster_state.ctp:14
+#: View/Elements/genericElementsBS5/IndexTable/Fields/collection_state.ctp:25
+#: View/Elements/genericElementsBS5/IndexTable/Fields/published.ctp:21;33
+#: View/GalaxyClusters/ajax/index.ctp:145;148
+#: View/Helper/EventIndexHelper.php:95
+#: View/Servers/preview_index.ctp:213
 msgid "Unpublished"
 msgstr "Nepaskelbta"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:238
+#: Lib/Tools/RailCards/ObjectTemplateRailCards.php:132
+#: View/Elements/ObjectTemplates/View/objectTemplate_elements_card.ctp:58
+#: View/Elements/ObjectTemplates/View/objectTemplate_general.ctp:12
+#: View/Elements/Objects/object_add_attributes.ctp:74
+#: View/Elements/Taxonomies/View/taxonomies_actions.ctp:44
+#: View/Elements/Taxonomies/View/taxonomies_general.ctp:18
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:253
+#: View/Elements/genericElementsBS5/IndexTable/Fields/required.ctp:22
+#: View/Elements/healthElementsBS5/diagnostic_probe.ctp:240;252;294;305
+#: View/Taxonomies/index.ctp:66
 msgid "Required"
 msgstr "Privaloma"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:56
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:71
+#: View/Elements/Events/index.ctp:67
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:73
+#: View/Events/resolved_misp_format.ctp:265
+#: View/Events/view2.ctp:171
 msgid "Reports"
 msgstr "Ataskaitos"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:68
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:225;286
+#: View/Elements/SharingGroups/peek.ctp:68
 msgid "Reach"
 msgstr "Aprėptis"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:43
+#: Lib/Tools/RailCards/SharingGroupRailCards.php:230;302
+#: View/Elements/SharingGroups/peek.ctp:43
+#: View/Elements/SharingGroups/View/sharingGroups_members.ctp:125
 msgid "No organisation is a member yet."
 msgstr "Jokia organizacija dar nėra narė."
 
@@ -330,11 +1248,16 @@ msgstr[0] "Nusiųsta į %s kitą egzempliorių."
 msgstr[1] "Nusiųsta į %s kitus egzempliorius."
 msgstr[2] "Nusiųsta į %s kitų egzempliorių."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:194
+#: Lib/Tools/IndexPicker.php:584
+#: Lib/Tools/ServerSettingGroups.php:1330
+#: Lib/Tools/AnalystProfile/AnalystProfileFormTool.php:5877
+#: View/Servers/server_settings.ctp:57
 msgid "Deprecated"
 msgstr "Nebenaudojama"
 
 #: Lib/Tools/SharingGroupPeek.php:29
+#: View/Elements/ObjectTemplates/View/objectTemplate_general.ctp:21
+#: View/Users/admin_index.ctp:216
 msgid "Inactive"
 msgstr "Neaktyvus"
 
@@ -343,6 +1266,9 @@ msgid "Received through sync"
 msgstr "Gauta sinchronizuojant"
 
 #: Lib/Tools/SharingGroupPeek.php:87
+#: View/Elements/Organisations/View/organisations_related.ctp:122
+#: View/Elements/SharingGroups/View/sharingGroups_general.ctp:20
+#: View/Elements/SharingGroups/View/sharingGroups_instances.ctp:76
 msgid "Roaming"
 msgstr "Tarptinklinis ryšys"
 
@@ -352,83 +1278,290 @@ msgstr ""
 "Bendrinama su visais egzemplioriais, prie kurių prisijungia grupės nariai."
 
 #: Lib/Tools/SharingGroupPeek.php:107
+#: View/SharingGroups/add.ctp:69
+#: View/SharingGroups/edit.ctp:53
+#: View/SharingGroups/index.ctp:57
 msgid "Releasable to"
 msgstr "Leidžiama atskleisti šiems gavėjams"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:516
-#: View/Themed/Overmind/Elements/Events/index.ctp:518
+#: Lib/Tools/ValueIntelligence/ValueBandReasonTool.php:136
+#: Model/ValueIntelligence.php:17883
+#: View/Elements/ajaxTags.ctp:104
+#: View/Elements/footer.ctp:6
+#: View/Elements/AnalystProfiles/compare_axes.ctp:24;25
+#: View/Elements/AnalystProfiles/comparison.ctp:36
+#: View/Elements/AnalystProfiles/value_bar.ctp:105
+#: View/Elements/Events/index.ctp:582;584
+#: View/Elements/genericElementsBS5/IndexTable/Fields/listening_triggers.ctp:6
+#: View/Sightings/ajax/advanced.ctp:267
 msgid "none"
 msgstr "jokios"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:178
+#: Lib/Tools/RemoteEventPreviewFilter.php:70;71
+#: Lib/Tools/ValueIntelligence/ValueStatsTool.php:80
+#: Model/WorkflowModules/logic/Module_filter_timestamp.php:41
+#: View/Collections/ajax/publishReview.ctp:30
+#: View/Elements/intel_graph_way_out_text.ctp:33
+#: View/Elements/intel_graph_working_text.ctp:32
+#: View/Elements/AnalystData/target_ref.ctp:33;47
+#: View/Elements/Attributes/index.ctp:157
+#: View/Elements/CollectionElements/index.ctp:14
+#: View/Elements/CollectionElements/index_card.ctp:17
+#: View/Elements/Collections/View/collection_elements_card.ctp:13
+#: View/Elements/EventReports/View/eventReport_content.ctp:24;55
+#: View/Elements/Events/View/event_actions.ctp:54
+#: View/Elements/Events/View/event_correlation_graph.ctp:899;965
+#: View/Elements/Objects/index.ctp:109;110;204;388
+#: View/Elements/Objects/object_relationships.ctp:75
+#: View/Elements/Servers/View/preview_object.ctp:83
+#: View/Elements/Values/View/value_attributes.ctp:37
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:303;983
+#: View/Elements/Values/View/value_relation_siblings.ctp:109
+#: View/Elements/eventTemplates/View/eventTemplate_structure.ctp:27;150;156
+#: View/Elements/eventTemplates/builder/shell.ctp:121;137
+#: View/Elements/genericElements/Analyst_data/thread.ctp:178;206
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:178
+#: View/Elements/genericElementsBS5/IndexTable/Fields/value_distribution.ctp:55
+#: View/Helper/ElementTypeHelper.php:71
+#: View/Objects/add.ctp:233
+#: View/Objects/index.ctp:31
+#: View/Objects/ajax/objectDeleteConfirmationForm.ctp:34
+#: View/Objects/ajax/objectRestoreConfirmationForm.ctp:29
 msgid "Object"
 msgstr "Objektas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:520
-#: View/Themed/Overmind/Elements/Events/index.ctp:521
+#: Model/ValueIntelligence.php:3852;17881
+#: View/Elements/AnalystProfiles/field.ctp:138
+#: View/Elements/Events/index.ctp:586;587
+#: View/Elements/genericElementsBS5/IndexTable/Fields/attribute_value.ctp:202
 msgid "no"
 msgstr "ne"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:520
-#: View/Themed/Overmind/Elements/Events/index.ctp:521
+#: Model/ValueIntelligence.php:3852;17878
+#: View/Elements/AnalystProfiles/field.ctp:137
+#: View/Elements/Events/index.ctp:586;587
+#: View/Elements/genericElementsBS5/IndexTable/Fields/attribute_value.ctp:202
 msgid "yes"
 msgstr "taip"
 
-#: View/Helper/NavbarHelper.php:395
+#: Model/ValueSignals/LifecycleWarninglist.php:68
+#: Model/WorkflowModules/action/Module_attach_warninglist.php:33
+#: View/Elements/global_menu.ctp:197
+#: View/Elements/Values/Index/stats.ctp:112
+#: View/Helper/NavbarHelper.php:397
 msgid "Warninglists"
 msgstr "Įspėjimų sąrašai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:193
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:490
+#: Lib/Tools/IndexPicker.php:583
+#: View/Elements/intel_graph_working_text.ctp:94
+#: View/Elements/Values/Index/prompt.ctp:94
+#: View/Elements/Values/View/value_enrichment.ctp:576
+#: View/Elements/Values/View/value_new_event_bar.ctp:44
+#: View/Elements/Values/View/value_occurrences.ctp:152
+#: View/Elements/Values/View/value_sighting_list.ctp:108
+#: View/Elements/genericElementsBS5/Forms/date_field.ctp:67
+#: View/Elements/genericElementsBS5/IndexTable/filter_value_match.ctp:44
+#: View/Events/view_attributes.ctp:48
+#: View/Feeds/search_caches.ctp:38
+#: View/Layouts/default.ctp:250
+#: View/Mispql/index.ctp:117
 msgid "Clear"
 msgstr "Išvalyti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:154
-#: View/Themed/Overmind/Elements/Events/index.ctp:325
-#: View/Themed/Overmind/Elements/Events/index.ctp:486
+#: View/AnalystData/index.ctp:42
+#: View/Elements/EventReports/index.ctp:78
+#: View/Elements/EventReports/index_card_tile.ctp:49
+#: View/Elements/Events/index.ctp:165;337;543
+#: View/Elements/Events/View/event_correlation_graph.ctp:17
+#: View/Elements/Objects/index_card_tile.ctp:68
+#: View/Elements/Servers/pull_rules_builder.ctp:160
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:942;985
+#: View/Elements/Values/View/value_relation_references.ctp:144
+#: View/Elements/Values/View/value_relation_siblings.ctp:111
+#: View/Elements/genericElementsBS5/IndexTable/Fields/relatedEvents.ctp:88
+#: View/Feeds/index.ctp:184
+#: View/Feeds/preview_index.ctp:82
+#: View/GalaxyClusters/ajax/index.ctp:150;244
+#: View/Objects/index.ctp:60;164;275
+#: View/Servers/preview_index.ctp:93
 msgid "Creator org"
 msgstr "Sukūrusi organizacija"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:189
+#: View/AnalystData/add.ctp:24
+#: View/Elements/AnalystData/assessment_card.ctp:90
+#: View/Elements/AnalystData/target_ref.ctp:40
+#: View/Elements/AnalystData/View/analystData_general.ctp:19
+#: View/Elements/Collections/View/collection_elements_card.ctp:19
+#: View/Elements/Values/View/value_relation_references.ctp:142
+#: View/Elements/eventTemplates/builder/item.ctp:248
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:189
+#: View/Elements/genericElementsBS5/Modals/tag_relationship_picker.ctp:90
+#: View/GalaxyClusterRelations/add.ctp:201
+#: View/GalaxyClusterRelations/index.ctp:51
+#: View/GalaxyClusters/view_relations.ctp:17
+#: View/ObjectRelationships/add.ctp:94
 msgid "Relationship"
 msgstr "Ryšys"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:142
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:90
+#: View/AnalystData/index.ctp:19
+#: View/AnalystDataBlocklists/index.ctp:30
+#: View/AnalystProfiles/index.ctp:116
+#: View/Bookmarks/index.ctp:41
+#: View/Cerebrates/index.ctp:30
+#: View/Cerebrates/preview_orgs.ctp:9
+#: View/Cerebrates/preview_sharing_groups.ctp:10
+#: View/Collections/index.ctp:48
+#: View/Communities/index.ctp:22
+#: View/CorrelationExclusions/index.ctp:71
+#: View/CorrelationRules/index.ctp:31
+#: View/DecayingModel/index.ctp:83
+#: View/Elements/CollectionElements/index.ctp:46
+#: View/Elements/Events/index.ctp:153;603
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:92
+#: View/EventBlocklists/index.ctp:45
+#: View/EventDelegations/index.ctp:26
+#: View/EventReportTemplateVariables/index.ctp:31
+#: View/EventTemplates/index.ctp:61
+#: View/Feeds/index.ctp:200
+#: View/Feeds/search_caches.ctp:85
+#: View/Galaxies/index.ctp:115
+#: View/GalaxyClusterBlocklists/index.ctp:30
+#: View/GalaxyClusterRelations/index.ctp:33
+#: View/GalaxyClusters/ajax/index.ctp:197
+#: View/Jobs/index.ctp:43;52
+#: View/News/admin_index.ctp:30
+#: View/Noticelists/index.ctp:32
+#: View/ObjectRelationships/index.ctp:32
+#: View/ObjectRelationships/view.ctp:9
+#: View/ObjectTemplates/index.ctp:31
+#: View/OrgBlocklists/index.ctp:30
+#: View/Organisations/index.ctp:34
+#: View/Organisations/ajax/merge.ctp:31
+#: View/Regexp/admin_index.ctp:70
+#: View/Regexp/index.ctp:49
+#: View/Roles/index.ctp:30
+#: View/Servers/index.ctp:40
+#: View/Servers/preview_index.ctp:79
+#: View/ShadowAttributes/index.ctp:27
+#: View/SharingGroupBlueprints/index.ctp:27
+#: View/SharingGroups/index.ctp:31
+#: View/SightingBlocklists/index.ctp:30
+#: View/Sightingdb/index.ctp:31
+#: View/TagCollections/index.ctp:47
+#: View/Tags/index.ctp:31
+#: View/Tasks/index.ctp:47
+#: View/TaxiiServers/collections_index.ctp:15
+#: View/TaxiiServers/index.ctp:32
+#: View/TaxiiServers/objects_index.ctp:29
+#: View/Taxonomies/index.ctp:34
+#: View/UserSettings/index.ctp:30
+#: View/Users/admin_index.ctp:42
+#: View/Users/registrations.ctp:12
+#: View/Users/verify_certificate.ctp:35
+#: View/Users/verify_g_p_g.ctp:78
+#: View/Warninglists/index.ctp:79
+#: View/WorkflowBlueprints/index.ctp:67
+#: View/Workflows/adhoc.ctp:28
+#: View/Workflows/index.ctp:144
 msgid "ID"
 msgstr "ID"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:252
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:380
+#: Lib/Tools/IndexPicker.php:645
+#: View/Attributes/ajax/tagRemoveConfirmation.ctp:17
+#: View/Elements/Servers/pull_rules_builder.ctp:69
+#: View/Elements/Users/View/users_general.ctp:293
+#: View/Elements/dashboard/widget/wrapper.ctp:55
+#: View/Elements/eventTemplates/builder/confirm_remove.ctp:20
+#: View/Elements/eventTemplates/builder/item.ctp:345
+#: View/Elements/eventTemplates/builder/shell.ctp:171;343
+#: View/Elements/eventTemplates/userForm/object_field.ctp:45
+#: View/Elements/eventTemplates/userForm/shell.ctp:75
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:372
+#: View/Elements/genericElementsBS5/Modals/galaxy_picker.ctp:113
+#: View/Elements/genericElementsBS5/Modals/tag_picker.ctp:125
+#: View/Events/freetext_resolution.ctp:302
+#: View/TagCollections/add_with_tags.ctp:194
 msgid "Remove"
 msgstr "Pašalinti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:149
+#: View/News/add.ctp:27
+#: View/News/admin_index.ctp:46
+#: View/TaxiiServers/collections_index.ctp:22
 msgid "Title"
 msgstr "Pavadinimas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:227
+#: View/AnalystData/index.ctp:169
+#: View/AuthKeys/index.ctp:80
+#: View/Cerebrates/index.ctp:95
+#: View/Collections/index.ctp:135
+#: View/Communities/index.ctp:89
+#: View/DecayingModel/index.ctp:164
+#: View/Elements/AnalystProfiles/profile_header.ctp:28
+#: View/Elements/AnalystProfiles/row_actions.ctp:55
+#: View/Elements/EventReports/index.ctp:145
+#: View/Elements/Events/index.ctp:244
+#: View/Elements/Values/Index/worklist.ctp:194
+#: View/Elements/eventTemplates/View/eventTemplate_defaults.ctp:102
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:523
+#: View/EventTemplates/index.ctp:118
+#: View/Feeds/index.ctp:376
+#: View/Feeds/preview_index.ctp:122
+#: View/Galaxies/index.ctp:172
+#: View/GalaxyClusters/add.ctp:76
+#: View/GalaxyClusters/ajax/index.ctp:310
+#: View/Noticelists/index.ctp:102
+#: View/ObjectTemplates/index.ctp:102
+#: View/Organisations/index.ctp:163
+#: View/Roles/index.ctp:149
+#: View/Servers/index.ctp:79
+#: View/Servers/preview_index.ctp:145
+#: View/SharingGroupBlueprints/index.ctp:75
+#: View/SharingGroups/index.ctp:133
+#: View/TaxiiServers/index.ctp:97
+#: View/Taxonomies/index.ctp:98
+#: View/Users/admin_index.ctp:126
+#: View/Values/view.ctp:157
+#: View/Warninglists/index.ctp:150
+#: View/WorkflowBlueprints/index.ctp:116
 msgid "View"
 msgstr "Žiūrėti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:159
-#: View/Themed/Overmind/Elements/Events/index.ctp:50
+#: View/Elements/Events/index.ctp:61;176
 msgid "Owner org"
 msgstr "Savininko organizacija"
 
-#: View/Themed/Overmind/Users/login.ctp:212
+#: View/Communities/index.ctp:100
+#: View/Users/login.ctp:212
+#: View/Users/register.ctp:105
 msgid "Request access"
 msgstr "Prašyti prieigos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:308
+#: View/AnalystGraphs/view.ctp:147
+#: View/AnalystProfiles/view.ctp:89
+#: View/Dashboards/index.ctp:132
+#: View/Elements/intel_graph_working_text.ctp:140
+#: View/Elements/Events/View/event_actions.ctp:319
+#: View/Elements/genericElementsBS5/Forms/modal_footer.ctp:118
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:323
+#: View/EventDelegations/ajax/delete_delegation.ctp:15
+#: View/EventDelegations/ajax/view.ctp:82
+#: View/ShadowAttributes/ajax/proposalDiscardConfirmationForm.ctp:30
+#: View/Users/registrations.ctp:156
+#: View/Users/ajax/discardRegistrations.ctp:29
 msgid "Discard"
 msgstr "Atmesti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:379
+#: View/Correlations/over_correlations.ctp:74
+#: View/Correlations/top.ctp:65;75
+#: View/DecayingModel/decaying_tool_basescore.ctp:98
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:371
+#: View/Elements/genericElementsBS5/IndexTable/Fields/relatedEvents.ctp:33
 msgid "Excluded"
 msgstr "Išskirta"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/pagination.ctp:14
+#: View/DecayingModel/decaying_tool_rest_search.ctp:57
+#: View/Elements/genericElements/IndexTable/pagination_counter.ctp:5
+#: View/Elements/genericElementsBS5/IndexTable/pagination.ctp:14
 msgid ""
 "Page {:page} of {:pages}, showing {:current} records out of {:count} total, "
 "starting on record {:start}, ending on {:end}"
@@ -436,159 +1569,256 @@ msgstr ""
 "Puslapis {:page} iš {:pages}, rodomas {:current} įrašas iš {:count} viso, "
 "pradedant nuo įrašo {:start}, baigiant {:end}"
 
-#: View/Helper/NavbarHelper.php:320
+#: View/DecayingModel/add.ctp:47
+#: View/DecayingModel/import.ctp:19
+#: View/DecayingModel/index.ctp:3
+#: View/DecayingModelMapping/link_attribute_type_to_model.ctp:12
+#: View/Helper/NavbarHelper.php:322
 msgid "Decaying Models"
 msgstr "Senėjimo modeliai"
 
-#: View/Helper/NavbarHelper.php:190
+#: View/Elements/EventReports/View/eventReport_help_modal.ctp:113
+#: View/Helper/NavbarHelper.php:192
 msgid "Template Variables"
 msgstr "Šablono kintamieji"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:164
-#: View/Themed/Overmind/Elements/Events/index.ctp:51
+#: View/Elements/Events/index.ctp:62;181
 msgid "Creator user"
 msgstr "Sukūręs naudotojas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:377
+#: View/Elements/Feeds/View/feeds_coverage.ctp:77
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:369
 msgid "Include"
 msgstr "Įtraukti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:197
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:378
+#: Lib/Tools/IndexPicker.php:587
+#: View/Correlations/over_correlations.ctp:105
+#: View/Correlations/top.ctp:106
+#: View/Elements/Feeds/View/feeds_coverage.ctp:106
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:370
 msgid "Exclude"
 msgstr "Išskirti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:368
+#: View/Elements/intel_graph_way_out_text.ctp:21
+#: View/Elements/Servers/pull_rules_builder.ctp:234
+#: View/Elements/Values/Index/search.ctp:93
+#: View/Elements/Values/View/value_enrichment.ctp:502;530
+#: View/Elements/dashboard/widget/wrapper.ctp:59
+#: View/Elements/genericElementsBS5/loader.ctp:18
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:360
 msgid "Loading…"
 msgstr "Įkeliama…"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:381
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:373
+#: View/Events/filter_event_index.ctp:222
+#: View/Events/freetext_resolution.ctp:129
+#: View/Users/admin_filter_user_index.ctp:106
+#: View/Users/statistics_galaxymatrix.ctp:56
 msgid "Apply"
 msgstr "Taikyti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:174
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:175
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:174;175
 msgid "Group selected Attributes into an Object"
 msgstr "Sugrupuokite pasirinktus atributus į objektą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:196
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:197
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:196;197
 msgid "Sightings display for selected attributes"
 msgstr "Pasirinktų atributų stebėjimų rodinys"
 
-#: View/Helper/NavbarHelper.php:875
+#: View/Elements/footer.ctp:15;17
+#: View/Helper/NavbarHelper.php:893
 msgid "Server PGP public key"
 msgstr "Serverio PGP viešasis raktas"
 
-#: View/Helper/NavbarHelper.php:884
+#: View/Elements/footer.ctp:24
+#: View/Helper/NavbarHelper.php:902
 msgid "Server S/MIME certificate"
 msgstr "Serverio S/MIME sertifikatas"
 
-#: View/Themed/Overmind/Users/login.ctp:144
+#: View/Elements/Users/View/users_general.ctp:281
+#: View/Elements/genericElements/Form/Fields/headersField.ctp:18
+#: View/Feeds/add.ctp:301
+#: View/TaxiiServers/add.ctp:136
+#: View/Users/admin_add.ctp:257;270
+#: View/Users/admin_edit.ctp:217;234
+#: View/Users/edit.ctp:115;158
+#: View/Users/login.ctp:144
 msgid "Password"
 msgstr "Slaptažodis"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:253
+#: View/Collections/ajax/unpublishConfirm.ctp:17
+#: View/Elements/Collections/View/collection_actions.ctp:38
+#: View/Elements/Events/index.ctp:270
+#: View/Elements/Events/View/event_actions.ctp:215
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:127
+#: View/Events/ajax/eventPublishConfirmationForm.ctp:40
+#: View/GalaxyClusters/ajax/publishConfirmationForm.ctp:18
 msgid "Unpublish"
 msgstr "Atšaukti paskelbimą"
 
-#: View/Helper/NavbarHelper.php:288
+#: View/Elements/global_menu.ctp:114
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:262
+#: View/Helper/NavbarHelper.php:290
 msgid "List Tag Collections"
 msgstr "Išvardykite žymų kolekcijas"
 
-#: View/Helper/NavbarHelper.php:837
+#: View/Elements/global_menu.ctp:135
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:395
+#: View/Events/legacy_automation.ctp:2
+#: View/Helper/NavbarHelper.php:848
 msgid "Automation"
 msgstr "Automatika"
 
-#: View/Helper/NavbarHelper.php:1063
+#: View/Elements/global_menu.ctp:220
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:641
+#: View/Helper/NavbarHelper.php:1052
+#: View/Users/hotp.ctp:9
 msgid "My Profile"
 msgstr "Mano profilis"
 
-#: View/Helper/NavbarHelper.php:619
+#: View/Elements/global_menu.ctp:384
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:662;1000
+#: View/Helper/NavbarHelper.php:621
 msgid "List Organisations"
 msgstr "Organizacijų sąrašas"
 
-#: View/Helper/NavbarHelper.php:488
+#: View/Elements/global_menu.ctp:251
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:711
+#: View/Helper/NavbarHelper.php:490
 msgid "List Sharing Groups"
 msgstr "Dalijimosi grupių sąrašas"
 
-#: View/Helper/NavbarHelper.php:503
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:722
+#: View/Helper/NavbarHelper.php:505
 msgid "List Sharing Group Blueprints"
 msgstr "Dalijimosi grupių planų sąrašas"
 
-#: View/Helper/NavbarHelper.php:867
+#: View/Elements/global_menu.ctp:289
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:734
+#: View/Helper/NavbarHelper.php:878
+#: View/Pages/doc/categories_and_types.ctp:11
 msgid "Categories & Types"
 msgstr "Kategorijos ir tipai"
 
-#: View/Helper/NavbarHelper.php:247
+#: View/Elements/global_menu.ctp:297
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:742
+#: View/Helper/NavbarHelper.php:249
+#: View/Users/statistics.ctp:7
+#: View/Users/statistics_users.ctp:2
 msgid "Statistics"
 msgstr "Statistika"
 
-#: View/Helper/NavbarHelper.php:603
+#: View/Elements/global_menu.ctp:351
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:938
+#: View/Helper/NavbarHelper.php:605
 msgid "List Users"
 msgstr "Naudotojų sąrašas"
 
-#: View/Helper/NavbarHelper.php:634
+#: View/Elements/global_menu.ctp:396
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1012
+#: View/Helper/NavbarHelper.php:636
 msgid "List Roles"
 msgstr "Išvardykite vaidmenis"
 
-#: View/Helper/NavbarHelper.php:581
+#: View/Elements/global_menu.ctp:409
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1018
+#: View/Helper/NavbarHelper.php:583
+#: View/Servers/server_settings.ctp:11
 msgid "Server Settings & Maintenance"
 msgstr "Serverio nustatymai ir priežiūra"
 
-#: View/Helper/NavbarHelper.php:666
+#: View/Elements/global_menu.ctp:423
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1036
+#: View/Helper/NavbarHelper.php:668
+#: View/Jobs/index.ctp:5
 msgid "Jobs"
 msgstr "Foninės užduotys"
 
-#: View/Helper/NavbarHelper.php:674
+#: View/Elements/global_menu.ctp:428
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1042
+#: View/Helper/NavbarHelper.php:676
+#: View/Tasks/add.ctp:65
+#: View/Tasks/index.ctp:13
+#: View/Tasks/ajax/viewLogs.ctp:38
 msgid "Scheduled Tasks"
 msgstr "Suplanuotos užduotys"
 
-#: View/Helper/NavbarHelper.php:281
+#: View/Elements/global_menu.ctp:105
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1122
+#: View/Helper/NavbarHelper.php:283
 msgid "List Tags"
 msgstr "Žymų sąrašas"
 
-#: View/Helper/NavbarHelper.php:274
+#: View/Elements/global_menu.ctp:118
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1154
+#: View/Helper/NavbarHelper.php:276
 msgid "List Taxonomies"
 msgstr "Išvardykite taksonomijas"
 
-#: View/Helper/NavbarHelper.php:357
+#: View/Elements/global_menu.ctp:122
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1185
+#: View/Helper/NavbarHelper.php:359
 msgid "List Event Templates"
 msgstr "Įvykių šablonų sąrašas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:65
+#: View/AnalystData/index.ctp:175;230
+#: View/Elements/Galaxies/View/galaxies_actions.ctp:36
+#: View/Elements/WorkflowBlueprints/View/workflowBlueprints_actions.ctp:19;20
+#: View/Elements/eventTemplates/View/eventTemplate_actions.ctp:77
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1226
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:65
+#: View/EventTemplates/index.ctp:147
+#: View/Events/ajax/eventRestSearchExportConfirmationForm.ctp:75
+#: View/Galaxies/export.ctp:159
+#: View/WorkflowBlueprints/index.ctp:128
 msgid "Export"
 msgstr "Eksportuoti"
 
-#: View/Helper/NavbarHelper.php:302
+#: View/Elements/global_menu.ctp:173
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1382;1530
+#: View/Helper/NavbarHelper.php:304
 msgid "List Galaxies"
 msgstr "Išvardykite galaktikas"
 
-#: View/Helper/NavbarHelper.php:365
+#: View/Elements/global_menu.ctp:244
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1557
+#: View/Helper/NavbarHelper.php:367
 msgid "List Object Templates"
 msgstr "Objektų šablonų sąrašas"
 
-#: View/Helper/NavbarHelper.php:372
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1576
+#: View/Helper/NavbarHelper.php:374
 msgid "List Object Relationships"
 msgstr "Išvardykite objektų ryšius"
 
-#: View/Helper/NavbarHelper.php:1018
+#: View/Elements/global_menu.ctp:31
+#: View/Helper/NavbarHelper.php:1007
 msgid "Manage Bookmarks"
 msgstr "Tvarkyti žymes"
 
-#: View/Helper/NavbarHelper.php:409 View/Helper/NavbarHelper.php:417
+#: View/Elements/global_menu.ctp:187;192
+#: View/Helper/NavbarHelper.php:411;419
 msgid "Import Regexp"
 msgstr "Importuoti Regexp"
 
-#: View/Helper/NavbarHelper.php:402
+#: View/Elements/global_menu.ctp:201
+#: View/Helper/NavbarHelper.php:404
+#: View/Noticelists/preview_entries.ctp:10
 msgid "Noticelists"
 msgstr "Pranešimų sąrašai"
 
-#: View/Helper/NavbarHelper.php:425
+#: View/CorrelationExclusions/add.ctp:14
+#: View/Elements/global_menu.ctp:205
+#: View/Helper/NavbarHelper.php:427
 msgid "Correlation Exclusions"
 msgstr "Koreliacijos išimtys"
 
-#: View/Helper/NavbarHelper.php:944 View/Helper/NavbarHelper.php:949
+#: View/Elements/global_menu.ctp:216
+#: View/Elements/news_panel.ctp:28
+#: View/Helper/NavbarHelper.php:931;936
+#: View/News/add.ctp:12
+#: View/News/admin_index.ctp:3
+#: View/News/index.ctp:11
 msgid "News"
 msgstr "Naujienos"
 
@@ -604,152 +1834,277 @@ msgstr "ĮJUNGTA"
 msgid "OFF"
 msgstr "IŠJUNGTA"
 
-#: View/Helper/NavbarHelper.php:862
+#: View/Elements/global_menu.ctp:285
+#: View/Events/legacy_automation.ctp:41
+#: View/Helper/NavbarHelper.php:873
 msgid "User Guide"
 msgstr "Naudotojo vadovas"
 
-#: View/Helper/NavbarHelper.php:457
+#: View/Elements/global_menu.ctp:308
+#: View/Helper/NavbarHelper.php:459
 msgid "Remote Servers"
 msgstr "Nuotoliniai serveriai"
 
-#: View/Helper/NavbarHelper.php:520
+#: View/Elements/global_menu.ctp:323
+#: View/Helper/NavbarHelper.php:522
 msgid "Communities"
 msgstr "Bendruomenės"
 
-#: View/Helper/NavbarHelper.php:528
+#: View/Cerebrates/add.ctp:46
+#: View/Elements/global_menu.ctp:328
+#: View/Helper/NavbarHelper.php:530
 msgid "Cerebrates"
 msgstr "Cerebrates"
 
-#: View/Helper/NavbarHelper.php:536
+#: View/Elements/global_menu.ctp:333
+#: View/Helper/NavbarHelper.php:538
+#: View/TaxiiServers/add.ctp:52
 msgid "TAXII Servers"
 msgstr "TAXII serveriai"
 
-#: View/Helper/NavbarHelper.php:642
+#: View/Elements/global_menu.ctp:355
+#: View/Helper/NavbarHelper.php:644
 msgid "List Auth Keys"
 msgstr "Išvardykite autentifikavimo raktus"
 
-#: View/Helper/NavbarHelper.php:682
+#: View/Elements/global_menu.ctp:414
+#: View/Helper/NavbarHelper.php:684
 msgid "Benchmarking"
 msgstr "Lyginamoji analizė"
 
-#: View/Helper/NavbarHelper.php:739
+#: View/Elements/global_menu.ctp:469
+#: View/Helper/NavbarHelper.php:741
 msgid "Correlation rules"
 msgstr "Koreliacijos taisyklės"
 
-#: View/Helper/NavbarHelper.php:747
+#: View/Correlations/over_correlations.ctp:10
+#: View/Elements/global_menu.ctp:476
+#: View/Elements/healthElementsBS5/correlations.ctp:161
+#: View/Helper/NavbarHelper.php:749
 msgid "Over-correlating values"
 msgstr "Pernelyg dažnai koreliuojančios reikšmės"
 
-#: View/Helper/NavbarHelper.php:849
+#: View/AuditLogs/admin_index.ctp:57
+#: View/AuditLogs/event_history.ctp:40
+#: View/AuditLogs/value_history.ctp:40
+#: View/Elements/global_menu.ctp:506
+#: View/Elements/AuditLogs/log_index.ctp:95
+#: View/Elements/Values/View/value_history_body.ctp:189
+#: View/Helper/NavbarHelper.php:860
+#: View/Mispql/index.ctp:14
 msgid "API"
 msgstr "API"
 
-#: View/Helper/NavbarHelper.php:1070
+#: View/Elements/global_menu.ctp:576
+#: View/Helper/NavbarHelper.php:1074
+#: View/Users/change_pw.ctp:178
+#: View/genericTemplates/v3_upgrade_required.ctp:224;275
 msgid "Log out"
 msgstr "Atsijungti"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:185
-#: View/Themed/Overmind/Elements/Events/index.ctp:502
-#: View/Themed/Overmind/Elements/Events/index.ctp:52
+#: Lib/Tools/PullRules.php:297
+#: View/Elements/Events/index.ctp:63;202;466;560
+#: View/Elements/healthElementsBS5/diagnostic_probe.ctp:239
 msgid "Extension"
 msgstr "Plėtinys"
 
-#: View/Themed/Overmind/Elements/navbar.ctp:10
-#: View/Themed/Overmind/Elements/navbar_rail.ctp:40
+#: View/Elements/navbar.ctp:14
+#: View/Elements/navbar_rail.ctp:44
 msgid "Menu"
 msgstr "Meniu"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:208
-#: View/Themed/Overmind/Elements/side_panel.ctp:75
+#: Lib/Tools/IndexPicker.php:598
+#: View/Elements/chrome_containers.ctp:59
+#: View/Elements/intel_graph_dock.ctp:58
+#: View/Elements/side_panel.ctp:75
+#: View/Elements/genericElementsBS5/Layout/ajax_card_skeleton.ctp:134
 msgid "Loading"
 msgstr "Įkeliama"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:154
+#: Lib/Tools/PullRules.php:50;81
+#: View/Elements/Attributes/index.ctp:694
+#: View/Elements/Events/index.ctp:165;542
+#: View/Elements/Organisations/View/organisations_related.ctp:128
+#: View/Elements/SharingGroups/View/sharingGroups_members.ctp:172
+#: View/Feeds/preview_index.ctp:82
+#: View/Servers/preview_index.ctp:93
+#: View/SharingGroups/index.ctp:102
 msgid "Creator"
 msgstr "Kūrėjas"
 
-#: View/Helper/NavbarHelper.php:209
-#: View/Themed/Overmind/Elements/Events/index.ctp:496
-#: View/Themed/Overmind/Elements/Events/index.ctp:58
+#: Lib/Tools/PullRules.php:293
+#: View/Elements/Attributes/index.ctp:667;692
+#: View/Elements/Events/index.ctp:69;170;462;554
+#: View/Elements/Objects/index.ctp:386;410
+#: View/Elements/Values/View/value_analyst_proposals.ctp:62
+#: View/Elements/Values/View/value_occurrence_table.ctp:249;271
+#: View/Elements/Values/View/value_timeline.ctp:1227
+#: View/Events/proposal_event_index.ctp:14
+#: View/Helper/NavbarHelper.php:211
+#: View/ShadowAttributes/index.ctp:3
 msgid "Proposals"
 msgstr "Pasiūlymai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:259
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:376
+#: Lib/Tools/IndexPicker.php:652
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:368
 msgid "Selected"
 msgstr "Pasirinkta"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:210
-#: View/Themed/Overmind/Elements/Events/index.ctp:60
+#: View/Elements/Events/index.ctp:70;227
+#: View/Events/view_event_activity.ctp:17
+#: View/Feeds/preview_index.ctp:109
+#: View/Servers/preview_index.ctp:132
 msgid "Last change"
 msgstr "Paskutinis pakeitimas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:223
+#: View/Attributes/ajax/attribute_edit_mass_form.ctp:70
+#: View/DecayingModel/index.ctp:183
+#: View/DecayingModel/ajax/toggle_confirmation.ctp:5
+#: View/Elements/AnalystProfiles/cards/enrichment_diagnostic.ctp:224;265
+#: View/Elements/DecayingModel/View/decaying_model_actions.ctp:46
+#: View/Elements/Feeds/View/feeds_actions.ctp:41
+#: View/Elements/Galaxies/View/galaxies_actions.ctp:47
+#: View/Elements/Noticelists/View/noticelists_actions.ctp:21
+#: View/Elements/Taxonomies/View/taxonomies_actions.ctp:19
+#: View/Elements/Taxonomies/View/taxonomies_tags.ctp:81
+#: View/Elements/Warninglists/View/warninglists_actions.ctp:28
+#: View/Elements/Workflows/View/module_actions.ctp:27
+#: View/Elements/eventTemplates/View/eventTemplate_actions.ctp:92
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:223
+#: View/EventTemplates/index.ctp:159
+#: View/EventTemplates/ajax/eventTemplateToggleConfirmationForm.ctp:20
+#: View/Feeds/index.ctp:396
+#: View/Feeds/ajax/feedToggleConfirmation.ctp:71
+#: View/Galaxies/index.ctp:191
+#: View/Noticelists/index.ctp:118
+#: View/Servers/edit.ctp:280
+#: View/Tasks/index.ctp:205
+#: View/Tasks/ajax/toggleEnabledConfirmationForm.ctp:15
+#: View/Taxonomies/index.ctp:110
+#: View/Warninglists/index.ctp:179
+#: View/Workflows/adhoc.ctp:145
+#: View/Workflows/module_index.ctp:101
+#: View/Workflows/triggers.ctp:158
+#: View/Workflows/ajax/debugToggleConfirmationForm.ctp:18
 msgid "Enable"
 msgstr "Įjungti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:229
+#: View/Attributes/ajax/attribute_edit_mass_form.ctp:71
+#: View/DecayingModel/index.ctp:192
+#: View/DecayingModel/ajax/toggle_confirmation.ctp:5
+#: View/Elements/DecayingModel/View/decaying_model_actions.ctp:55
+#: View/Elements/Feeds/View/feeds_actions.ctp:34
+#: View/Elements/Galaxies/View/galaxies_actions.ctp:56
+#: View/Elements/Noticelists/View/noticelists_actions.ctp:21
+#: View/Elements/Taxonomies/View/taxonomies_actions.ctp:30
+#: View/Elements/Taxonomies/View/taxonomies_tags.ctp:91
+#: View/Elements/Warninglists/View/warninglists_actions.ctp:38
+#: View/Elements/Workflows/View/module_actions.ctp:19
+#: View/Elements/eventTemplates/View/eventTemplate_actions.ctp:92
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:229
+#: View/EventTemplates/index.ctp:170
+#: View/EventTemplates/ajax/eventTemplateToggleConfirmationForm.ctp:20
+#: View/Feeds/index.ctp:395
+#: View/Feeds/ajax/feedToggleConfirmation.ctp:71
+#: View/Galaxies/index.ctp:201
+#: View/Noticelists/index.ctp:108
+#: View/Tasks/index.ctp:215
+#: View/Tasks/ajax/toggleEnabledConfirmationForm.ctp:15
+#: View/Taxonomies/index.ctp:109
+#: View/Warninglists/index.ctp:178
+#: View/Workflows/adhoc.ctp:144
+#: View/Workflows/module_index.ctp:100
+#: View/Workflows/triggers.ctp:157
+#: View/Workflows/ajax/debugToggleConfirmationForm.ctp:18
 msgid "Disable"
 msgstr "Išjungti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:47
+#: View/Elements/AnalystProfiles/reuse_window.ctp:83
+#: View/Elements/Galaxies/View/galaxies_general.ctp:65
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_general.ctp:26
+#: View/Elements/ObjectTemplates/View/objectTemplate_general.ctp:28
+#: View/Elements/Servers/pull_rules_builder.ctp:91
+#: View/Elements/Warninglists/View/warninglists_general.ctp:44
+#: View/Elements/WorkflowBlueprints/View/workflowBlueprints_general.ctp:38
+#: View/Elements/Workflows/View/module_general.ctp:102
+#: View/Elements/eventTemplates/View/eventTemplate_general.ctp:23
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:60
+#: View/Galaxies/index.ctp:270
+#: View/GalaxyClusterRelations/index.ctp:186
+#: View/Users/registrations.ctp:93
+#: View/Users/view_periodic_summary.ctp:9
+#: View/Workflows/module_index.ctp:85
 msgid "Custom"
 msgstr "Pasirinktinis"
 
-#: View/Helper/EventIndexHelper.php:49
+#: View/Elements/genericElementsBS5/IndexTable/Fields/collection_state.ctp:22
+#: View/Helper/EventIndexHelper.php:90
 #, php-format
 msgid "Changes pending: published %s, changed since"
 msgstr "Laukiama pakeitimų: paskelbta %s, vėliau pakeista"
 
-#: View/Helper/EventIndexHelper.php:52
+#: View/Elements/Collections/View/collection_actions.ctp:69
+#: View/Elements/Events/index_card.ctp:33
+#: View/Elements/Events/peek.ctp:36
+#: View/Elements/genericElementsBS5/Cards/card_launch_bar.ctp:178;204
+#: View/Elements/genericElementsBS5/IndexTable/Fields/collection_state.ctp:19
+#: View/Elements/genericElementsBS5/IndexTable/Fields/event_published.ctp:12
+#: View/Helper/EventIndexHelper.php:93
 #, php-format
 msgid "Published %s"
 msgstr "Paskelbta %s"
 
-#: View/Helper/EventIndexHelper.php:75
+#: View/AnalystData/index.ctp:46
+#: View/Elements/AnalystData/index_card.ctp:145
+#: View/Elements/Galaxies/index_card.ctp:171
+#: View/Elements/GalaxyClusters/index_card.ctp:167
+#: View/Elements/eventTemplates/index_card.ctp:222
+#: View/Helper/EventIndexHelper.php:116
 #, php-format
 msgid "Created by %s"
 msgstr "Sukūrė %s"
 
-#: View/Helper/EventIndexHelper.php:75
+#: View/Elements/Events/peek.ctp:118
+#: View/Elements/genericElementsBS5/Cards/ownership_card.ctp:151
+#: View/Helper/EventIndexHelper.php:116
 #, php-format
 msgid "held here by %s"
 msgstr "čia saugo %s"
 
-#: View/Helper/EventIndexHelper.php:95
+#: View/Helper/EventIndexHelper.php:136
 #, php-format
 msgid "Your grade for %s: %s (analyst profile)"
 msgstr "Jūsų įvertinimas už %1$s: %2$s (analitiko profilis)"
 
-#: View/Helper/EventIndexHelper.php:118
+#: View/Helper/EventIndexHelper.php:159
 #, php-format
 msgid "Admiralty scale: %s"
 msgstr "Admiraliteto skalė: %s"
 
-#: View/Helper/EventIndexHelper.php:128 View/Helper/EventIndexHelper.php:461
+#: View/Helper/EventIndexHelper.php:169;514
 msgid "pinned by your profile"
 msgstr "prisegtas prie jūsų profilio"
 
-#: View/Helper/EventIndexHelper.php:137
+#: View/Helper/EventIndexHelper.php:178
 #, php-format
 msgid "No %s marking"
 msgstr "Nėra %s žymėjimo"
 
-#: View/Helper/EventIndexHelper.php:177 View/Helper/EventIndexHelper.php:195
+#: View/Helper/EventIndexHelper.php:218;236
 msgid "(cluster not available here)"
 msgstr "(klasteris čia nepasiekiamas)"
 
-#: View/Helper/EventIndexHelper.php:187
+#: View/Helper/EventIndexHelper.php:228
 #, php-format
 msgid "Mitigation %s"
 msgstr "Rizikos mažinimo priemonė %s"
 
-#: View/Helper/EventIndexHelper.php:211
+#: View/Helper/EventIndexHelper.php:252
 #, php-format
 msgid "%s unresolved"
 msgstr "%s neišspręstas"
 
-#: View/Helper/EventIndexHelper.php:226
+#: View/Helper/EventIndexHelper.php:267
 #, php-format
 msgid "%s: show all"
 msgstr "%s: rodyti viską"
@@ -759,43 +2114,47 @@ msgstr "%s: rodyti viską"
 msgid "Changed last of %s workspaces on this event"
 msgstr "Pakeista paskutinė iš %s šio įvykio darbo sričių"
 
-#: View/Helper/EventIndexHelper.php:365
+#: View/Elements/Events/View/overview_band.ctp:122
+#: View/Elements/genericElementsBS5/IndexTable/Fields/event_title.ctp:17
+#: View/Helper/EventIndexHelper.php:418
 #, php-format
 msgid "Extends #%s %s"
 msgstr "Išplečia #%1$s %2$s"
 
-#: View/Helper/EventIndexHelper.php:366
+#: View/Helper/EventIndexHelper.php:419
 #, php-format
 msgid "extends #%s"
 msgstr "išplečia įvykį #%s"
 
-#: View/Helper/EventIndexHelper.php:370
+#: View/Elements/genericElementsBS5/IndexTable/Fields/event_title.ctp:18
+#: View/Helper/EventIndexHelper.php:423
 #, php-format
 msgid "Extends %s, which is not available here"
 msgstr "Išplečia įvykį %s, kuris čia nepasiekiamas"
 
-#: View/Helper/EventIndexHelper.php:371
+#: View/Helper/EventIndexHelper.php:424
 msgid "missing"
 msgstr "trūksta"
 
-#: View/Helper/EventIndexHelper.php:371
+#: View/Helper/EventIndexHelper.php:424
 msgid "extends an unknown event"
 msgstr "išplečia nežinomą įvykį"
 
-#: View/Helper/EventIndexHelper.php:379
+#: View/Helper/EventIndexHelper.php:432
 #, php-format
 msgid "extended by %s"
 msgstr "išplėsta įvykiu %s"
 
-#: View/Helper/EventIndexHelper.php:411
+#: View/Elements/Events/View/overview_context.ctp:100
+#: View/Helper/EventIndexHelper.php:464
 msgid "Cluster not available here"
 msgstr "Klasteris čia nepasiekiamas"
 
-#: View/Helper/EventIndexHelper.php:464
+#: View/Helper/EventIndexHelper.php:517
 msgid "preferred by your profile"
 msgstr "pageidaujama pagal jūsų profilį"
 
-#: View/Helper/EventIndexHelper.php:387
+#: View/Helper/EventIndexHelper.php:440
 #, php-format
 msgid "%s galaxy tag whose cluster is not available here"
 msgid_plural "%s galaxy tags whose cluster is not available here"
@@ -803,157 +2162,196 @@ msgstr[0] "%s galaktikos žyma, kurios klasteris čia nepasiekiamas"
 msgstr[1] "%s galaktikų žymos, kurių klasteriai čia nepasiekiami"
 msgstr[2] "%s galaktikų žymų, kurių klasteriai čia nepasiekiami"
 
-#: View/Helper/NavbarHelper.php:171
+#: View/CollectionElements/add.ctp:20
+#: View/CollectionElements/add_element_to_collection.ctp:57
+#: View/Collections/add.ctp:38
+#: View/Elements/intel_graph_boot.ctp:88
+#: View/Helper/NavbarHelper.php:173
+#: View/Servers/edit.ctp:227
+#: View/Servers/index.ctp:140
+#: View/TaxiiServers/view.ctp:25
 msgid "Collections"
 msgstr "Kolekcijos"
 
-#: View/Helper/NavbarHelper.php:183 View/Helper/NavbarHelper.php:213
+#: View/AnalystProfiles/index.ctp:66
+#: View/Elements/ObjectTemplates/View/objectTemplate_elements_card.ctp:29
+#: View/Elements/Organisations/View/organisations_related.ctp:26
+#: View/Helper/NavbarHelper.php:185;215
 msgid "Index"
 msgstr "Rodyklė"
 
-#: View/Helper/NavbarHelper.php:200
+#: View/AnalystData/add.ctp:62
+#: View/AnalystData/hub.ctp:7
+#: View/AnalystData/ajax/object_thread.ctp:27
+#: View/Helper/NavbarHelper.php:202
 msgid "Analyst Data"
 msgstr "Analitiko duomenys"
 
-#: View/Helper/NavbarHelper.php:220
+#: View/Helper/NavbarHelper.php:222
 msgid "Events with Proposals"
 msgstr "Įvykiai su pasiūlymais"
 
-#: View/Helper/NavbarHelper.php:227
+#: View/Helper/NavbarHelper.php:229
 msgid "Delegation Requests"
 msgstr "Delegacijos prašymai"
 
-#: View/Helper/NavbarHelper.php:270
+#: View/Helper/NavbarHelper.php:272
 msgid "Tags & Taxonomies"
 msgstr "Žymos ir taksonomijos"
 
-#: View/Helper/NavbarHelper.php:309
+#: View/Helper/NavbarHelper.php:311
 msgid "List Galaxy Relationships"
 msgstr "Galaktikų ryšių sąrašas"
 
-#: View/Helper/NavbarHelper.php:344
+#: View/AnalystProfiles/ask.ctp:216
+#: View/AnalystProfiles/compare.ctp:13
+#: View/AnalystProfiles/confirm.ctp:57;90
+#: View/AnalystProfiles/import.ctp:21;39
+#: View/AnalystProfiles/index.ctp:62;65
+#: View/AnalystProfiles/simulate.ctp:18
+#: View/Elements/AnalystProfiles/profile_header.ctp:27
+#: View/Helper/NavbarHelper.php:346
 msgid "Analyst Profiles"
 msgstr "Analitiko profiliai"
 
-#: View/Helper/NavbarHelper.php:353
+#: View/Elements/Api/View/library.ctp:11
+#: View/Helper/NavbarHelper.php:355
+#: View/Objects/propose_objects_from_attributes.ctp:61
 msgid "Templates"
 msgstr "Šablonai"
 
-#: View/Helper/NavbarHelper.php:391
+#: View/Helper/NavbarHelper.php:393
 msgid "Filters & Lists"
 msgstr "Filtrai ir sąrašai"
 
-#: View/Helper/NavbarHelper.php:453
+#: View/Helper/NavbarHelper.php:455
 msgid "Servers & Feeds"
 msgstr "Serveriai ir duomenų srautai"
 
-#: View/Helper/NavbarHelper.php:544
+#: View/Helper/NavbarHelper.php:546
 msgid "Sighting DB"
 msgstr "Stebėjimų duomenų bazė"
 
-#: View/Helper/NavbarHelper.php:555
+#: View/Helper/NavbarHelper.php:557
+#: View/Servers/id_translator.ctp:4
 msgid "Event ID Translator"
 msgstr "Įvykio ID vertėjas"
 
-#: View/Helper/NavbarHelper.php:591
+#: View/Helper/NavbarHelper.php:593
 msgid "Users & Orgs"
 msgstr "Naudotojai ir organizacijos"
 
-#: View/Helper/NavbarHelper.php:611
+#: View/Helper/NavbarHelper.php:613
 msgid "User Settings"
 msgstr "Naudotojo nustatymai"
 
-#: View/Helper/NavbarHelper.php:630
+#: View/Helper/NavbarHelper.php:632
 msgid "Roles & Permissions"
 msgstr "Vaidmenys ir leidimai"
 
-#: View/Helper/NavbarHelper.php:654
+#: View/Helper/NavbarHelper.php:656
 msgid "System jobs"
 msgstr "Sisteminiai darbai"
 
-#: View/Helper/NavbarHelper.php:658
+#: View/Elements/Events/View/event_actions.ctp:335
+#: View/Elements/Workflows/View/module_workflow.ctp:18
+#: View/Helper/NavbarHelper.php:660
+#: View/Tasks/add.ctp:33
+#: View/Tasks/index.ctp:261
+#: View/Workflows/triggers.ctp:112
 msgid "Workflow"
 msgstr "Darbo eiga"
 
-#: View/Helper/NavbarHelper.php:695
+#: View/Helper/NavbarHelper.php:697
+#: View/Servers/event_block_rule.ctp:12
 msgid "Blocklisting"
 msgstr "Blokavimo sąrašas"
 
-#: View/Helper/NavbarHelper.php:699
+#: View/Helper/NavbarHelper.php:701
 msgid "Blocklisted events"
 msgstr "Į blokavimo sąrašą įtraukti įvykiai"
 
-#: View/Helper/NavbarHelper.php:707
+#: View/Helper/NavbarHelper.php:709
 msgid "Blocklisted organisations"
 msgstr "Į blokavimo sąrašą įtrauktos organizacijos"
 
-#: View/Helper/NavbarHelper.php:715
+#: View/Helper/NavbarHelper.php:717
 msgid "Blocklisted sightings"
 msgstr "Į blokavimo sąrašą įtraukti stebėjimai"
 
-#: View/Helper/NavbarHelper.php:731
+#: View/Correlations/top.ctp:7
+#: View/Helper/NavbarHelper.php:733
 msgid "Top correlations"
 msgstr "Aukščiausios koreliacijos"
 
-#: View/Helper/NavbarHelper.php:775
+#: View/Helper/NavbarHelper.php:777
+#: View/Logs/index.ctp:7
 msgid "Application logs"
 msgstr "Programų žurnalai"
 
-#: View/Helper/NavbarHelper.php:819
+#: View/Api/rest.ctp:13
+#: View/Helper/NavbarHelper.php:821
 msgid "Open API"
 msgstr "OpenAPI"
 
-#: View/Helper/NavbarHelper.php:827
+#: View/Api/rest.ctp:2
+#: View/Elements/Api/View/configuration.ctp:178
+#: View/Helper/NavbarHelper.php:829
+#: View/Mispql/index.ctp:18
 msgid "REST Client"
 msgstr "REST klientas"
 
-#: View/Helper/NavbarHelper.php:981
+#: View/Elements/intel_graph_boot.ctp:67
+#: View/Helper/NavbarHelper.php:968;972
 msgid "No workspace"
 msgstr "Nėra darbo srities"
 
-#: View/Helper/NavbarHelper.php:983
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:94
+#: View/AnalystData/index.ctp:94
+#: View/Elements/intel_graph_add.ctp:26
+#: View/Elements/intel_graph_dock.ctp:28
+#: View/Elements/Collections/View/collection_actions.ctp:95
+#: View/Helper/IntelGraphHelper.php:26
 msgid "Workspace"
 msgstr "Darbo sritis"
 
-#: View/Helper/NavbarHelper.php:1006
+#: View/Helper/NavbarHelper.php:995
 msgid "Set this page as homepage"
 msgstr "Nustatyti šį puslapį kaip pagrindinį puslapį"
 
-#: View/Helper/NavbarHelper.php:1050
+#: View/Helper/NavbarHelper.php:1039
 msgid "Dark mode"
 msgstr "Tamsus režimas"
 
-#: View/Helper/NavbarHelper.php:1058
+#: View/Helper/NavbarHelper.php:1047
 msgid "Replay the tutorial"
 msgstr "Pakartokite mokymo programą"
 
-#: View/Helper/NavbarHelper.php:1100
+#: View/Helper/NavbarHelper.php:1105
 msgid "Light"
 msgstr "Šviesus"
 
-#: View/Helper/NavbarHelper.php:1101
+#: View/Helper/NavbarHelper.php:1106
 msgid "Dark"
 msgstr "Tamsus"
 
-#: View/Helper/NavbarHelper.php:1102
+#: View/Helper/NavbarHelper.php:1107
 msgid "Light and dark"
 msgstr "Šviesus ir tamsus"
 
-#: View/Helper/NavbarHelper.php:1137
+#: View/Helper/NavbarHelper.php:1142
 #, php-format
 msgid "Instance default (%s)"
 msgstr "Numatytasis egzemplioriaus nustatymas (%s)"
 
-#: View/Helper/NavbarHelper.php:1138
+#: View/Helper/NavbarHelper.php:1143
 msgid "Follow the theme your administrator picks for this instance."
 msgstr "Naudoti administratoriaus šiam egzemplioriui parinktą temą."
 
-#: View/Helper/NavbarHelper.php:1146
+#: View/Helper/NavbarHelper.php:1151
 msgid "Theme"
 msgstr "Tema"
 
-#: View/Helper/NavbarHelper.php:948
+#: View/Helper/NavbarHelper.php:935
 #, php-format
 msgid "News: %s unread"
 msgid_plural "News: %s unread"
@@ -961,41 +2359,60 @@ msgstr[0] "Naujienos: %s neskaityta"
 msgstr[1] "Naujienos: %s neskaitytos"
 msgstr[2] "Naujienos: %s neskaitytų"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:89
+#: View/Elements/EventReports/View/eventReport_content.ctp:343
+#: View/Elements/Events/index.ctp:99
+#: View/Elements/Values/View/value_relation_cooccurrence.ctp:829
+#: View/Elements/genericElementsBS5/Forms/json_field.ctp:190
 msgid "Reset"
 msgstr "Nustatyti iš naujo"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:82
+#: View/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:82
+#: View/SharingGroups/edit.ctp:61;78;107
+#: View/TaxiiServers/objects_index.ctp:14
 msgid "Next page"
 msgstr "Kitas puslapis"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:27
+#: View/Elements/genericElementsBS5/IndexTable/pagination_nav.ctp:27
+#: View/SharingGroups/edit.ctp:77;106;122
 msgid "Previous page"
 msgstr "Ankstesnis puslapis"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:119
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:120
+#: View/Attributes/ajax/attribute_edit_mass_form.ctp:33
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:119;120
 msgid "Edit selected attributes"
 msgstr "Redaguoti pasirinktus atributus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:118
+#: View/Elements/intel_graph_working_text.ctp:97
+#: View/Elements/AnalystProfiles/field.ctp:220
+#: View/Elements/Servers/pull_rules_builder.ctp:70
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:120
 #, php-format
 msgid "Remove %s"
 msgstr "Pašalinti %s"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:268
+#: Lib/Tools/OnboardingTour.php:2265
+#: View/Elements/intel_graph_add.ctp:22;25
+#: View/Elements/intel_graph_entries.ctp:26
+#: View/Elements/intel_graph_working_text.ctp:101
+#: View/Helper/IntelGraphHelper.php:25
+#: View/Helper/ValueOccurrenceHelper.php:183
+#: View/Values/view.ctp:133
 msgid "Add to workspace"
 msgstr "Pridėti į darbo sritį"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:66
+#: View/Elements/intel_graph_dock.ctp:46
+#: View/Elements/side_panel.ctp:66
+#: View/Elements/Events/View/ObjectViews/tile.ctp:161;162
+#: View/Elements/Values/View/value_enrichment_strip_panel.ctp:13
 msgid "Close (Esc)"
 msgstr "Uždaryti (Esc)"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:53
+#: View/Elements/EventReports/View/eventReport_content.ctp:302
+#: View/Elements/Events/index.ctp:64
 msgid "Tags & galaxies"
 msgstr "Žymos ir galaktikos"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:54
+#: View/Elements/Events/index.ctp:65
 msgid "Attributes & objects"
 msgstr "Atributai ir objektai"
 
@@ -1003,25 +2420,28 @@ msgstr "Atributai ir objektai"
 msgid "Discussions"
 msgstr "Diskusijos"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:83
-#: View/Themed/Overmind/Elements/Events/index.ctp:84
+#: View/Elements/Events/index.ctp:93;94
 msgid "Choose columns"
 msgstr "Pasirinkite stulpelius"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:85
-#: View/Themed/Overmind/Elements/Events/index.ctp:86
+#: View/Elements/Events/index.ctp:95;96
 msgid "Columns"
 msgstr "Stulpeliai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:88
+#: View/Elements/Events/index.ctp:98
 msgid "Reset widths"
 msgstr "Iš naujo nustatyti pločius"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:139
+#: View/Collections/index.ctp:41
+#: View/Elements/Events/index.ctp:150
+#: View/GalaxyClusters/ajax/index.ctp:191
+#: View/Servers/preview_index.ctp:76
 msgid "Publish state"
 msgstr "Paskelbimo būsena"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:170
+#: View/Elements/Events/index.ctp:187
+#: View/Feeds/preview_index.ctp:87
+#: View/Servers/preview_index.ctp:98
 msgid "Markings your analyst profile pins"
 msgstr "Analitiko profilyje prisegti ženklinimai"
 
@@ -1031,7 +2451,9 @@ msgstr ""
 "ATT&CK metodai (skaičius, tada identifikatoriai), po to rizikos mažinimo "
 "priemonės"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:175
+#: View/Elements/Events/index.ctp:192
+#: View/Feeds/preview_index.ctp:93
+#: View/Servers/preview_index.ctp:104
 msgid "Other clusters, then tags"
 msgstr "Kiti klasteriai, tada žymos"
 
@@ -1042,212 +2464,294 @@ msgid ""
 msgstr ""
 "Darbo sritys, ataskaitos, stebėjimai, pasiūlymai ir diskusijos, jei jų yra"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:209
-#: View/Themed/Overmind/Elements/Events/index.ctp:423
-#: View/Themed/Overmind/Elements/Events/index.ctp:497
+#: Lib/Tools/PullRules.php:271
+#: View/AnalystProfiles/index.ctp:215
+#: View/Elements/Events/index.ctp:226;437;555
+#: View/Elements/Users/View/users_general.ctp:276
+#: View/Elements/Values/View/value_occurrence_table.ctp:214;272
+#: View/Feeds/preview_index.ctp:108
+#: View/GalaxyElements/edit.ctp:41
+#: View/Servers/preview_index.ctp:131
 msgid "Changed"
 msgstr "Pasikeitė"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:342
+#: View/Elements/Events/index.ctp:354
 msgid "Event or attribute tags."
 msgstr "Įvykių ar atributų žymos."
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:353
+#: View/Elements/Events/index.ctp:365
 msgid "And tag"
 msgstr "Ir žyma"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:358
+#: View/Elements/Events/index.ctp:370
 msgid "Also carried by the event or one of its attributes."
 msgstr "Taip pat priskirta įvykiui arba vienam iš jo atributų."
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:369
+#: View/Elements/Events/index.ctp:381
 msgid "Clusters attached to the event."
 msgstr "Prie įvykio pridėti klasteriai."
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:380
+#: View/Elements/Events/index.ctp:392
+#: View/Objects/index.ctp:181
+#: View/Servers/preview_index.ctp:189
 msgid "Any sharing group"
 msgstr "Bet kuri dalijimosi grupė"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:397
+#: View/Elements/Events/index.ctp:410
 msgid "Including a group keeps only events shared with it."
 msgstr "Įtraukus grupę rodomi tik su ja bendrinami įvykiai."
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:411
+#: Lib/Tools/PullRules.php:59
+#: View/Elements/Events/index.ctp:424
+#: View/Elements/Logs/filter_bar.ctp:32
+#: View/Objects/index.ctp:215
 msgid "24h"
 msgstr "24h"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:411
+#: Lib/Tools/PullRules.php:59
+#: View/Elements/Events/index.ctp:424
+#: View/Elements/Logs/filter_bar.ctp:32
+#: View/Objects/index.ctp:215
 msgid "last 24 hours"
 msgstr "paskutines 24 valandas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:412
+#: Lib/Tools/PullRules.php:60
+#: View/Elements/Events/index.ctp:425
+#: View/Elements/Logs/filter_bar.ctp:33
+#: View/Elements/Values/View/value_occurrence_table.ctp:203
+#: View/Objects/index.ctp:216
 msgid "7d"
 msgstr "7d"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:412
+#: Lib/Tools/PullRules.php:60
+#: View/Elements/Events/index.ctp:425
+#: View/Elements/Logs/filter_bar.ctp:33
+#: View/Elements/Values/Index/stats.ctp:46
+#: View/Elements/Values/View/value_occurrence_table.ctp:203
+#: View/Objects/index.ctp:216
 msgid "last 7 days"
 msgstr "paskutines 7 dienas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:413
+#: Lib/Tools/PullRules.php:61
+#: View/Elements/Events/index.ctp:426
+#: View/Elements/Logs/filter_bar.ctp:34
+#: View/Elements/Values/View/value_occurrence_table.ctp:204
+#: View/Objects/index.ctp:217
 msgid "30d"
 msgstr "30d"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:413
+#: Lib/Tools/PullRules.php:61
+#: View/Elements/Events/index.ctp:426
+#: View/Elements/Logs/filter_bar.ctp:34
+#: View/Elements/Values/View/value_occurrence_table.ctp:204
+#: View/Objects/index.ctp:217
 msgid "last 30 days"
 msgstr "paskutines 30 dienų"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:414
+#: Lib/Tools/PullRules.php:62
+#: View/Elements/Events/index.ctp:427
+#: View/Elements/Logs/filter_bar.ctp:35
+#: View/Elements/Values/View/value_occurrence_table.ctp:205
+#: View/Objects/index.ctp:218
 msgid "90d"
 msgstr "90d"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:414
+#: Lib/Tools/PullRules.php:62
+#: View/Elements/Events/index.ctp:427
+#: View/Elements/Logs/filter_bar.ctp:35
+#: View/Elements/Values/View/value_occurrence_table.ctp:205
+#: View/Objects/index.ctp:218
 msgid "last 90 days"
 msgstr "paskutines 90 dienų"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:415
+#: Lib/Tools/PullRules.php:63
+#: View/Elements/Events/index.ctp:428
+#: View/Elements/Values/View/value_occurrence_table.ctp:206
+#: View/Objects/index.ctp:219
 msgid "1y"
 msgstr "1 m"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:415
+#: Lib/Tools/PullRules.php:63
+#: View/Elements/Events/index.ctp:428
+#: View/Elements/Values/View/value_occurrence_table.ctp:206
+#: View/Objects/index.ctp:219
 msgid "last year"
 msgstr "per pastaruosius metus"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:420
+#: Lib/Tools/PullRules.php:52
+#: View/Elements/Events/index.ctp:433
+#: View/Elements/Servers/pull_rules_builder.ctp:56
+#: View/Objects/index.ctp:207
+#: View/Users/registrations.ctp:134
 msgid "Time"
 msgstr "Laikas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:434
+#: View/Elements/Events/index.ctp:476
 msgid "My events"
 msgstr "Mano įvykiai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:448
+#: View/Elements/Events/index.ctp:490
+#: View/ShadowAttributes/index.ctp:140
 msgid "Org events"
 msgstr "Organizacijos įvykiai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:467
+#: View/Elements/Events/index.ctp:509
+#: View/Elements/Servers/pull_rules_builder.ctp:84;88
 #, php-format
 msgid "until %s"
 msgstr "iki %s"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:471
+#: View/Elements/Events/index.ctp:513
+#: View/Elements/Events/ExtensionImport/data.ctp:110
+#: View/Elements/Servers/pull_rules_builder.ctp:33
 msgid "minutes"
 msgstr "minučių"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:471
+#: View/Elements/Events/index.ctp:513
+#: View/Elements/Servers/pull_rules_builder.ctp:33
 msgid "seconds"
 msgstr "sekundžių"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:472
+#: View/Elements/Events/index.ctp:514
+#: View/Elements/Servers/pull_rules_builder.ctp:86
 #, php-format
 msgid "last %s %s"
 msgstr "pastarosios %1$s %2$s"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:475
-#: View/Themed/Overmind/Elements/Events/index.ctp:478
+#: View/Elements/Events/index.ctp:517;520
+#: View/Elements/Logs/filter_bar.ctp:46
+#: View/Elements/Servers/pull_rules_builder.ctp:85
+#: View/Elements/Values/Index/stats.ctp:50
+#: View/Elements/Values/Renderers/account_presence_compact.ctp:64
+#: View/Elements/Values/View/value_occurrence_table.ctp:237
 #, php-format
 msgid "since %s"
 msgstr "nuo %s"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:487
+#: View/Elements/Events/index.ctp:544
 msgid "Anything"
 msgstr "Bet kas"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:489
+#: View/Elements/Events/index.ctp:546
+#: View/Elements/Values/View/value_attributes.ctp:30
 msgid "Attribute value"
 msgstr "Atributo reikšmė"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:490
+#: View/Elements/Events/index.ctp:547
 msgid "Date from"
 msgstr "Data nuo"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:491
+#: View/Elements/Events/index.ctp:548
 msgid "Date until"
 msgstr "Data iki"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:500
+#: Lib/Tools/PullRules.php:277
+#: View/Elements/Events/index.ctp:558
 msgid "First published"
 msgstr "Pirmą kartą paskelbta"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:501
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:31
+#: View/Elements/Events/index.ctp:559
+#: View/Elements/Events/index_card.ctp:28
+#: View/Elements/Events/index_stats.ctp:31
+#: View/Elements/Events/peek.ctp:38
+#: View/Elements/genericElementsBS5/Cards/card_launch_bar.ctp:203
 msgid "Changes pending"
 msgstr "Laukiami pakeitimai"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:503
+#: Lib/Tools/PullRules.php:301
+#: View/Elements/Events/index.ctp:467;561
 msgid "Extended"
 msgstr "Išplėsta"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:504
+#: View/Elements/Events/index.ctp:562
 msgid "Minimal"
 msgstr "Minimalus"
 
-#: View/Themed/Overmind/Elements/Events/index.ctp:516
+#: View/Elements/Events/index.ctp:582
 msgid "some"
 msgstr "kai kurie"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:28
+#: View/Elements/Events/index_stats.ctp:28
 msgid "Never published, or unpublished since"
 msgstr "Niekada neskelbtas arba nuo to laiko neskelbtas"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:37
+#: View/Elements/Events/index_stats.ctp:37
 msgid "Published once and changed since"
 msgstr "Paskelbta vieną kartą ir nuo tada pakeista"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:40
+#: View/Elements/Events/index_stats.ctp:40
 msgid "Changed this week"
 msgstr "Pakeista šią savaitę"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:45
+#: View/Elements/Events/index_stats.ctp:45
 msgid "Changed in the last 7 days"
 msgstr "Pakeista per pastarąsias 7 dienas"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:50
+#: View/Elements/Events/index_stats.ctp:50
 msgid "Since your last visit"
 msgstr "Nuo paskutinio jūsų apsilankymo"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:55
+#: View/Elements/Events/index_stats.ctp:55
 #, php-format
 msgid "Changed since your previous login, %s"
 msgstr "Pakeista nuo ankstesnio prisijungimo, %s"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:59
+#: View/Elements/Events/index_stats.ctp:59
 msgid "New this week"
 msgstr "Nauja šią savaitę"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:64
+#: View/Elements/Events/index_stats.ctp:64
 msgid "First published in the last 7 days"
 msgstr "Pirmą kartą paskelbta per pastarąsias 7 dienas"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:67
+#: View/Elements/Events/index_stats.ctp:67
 msgid "Creator orgs"
 msgstr "Kūrėjų organizacijos"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:70
+#: View/Elements/Events/index_stats.ctp:70
 msgid "Filter by creator organisation"
 msgstr "Filtruoti pagal sukūrusią organizaciją"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:79
+#: View/Elements/Events/index_stats.ctp:79
 msgid "Event dates"
 msgstr "Įvykių datos"
 
-#: View/Themed/Overmind/Elements/Events/index_stats.ctp:84
+#: View/Elements/Events/index_stats.ctp:84
 msgid "Figures for these filters"
 msgstr "Šių filtrų skaičiai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:83
+#: View/Elements/Feeds/View/preview_actions.ctp:16
+#: View/Elements/Servers/View/preview_actions.ctp:16
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:83
+#: View/Feeds/freetext_index.ctp:263
+#: View/Feeds/ajax/fetchEventsConfirmationForm.ctp:13
+#: View/Feeds/ajax/fetchFeedsConfirmationForm.ctp:34
+#: View/Servers/ajax/pullEventsConfirmationForm.ctp:18
+#: View/Tasks/add.ctp:142
 msgid "Fetch"
 msgstr "Gauti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:241
+#: Lib/Tools/IndexPicker.php:634
+#: View/Elements/intel_graph_working_text.ctp:60
+#: View/Elements/GalaxyMatrix/card.ctp:28
+#: View/Elements/Values/Index/answer.ctp:79
+#: View/Galaxies/view_matrix.ctp:16
+#: View/GalaxyClusters/view_matrix.ctp:27
+#: View/Users/statistics_galaxymatrix.ctp:20
 #, php-format
 msgid "Open %s"
 msgstr "Atidaryti %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:268
+#: View/Elements/ObjectTemplates/View/objectTemplate_actions.ctp:19
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:283
+#: View/Elements/healthElementsBS5/correlations.ctp:268
+#: View/ObjectTemplates/index.ctp:131
 msgid "Activate"
 msgstr "Suaktyvinti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:274
+#: View/Elements/ObjectTemplates/View/objectTemplate_actions.ctp:30
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:289
+#: View/ObjectTemplates/index.ctp:130
 msgid "Deactivate"
 msgstr "Išjungti"
 
@@ -1256,45 +2760,48 @@ msgstr "Išjungti"
 msgid "Add the selected to the active workspace"
 msgstr "Pridėkite pasirinktą į aktyvią darbo sritį"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:332
+#: View/Elements/Objects/index.ctp:457;492
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:347
+#: View/Elements/genericElementsBS5/Modals/tag_relationship_picker.ctp:159
+#: View/Mispql/index.ctp:155
 msgid "Clear selection"
 msgstr "Išvalyti pasirinkimą"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:20
+#: View/Elements/SharingGroups/peek.ctp:20
 #, php-format
 msgid "Sharing group · owned by %s"
 msgstr "Dalijimosi grupė · savininkas %s"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:41
+#: View/Elements/SharingGroups/peek.ctp:41
 msgid "Every organisation on this instance"
 msgstr "Visos šio egzemplioriaus organizacijos"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:51
+#: View/Elements/SharingGroups/peek.ctp:51
 msgid "owner"
 msgstr "savininkas"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:52
+#: View/Elements/SharingGroups/peek.ctp:52
 msgid "your org"
 msgstr "jūsų organizacija"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:54
+#: View/Elements/SharingGroups/peek.ctp:54
 msgid "Can add organisations"
 msgstr "Galima pridėti organizacijų"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:61
+#: View/Elements/SharingGroups/peek.ctp:61
 #, php-format
 msgid "+%s more · open the group"
 msgstr "+%s daugiau · atidaryti grupę"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:81
+#: View/Elements/SharingGroups/peek.ctp:81
 msgid "Only this group"
 msgstr "Tik ši grupė"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:82
+#: View/Elements/SharingGroups/peek.ctp:82
 msgid "Open group"
 msgstr "Atverti grupę"
 
-#: View/Themed/Overmind/Elements/SharingGroups/peek.ctp:38
+#: View/Elements/SharingGroups/peek.ctp:38
 #, php-format
 msgid "%s member organisation"
 msgid_plural "%s member organisations"
@@ -1302,66 +2809,89 @@ msgstr[0] "%s organizacija narė"
 msgstr[1] "%s organizacijos narės"
 msgstr[2] "%s organizacijų narių"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:253
+#: View/Elements/Taxonomies/View/taxonomies_actions.ctp:69
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:268
+#: View/ObjectRelationships/index.ctp:108
+#: View/Taxonomies/index.ctp:134
 msgid "Highlight"
 msgstr "Paryškinti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:367
+#: View/Elements/Values/Index/search.ctp:24
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:359
+#: View/Users/admin_add.ctp:308
+#: View/Users/admin_edit.ctp:290
+#: View/Users/edit.ctp:188
 msgid "Searching…"
 msgstr "Ieškoma…"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:49
+#: View/Elements/AnalystData/index_card.ctp:163
+#: View/Elements/AnalystProfiles/band_board.ctp:55;60
+#: View/Elements/Servers/pull_rules_builder.ctp:93
+#: View/Elements/Values/Renderers/prefix_reputation_full.ctp:43
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:62
+#: View/Users/statistics_galaxymatrix.ctp:48
 msgid "From"
 msgstr "Nuo"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:50
+#: View/Elements/AnalystData/index_card.ctp:165
+#: View/Elements/Servers/pull_rules_builder.ctp:95
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:63
+#: View/Users/statistics_galaxymatrix.ctp:52
 msgid "To"
 msgstr "Iki"
 
-#: View/Themed/Overmind/Users/login.ctp:82
-#: View/Themed/Overmind/Users/login.ctp:88
-#: View/Themed/Overmind/Users/login.ctp:97
+#: View/Elements/errorPage.ctp:92;98;107
+#: View/Users/change_pw.ctp:78;84;93
+#: View/Users/forgot.ctp:52;58;67
+#: View/Users/login.ctp:82;88;97
+#: View/Users/password_reset.ctp:64;70;79
+#: View/Users/register.ctp:70;76;85
 msgid "Logo"
 msgstr "Logotipas"
 
-#: View/Themed/Overmind/Users/login.ctp:90
-#: View/Themed/Overmind/Users/login.ctp:91
+#: View/Elements/errorPage.ctp:100;101
+#: View/Users/change_pw.ctp:86;87
+#: View/Users/forgot.ctp:60;61
+#: View/Users/login.ctp:90;91
+#: View/Users/password_reset.ctp:72;73
+#: View/Users/register.ctp:78;79
 msgid "MISP — Intelligence Sharing"
 msgstr "MISP — Žvalgybinės informacijos mainai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:182
+#: Lib/Tools/IndexPicker.php:572
 #, php-format
 msgid "aka %s"
 msgstr "dar žinomas kaip %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:184
+#: Lib/Tools/IndexPicker.php:574
 msgid "All galaxies"
 msgstr "Visos galaktikos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:185
+#: Lib/Tools/IndexPicker.php:575
 #, php-format
 msgid "All of %s"
 msgstr "Visas %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:186
+#: Lib/Tools/IndexPicker.php:576
 msgid "All tactics"
 msgstr "Visos taktikos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:187
+#: Lib/Tools/IndexPicker.php:577
 msgid "All tags"
 msgstr "Visos žymos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:188
+#: Lib/Tools/IndexPicker.php:578
 msgid "A–Z"
 msgstr "A–Z"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:189
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:370
+#: Lib/Tools/IndexPicker.php:579
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:362
 #, php-format
 msgid "Back to %s"
 msgstr "Atgal į %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:190
+#: Lib/Tools/IndexPicker.php:580
+#: View/Elements/eventTemplates/userForm/file_input.ctp:26
 msgid "Browse"
 msgstr "Naršyti"
 
@@ -1369,345 +2899,362 @@ msgstr "Naršyti"
 msgid "By namespace"
 msgstr "Pagal vardų erdvę"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:192
+#: Lib/Tools/IndexPicker.php:582
 msgid "Check the spelling, or browse a scope on the left."
 msgstr "Patikrinkite rašybą arba naršykite kairėje esančią sritį."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:196
+#: Lib/Tools/IndexPicker.php:586
 msgid "Everywhere"
 msgstr "Visur"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:198
+#: Lib/Tools/IndexPicker.php:588
 #, php-format
 msgid "First %s matches · keep typing or narrow"
 msgstr "Pirmosios %s atitiktys · toliau veskite arba susiaurinkite"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:200
+#: Lib/Tools/IndexPicker.php:590
 msgid "Has selected values"
 msgstr "Turi pasirinktas reikšmes"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:201
+#: Lib/Tools/IndexPicker.php:591
 msgid "In use"
 msgstr "Naudojamas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:202
+#: Lib/Tools/IndexPicker.php:592
 msgid "Clusters already attached somewhere"
 msgstr "Klasteriai, kurie jau kur nors pridėti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:203
+#: Lib/Tools/IndexPicker.php:593
 msgid "Keep typing"
 msgstr "Rašykite toliau"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:204
+#: Lib/Tools/IndexPicker.php:594
 msgid "apply"
 msgstr "taikyti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:205
+#: Lib/Tools/IndexPicker.php:595
 msgid "back"
 msgstr "atgal"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:206
+#: Lib/Tools/IndexPicker.php:596
+#: View/Elements/Servers/pull_rules_builder.ctp:111
 msgid "exclude"
 msgstr "išskirti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:207
+#: Lib/Tools/IndexPicker.php:597
+#: View/Elements/Servers/pull_rules_builder.ctp:110
 msgid "include"
 msgstr "įtraukti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:209
+#: Lib/Tools/IndexPicker.php:599
 msgid "Loading scopes…"
 msgstr "Įkeliamos sritys…"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:210
+#: Lib/Tools/IndexPicker.php:600
 msgid "Could not load the scopes."
 msgstr "Nepavyko įkelti sričių."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:211
+#: Lib/Tools/IndexPicker.php:601
 msgid "Could not load these values"
 msgstr "Nepavyko įkelti šių reikšmių"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:212
+#: Lib/Tools/IndexPicker.php:602
+#: View/Elements/SharingGroupBlueprints/View/sharingGroupBlueprints_general.ctp:23
 msgid "All of"
 msgstr "Visi"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:213
+#: Lib/Tools/IndexPicker.php:603
 msgid "Events tagged with every one of them, on the event itself"
 msgstr "Įvykiai, pažymėti kiekvienu iš jų, pačiame įvykyje"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:214
+#: Lib/Tools/IndexPicker.php:604
+#: View/Elements/SharingGroupBlueprints/View/sharingGroupBlueprints_general.ctp:24
 msgid "Any of"
 msgstr "Bet kuris iš"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:215
+#: Lib/Tools/IndexPicker.php:605
 msgid ""
 "Events with at least one of them, on the event or one of its attributes"
 msgstr "Įvykiai su bent vienu iš jų, įvykyje arba vienu iš jo atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:216
+#: Lib/Tools/IndexPicker.php:606
 msgid "Match"
 msgstr "Atitiktis"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:217
+#: Lib/Tools/IndexPicker.php:607
 msgid "matrix"
 msgstr "matrica"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:218
+#: Lib/Tools/IndexPicker.php:608
 msgid "A matrix: browse it by tactic"
 msgstr "Matrica: naršykite ją pagal taktiką"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:219
+#: Lib/Tools/IndexPicker.php:609
+#: View/Elements/Collections/View/collection_inventory_card.ctp:118
+#: View/Elements/GalaxyClusters/View/galaxy_clusters_elements_card.ctp:213
+#: View/Elements/Values/View/value_enrichment.ctp:486
+#: View/Elements/Values/View/value_relation_external.ctp:145
+#: View/Elements/genericElementsBS5/IndexTable/filter_list.ctp:85
 #, php-format
 msgid "+%s more"
 msgstr "ir dar %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:220
+#: Lib/Tools/IndexPicker.php:610
 msgid "More not shown · type to narrow"
 msgstr "Daugiau nerodoma · įveskite norėdami susiaurinti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:221
+#: Lib/Tools/IndexPicker.php:611
+#: View/Elements/Servers/pull_rules_builder.ctp:130
 #, php-format
 msgid "+%s more · type to narrow"
 msgstr "+%s daugiau · įveskite norėdami susiaurinti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:222
+#: Lib/Tools/IndexPicker.php:612
 msgid "Namespaces"
 msgstr "Vardų erdvės"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:223
+#: Lib/Tools/IndexPicker.php:613
 #, php-format
 msgid "Narrow to %s, keeping “%s”"
 msgstr "Susiaurinkite iki %1$s, paliekant \"%2$s\""
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:224
+#: Lib/Tools/IndexPicker.php:614
 msgid "Narrow to"
 msgstr "Susiaurinti iki"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:225
+#: Lib/Tools/IndexPicker.php:615
 msgid "No cluster in use"
 msgstr "Nenaudojamas joks klasteris"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:226
+#: Lib/Tools/IndexPicker.php:616
 #, php-format
 msgid "No cluster in use matches “%s”"
 msgstr "Nė vienas naudojamas klasteris neatitinka „%s“"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:227
+#: Lib/Tools/IndexPicker.php:617
 msgid "No cluster in use for this tactic"
 msgstr "Šiai taktikai nenaudojamas joks klasteris"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:228
+#: Lib/Tools/IndexPicker.php:619
 msgid "No namespace"
 msgstr "Nėra vardų erdvės"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:229
+#: Lib/Tools/IndexPicker.php:620
 msgid "Free-text tags, written without a \"namespace:\" prefix."
 msgstr "Laisvo teksto žymos be priešdėlio \"namespace:\"."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:230
+#: Lib/Tools/IndexPicker.php:621
 msgid "No predicate has a match."
 msgstr "Joks predikatas neturi atitikmens."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:231
+#: Lib/Tools/IndexPicker.php:622
 msgid "not"
 msgstr "ne"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:232
+#: Lib/Tools/IndexPicker.php:623
 msgid "Not attached to anything yet"
 msgstr "Dar prie nieko nepridėta"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:233
+#: Lib/Tools/IndexPicker.php:624
 msgid "no taxonomy"
 msgstr "jokios taksonomijos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:234
+#: Lib/Tools/IndexPicker.php:625
 msgid "Not enabled"
 msgstr "Neįjungta"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:235
+#: Lib/Tools/IndexPicker.php:626
 msgid "Nothing here yet"
 msgstr "Čia dar nieko"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:236
+#: Lib/Tools/IndexPicker.php:628
 #, php-format
 msgid "Nothing in %s matches “%s”"
 msgstr "Niekas iš %1$s neatitinka „%2$s“"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:237
+#: Lib/Tools/IndexPicker.php:629
 #, php-format
 msgid "Nothing matches “%s”"
 msgstr "Niekas neatitinka „%s“"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:238
+#: Lib/Tools/IndexPicker.php:630
 #, php-format
 msgid "No %s value matches “%s”"
 msgstr "Jokia %1$s reikšmė neatitinka „%2$s“"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:239
+#: Lib/Tools/IndexPicker.php:631
 #, php-format
 msgid "Tags written as \"%s:…\", with no taxonomy behind them."
 msgstr "Žymos, parašytos kaip „%s:…“, be taksonomijos."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:240
+#: Lib/Tools/IndexPicker.php:632
 msgid "Numerical value"
 msgstr "Skaitinė reikšmė"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:243
+#: Lib/Tools/IndexPicker.php:636
 #, php-format
 msgid "or type to search all %s %s values."
 msgstr "arba įveskite, kad ieškotumėte visose %1$s %2$s reikšmėse."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:244
+#: Lib/Tools/IndexPicker.php:637
 msgid "Other namespaces"
 msgstr "Kitos vardų erdvės"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:245
+#: Lib/Tools/IndexPicker.php:638
 #, php-format
 msgid "Other %s tags"
 msgstr "Kitos %s žymos"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:246
+#: Lib/Tools/IndexPicker.php:639
 msgid "Tags in this namespace that are not entries of the taxonomy"
 msgstr "Žymos šioje vardų srityje, kurios nėra taksonomijos įrašai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:247
+#: Lib/Tools/IndexPicker.php:640
 msgid "pick a heading to narrow"
 msgstr "pasirinkite siaurinamą antraštę"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:248
+#: Lib/Tools/IndexPicker.php:641
 msgid "Pick a predicate"
 msgstr "Pasirinkite predikatą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:249
+#: Lib/Tools/IndexPicker.php:642
 msgid "Pinned in your profile"
 msgstr "Prisegta jūsų profilyje"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:250
+#: Lib/Tools/IndexPicker.php:643
 msgid "Predicates"
 msgstr "Predikatai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:251
+#: Lib/Tools/IndexPicker.php:644
 msgid "Preferred in your profile"
 msgstr "Pageidautina jūsų profilyje"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:254
+#: Lib/Tools/IndexPicker.php:647
 msgid "Search all clusters, or pick a scope"
 msgstr "Ieškoti visuose klasteriuose arba pasirinkti sritį"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:255
+#: Lib/Tools/IndexPicker.php:648
 #, php-format
 msgid "Search all of %s"
 msgstr "Ieškoti visame %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:256
+#: Lib/Tools/IndexPicker.php:649
 msgid "Search all tags, or pick a scope"
 msgstr "Ieškokite visose žymose arba pasirinkite sritį"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:257
+#: Lib/Tools/IndexPicker.php:650
 msgid "Search failed"
 msgstr "Paieška nepavyko"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:258
+#: Lib/Tools/IndexPicker.php:651
 #, php-format
 msgid "Search in %s"
 msgstr "Ieškoti %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:260
+#: Lib/Tools/IndexPicker.php:653
 msgid "show all"
 msgstr "rodyti visus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:261
+#: Lib/Tools/IndexPicker.php:654
 msgid "Show all clusters"
 msgstr "Rodyti visus klasterius"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:262
+#: Lib/Tools/IndexPicker.php:655
+#: View/Elements/eventTemplates/builder/shell.ctp:172
+#: View/Elements/genericElementsBS5/Modals/galaxy_picker.ctp:114
+#: View/Elements/genericElementsBS5/Modals/tag_picker.ctp:126
+#: View/TagCollections/add_with_tags.ctp:195
 msgid "Show where it lives"
 msgstr "Rodyti vietą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:263
+#: Lib/Tools/IndexPicker.php:656
 #, php-format
 msgid "Starts with %s"
 msgstr "Prasideda %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:264
+#: Lib/Tools/IndexPicker.php:657
 msgid "Stop excluding"
 msgstr "Nustokite išskirti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:265
+#: Lib/Tools/IndexPicker.php:658
 msgid "Tactics"
 msgstr "Taktika"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:268
+#: Lib/Tools/IndexPicker.php:663
 msgid "taxonomy"
 msgstr "taksonomija"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:269
+#: Lib/Tools/IndexPicker.php:664
 msgid "Nothing selected · click a value to include it,"
 msgstr "Nieko nepasirinkta · spustelėkite reikšmę, kad ją įtrauktumėte,"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:270
+#: Lib/Tools/IndexPicker.php:665
 msgid "to exclude it"
 msgstr "ją atmesti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:271
-#: View/Themed/Overmind/Elements/side_panel.ctp:33
+#: Lib/Tools/IndexPicker.php:666
+#: View/Elements/intel_graph_working_text.ctp:148
+#: View/Elements/side_panel.ctp:33
+#: View/Elements/Servers/pull_rules_builder.ctp:51
 msgid "Try again"
 msgstr "Bandykite dar kartą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:272
+#: Lib/Tools/IndexPicker.php:667
 msgid "Two characters search every cluster, or pick a scope on the left."
 msgstr ""
 "Norėdami ieškoti visuose klasteriuose, įveskite du simbolius arba kairėje "
 "pasirinkite sritį."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:273
+#: Lib/Tools/IndexPicker.php:668
 msgid "Two characters search every tag, or pick a scope on the left."
 msgstr ""
 "Norėdami ieškoti visose žymose, įveskite du simbolius arba kairėje "
 "pasirinkite sritį."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:274
+#: Lib/Tools/IndexPicker.php:669
 msgid "Where you are"
 msgstr "Kur tu esi"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:275
+#: Lib/Tools/IndexPicker.php:670
 msgid "Which clusters"
 msgstr "Kurie klasteriai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:366
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:358
 msgid "Type 2 characters to search"
 msgstr "Norėdami ieškoti, įveskite 2 simbolius"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:369
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:361
 msgid "The list could not be loaded"
 msgstr "Sąrašo įkelti nepavyko"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:371
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:363
 #, php-format
 msgid "Choose %s"
 msgstr "Pasirinkite %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:372
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:364
 msgid "Nothing matches"
 msgstr "Niekas neatitinka"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:373
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:365
 #, php-format
 msgid "%s more: type to narrow"
 msgstr "Dar %s: įveskite norėdami susiaurinti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:374
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:366
 msgid "The search failed"
 msgstr "Paieška nepavyko"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:382
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:374
 msgid "Any of these. Applies when you close the picker."
 msgstr "Bet kuris iš šių. Pasirinkimas pritaikomas uždarius parinkiklį."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:383
+#: View/Elements/Servers/pull_rules_builder.ctp:147
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:375
 msgid "Any of these."
 msgstr "Bet kuris iš šių."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:384
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:376
 msgid ""
 "This link asks for events with all of these. Changing the selection here "
 "switches to any of them."
@@ -1715,44 +3262,50 @@ msgstr ""
 "Ši nuoroda ieško įvykių su visomis šiomis žymomis. Čia pakeitus pasirinkimą "
 "bus ieškoma įvykių su bent viena iš jų."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:385
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:377
 msgid "Not found on this instance"
 msgstr "Šiame egzemplioriuje nerasta"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:386
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:378
 msgid "The filtered list could not be loaded."
 msgstr "Išfiltruoto sąrašo įkelti nepavyko."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:473
+#: View/Elements/genericElementsBS5/IndexTable/filter_value_match.ctp:24
+#: View/Warninglists/index.ctp:247
 msgid "Search a value"
 msgstr "Ieškoti reikšmės"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:727
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:811
 #, php-format
 msgid "%s shown, page %s"
 msgstr "Rodomas %1$s, %2$s puslapis"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:733
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:817
 #, php-format
 msgid "%s shown, page %s of %s"
 msgstr "Rodomas %1$s, %2$s puslapis iš %3$s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:739
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:823
+#: View/Servers/server_settings.ctp:66
 #, php-format
 msgid "%s shown"
 msgstr "Rodomas %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:767
+#: View/Elements/genericElementsBS5/IndexTable/filter_bar.ctp:844
+#: View/Feeds/freetext_index.ctp:163
 msgid "Active filters"
 msgstr "Aktyvūs filtrai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:45
+#: View/Elements/Servers/pull_rules_builder.ctp:118
+#: View/Elements/genericElementsBS5/IndexTable/filter_chips.ctp:47
 #, php-format
 msgid "%s (all of)"
 msgstr "%s (visi)"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_picker.ctp:108
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:37
+#: View/Elements/intel_graph_working_text.ctp:93
+#: View/Elements/genericElementsBS5/IndexTable/filter_picker.ctp:112
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:37
+#: View/Mispql/index.ctp:144
 #, php-format
 msgid "%s selected"
 msgid_plural "%s selected"
@@ -1760,11 +3313,13 @@ msgstr[0] "Pasirinkta: %s"
 msgstr[1] "Pasirinkta: %s"
 msgstr[2] "Pasirinkta: %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:46
+#: View/Elements/Servers/pull_rules_builder.ctp:90
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:59
 msgid "No limit"
 msgstr "Nėra limito"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:48
+#: View/Elements/Servers/pull_rules_builder.ctp:92
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:61
 msgid "Pick dates"
 msgstr "Pasirinkite datas"
 
@@ -1772,7 +3327,7 @@ msgstr "Pasirinkite datas"
 msgid "Both rows apply together. Applies when you close the picker."
 msgstr "Abi eilutės taikomos kartu, uždarius parinkiklį."
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_time.ctp:62
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:78
 #, php-format
 msgid "%s set"
 msgid_plural "%s set"
@@ -1780,274 +3335,282 @@ msgstr[0] "Nustatyta: %s"
 msgstr[1] "Nustatyta: %s"
 msgstr[2] "Nustatyta: %s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/filter_toggle.ctp:17
+#: View/Elements/genericElementsBS5/IndexTable/filter_toggle.ctp:17
 msgid "More Filters"
 msgstr "Daugiau filtrų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/index_card.ctp:56
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/index_table.ctp:103
+#: View/Elements/genericElementsBS5/IndexTable/index_card.ctp:57
+#: View/Elements/genericElementsBS5/IndexTable/index_table.ctp:115
 msgid "No items to display"
 msgstr "Nėra rodomų elementų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:30
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:30
 msgid "Selected items"
 msgstr "Pasirinkti elementai"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:61
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:62
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:61;62
 msgid "Export selected attributes"
 msgstr "Eksportuoti pasirinktus atributus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:79
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:80
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:79;80
 msgid "Fetch the selected events"
 msgstr "Gaukite pasirinktus įvykius"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:130
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:131
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:130;131
 msgid "Add Tag on selected attributes"
 msgstr "Pridėkite žymą prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:141
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:142
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:141;142
 msgid "Add Local Tag on selected attributes"
 msgstr "Pridėkite vietinę žymą prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:145
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:145
 msgid "Local Tag"
 msgstr "Vietinė žyma"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:152
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:152
 msgid "Add Galaxy on selected attributes"
 msgstr "Pridėti galaktiką prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:153
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:153
 msgid "Add Galaxy to selected attributes"
 msgstr "Pridėti galaktiką prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:163
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:163
 msgid "Add Local Galaxy on selected attributes"
 msgstr "Pridėti vietinę galaktiką prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:164
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:164
 msgid "Add Local Galaxy to selected attributes"
 msgstr "Pridėti vietinę galaktiką prie pasirinktų atributų"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:167
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:167
 msgid "Local Galaxy"
 msgstr "Vietinė galaktika"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:185
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:186
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:185;186
 msgid "Create new relationship for selected attributes"
 msgstr "Sukurti naują ryšį pasirinktiems atributams"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:221
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:221
 msgid "Enable selected items"
 msgstr "Įjungti pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:227
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:227
 msgid "Disable selected items"
 msgstr "Išjungti pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:236
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:251
 msgid "Make the selected items required"
 msgstr "Padaryti pasirinktus elementus privalomus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:242
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:257
 msgid "Make the selected items optional"
 msgstr "Padaryti pasirinktus elementus neprivalomus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:251
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:266
 msgid "Highlight selected items"
 msgstr "Paryškinti pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:257
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:272
 msgid "Remove highlight for selected items"
 msgstr "Pašalinkite pasirinktų elementų paryškinimą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:259
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:274
+#: View/ObjectRelationships/index.ctp:107
+#: View/Taxonomies/index.ctp:133
 msgid "Remove Highlight"
 msgstr "Pašalinti paryškinimą"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:266
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:281
 msgid "Activate selected items"
 msgstr "Suaktyvinkite pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:272
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:287
 msgid "Deactivate selected items"
 msgstr "Išjungti pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:282
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:283
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:322
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:323
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:297;298;337;338
 msgid "Delete selected items"
 msgstr "Ištrinti pasirinktus elementus"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:293
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:294
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:308;309
 msgid "Process the selected registrations"
 msgstr "Apdorokite pasirinktas registracijas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:297
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:312
+#: View/Elements/healthElementsBS5/workers.ctp:206
+#: View/Users/registrations.ctp:150
 msgid "Process"
 msgstr "Apdoroti"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:304
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:305
+#: View/Elements/genericElementsBS5/IndexTable/multi_select_toolbar.ctp:319;320
 msgid "Discard the selected registrations"
 msgstr "Atmesti pasirinktas registracijas"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/scaffold.ctp:78
+#: View/Elements/genericElementsBS5/IndexTable/pagination_bottom.ctp:20
 #, php-format
 msgid "Showing %s–%s"
 msgstr "Rodoma %1$s–%2$s"
 
-#: View/Themed/Overmind/Elements/genericElementsBS5/IndexTable/scaffold.ctp:84
+#: View/Elements/genericElementsBS5/IndexTable/pagination_bottom.ctp:26
+#: View/Noticelists/preview_entries.ctp:120
 #, php-format
 msgid "Showing %s–%s of %s"
 msgstr "Rodoma %1$s–%2$s iš %3$s"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:39
+#: View/Elements/intel_graph_dock.ctp:9
+#: View/Elements/side_panel.ctp:39
 msgid "Drag to resize · double-click to widen"
 msgstr ""
 "Vilkite norėdami pakeisti dydį · dukart spustelėkite, kad padidintumėte"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:46
+#: View/Elements/intel_graph_dock.ctp:16
+#: View/Elements/side_panel.ctp:46
 msgid "Resize the window (arrow keys)"
 msgstr "Keisti lango dydį (rodyklių klavišai)"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:46
+#: View/Elements/intel_graph_dock.ctp:16
+#: View/Elements/side_panel.ctp:46
 msgid "Drag to resize"
 msgstr "Vilkite, kad pakeistumėte dydį"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:49
+#: View/Elements/intel_graph_dock.ctp:20
+#: View/Elements/side_panel.ctp:49
 msgid "Drag to move · arrow keys"
 msgstr "Vilkite norėdami perkelti · rodyklių klavišai"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:49
+#: View/Elements/intel_graph_dock.ctp:20
+#: View/Elements/side_panel.ctp:49
 msgid "Move the window (arrow keys)"
 msgstr "Perkelti langą (rodyklių klavišai)"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:56
+#: View/Elements/intel_graph_dock.ctp:34
+#: View/Elements/side_panel.ctp:56
 msgid "Undock into a window"
 msgstr "Atskirti į atskirą langą"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:59
+#: View/Elements/intel_graph_dock.ctp:37
+#: View/Elements/side_panel.ctp:59
 msgid "Dock to the right"
 msgstr "Prisegti dešinėje"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:28
-#: View/Themed/Overmind/Elements/side_panel.ctp:62
+#: View/Elements/side_panel.ctp:28;62
 msgid "Widen the panel"
 msgstr "Išplėskite skydelį"
 
-#: View/Themed/Overmind/Elements/navbar.ctp:1
-#: View/Themed/Overmind/Elements/navbar_rail.ctp:20
+#: View/Elements/navbar.ctp:1
+#: View/Elements/navbar_rail.ctp:20
 msgid "Main"
 msgstr "Pagrindinis meniu"
 
-#: View/Themed/Overmind/Elements/navbar.ctp:3
-#: View/Themed/Overmind/Elements/navbar_rail.ctp:22
+#: View/Elements/navbar.ctp:3
+#: View/Elements/navbar_rail.ctp:22
+#: View/Elements/Servers/pull_rules_builder.ctp:45
 #, php-format
 msgid "MISP %s"
 msgstr "MISP %s"
 
-#: View/Themed/Overmind/Elements/navbar.ctp:4
-#: View/Themed/Overmind/Elements/navbar_rail.ctp:23
+#: View/Elements/navbar.ctp:8
+#: View/Elements/navbar_rail.ctp:27
 msgid "MISP Logo"
 msgstr "MISP logotipas"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:27
+#: View/Elements/side_panel.ctp:27
 #, php-format
 msgid "%s shows or hides it"
 msgstr "%s jį rodo arba slepia"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:29
+#: View/Elements/side_panel.ctp:29
 msgid "Back to your width"
 msgstr "Atkurti pasirinktą plotį"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:30
+#: View/Elements/side_panel.ctp:30
 msgid "Undocked into a window."
 msgstr "Atskirta į atskirą langą."
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:31
+#: View/Elements/side_panel.ctp:31
 msgid "Docked to the right."
 msgstr "Prisegta dešinėje."
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:32
+#: View/Elements/side_panel.ctp:32
 msgid "Failed to load."
 msgstr "Nepavyko įkelti."
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:34
+#: View/Elements/intel_graph_way_out_text.ctp:111
+#: View/Elements/side_panel.ctp:34
 msgid "It could not be saved."
 msgstr "Nepavyko išsaugoti."
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:39
+#: View/Elements/side_panel.ctp:39
 msgid "Panel width"
 msgstr "Skydelio plotis"
 
-#: View/Themed/Overmind/Elements/side_panel.ctp:66
+#: View/Elements/side_panel.ctp:66
 msgid "Close the panel"
 msgstr "Uždarykite skydelį"
 
-#: View/Themed/Overmind/Users/login.ctp:162
-#: View/Themed/Overmind/Users/login.ctp:163
+#: View/Users/change_pw.ctp:154;155
+#: View/Users/login.ctp:162;163
+#: View/Users/password_reset.ctp:126;127
 msgid "Show password"
 msgstr "Rodyti slaptažodį"
 
-#: View/Themed/Overmind/Users/login.ctp:164
+#: View/Users/change_pw.ctp:156
+#: View/Users/login.ctp:164
+#: View/Users/password_reset.ctp:128
 msgid "Hide password"
 msgstr "Slėpti slaptažodį"
 
-#: View/Themed/Overmind/Users/login.ctp:37
+#: View/Users/login.ctp:37
 msgid "Log in with SAML"
 msgstr "Prisijunkite naudodami SAML"
 
-#: View/Themed/Overmind/Users/login.ctp:44
+#: View/Users/login.ctp:44
 msgid "Log in with Azure AD"
 msgstr "Prisijunkite naudodami Azure AD"
 
-#: View/Themed/Overmind/Users/login.ctp:51
+#: View/Users/login.ctp:51
 msgid "Log in with OIDC"
 msgstr "Prisijunkite naudodami OIDC"
 
-#: View/Themed/Overmind/Users/login.ctp:117
-#: View/Themed/Overmind/Users/login.ctp:194
+#: View/Users/login.ctp:117;194
 msgid "Log in"
 msgstr "Prisijungti"
 
-#: View/Themed/Overmind/Users/login.ctp:120
+#: View/Users/login.ctp:120
 msgid "This instance uses single sign-on. Choose your identity provider."
 msgstr ""
 "Šiame egzemplioriuje naudojamas bendrasis prisijungimas. Pasirinkite "
 "tapatybės teikėją."
 
-#: View/Themed/Overmind/Users/login.ctp:146
+#: View/Users/login.ctp:146
 msgid "Forgot your password?"
 msgstr "Pamiršote slaptažodį?"
 
-#: View/Themed/Overmind/Users/login.ctp:173
+#: View/Users/login.ctp:173
+#: View/Users/totp_new.ctp:52
 msgid "One-time password"
 msgstr "Vienkartinis slaptažodis"
 
-#: View/Themed/Overmind/Users/login.ctp:186
+#: View/Users/login.ctp:186
 #, php-format
 msgid "Enter the code from your token. Manage your tokens in %s."
 msgstr ""
 "Įveskite autentifikavimo priemonės kodą. Autentifikavimo priemones "
 "tvarkykite skiltyje %s."
 
-#: View/Themed/Overmind/Users/login.ctp:198
+#: View/Elements/SharingGroupBlueprints/View/sharingGroupBlueprints_general.ctp:174
+#: View/Users/login.ctp:198
+#: View/Workflows/index.ctp:382;440
 msgid "or"
 msgstr "arba"
 
-#: View/Themed/Overmind/Users/login.ctp:211
+#: View/Users/login.ctp:211
 msgid "No account yet?"
 msgstr "Dar neturite paskyros?"
 
-#: View/Themed/Overmind/Users/login.ctp:212
+#: View/Users/login.ctp:212
 msgid ""
 "Registration will be sent to the administrators of the instance for "
 "consideration."
@@ -2063,14 +3626,106 @@ msgstr "Tema atnaujinta!"
 msgid "Failed to toggle Beta UI. Please try again."
 msgstr "Nepavyko perjungti beta NS. Bandykite dar kartą."
 
-#: View/Themed/Overmind/Elements/navbar_actions.ctp:56
+#: View/Elements/navbar_actions.ctp:24
 msgid "Failed to change the theme. Please try again."
 msgstr "Nepavyko pakeisti temos. Bandykite dar kartą."
 
-#: View/Themed/Overmind/Elements/navbar_actions.ctp:86
+#: View/Elements/navbar_actions.ctp:54
 msgid "Homepage saved!"
 msgstr "Pagrindinis puslapis išsaugotas!"
 
-#: View/Themed/Overmind/Elements/navbar_actions.ctp:90
+#: View/Elements/navbar_actions.ctp:58
 msgid "Failed to set homepage. Please try again."
 msgstr "Nepavyko nustatyti pagrindinio puslapio. Bandykite dar kartą."
+
+#: View/Elements/Events/index_copy.ctp:81
+msgid "Copy as…"
+msgstr "Kopijuoti kaip…"
+
+#: View/Elements/Events/index_copy.ctp:89
+msgid "Page URL"
+msgstr "Puslapio URL"
+
+#: View/Elements/Events/index_copy.ctp:93
+msgid "API request body"
+msgstr "API užklausos turinys"
+
+#: Lib/Tools/PullRules.php:294
+msgid "Has proposals"
+msgstr "Yra pasiūlymų"
+
+#: View/Elements/Servers/pull_rules_builder.ctp:55
+msgid "Pull filters"
+msgstr "Gavimo filtrai"
+
+#: View/Elements/TaxiiServers/View/taxiiServers_general.ctp:153
+msgid "Push filters"
+msgstr "Siuntimo filtrai"
+
+#: Lib/Tools/OnboardingTour.php:701;1997
+#: View/Collections/view.ctp:76
+#: View/Elements/genericElements/SideMenu/side_menu.ctp:1146
+#: View/Events/view2.ctp:196
+#: View/GalaxyClusters/view.ctp:108
+#: View/Tags/view_graph.ctp:35
+msgid "Pivot Explorer"
+msgstr "Ryšių naršyklė"
+
+#: View/Servers/edit.ctp:443
+#: View/Servers/index.ctp:99
+msgid "Push rules"
+msgstr "Siuntimo taisyklės"
+
+#: View/Servers/edit.ctp:456
+#: View/Servers/index.ctp:106
+msgid "Pull rules"
+msgstr "Gavimo taisyklės"
+
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:65
+msgid "Both rows apply together."
+msgstr "Abi eilutės taikomos kartu."
+
+#: View/Elements/Servers/pull_rules_builder.ctp:140
+#: View/Elements/genericElementsBS5/IndexTable/filter_time.ctp:66
+msgid "Applies when you close the picker."
+msgstr "Pritaikoma uždarius pasirinkimo langą."
+
+#: View/Helper/EventIndexHelper.php:372
+#, php-format
+msgid "Changed last of %s saved graphs on this event"
+msgstr "Paskiausiai pakeistas iš %s šiam įvykiui išsaugotų grafų"
+
+#: Lib/Tools/OnboardingTour.php:2008;2383
+#: View/AnalystData/hub.ctp:32
+#: View/AnalystGraphs/import.ctp:25
+#: View/AnalystGraphs/view.ctp:80
+#: View/Collections/index.ctp:100
+#: View/Collections/ajax/publishReview.ctp:92
+#: View/Elements/AnalystGraphs/graphs_card.ctp:61
+#: View/Elements/Collections/share_along_field.ctp:27
+msgid "Saved graphs"
+msgstr "Išsaugoti grafai"
+
+#: Lib/Tools/RailCards/FeedRailCards.php:52
+#: Model/Server.php:8170
+#: View/Elements/AnalystProfiles/exclusion_rules.ctp:119
+#: View/Elements/AnalystProfiles/where_you_stand.ctp:59;202
+#: View/Elements/Feeds/View/feeds_settings.ctp:115
+#: View/Elements/Noticelists/View/noticelists_values.ctp:48
+#: View/Elements/Users/View/users_general.ctp:449
+#: View/Elements/Values/View/value_analyst_proposals.ctp:77
+#: View/Elements/Workflows/infoModal.ctp:939
+#: View/Elements/Workflows/View/module_workflow.ctp:43
+#: View/Workflows/editor.ctp:65
+msgid "On"
+msgstr "ĮJUNGTA"
+
+#: Lib/Tools/RailCards/FeedRailCards.php:52
+#: View/Elements/AnalystProfiles/exclusion_rules.ctp:119
+#: View/Elements/AnalystProfiles/where_you_stand.ctp:57;202
+#: View/Elements/Feeds/View/feeds_settings.ctp:115
+#: View/Elements/Users/View/users_general.ctp:449
+#: View/Elements/Workflows/View/module_workflow.ctp:45
+#: View/Workflows/editor.ctp:65
+msgid "Off"
+msgstr "IŠJUNGTA"

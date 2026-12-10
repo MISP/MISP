@@ -14,7 +14,8 @@ App::uses('CakeTime', 'Utility');
  *   id     string       stable, unique on the page
  *   title  string
  *   icon   string       full class attribute of the header glyph
- *   link   array|null   ['label', 'href'] — a header link, e.g. to a tab
+ *   link   array|null   ['label', 'href'] — a header link, e.g. to a tab;
+ *                       'modal' => size opens href in a modal instead
  *   empty  string|null  what the body says when it has nothing to show
  *   note   string|null  a per-instance remark (a setting that is off)
  *   aside  string|null  plain text at the header's end (a count), where

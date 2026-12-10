@@ -25,30 +25,60 @@ class EventCardBatch
      */
     public static function cards(array $events, array $user, $profile, array $plan)
     {
-        if (empty($events)) {
+        $grades = ValueTrustTool::planFor($profile)['grades'];
+        $cards = [];
+        foreach (self::lanes($events, $user, $profile, $plan) as $k => $lanes) {
+            $event = $events[$k];
+            $e = $event['Event'];
+            $cards[$k] = $lanes + [
+                'grade' => EventCardTool::grade($event['Orgc'] ?? [], $grades),
+                'state' => EventCardTool::state($e),
+                'distribution' => EventCardTool::distribution($e['distribution'] ?? null, $event['SharingGroup'] ?? null),
+            ];
+        }
+        return $cards;
+    }
+
+    /**
+     * The context lanes and markings of anything carrying tags the way an
+     * event does: the events index, and the tag collections index.
+     *
+     * @param array $items rows with EventTag (each with its Tag) and GalaxyCluster
+     * @param array $user
+     * @param array|null $profile the reader's analyst profile
+     * @param array $plan ValueLabelPriority::planFor($profile)
+     * @param array $options `permitted`: pivotLabels()' answer, when the
+     *  caller holds it; `withMarkings`: no markings column, the markings lead
+     *  the classification row (EventCardTool::rows())
+     * @return array keyed as $items: rows, markings
+     */
+    public static function lanes(array $items, array $user, $profile, array $plan, array $options = [])
+    {
+        if (empty($items)) {
             return [];
         }
-        $permitted = ClassRegistry::init('AnalystProfile')->pivotLabels($user, $plan)['permitted'];
+        $withMarkings = !empty($options['withMarkings']);
+        $permitted = $options['permitted']
+            ?? ClassRegistry::init('AnalystProfile')->pivotLabels($user, $plan)['permitted'];
         $markingNamespaces = ValueLabelPriority::markings($profile);
-        $grades = ValueTrustTool::planFor($profile)['grades'];
         $pinned = EventCardTool::pinned($profile);
         $pinnedExtras = array_diff($pinned, $markingNamespaces);
 
         $contexts = [];
         $pinnedTagNames = [];
-        foreach ($events as $k => $event) {
+        foreach ($items as $k => $item) {
             $contexts[$k] = EventContextTool::rows(
-                $event['EventTag'] ?? [],
-                $event['GalaxyCluster'] ?? [],
+                $item['EventTag'] ?? [],
+                $item['GalaxyCluster'] ?? [],
                 null,
                 [],
                 [],
                 $profile,
                 $permitted
             );
-            foreach ($contexts[$k]['classification'] as $item) {
-                if ($item['kind'] === 'tag' && in_array($item['key'], $pinnedExtras, true)) {
-                    $pinnedTagNames[$item['name']] = true;
+            foreach ($withMarkings ? [] : $contexts[$k]['classification'] as $label) {
+                if ($label['kind'] === 'tag' && in_array($label['key'], $pinnedExtras, true)) {
+                    $pinnedTagNames[$label['name']] = true;
                 }
             }
         }
@@ -61,17 +91,15 @@ class EventCardBatch
             }
         }
 
-        $cards = [];
-        foreach ($events as $k => $event) {
-            $e = $event['Event'];
-            $cards[$k] = [
-                'rows' => EventCardTool::rows($contexts[$k], $profile),
-                'markings' => EventCardTool::markings($contexts[$k], $markingNamespaces, $pinned, $descriptions),
-                'grade' => EventCardTool::grade($event['Orgc'] ?? [], $grades),
-                'state' => EventCardTool::state($e),
-                'distribution' => EventCardTool::distribution($e['distribution'] ?? null, $event['SharingGroup'] ?? null),
+        $lanes = [];
+        foreach ($items as $k => $item) {
+            $lanes[$k] = [
+                'rows' => EventCardTool::rows($contexts[$k], $profile, $withMarkings),
+                'markings' => $withMarkings
+                    ? ['slots' => []]
+                    : EventCardTool::markings($contexts[$k], $markingNamespaces, $pinned, $descriptions),
             ];
         }
-        return $cards;
+        return $lanes;
     }
 }

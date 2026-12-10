@@ -7,7 +7,7 @@ $headerActions = [];
 if ($this->Acl->canAccess('sightingBlocklists', 'add')) {
     $headerActions[] = [
         'type' => 'modal',
-        'label' => __('Add sighting blocklist'),
+        'label' => __('Add Sighting Blocklist'),
         'icon' => 'plus',
         'url' => $baseurl . '/sightingBlocklists/add'
     ];
@@ -16,6 +16,11 @@ if ($this->Acl->canAccess('sightingBlocklists', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Sighting Blocklists'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $canEdit = $this->Acl->canAccess('sightingBlocklists', 'edit');
 $canDelete = $this->Acl->canAccess('sightingBlocklists', 'delete');

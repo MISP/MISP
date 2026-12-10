@@ -9,6 +9,11 @@
     $this->set('headerTitle', $headerTitle);
     $this->set('headerDescription', $headerDescription);
     $this->set('headerActions', $headerActions);
+    $this->set('headerBreadcrumb', array(
+    array('label' => __('Event Reports'),
+            'url' => array('action' => 'index')),
+        __('View'),
+    ));
 
     echo $this->element('genericElements/assetLoader', [
         'js'  => ['markdown-it', 'font-awesome-helper', 'misp-report-markdown', 'misp-report-extraction']

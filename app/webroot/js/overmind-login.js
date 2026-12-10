@@ -34,7 +34,8 @@
     });
 
     // A page left open outlives its CSRF token: fetch a fresh one just before submitting.
-    var form = document.querySelector('.oml-panel form[id]');
+    // A form whose page has side effects on GET (the e-mailed OTP) keeps its token.
+    var form = document.querySelector('.oml-panel form[id]:not([data-oml-keep-token])');
     if (form && window.fetch && window.DOMParser) {
         form.addEventListener('submit', function (event) {
             event.preventDefault();

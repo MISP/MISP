@@ -18,15 +18,28 @@ if (empty($row['tag'])) {
     $showFavourite = true;
 }
 
-echo $this->element('genericElementsBS5/Badges/tag', [
+$badge = $this->element('genericElementsBS5/Badges/tag', [
         'tag' => $tag,
         'local' => $tag['local_only'] ?? false,
         'hiddenClass' => null,
         'showFavourite' => $showFavourite,
         'href' => $viewUrl ?? null,
     ]);
+// `rename`: a URL with %id% the chip is renamed through on a double-click (js/tag-rename.js)
+if (!empty($field['rename']) && !empty($tag['id'])) {
+    printf(
+        '<span class="tg-rename" data-tag-rename="%s" data-tag-name="%s" title="%s">%s</span>',
+        h(str_replace('%id%', (int)$tag['id'], $field['rename'])),
+        h($tag['name'] ?? ''),
+        h(__('Double-click to rename')),
+        $badge
+    );
+} else {
+    echo $badge;
+}
 
-$taxonomy = Hash::extract($row, $field['data_path'] . '.Taxonomy');
+// `source` false leaves out the taxonomy line, for a card that tells it itself
+$taxonomy = ($field['source'] ?? true) ? Hash::extract($row, $field['data_path'] . '.Taxonomy') : [];
 
 if (empty($taxonomy) || empty($taxonomy['namespace'])) {
     return;

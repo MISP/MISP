@@ -13,6 +13,13 @@
     --misp-matrix-ind-icon: color-mix(in srgb, var(--bs-attribute) 75%, var(--bs-body-color));
     --misp-matrix-idle-bg: var(--bs-tertiary-bg);
     --misp-matrix-idle-fg: var(--bs-secondary-color);
+    --misp-matrix-pick: var(--bs-galaxy);
+    --misp-matrix-pick-border: color-mix(in oklch, var(--bs-galaxy) 88%, #000);
+    --misp-matrix-pick-edge: color-mix(in oklch, var(--bs-galaxy) 66%, #000);
+    --misp-matrix-pick-fg: color-mix(in oklch, var(--bs-galaxy) 64%, #000);
+    --misp-matrix-pick-ink: color-mix(in oklch, var(--bs-galaxy) 30%, #000);
+    --misp-matrix-pick-tint: color-mix(in srgb, var(--bs-galaxy) 11%, var(--bs-body-bg));
+    --misp-matrix-pick-soft: color-mix(in srgb, var(--bs-galaxy) 16%, var(--bs-body-bg));
 }
 [data-misp-mode="dark"] {
     --misp-matrix-event-bg: color-mix(in srgb, var(--bs-galaxy) 17%, var(--bs-body-bg));
@@ -24,6 +31,12 @@
     --misp-matrix-ind-hover: color-mix(in srgb, var(--bs-attribute) 14%, var(--bs-body-bg));
     --misp-matrix-ind-icon: var(--bs-attribute);
     --misp-matrix-idle-bg: var(--bs-secondary-bg);
+    --misp-matrix-pick-border: color-mix(in oklch, var(--bs-galaxy) 80%, #fff);
+    --misp-matrix-pick-edge: color-mix(in oklch, var(--bs-galaxy) 70%, #fff);
+    --misp-matrix-pick-fg: color-mix(in oklch, var(--bs-galaxy) 50%, #fff);
+    --misp-matrix-pick-ink: var(--bs-emphasis-color);
+    --misp-matrix-pick-tint: color-mix(in srgb, var(--bs-galaxy) 22%, var(--bs-body-bg));
+    --misp-matrix-pick-soft: color-mix(in srgb, var(--bs-galaxy) 28%, var(--bs-body-bg));
 }
 
 /* ── rail card ─────────────────────────────────────────── */
@@ -185,6 +198,36 @@
 .mx-col .mx-subs { margin-left: 12px; }
 .mx-full-empty { padding: 2rem; text-align: center; color: var(--bs-secondary-color); }
 
+/* ── galaxy picker: every technique a pick target ──────── */
+.mx-full[data-mx-pick] .mx-cell[data-state="idle"] { color: color-mix(in srgb, var(--bs-body-color) 88%, var(--bs-body-bg)); }
+.mx-full[data-mx-pick] .mx-cell[data-state="idle"]:hover { background: var(--misp-matrix-pick-tint); color: var(--bs-emphasis-color); }
+.mx-full[data-mx-pick] .mx-cell[data-pick="g"] { background: var(--misp-matrix-pick); color: #fff;
+    border-color: var(--misp-matrix-pick-border); border-left-color: var(--misp-matrix-pick-edge); }
+.mx-full[data-mx-pick] .mx-cell[data-pick="g"]:hover { background: var(--misp-matrix-pick-border); color: #fff; }
+.mx-full[data-mx-pick] .mx-cell[data-pick="g"] .mx-tid { opacity: 1; }
+.mx-full[data-mx-pick] .mx-cell[data-pick="l"] { background: var(--bs-body-bg); color: var(--misp-matrix-pick-fg);
+    border: 1px dashed var(--misp-matrix-pick); border-left: 3px dashed var(--misp-matrix-pick); }
+.mx-full[data-mx-pick] .mx-cell[data-pick="l"]:hover { background: var(--misp-matrix-pick-tint); color: var(--misp-matrix-pick-fg); }
+.mx-full[data-mx-pick] .mx-cell[data-pick="h"] { background: var(--misp-matrix-pick-tint); color: var(--misp-matrix-pick-ink);
+    border-left-color: var(--misp-matrix-pick); }
+.mx-full[data-mx-pick] .mx-cell.is-dim { opacity: .3; }
+.mx-full[data-mx-pick] .mx-cell.is-flash { animation: mx-flash 1.2s ease-out; }
+@keyframes mx-flash {
+    0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--misp-matrix-pick) 55%, transparent); }
+    100% { box-shadow: 0 0 0 3px transparent; }
+}
+.mx-pk-i { font-size: .55rem; }
+.mx-held, .mx-col-pk { font-weight: 700; border-radius: 999px; background: var(--misp-matrix-pick); color: #fff;
+    font-variant-numeric: tabular-nums; }
+.mx-held { font-family: var(--bs-body-font-family); font-size: .6rem; line-height: 14px; padding: 0 5px; }
+.mx-col-pk { margin-right: .35rem; font-size: .66rem; line-height: 16px; padding: 0 6px; }
+.mx-full[data-mx-pick] .badge { background: var(--misp-matrix-pick-soft); color: var(--misp-matrix-pick-fg); font-weight: 700; }
+.mx-full[data-mx-pick] .mx-full-more .dropdown-item { display: flex; align-items: center; gap: .5rem; justify-content: space-between; }
+.mx-pk-sw { display: inline-block; width: 18px; height: 11px; border-radius: 2px; box-sizing: border-box; }
+.mx-pk-sw[data-pick="g"] { background: var(--misp-matrix-pick); border-left: 3px solid var(--misp-matrix-pick-edge); }
+.mx-pk-sw[data-pick="l"] { background: var(--bs-body-bg); border: 1px dashed var(--misp-matrix-pick); border-left: 3px dashed var(--misp-matrix-pick); }
+.mx-pk-sw[data-pick="h"] { background: var(--misp-matrix-pick-tint); border-left: 3px solid var(--misp-matrix-pick); }
+
 /* ── inline full matrix (galaxy page) ──────────────────── */
 .mx-inline { overflow: hidden; }
 .mx-inline-head { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; padding: .5rem 1rem;
@@ -281,4 +324,5 @@
 
 @media (prefers-reduced-motion: reduce) {
     .mx-fold i, .mx-tick::before, .mx-pane-wrap::after { transition: none; }
+    .mx-full[data-mx-pick] .mx-cell.is-flash { animation: none; outline: 3px solid color-mix(in srgb, var(--misp-matrix-pick) 55%, transparent); }
 }

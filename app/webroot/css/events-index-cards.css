@@ -1,7 +1,9 @@
 /* Overmind events index — card view (Elements/Events/index_card.ctp). */
 
-/* The tokens also serve an event's peek (Events/peek). */
+/* The tokens also serve an event's peek (Events/peek), and the lanes of the
+   attribute tables (.dk-lanes). */
 .dk-index,
+.dk-lanes,
 .ev-peek-popover {
     --dk-card-h: 252px;
     --dk-gap: 12px;
@@ -22,7 +24,7 @@
     --dk-gx-hair: #dacbfc;
     --dk-mk-clear: #c9ccd1;
 }
-[data-misp-mode="dark"] :is(.dk-index, .ev-peek-popover) {
+[data-misp-mode="dark"] :is(.dk-index, .dk-lanes, .ev-peek-popover) {
     --dk-amber-ink: #f0a02a;
     --dk-amber-bg: #3a2c10;
     --dk-amber-line: #a8741a;
@@ -131,6 +133,9 @@
 .dk-mk.is-clear { --c: var(--dk-mk-clear); background: transparent; }
 .dk-mk.is-none { border: 1px dashed var(--dk-line); background: none; color: var(--dk-ink3); padding: 0 5px; }
 .dk-mk.is-none small { color: var(--dk-ink3); font-weight: 500; }
+/* a marking that narrows the index to it: drawn as before, the table cell clips an outline */
+a.dk-mk-go, a.dk-mk-go:hover { text-decoration: none; cursor: pointer; }
+a.dk-mk-go:focus-visible { box-shadow: inset 0 0 0 1px var(--dk-accent); outline: none; }
 
 /* dates + extension */
 .dk-meta { display: flex; align-items: center; gap: 11px; height: 18px; margin-top: 4px; font-size: .74rem; color: var(--dk-ink2); white-space: nowrap; min-width: 0; }

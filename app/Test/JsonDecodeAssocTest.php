@@ -27,6 +27,7 @@ class JsonDecodeAssocTest extends TestCase
         'Plugin/LinOTPAuth/Controller/Component/Auth/LinOTPAuthenticate.php::_linotp_verify' => 1,
         'View/Elements/genericElements/SingleViews/Fields/jsonField.ctp' => 1,
         'View/Elements/Api/View/response.ctp' => 1,
+        'View/Elements/Servers/pull_rules_builder.ctp' => 1,
         'View/Elements/genericElementsBS5/Forms/json_field.ctp' => 2,
     ];
 

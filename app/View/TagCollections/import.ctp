@@ -1,23 +1,36 @@
 <?php
 $indexUrl = $this->Html->url(['action' => 'index']);
 $title = __('Import tag collections');
+$description = __('Paste a tag collection export from this or another MISP instance, or load the exported file.');
+// Opened from the index's header as a modal; opened directly, it is a page
+$isModal = !empty($ajax);
 
-$this->set('headerTitle', $title);
-$this->set('headerDescription', __('Paste a tag collection export from this or another MISP instance, or load the exported file.'));
-$this->set('headerBreadcrumb', [
-    ['label' => __('Tag Collections'), 'url' => $indexUrl],
-    __('Import'),
-]);
-?>
+if (!$isModal) {
+    $this->set('headerTitle', $title);
+    $this->set('headerDescription', $description);
+    $this->set('headerBreadcrumb', [
+        ['label' => __('Tag Collections'), 'url' => $indexUrl],
+        __('Import'),
+    ]);
+    echo '<div class="container-fluid pb-4"><div class="card shadow-sm mx-auto" style="max-width: 56rem">';
+}
 
-<div class="container-fluid pb-4">
-<div class="card shadow-sm mx-auto" style="max-width: 56rem">
-
-<?= $this->Form->create('TagCollection', [
+echo $this->Form->create('TagCollection', [
     'url' => ['action' => 'import'],
     'id' => 'tagCollectionImportForm',
     'novalidate' => true,
+]);
+?>
+
+<?php if ($isModal): ?>
+<?= $this->element('genericElementsBS5/Forms/modal_header', [
+    'accent' => 'primary',
+    'eyebrow' => __('Tag Collections'),
+    'title' => $title,
+    'description' => $description,
+    'icon' => 'fas fa-file-import',
 ]) ?>
+<?php endif; ?>
 
 <div class="p-3 p-md-4">
     <div class="d-flex flex-column gap-4">
@@ -57,7 +70,7 @@ $this->set('headerBreadcrumb', [
 
     <?= $this->element('genericElementsBS5/Forms/modal_footer', [
         'hint' => __('A collection whose uuid already exists on this instance is skipped.'),
-        'cancel' => [
+        'cancel' => $isModal ? [] : [
             'label' => __('Cancel'),
             'href' => $indexUrl,
             'attrs' => [],
@@ -68,8 +81,10 @@ $this->set('headerBreadcrumb', [
 
 <?= $this->Form->end() ?>
 
+<?php if (!$isModal): ?>
 </div>
 </div>
+<?php endif; ?>
 
 <script>
 (function () {

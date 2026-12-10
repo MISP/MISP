@@ -69,6 +69,22 @@ class Noticelist extends AppModel
         return $updated;
     }
 
+    /**
+     * @param int $id
+     * @return bool
+     */
+    public function quickDelete($id)
+    {
+        $result = $this->NoticelistEntry->deleteAll(
+            ['NoticelistEntry.noticelist_id' => $id],
+            false
+        );
+        if ($result) {
+            $result = $this->delete($id, false);
+        }
+        return $result;
+    }
+
     private function __updateList($list, $current)
     {
         $list['enabled'] = 0;

@@ -458,6 +458,10 @@ echo $this->Form->create('Server', [
                                     </li>
                                 </ul>
 
+                                <?= $this->element('genericElements/assetLoader', [
+                                    'css' => ['pull-rules-builder'],
+                                    'js' => ['pull-rules-builder'],
+                                ]) ?>
                                 <div class="tab-content" id="syncRulesTabContent">
 
                                     <?php
@@ -472,14 +476,13 @@ echo $this->Form->create('Server', [
                                         if (is_array($decoded)) $existingRules['pull'] = $decoded;
                                     }
 
-                                    // Mapping table for listType → key in the stored JSON
-                                    $listTypeToKey = ['allowedlist' => 'OR', 'blockedlist' => 'NOT'];
+                                    // Type filtering lists object types by id.
+                                    $object_list = [];
+                                    foreach ($allObjectTypes as $object) {
+                                        $object_list[$object['id']] = $object['name'];
+                                    }
 
-                                    $syncRuleSections = [
-                                        'push' => [__('Push rules'), __('Configure the rules to be applied when PUSHing data to the server')],
-                                        'pull' => [__('Pull rules'), __('Configure the rules to be applied when PULLing data from the server')],
-                                    ];
-                                    foreach ($syncRuleSections as $direction => $directionLabel):
+                                    foreach (['push', 'pull'] as $direction):
                                         $isActive = $direction === 'push' ? 'show active' : '';
                                     ?>
 
@@ -488,168 +491,16 @@ echo $this->Form->create('Server', [
                                         role="tabpanel"
                                         aria-labelledby="tab-<?= $direction ?>">
 
-                                        <p class="text-muted mb-3"><?= $directionLabel[1] ?></p>
-
-                                        <div class="row g-3 mb-4">
-                                            <?php if ($direction === 'pull'): ?>
-                                                <div id="syncRulePullAlert" class="mb-3">
-                                                    <?php if ($edit && !empty($server['Server']['id'])): ?>
-                                                        <div class="alert alert-info alert-sm d-flex align-items-center gap-2 sync-pull-fetching">
-                                                            <i class="fas fa-spinner fa-spin"></i>
-                                                            <?= __('Fetching tags and organisations from the remote server…') ?>
-                                                        </div>
-                                                        <div class="alert alert-success alert-sm sync-pull-success d-none">
-                                                            <i class="fas fa-check-circle me-1"></i>
-                                                            <?= __('Tags and organisations loaded from remote server.') ?>
-                                                        </div>
-                                                        <div class="alert alert-warning alert-sm sync-pull-error d-none">
-                                                            <i class="fas fa-exclamation-triangle me-1"></i>
-                                                            <span class="sync-pull-error-msg"></span>
-                                                        </div>
-                                                    <?php else: ?>
-                                                        <div class="alert alert-warning alert-sm">
-                                                            <i class="fas fa-exclamation-triangle me-1"></i>
-                                                            <?= __('Save the server first to fetch remote tags and organisations for pull rules.') ?>
-                                                        </div>
-                                                    <?php endif; ?>
-                                                </div>
-                                            <?php endif; ?>
-
-                                            <?php
-                                            //Adapts the lists provided by the controller for the select inputs
-                                            $tag_list = [];
-                                            foreach ($allTags as $tag) {
-                                                $tag_list[$tag['id']] = $tag['name'];
-                                            }
-                                            $organisation_list = [];
-                                            foreach ($allOrganisations as $organisation) {
-                                                $organisation_list[$organisation['id']] = $organisation['name'];
-                                            }
-
-                                            $object_list = [];
-                                            foreach ($allObjectTypes as $object) {
-                                                $object_list[$object['id']] = $object['name'];
-                                            }
-
-                                            $ruleSections = [
-                                                'tags' => ['label' => __('Tags'),         'icon' => 'tag',      'select' => $tag_list ?? []],
-                                                'orgs' => ['label' => __('Organisations'), 'icon' => 'building', 'select' => $organisation_list ?? []],
-                                            ];
-                                            foreach ($ruleSections as $ruleType => $ruleMeta):
-                                                foreach (['allowedlist', 'blockedlist'] as $listType):
-                                                    $fieldKey    = "{$direction}_{$ruleType}_{$listType}";
-                                                    $isPullRemote = ($direction === 'pull');
-                                            ?>
-
-                                            <div class="col-12 col-lg-6">
-                                                <div class="sync-rule-box border rounded p-3"
-                                                    data-direction="<?= $direction ?>"
-                                                    data-type="<?= $ruleType ?>"
-                                                    data-list="<?= $listType ?>">
-
-                                                    <div class="d-flex align-items-center gap-2 mb-2">
-                                                        <i class="fas fa-<?= $ruleMeta['icon'] ?> text-muted"></i>
-                                                        <span class="fw-semibold" style="font-size:.875rem;">
-                                                            <?= $ruleMeta['label'] ?>
-                                                        </span>
-                                                        <span class="ms-auto badge <?= $listType === 'allowedlist' ? 'text-bg-success' : 'text-bg-danger' ?>"
-                                                            style="font-size:.7rem;">
-                                                            <?= $listType === 'allowedlist' ? __('Allowedlist') : __('Blockedlist') ?>
-                                                        </span>
-                                                    </div>
-
-                                                    <?php if (!empty($ruleMeta['select'])): ?>
-                                                    <div class="mb-2">
-                                                        <?= $this->Form->select($fieldKey . '_select',
-                                                            $isPullRemote ? [] : $ruleMeta['select'],
-                                                            [
-                                                                'multiple'         => true,
-                                                                'class'            => 'form-select tom-select sync-rule-select bg-light',
-                                                                'data-placeholder' => $isPullRemote
-                                                                    ? __('Fetching from remote server…')
-                                                                    : __('Search existing…'),
-                                                                'data-field-key'   => $fieldKey,
-                                                                'data-remote'      => $isPullRemote ? 'true' : 'false',
-                                                                'id'               => 'SyncRule_' . $fieldKey . '_select',
-                                                                'disabled'         => $isPullRemote,
-                                                            ]
-                                                        ) ?>
-                                                    </div>
-                                                    <?php endif; ?>
-
-                                                    <div class="input-group input-group-sm mb-2">
-                                                        <input type="text"
-                                                            class="form-control sync-rule-freetext bg-light"
-                                                            placeholder="<?= __('Or use a freetext name') ?>"
-                                                            data-field-key="<?= $fieldKey ?>">
-                                                        <button class="btn btn-outline-secondary sync-rule-add-btn"
-                                                                type="button"
-                                                                data-field-key="<?= $fieldKey ?>"
-                                                                aria-label="<?= __('Add') ?>">
-                                                            <i class="fas fa-plus"></i>
-                                                        </button>
-                                                    </div>
-
-                                                    <?php
-                                                    // Explanation of the different pills displayed
-                                                    $contextLabel = match(true) {
-                                                        $ruleType === 'tags' && $listType === 'allowedlist' => __('Events with the following tags allowed:'),
-                                                        $ruleType === 'tags' && $listType === 'blockedlist' => __('Events with the following tags blocked:'),
-                                                        $ruleType === 'orgs' && $listType === 'allowedlist' => __('Events from the following organisations allowed:'),
-                                                        default                                             => __('Events from the following organisations blocked:'),
-                                                    };
-                                                    ?>
-                                                    <p class="sync-rule-label text-muted fs-6 d-none mb-1" style="font-size:.75rem;font-weight:500;">
-                                                        <?= $contextLabel ?>
-                                                    </p>
-
-                                                    <div class="sync-rule-pills d-flex flex-wrap gap-1"
-                                                        id="SyncRulePills_<?= $fieldKey ?>">
-                                                    </div>
-
-
-                                                    <?php
-                                                        $jsonKey    = $listTypeToKey[$listType];  // category 'OR' or 'NOT'
-                                                        $initValues = $existingRules[$direction][$ruleType][$jsonKey] ?? [];
-                                                        $initJson   = json_encode(array_values($initValues));
-                                                    ?>
-                                                    <input type="hidden"
-                                                        id="SyncRuleJson_<?= $fieldKey ?>"
-                                                        value="<?= h($initJson) ?>">
-                                                </div>
-                                            </div>
-
-                                            <?php
-                                                endforeach;
-                                            endforeach;
-                                            ?>
-                                        </div>
-
-                                        <!-- ===== Additional JSON filter parameters ===== -->
-                                        <?php if ($direction === 'pull'): ?>
                                         <div class="mb-4">
-                                            <label for="SyncRulePullUrlParams" class="form-label fw-semibold">
-                                                <i class="fas fa-filter me-1"></i>
-                                                <?= __('Additional sync parameters') ?>
-                                            </label>
-                                            <p class="text-muted small mb-2">
-                                                <?= __('Optional JSON filters based on the event index (e.g. %s).', '<code>{"timestamp": "30d"}</code>') ?>
-                                            </p>
-                                            <textarea
-                                                id="SyncRulePullUrlParams"
-                                                class="form-control bg-light"
-                                                rows="4"
-                                                spellcheck="false"><?php
-                                                    $urlParams = $existingRules['pull']['url_params'] ?? '';
-                                                    // url_params is stored as a JSON string in the database
-                                                    if (is_string($urlParams) && !empty($urlParams)) {
-                                                        $decoded = json_decode($urlParams, true);
-                                                        echo $decoded !== null ? json_encode($decoded, JSON_PRETTY_PRINT) : h($urlParams);
-                                                    }
-                                                ?></textarea>
-                                            <div id="SyncRulePullUrlParamsError" class="invalid-feedback"></div>
+                                            <?= $this->element('Servers/pull_rules_builder', [
+                                                'mode' => $direction,
+                                                'serverId' => $edit && !empty($server['Server']['id'])
+                                                    ? $server['Server']['id']
+                                                    : null,
+                                                'rules' => $existingRules[$direction],
+                                                'saveLabel' => $edit ? __('Save Changes') : __('Add Server'),
+                                            ]) ?>
                                         </div>
-                                        <?php endif; ?>
 
                                         <!-- ===== Type filtering (enable_synchronisation_filtering_on_type) ===== -->
                                         <?php
@@ -780,10 +631,11 @@ echo $this->Form->create('Server', [
         'meta' => $footerMeta,
         'hint' => __('Connection settings can be tested from the server index once saved.'),
         /* serverSubmitForm() packs the org choice and the sync rules into their
-         * hidden JSON fields, then submits the form itself. */
+         * hidden JSON fields, then submits the form itself, or refuses; either
+         * way it returns false so the button's own submit never goes out. */
         'submit' => [
             'label' => $edit ? __('Save Changes') : __('Add Server'),
-            'attrs' => ['onclick' => sprintf("serverSubmitForm('%s')", $edit ? 'Edit' : 'Add')],
+            'attrs' => ['onclick' => sprintf("return serverSubmitForm('%s')", $edit ? 'Edit' : 'Add')],
         ],
     ]);
     ?>

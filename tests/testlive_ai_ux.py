@@ -116,6 +116,9 @@ class TestAiUx(unittest.TestCase):
         cls.host_org_id = int(cls.admin._current_user.org_id)
 
         cls.__start_fake()
+        cls.addClassCleanup(cls.__stop_fake)
+        # Class cleanups also run when setUpClass fails; tearDownClass does not
+        cls.addClassCleanup(cls.__restore_instance)
         cls.__configure_instance()
         # Provenance tag rows the run creates are removed again at the end.
         cls.provenance_before = set(cls.__provenance_rows())
@@ -152,28 +155,24 @@ class TestAiUx(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        try:
-            if getattr(cls, "event_id", None):
-                cls.admin.delete_event(cls.event_id)
-            for name, tag_id in cls.__provenance_rows().items():
-                if name not in getattr(cls, "provenance_before", set()):
-                    rest(key, "POST", f"tags/delete/{tag_id}")
-            for tag_id in sorted(cls.created_tag_ids):
+        if getattr(cls, "event_id", None):
+            cls.admin.delete_event(cls.event_id)
+        for name, tag_id in cls.__provenance_rows().items():
+            if name not in getattr(cls, "provenance_before", set()):
                 rest(key, "POST", f"tags/delete/{tag_id}")
-            # deleting a user leaves its auth keys behind
-            for key_id in cls.created_key_ids:
-                rest(key, "POST", f"auth_keys/delete/{key_id}")
-            for user in ("org_user", "host_user", "reader"):
-                if getattr(cls, user, None) is not None:
-                    cls.admin.delete_user(getattr(cls, user))
-            for role in ("role_tagger", "role_editor", "role_reader"):
-                if getattr(cls, role, None) is not None:
-                    rest(key, "POST", f"admin/roles/delete/{getattr(cls, role)}")
-            if getattr(cls, "org", None) is not None:
-                cls.admin.delete_organisation(cls.org)
-        finally:
-            cls.__restore_instance()
-            cls.__stop_fake()
+        for tag_id in sorted(cls.created_tag_ids):
+            rest(key, "POST", f"tags/delete/{tag_id}")
+        # deleting a user leaves its auth keys behind
+        for key_id in cls.created_key_ids:
+            rest(key, "POST", f"auth_keys/delete/{key_id}")
+        for user in ("org_user", "host_user", "reader"):
+            if getattr(cls, user, None) is not None:
+                cls.admin.delete_user(getattr(cls, user))
+        for role in ("role_tagger", "role_editor", "role_reader"):
+            if getattr(cls, role, None) is not None:
+                rest(key, "POST", f"admin/roles/delete/{getattr(cls, role)}")
+        if getattr(cls, "org", None) is not None:
+            cls.admin.delete_organisation(cls.org)
 
     # ---- fixtures ---------------------------------------------------------
 

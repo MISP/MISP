@@ -260,6 +260,59 @@ class EventsController extends AppController
     }
 
     /**
+     * Event-level marking filter, every piece required: a tag name the event
+     * carries, `!name` one it does not, `!namespace` no visible tag of that
+     * namespace at all (the index's absent marking slot).
+     *
+     * @param array $pieces
+     * @return array|false conditions, false when a required tag is unknown
+     */
+    private function __markingFilterConditions(array $pieces)
+    {
+        $Tag = $this->Event->EventTag->Tag;
+        $table = $this->Event->EventTag->table;
+        $conditions = [];
+        foreach ($pieces as $piece) {
+            $piece = trim((string)$piece);
+            $excluded = $piece !== '' && $piece[0] === '!';
+            $name = $excluded ? trim(substr($piece, 1)) : $piece;
+            if ($name === '') {
+                continue;
+            }
+            if (strpos($name, ':') === false) {
+                if (!$excluded) {
+                    continue;
+                }
+                $like = addcslashes(mb_strtolower($name), '%_\\') . ':%';
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['LOWER(Tag.name) LIKE' => $like, 'Tag.hide_tag' => false],
+                    'fields' => ['Tag.id'],
+                ]);
+            } else {
+                $tagIds = $Tag->find('column', [
+                    'conditions' => ['Tag.name' => $name],
+                    'fields' => ['Tag.id'],
+                ]);
+            }
+            if (empty($tagIds)) {
+                if (!$excluded) {
+                    return false;
+                }
+                continue;
+            }
+            $conditions[] = sprintf(
+                'Event.id %s (SELECT %s.event_id FROM %s WHERE %s.tag_id IN (%s))',
+                $excluded ? 'NOT IN' : 'IN',
+                $table,
+                $table,
+                $table,
+                implode(',', array_map('intval', $tagIds))
+            );
+        }
+        return $conditions;
+    }
+
+    /**
      * @param string|array $value
      * @return array Event ID that match filter
      */
@@ -712,16 +765,34 @@ class EventsController extends AppController
                     if ($v === '' || !Configure::read('MISP.tagging')) {
                         continue 2;
                     }
+                    // A cluster tag name (what the Galaxy picker sends) matches that
+                    // cluster on the event; anything else is a galaxy name.
                     $include = [];
                     $block = [];
+                    $clusterPieces = [];
                     foreach (is_array($v) ? $v : explode('|', $v) as $piece) {
+                        $piece = (string)$piece;
                         if ($piece === '' || $piece === '!') {
                             continue;
                         }
-                        if ($piece[0] === '!') {
-                            $block[] = substr($piece, 1);
+                        $negated = $piece[0] === '!';
+                        $name = $negated ? substr($piece, 1) : $piece;
+                        if (str_starts_with($name, 'misp-galaxy:')) {
+                            $clusterPieces[] = $piece;
+                        } elseif ($negated) {
+                            $block[] = $name;
                         } else {
-                            $include[] = $piece;
+                            $include[] = $name;
+                        }
+                    }
+                    if (!empty($clusterPieces)) {
+                        $galaxyConditions = $this->__galaxyFilterConditions($clusterPieces);
+                        if ($galaxyConditions === false) {
+                            $nothing = true;
+                            break;
+                        }
+                        foreach ($galaxyConditions as $galaxyCondition) {
+                            $this->paginate['conditions']['AND'][] = $galaxyCondition;
                         }
                     }
                     if (!empty($block)) {
@@ -883,17 +954,17 @@ class EventsController extends AppController
                         }
                     }
                     break;
-                case 'galaxy':
+                case 'marking':
                     if ($v === '' || $v === [] || !Configure::read('MISP.tagging')) {
                         continue 2;
                     }
-                    $galaxyConditions = $this->__galaxyFilterConditions(is_array($v) ? $v : explode('|', $v));
-                    if ($galaxyConditions === false) {
+                    $markingConditions = $this->__markingFilterConditions(is_array($v) ? $v : explode('&', $v));
+                    if ($markingConditions === false) {
                         $nothing = true;
                         break;
                     }
-                    foreach ($galaxyConditions as $galaxyCondition) {
-                        $this->paginate['conditions']['AND'][] = $galaxyCondition;
+                    foreach ($markingConditions as $markingCondition) {
+                        $this->paginate['conditions']['AND'][] = $markingCondition;
                     }
                     break;
                 case 'pending':
@@ -989,7 +1060,7 @@ class EventsController extends AppController
         }
         // list the events
         $urlparams = "";
-        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'pending', 'firstpublished');
+        $overrideAbleParams = array('all', 'attribute', 'published', 'eventid', 'datefrom', 'dateuntil', 'org', 'eventinfo', 'tag', 'tags', 'distribution', 'sharinggroup', 'analysis', 'threatlevel', 'email', 'hasproposal', 'timestamp', 'publishtimestamp', 'publish_timestamp', 'minimal', 'value', 'is_extension', 'is_extended', 'include_event_tags_fingerprint', 'galaxy', 'marking', 'pending', 'firstpublished');
         $paginationParams = array('limit', 'page', 'sort', 'direction', 'order');
         $passedArgs = $this->passedArgs;
 
@@ -2103,6 +2174,13 @@ class EventsController extends AppController
         $this->set('attribute_count', array_sum(array_column(
             array_column($withCounts, 'Event'), 'attribute_count_no_objects'
         )));
+        // The Attributes tab opened with its Object attributes switch on counts those too
+        if (!empty($this->request->params['named']['flatten'])) {
+            $this->set('attribute_tab_count', $this->Event->Attribute->find('count', [
+                'conditions' => ['Attribute.event_id' => $extensionSet['ids'], 'Attribute.deleted' => 0],
+                'recursive' => -1,
+            ]));
+        }
 
         $this->loadModel('EventReport');
         $withReportCount = $this->EventReport->attachReportCountsToEvents($user, $countShells);
@@ -5066,12 +5144,8 @@ class EventsController extends AppController
 
         if ($this->request->is('ajax')) {
             $this->layout = false;
-        } else {
-            if (Configure::read('MISP.unpublishedprivate')) {
-                $this->Flash->info(__('The event created will be visible only to your organisation until it is published.'));
-            } else {
-                $this->Flash->info(__('The event created will be visible to the organisations having an account on this platform, but not synchronised to other MISP instances until it is published.'));
-            }
+        } elseif (Configure::read('MISP.unpublishedprivate')) {
+            $this->Flash->info(__('The event created will be visible only to your organisation until it is published.'));
         }
         $this->set('fieldDesc', $fieldDesc);
         if (isset($this->params['named']['extends'])) {

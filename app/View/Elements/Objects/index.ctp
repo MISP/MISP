@@ -210,6 +210,7 @@ $fields = [
             return $this->element('Objects/index_object_cell', [
                 'object' => $row['Object'],
                 'open' => $row['open'],
+                'distribution' => false,
             ]);
         },
     ],
@@ -229,6 +230,14 @@ $fields = [
                 'inbound' => $referencesIn[(int)$object['id']] ?? 0,
             ]);
         },
+    ],
+    [
+        'name' => __('Distribution'),
+        'header_html' => '<i class="fas fa-share-nodes"></i>',
+        'header_title' => __('Distribution'),
+        'data_path' => 'Object.distribution',
+        'element' => 'distribution',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Seen'),
@@ -363,12 +372,18 @@ $indexData = ['data' => [
             'mayGraph' => $_mayGraph,
             'enrichmentEnabled' => $_enrichmentEnabled,
             'cortexEnabled' => $_cortexEnabled,
+            'inlineEdit' => true,
         ]);
     },
 ]];
 ?>
 
-<div id="objectListContainer" class="container-fluid px-0" data-ifp-scope="<?= h($objectsUrl) ?>">
+<?= $this->element('genericElements/assetLoader', [
+    // An object's attribute table draws the events index's lanes (dk-lanes).
+    'css' => ['events-index-cards', 'events-index-table'],
+    'js' => ['events-index-cards', 'attribute-inline-edit'],
+]) ?>
+<div id="objectListContainer" class="container-fluid px-0 dk-lanes" data-ifp-scope="<?= h($objectsUrl) ?>">
 
     <!-- ── Filter bar, as the scaffold draws it ──── -->
     <div class="ifp-card">

@@ -19,6 +19,11 @@ if ($this->Acl->canAccess('EventReportTemplateVariables', 'add')) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Event Report Template Variables'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 
 $fields = [

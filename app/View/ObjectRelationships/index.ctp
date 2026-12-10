@@ -16,10 +16,14 @@ if ($this->Acl->canAccess('object_relationships', 'add')) {
     ];
 }
 
-$this->set('headerTitle', $headerTitle);
+$this->set('headerTitle', __('Object Relationships'));
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
-
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Object Relationships'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $fields = [
     [

@@ -89,6 +89,7 @@
             __("Can't decide between light and dark? Some themes reward exactly that."),
             __('Is that all of them? Ask the ones with two faces. Ask them again. And again.'),
             __('Light. Dark. Light. Dark. …Still there? Keep going.'),
+            __('Somewhere past the steel and the stars, a unicorn is waiting. Flick the lights until it trots out.'),
         ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
         const teaser = <?= json_encode(
             __('Still stuck? Tour the themes once more, each lap whispers something new.'),

@@ -7,7 +7,7 @@ Currently the following install guides are being tested on a regular basis:
 INSTALL.ubuntu2404.sh
 ```
 
-The installers set up MISP 3.0 from the `3.0_wip` branch. They need MariaDB 10.11 or later (Ubuntu 24.04 ships it) and load `INSTALL/MARIADB.sql`; MySQL 8.4+ (`MYSQL.sql`) and PostgreSQL 16+ (`POSTGRESQL.sql`, see [CONFIG.postgresql.md](../docs/CONFIG.postgresql.md)) are supported by hand.
+The installers use the stable [`3.0` branch](https://github.com/MISP/MISP/tree/3.0) by default. They need MariaDB 10.11 or later (Ubuntu 24.04 ships it) and load `INSTALL/MARIADB.sql`; MySQL 8.4+ (`MYSQL.sql`) and PostgreSQL 16+ (`POSTGRESQL.sql`, see [CONFIG.postgresql.md](../docs/CONFIG.postgresql.md)) are supported by hand.
 
 Files prefixed with 'CONFIG.' are CONFIGuration guides and not full blown INSTALL guides.
 

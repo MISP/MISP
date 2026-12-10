@@ -76,14 +76,14 @@ and other.
 
 All 21 language catalogs shipped in MISP 2.5 and the eleven new Finnish, Dutch,
 Estonian, Latvian, Lithuanian, Greek, Bulgarian, Slovak, Croatian, Hebrew and
-Persian catalogs cover the same 466 shared Overmind messages: navigation,
+Persian catalogs cover 469 shared messages. The scope includes navigation,
 sign-in, event browsing and statistics, sharing-group popovers, filters,
-pagination, bulk actions and side panels. The coverage list is maintained in
-`tools/i18n/overmind-core.json` and checked automatically.
+pagination, bulk actions, side panels, sync rules and the Pivot Explorer.
+`tools/i18n/overmind-core.json` defines the scope and the checker enforces it.
 The Sindarin catalog was added in 3.0 and is not part of that coverage contract.
 
-The eleven new catalogs contain only this shared UI scope; older catalogs also
-contain other application messages. Missing or untranslated messages outside
+The eleven new catalogs focus on the shared UI. Older catalogs also contain
+other application messages. Missing or untranslated messages outside
 the scope continue to fall back to English. Existing nonempty translations
 are retained except for repairs to placeholders, percentage escaping, metadata
 and newline formatting. The new wording is machine-assisted draft translation
@@ -179,9 +179,9 @@ before reviewing the template diff:
 ```sh
 mkdir -p work/i18n
 app/Console/cake i18n extract --paths "$PWD/app" \
-  --exclude Vendor,Lib/cakephp,Plugin,tmp,files \
+  --exclude Vendor,Lib/cakephp,tmp,files,Test \
   --output "$PWD/work/i18n" --extract-core no \
-  --ignore-model-validation --overwrite
+  --ignore-model-validation --merge no --overwrite
 ```
 
 Review additions against `app/Locale/default.pot` and update the shared coverage

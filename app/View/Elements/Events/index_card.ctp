@@ -115,7 +115,7 @@ $extras = $ei->extras($event, $card['graphs']);
     </h3>
     <div class="dk-org">
         <?= $this->element('genericElementsBS5/Badges/organisation', ['org' => $orgc, 'orgTitle' => $ei->orgTitle($row)]) ?>
-        <span class="dk-marks"><?= $ei->markings($card['markings']) ?></span>
+        <span class="dk-marks"><?= $ei->markings($card['markings'], $markingFilter ?? null) ?></span>
     </div>
     <div class="dk-meta">
         <span title="<?= h(__('Event date')) ?>"><i class="fa-regular fa-calendar"></i><?= h(date('j M Y', strtotime($event['date']))) ?></span>

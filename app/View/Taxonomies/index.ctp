@@ -20,7 +20,71 @@ $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
+/*
+ * The Filters panel's lists (TaxonomyIndexFilters): each value with the
+ * taxonomies it keeps beside the other filters.
+ */
+App::uses('TaxonomyIndexFilters', 'Tools');
+$panelCounts = $panelCounts ?? [];
+$panelFilters = $panelFilters ?? [];
+$line = function ($icon, $text, $class = '') {
+    return '<i class="fa-fw ' . h($icon) . ($class ? ' ' . h($class) : '') . '" aria-hidden="true"></i><span>' . h($text) . '</span>';
+};
+$none = function ($text) {
+    return '<span class="text-body-secondary fst-italic">' . h($text) . '</span>';
+};
+$panelList = function ($name, $label, $icon, $group, array $labels, array $html) use ($panelCounts, $panelFilters) {
+    return TaxonomyIndexFilters::panelList(
+        $panelCounts[$name] ?? [],
+        $panelFilters[$name] ?? null,
+        compact('name', 'label', 'icon', 'group', 'labels', 'html') + ['always' => true]
+    );
+};
+$groupInstance = __('On this instance');
+$groupTags = __('Tags');
+$panelLists = array_values(array_filter([
+    $panelList('enabled', __('Enabled'), 'fas fa-power-off', $groupInstance, [
+        '1' => __('Enabled'),
+        '0' => __('Disabled'),
+    ], [
+        '1' => $line('fas fa-check-circle', __('Enabled'), 'text-success'),
+        '0' => $line('fas fa-times-circle', __('Disabled'), 'text-danger'),
+    ]),
+    $panelList('required', __('Required'), 'fas fa-asterisk', $groupInstance, [
+        '1' => __('Required'),
+        '0' => __('Not required'),
+    ], [
+        '1' => $line('fas fa-asterisk', __('Required on events')),
+        '0' => $none(__('Not required')),
+    ]),
+    $panelList('highlighted', __('Highlighted'), 'fas fa-highlighter', $groupInstance, [
+        '1' => __('Highlighted'),
+        '0' => __('Not highlighted'),
+    ], [
+        '1' => $line('fas fa-highlighter', __('Highlighted on events')),
+        '0' => $none(__('Not highlighted')),
+    ]),
+    $panelList('tags', __('Active tags'), 'fas fa-tags', $groupTags, [
+        'all' => __('Every tag exists'),
+        'some' => __('Some tags exist'),
+        'none' => __('No tag exists'),
+    ], [
+        'all' => $line('fas fa-circle-check', __('Every tag exists'), 'text-success'),
+        'some' => $line('fas fa-circle-half-stroke', __('Some tags exist'), 'text-primary'),
+        'none' => $none(__('No tag exists yet')),
+    ]),
+    $panelList('exclusive', __('Mutually exclusive'), 'fas fa-code-fork', $groupTags, [
+        'taxonomy' => __('The whole taxonomy'),
+        'predicates' => __('Within some predicates'),
+        'none' => __('No'),
+    ], [
+        'taxonomy' => $line('fas fa-lock', __('One tag of the whole taxonomy')),
+        'predicates' => $line('fas fa-code-fork', __('One tag per exclusive predicate')),
+        'none' => $none(__('Tags combine freely')),
+    ]),
+]));
 
+// The card view draws its own card (Taxonomies/index_card).
 $fields = [
     [
         'element' => 'checkbox',
@@ -36,53 +100,52 @@ $fields = [
         'data_path' => 'Taxonomy.id',
         'element' => 'id',
         'url' => $baseurl . '/taxonomies/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Namespace'),
         'sort' => 'Taxonomy.namespace',
         'data_path' => 'Taxonomy.namespace, Taxonomy.description',
-        'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'taxonomy_name',
+        'link_to_view' => true,
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Provided by'),
+        'element' => 'taxonomy_source',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
         'data_path' => 'Taxonomy.version',
         'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'Taxonomy.enabled',
         'data_path' => 'Taxonomy.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Required'),
         'sort' => 'Taxonomy.required',
         'data_path' => 'Taxonomy.required',
         'element' => 'required',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Highlighted'),
         'sort' => 'Taxonomy.highlighted',
         'data_path' => 'Taxonomy.highlighted',
         'element' => 'highlighted',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Active Tags'),
         'element' => 'taxonomy_active_tags',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -144,11 +207,18 @@ $fields = [
     ],
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'taxonomies-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+echo '<div class="dk-index txk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'cards_per_row' => 1,
+            'card_element' => 'Taxonomies/index_card',
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -158,6 +228,11 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                         'placeholder' => 'Search by taxonomies name',
                         'name'        => 'value',
                         'mode'        => 'legacy',
+                    ],
+                    [
+                        'type' => 'more_filters',
+                        'label' => __('More filters'),
+                        'children' => $panelLists,
                     ],
                 ],
                 'delete' => '/deleteSelection',
@@ -172,3 +247,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/taxonomies'
 ]);
+echo '</div>';

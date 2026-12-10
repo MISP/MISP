@@ -416,3 +416,20 @@ $misp-surface-overrides: (
   "graph-current-ink":      $fac-ink,
   "graph-current-on":       $fac-ink
 );
+
+// The sign-in pages: an opaque gunmetal panel, steel fields that glow when
+// focused, the constellation in the factory's lamps.
+$misp-login-overrides: (
+  "ground-mid":         $fac-floor,
+  "panel-bg":           $fac-panel,
+  "panel-solid":        $fac-panel,
+  "input-bg":           $fac-steel,
+  "input-text":         $fac-ink,
+  "input-border":       $fac-steel-lo,
+  "input-border-hover": $fac-hot,
+  "placeholder":        #2d2b2a,
+  "focus":              $fac-hot-glow,
+  "focus-ring":         rgba($fac-hot-glow, .55),
+  "c-facets": unquote("#{misp-rgb($fac-orange)} | #{misp-rgb($fac-go)} | #{misp-rgb($fac-steel)} | "
+    + "#{misp-rgb($fac-hot)} | #{misp-rgb($fac-sky)} | #{misp-rgb($fac-pressed)}")
+);

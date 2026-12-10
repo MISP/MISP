@@ -34,7 +34,10 @@ $fields = [
         'display_in' => ['table'],
         'element' => 'custom',
         'function' => function ($row) {
-            return $this->element('Objects/index_object_cell', ['object' => $row['Object']]);
+            return $this->element('Objects/index_object_cell', [
+                'object' => $row['Object'],
+                'distribution' => false,
+            ]);
         },
     ],
     [
@@ -245,11 +248,12 @@ if (!empty($valueTruncated)) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['objects-index', 'attributes-index'],
-    'js' => ['objects-index'],
+    'css' => ['objects-index', 'attributes-index', 'events-index-cards', 'events-index-table'],
+    'js' => ['objects-index', 'events-index-cards'],
 ]);
 
-echo '<div class="oi-index" data-oi-card-url="' . h($baseurl . '/objects/indexCard/') . '">';
+// dk-lanes: an opened object's attribute table draws the events index's lanes
+echo '<div class="oi-index dk-lanes" data-oi-card-url="' . h($baseurl . '/objects/indexCard/') . '">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [

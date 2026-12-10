@@ -115,6 +115,132 @@
     color: var(--bs-secondary-color);
 }
 
+/* A category or type changed in place (Badges/category and Badges/type given
+   `edit`, js/attribute-inline-edit.js): a pen on hover, then a select. */
+.ai-edit {
+    gap: 4px;
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+}
+.ai-edit-hint {
+    font-size: .62rem;
+    color: var(--bs-secondary-color);
+    opacity: 0;
+    transition: opacity .12s;
+}
+.ai-edit:hover,
+.ai-edit:focus-visible {
+    background: var(--bs-tertiary-bg);
+}
+.ai-edit:hover .ai-edit-hint,
+.ai-edit:focus-visible .ai-edit-hint,
+.ai-edit.is-loading .ai-edit-hint {
+    opacity: 1;
+}
+.ai-edit.is-loading {
+    cursor: progress;
+}
+.ai-edit.is-editing {
+    margin: 0;
+    padding: 0;
+    background: none;
+    cursor: default;
+}
+.ai-edit.is-editing > .om-category,
+.ai-edit.is-editing > .om-type,
+.ai-edit.is-editing > .ai-edit-hint {
+    display: none;
+}
+.ai-edit-select {
+    width: auto;
+    min-width: 9rem;
+    max-width: 16rem;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    font-size: .75rem;
+}
+.ai-edit.is-saving .ai-edit-select {
+    cursor: progress;
+}
+.ai-edit.is-saved {
+    animation: ai-edit-saved 1.2s ease-out;
+}
+@keyframes ai-edit-saved {
+    from { background: var(--bs-success-bg-subtle); }
+    to { background: transparent; }
+}
+
+/* A value changed in place (Fields/attribute_value given `edit`): a pen
+   ending the value line, shown with its row, opens a text box over the
+   value and its comment. */
+.ai-value-edit {
+    flex: none;
+    align-self: center;
+    padding: 1px 3px;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    font-size: .65rem;
+    line-height: 1;
+    color: var(--bs-secondary-color);
+    cursor: pointer;
+}
+.ai-value-edit:hover,
+.ai-value-edit:focus-visible {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-emphasis-color);
+}
+.ai-value-edit.is-loading {
+    cursor: progress;
+}
+@media (hover: hover) {
+    tr:not(:hover):not(:focus-within) .ai-value-edit:not(.is-loading) {
+        opacity: 0;
+    }
+}
+.attr-value.is-editing > :not(.ai-value-editor) {
+    display: none;
+}
+.ai-value-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 13rem;
+}
+.ai-value-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+}
+.ai-value-input {
+    flex: 1;
+    min-width: 0;
+    max-height: 14rem;
+    padding: 2px 6px;
+    font-family: var(--bs-font-monospace);
+    font-size: .78rem;
+    line-height: 1.4;
+    resize: vertical;
+}
+.ai-value-actions {
+    display: flex;
+    flex: none;
+    gap: 3px;
+}
+.ai-value-actions > .btn {
+    padding: 1px 7px;
+    font-size: .75rem;
+}
+.ai-value-editor.is-saving .ai-value-input {
+    cursor: progress;
+}
+.ai-value-error {
+    font-size: .75rem;
+    color: var(--bs-danger-text-emphasis);
+}
+
 /* The distribution's short form (Badges/distribution): a tinted square. */
 .om-dist.is-short {
     justify-content: center;

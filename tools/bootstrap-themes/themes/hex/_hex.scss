@@ -159,31 +159,22 @@ html[data-misp-mode] body.bg-light::before {
   mask-composite: intersect;
 }
 
-// The sign-in pages stand on the rail itself, in both modes.
-html[data-misp-mode] body[data-controller="users"]:is([data-action="login"],
-    [data-action="register"], [data-action="forgot"], [data-action="change_pw"]) {
+// The sign-in pages stand on the rail itself, in both modes, under its facets.
+html[data-misp-mode] .oml {
   background-image:
     radial-gradient(ellipse at 50% 45%, rgba($hx-primary, .35) 0, rgba($hx-primary, 0) 55%),
     linear-gradient(100deg, #05161D 0%, $hx-abyss 40%, $hx-teal 100%);
-  background-repeat: no-repeat;
 }
-html[data-misp-mode] body[data-controller="users"]:is([data-action="login"],
-    [data-action="register"], [data-action="forgot"], [data-action="change_pw"])::before {
+html[data-misp-mode] .oml::before {
   content: "";
   position: fixed;
-  inset: 0;
-  height: auto;
+  inset: var(--oml-top, 0px) 0 0 0;
   pointer-events: none;
   background-image: var(--hx-facets-band);
   background-size: 24.25px 42px;
   background-position: right top;
   -webkit-mask-image: linear-gradient(270deg, #000 0, rgba(0, 0, 0, .45) 25%, transparent 60%);
   mask-image: linear-gradient(270deg, #000 0, rgba(0, 0, 0, .45) 25%, transparent 60%);
-}
-html[data-misp-mode] body[data-controller="users"]:is([data-action="login"],
-    [data-action="register"], [data-action="forgot"], [data-action="change_pw"]) .card.shadow-lg {
-  border-top: 3px solid $hx-sky;
-  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .65), 0 0 0 1px rgba($hx-sky, .25);
 }
 
 ::selection {

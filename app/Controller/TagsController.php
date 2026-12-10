@@ -28,6 +28,7 @@ class TagsController extends AppController
     {
         parent::beforeFilter();
         $this->Security->unlockedActions[] = 'search';
+        $this->_csrfTokenHeaderOnly(['rename']);
     }
 
     /**
@@ -108,32 +109,34 @@ class TagsController extends AppController
     {
         $this->loadModel('Taxonomy');
 
+        App::uses('TagIndexFilters', 'Tools');
         $contain = [
             'FavouriteTag',
-            'Organisation' => ['fields' => ['id', 'name']]
+            'Organisation' => ['fields' => ['id', 'uuid', 'name']]
         ];
         if ($this->_isSiteAdmin()) {
             $contain['User'] = ['fields' => ['id', 'email']];
         }
 
-        // Build conditions for favourites filter
-        $conditions = [];
         $passedArgsArray = $this->IndexFilter->harvestParameters(['favouritesOnly', 'filter', 'searchall', 'name', 'search', 'exclude_statistics']);
 
+        // The Filters panel's facets, as SQL predicates
+        $predicates = TagIndexFilters::predicates($this->Tag, [
+            'namespaces' => $this->Taxonomy->find('column', ['fields' => ['Taxonomy.namespace']]),
+            'favourites' => array_values($this->Tag->FavouriteTag->find('list', [
+                'conditions' => ['FavouriteTag.user_id' => $this->Auth->user('id')],
+                'fields' => ['FavouriteTag.tag_id'],
+            ])),
+            // Read off every event, so only offered to who sees them all
+            'usage' => $this->_isSiteAdmin(),
+        ]);
+        $panelFilters = array_intersect_key(TagIndexFilters::fromParams($this->params['named']), $predicates);
         // Truthy keeps the user's favourites, 0 drops them, '' or absent is no filter.
         $favourites = $passedArgsArray['favouritesOnly'] ?? null;
-        $notFavourites = $favourites === '0' || $favourites === 0;
-        if ($notFavourites || !empty($favourites)) {
-            $tagIdList = $this->Tag->FavouriteTag->find('list', [
-                'conditions' => ['FavouriteTag.user_id' => $this->Auth->user('id')],
-                'fields' => ['FavouriteTag.tag_id']
-            ]);
-            if (!$notFavourites) {
-                $conditions['Tag.id'] = empty($tagIdList) ? -1 : $tagIdList;
-            } elseif (!empty($tagIdList)) {
-                $conditions['NOT'] = ['Tag.id' => array_values($tagIdList)];
-            }
+        if (!isset($panelFilters['favouritesOnly']) && ($favourites === '0' || $favourites === 0 || !empty($favourites))) {
+            $panelFilters['favouritesOnly'] = $favourites === '0' || $favourites === 0 ? '0' : '1';
         }
+        $conditions = TagIndexFilters::conditions($panelFilters, $predicates);
 
         $params = [
             'filters' => ['name', 'filter', 'search'],
@@ -219,6 +222,13 @@ class TagsController extends AppController
         $this->set('passedArgsArray', $passedArgsArray);
         $this->set('list', $this->viewVars['data']);
         $this->set('favouritesOnly', !empty($passedArgsArray['favouritesOnly']));
+
+        // Each facet's values counted beside the other filters and the search
+        $search = $this->CRUD->setFilters(array_intersect_key($passedArgsArray ?: [], ['name' => true]), [], 'searchall');
+        $search = $this->CRUD->setQuickFilters($passedArgsArray ?: [], $search, ['Tag.name'], 'searchall');
+        $this->set('panelCounts', TagIndexFilters::counts($this->Tag, $search['conditions'] ?? [], $panelFilters, $predicates));
+        $this->set('panelFilters', $panelFilters);
+        $this->set('tagFacts', $this->Tag->indexCardFacts($this->viewVars['data'], $this->Auth->user()));
     }
 
     public function add()
@@ -319,6 +329,31 @@ class TagsController extends AppController
         $this->set('users', $users);
         $this->set('menuData', ['menuList' => 'tags', 'menuItem' => 'edit']);
         $this->render('add');
+    }
+
+    /**
+     * Renames a tag where it is drawn (a double-click on its chip in the
+     * index): POST name=. Only the name changes, and whether it reads as a
+     * galaxy cluster's with it (Tag::beforeValidate()).
+     */
+    public function rename($id)
+    {
+        $this->request->allowMethod(['post', 'put']);
+        $tag = $this->Tag->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Tag.id' => (int)$id],
+        ]);
+        if (empty($tag)) {
+            throw new NotFoundException(__('Invalid tag.'));
+        }
+        $posted = $this->request->data['Tag'] ?? $this->request->data;
+        $tag['Tag']['name'] = trim((string)($posted['name'] ?? ''));
+        if (!$this->Tag->save($tag, true, ['name', 'is_galaxy', 'is_custom_galaxy'])) {
+            return $this->RestResponse->saveFailResponse('Tags', 'rename', $id, $this->Tag->validationErrors, 'json');
+        }
+        return $this->RestResponse->viewData([
+            'Tag' => array_intersect_key($tag['Tag'], array_flip(['id', 'name', 'is_galaxy', 'is_custom_galaxy'])),
+        ], 'json');
     }
 
     public function delete($id)

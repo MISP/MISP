@@ -16,10 +16,14 @@ if ($this->Acl->canAccess('objectTemplates', 'update')) {
     ];
 }
 
-$this->set('headerTitle', $headerTitle);
+$this->set('headerTitle', __('Object Templates'));
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
-
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Object Templates'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 $fields = [
     [

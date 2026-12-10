@@ -7,9 +7,11 @@
     "build": "node build.mjs"
   },
   "devDependencies": {
+    "@fontsource/fredoka": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
     "@fontsource/lato": "5.3.0",
+    "@fontsource/nunito": "5.3.1",
     "@fontsource/orbitron": "5.3.0",
     "@fontsource/oxanium": "5.3.0",
     "@fontsource/source-sans-pro": "5.3.0",

@@ -1,0 +1,50 @@
+/* Tags index (Overmind). The table borrows the events index's counts
+   (events-index-table.css); the cards are a taxonomy tag's
+   (taxonomy-tags.css, .ttk-*) with what a tag of any kind carries,
+   Elements/Tags/index_card. */
+
+/* ---------- table ---------- */
+.tgk-index th.te-num,
+.tgk-index td.te-num { width: 1%; white-space: nowrap; text-align: right; }
+.tgk-index td.te-num { font-weight: 600; }
+.tgk-index th.tgk-c-actions,
+.tgk-index td.tgk-c-actions { width: 1%; white-space: nowrap; }
+
+/* ---------- card view ---------- */
+.dk-index.tgk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.tgk-card { height: 100%; }
+.tgk-card .dk-lead > i { color: var(--dk-ink3); }
+.tgk-card.is-taxonomy .dk-lead > .misp-icon { color: var(--bs-tag); }
+.tgk-card.is-galaxy .dk-lead > .misp-icon { color: var(--bs-galaxy); }
+.tgk-card.is-hidden .ttk-chip { opacity: .65; }
+
+/* rows: where it comes from, who may attach it */
+.dk-rows.tgk-rows { grid-template-columns: 6.4rem minmax(0, 1fr); margin: 8px 0 6px; }
+.tgk-rows dd { margin: 0; min-width: 0; font-size: .78rem; }
+.tgk-src {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap;
+}
+.tgk-src > a,
+.tgk-src > code,
+.tgk-src > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tgk-src > a { color: var(--dk-ink); font-weight: 600; text-decoration: none; }
+.tgk-src > a:hover { color: var(--dk-accent); text-decoration: underline; }
+.tgk-src > a:last-of-type { flex: 0 1 auto; }
+.tgk-src > code { font-size: .74rem; color: var(--dk-ink); }
+.tgk-src > i { flex: none; color: var(--dk-ink3); font-size: .72rem; }
+.tgk-src > .tgk-gx { color: var(--bs-galaxy); }
+.tgk-src > .dk-none:not(:only-child) { flex: none; }
+.tgk-src > .tgk-sep { font-size: .55rem; }
+.tgk-src .tx-tile { flex: none; }
+.tgk-off {
+    flex: none; padding: 0 6px; border-radius: 999px; line-height: 16px;
+    font-size: .64rem; font-weight: 600; color: var(--dk-amber-ink); background: var(--dk-amber-bg);
+}
+.tgk-rows .tag-restriction { position: relative; z-index: 2; flex-wrap: nowrap !important; min-width: 0; }
+.tgk-rows .tag-restriction > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tgk-flags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.ttk-state.tgk-local { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.ttk-state.tgk-kept { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }

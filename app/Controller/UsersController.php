@@ -2067,6 +2067,7 @@ class UsersController extends AppController
         // GET Request or wrong OTP, just show the form
         $this->set('totp', $user['totp']? true : false);
         $this->set('hotp_counter', $user['hotp_counter']);
+        $this->set('otpEmail', $user['email']);
     }
 
     /**
@@ -2379,6 +2380,7 @@ class UsersController extends AppController
                 $this->Flash->error(__("The email couldn't be sent, please reach out to your administrator."));
             }
         }
+        $this->set('otpEmail', $user['email']);
     }
 
     // shows some statistics about the instance
@@ -3577,50 +3579,232 @@ class UsersController extends AppController
         $user = $this->Auth->user();
 
         if ($this->request->is('post') || $this->request->is('put')) {
-            $success = $this->User->saveNotificationSettings($user['id'], $this->request->data);
+            $data = $this->request->data;
+            // The form posts the tag lists as lists; the setting stores JSON
+            foreach (['tags', 'trending_for_tags'] as $key) {
+                $value = $data['periodic_settings'][$key] ?? null;
+                if (is_array($value)) {
+                    $value = array_values(array_filter(array_map('trim', $value), 'strlen'));
+                    $data['periodic_settings'][$key] = JsonTool::encode($value);
+                }
+            }
+            $success = $this->User->saveNotificationSettings($user['id'], $data);
             if ($success) {
                 $this->_refreshAuth();
-                $message = __('Notification settings saved');
-                $this->Flash->success($message);
-                $this->redirect(['action' => 'view', 'me']);
-            } else {
-                $message = __('Notification settings could not be saved');
-                $this->Flash->error($message);
+                $this->Flash->success(__('Notification settings saved'));
+                // Back where the form was opened: the summary it changes, or this page
+                return $this->redirect($this->referer(['action' => 'viewPeriodicSummary', 'daily'], true));
             }
+            $this->Flash->error(__('Notification settings could not be saved'));
+        } else {
+            $this->request->data = [
+                'User' => $user,
+                'periodic_settings' => $this->User->fetchPeriodicSettingForUser($user['id'], true),
+            ];
         }
 
-        $this->request->data = [
-            'User' => $user,
-            'periodic_settings' => $this->User->fetchPeriodicSettingForUser($user['id']),
-        ];
         $this->loadModel('MispAttribute');
         $distributionData = $this->MispAttribute->fetchDistributionData($user);
         unset($distributionData['levels'][5]);
         $this->set('sharingGroups', $distributionData['sgs']);
         $this->set('distributionLevels', $distributionData['levels']);
 
+        // Any creator org is searched; the local ones and those already picked are offered up front
+        $picked = array_filter((array)($this->request->data['periodic_settings']['orgc_id'] ?? []), 'is_numeric');
         $conditions = $this->User->Organisation->createConditions($user);
-        $conditions['local'] = true;
+        $conditions[] = empty($picked) ? ['local' => true] : ['OR' => ['local' => true, 'id' => $picked]];
         $orgs = $this->User->Organisation->find('list', [
             'conditions' => $conditions,
             'fields' => ['id', 'name'],
             'order' => 'name',
         ]);
+        App::uses('IndexPicker', 'Tools');
+        $this->set('canSearchOrgs', IndexPicker::canPickOrgs($user));
         $this->set('orgs', $orgs);
+        $this->set('trendNamespaces', $this->__trendNamespaces());
         $this->set('user', $user);
-        $this->set('title_for_layout', __('Notification settings'));
+        $this->set('title_for_layout', __('Periodic summary settings'));
     }
 
-    public function viewPeriodicSummary(string $period)
+    public function viewPeriodicSummary(string $period = 'daily')
     {
-        $userId = $this->Auth->user('id');
-        $lastdays = $this->request->params['named']['lastdays'] ?? false;
-        $summary = $this->User->generatePeriodicSummary($userId, $period, true, $lastdays);
-        $periodicSettings = $this->User->fetchPeriodicSettingForUser($userId);
-        $this->set('periodic_settings', $periodicSettings);
+        $userId = (int)$this->Auth->user('id');
+        $lastdays = $period === 'custom'
+            ? max(1, (int)($this->request->params['named']['lastdays'] ?? 7))
+            : false;
+        try {
+            $summary = $this->User->collectPeriodicSummary($userId, $period, $lastdays);
+        } catch (InvalidArgumentException $e) {
+            throw new NotFoundException(__('Invalid period.'));
+        }
+        $periodicSettings = $summary['periodicSettings'] ?? $this->User->fetchPeriodicSettingForUser($userId, true);
+        $periodDays = $this->User->periodToDays($period, $lastdays);
+
+        $matrix = null;
+        if ($summary !== null) {
+            App::uses('PeriodicSummaryTool', 'Tools');
+            $summary['digest'] = PeriodicSummaryTool::digest($summary['events'], new DateTime($periodDays . ' days ago'));
+            $summary['trends'] = PeriodicSummaryTool::trends($summary['trendData']);
+            $matrix = $this->__periodicSummaryMatrix($summary['user'], (array)$summary['eventIds'], null);
+            // What the view draws needs neither the events nor their attributes any more
+            $summary['eventCount'] = count($summary['events']);
+            unset($summary['events']);
+        }
+
         $this->set('summary', $summary);
+        $this->set('matrix', $matrix);
         $this->set('period', $period);
+        $this->set('periodDays', $periodDays);
+        $this->set('lastdays', $lastdays);
+        $this->set('periodicSettings', $periodicSettings);
+        $this->set('settingLabels', $this->__periodicSettingLabels($this->Auth->user(), $periodicSettings));
+        $this->set('distributionLevels', $this->User->Event->distributionLevels);
         $this->set('title_for_layout', __('Periodic summary'));
+    }
+
+    /**
+     * One tab of the periodic summary's ATT&CK matrix, which the matrix
+     * fetches when another tab is picked.
+     *
+     * @param string $period
+     */
+    public function periodicSummaryMatrix(string $period = 'daily')
+    {
+        $lastdays = $period === 'custom'
+            ? max(1, (int)($this->request->params['named']['lastdays'] ?? 7))
+            : false;
+        try {
+            $scope = $this->User->periodicSummaryScope((int)$this->Auth->user('id'), $period, $lastdays);
+        } catch (InvalidArgumentException $e) {
+            throw new NotFoundException(__('Invalid period.'));
+        }
+        $tab = $this->request->query('tab');
+        $matrix = $this->__periodicSummaryMatrix($scope['user'], (array)$scope['eventIds'], is_string($tab) ? $tab : null);
+        if ($matrix === null) {
+            throw new NotFoundException(__('No technique to show.'));
+        }
+        $this->layout = false;
+        $this->set('matrix', $matrix);
+        $this->set('matrixUrl', $this->__periodicSummaryUrl('periodicSummaryMatrix', $period, $lastdays));
+        $this->render('/Elements/Users/PeriodicSummary/matrix');
+    }
+
+    /**
+     * The ATT&CK techniques the summary's events carry, on the event or on an
+     * attribute, as the galaxy's full matrix. Null without a technique.
+     *
+     * @param array $user
+     * @param array $eventIds
+     * @param string|null $tab
+     * @return array|null
+     */
+    private function __periodicSummaryMatrix(array $user, array $eventIds, $tab)
+    {
+        if (empty($eventIds)) {
+            return null;
+        }
+        App::uses('EventMatrixTool', 'Tools/EventOverview');
+        $this->loadModel('Galaxy');
+        $galaxy = $this->Galaxy->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Galaxy.type' => 'mitre-attack-pattern', 'Galaxy.enabled' => true],
+            'order' => ['Galaxy.id' => 'ASC'],
+        ]);
+        if (empty($galaxy) || !EventMatrixTool::isMatrixGalaxy($galaxy['Galaxy'])) {
+            return null;
+        }
+        $skeleton = $this->Galaxy->matrixSkeleton($user, $galaxy['Galaxy']);
+        $tagNames = [];
+        foreach ($skeleton['tabs'] as $columns) {
+            foreach ($columns as $cells) {
+                foreach ($cells as $cell) {
+                    $tagNames[mb_strtolower($cell['tag_name'])] = $cell['tag_name'];
+                }
+            }
+        }
+        $tagIds = empty($tagNames) ? [] : ClassRegistry::init('Tag')->find('column', [
+            'conditions' => ['LOWER(Tag.name)' => array_keys($tagNames)],
+            'fields' => ['Tag.id'],
+        ]);
+        $counts = $this->User->Event->EventTag->countEventsCarrying($tagIds, $user, ['Event.id' => $eventIds]);
+        $scores = [];
+        foreach ($counts as $name => $events) {
+            if (isset($tagNames[$name])) {
+                $scores[$tagNames[$name]] = $events;
+            }
+        }
+        if (empty($scores)) {
+            return null;
+        }
+        $matrix = EventMatrixTool::usage($skeleton, $galaxy['Galaxy'], $scores, $tab);
+        $matrix['origins'] = [];
+        return $matrix;
+    }
+
+    /**
+     * @param string $action
+     * @param string $period
+     * @param int|false $lastdays
+     * @return string
+     */
+    private function __periodicSummaryUrl($action, $period, $lastdays)
+    {
+        return $this->baseurl . '/users/' . $action . '/' . rawurlencode($period)
+            . ($lastdays === false ? '' : '/lastdays:' . (int)$lastdays);
+    }
+
+    /**
+     * Names for the ids a periodic summary's settings hold.
+     *
+     * @param array $user
+     * @param array $settings fetchPeriodicSettingForUser(), decoded
+     * @return array orgs and sharingGroups, id => name
+     */
+    private function __periodicSettingLabels(array $user, array $settings)
+    {
+        $orgIds = array_filter((array)($settings['orgc_id'] ?? []), 'is_numeric');
+        $orgs = empty($orgIds) ? [] : $this->User->Organisation->find('list', [
+            'conditions' => ['Organisation.id' => $orgIds],
+            'fields' => ['id', 'name'],
+            'order' => 'name',
+        ]);
+        $sgIds = array_filter((array)($settings['sharing_group_id'] ?? []), 'is_numeric');
+        $sharingGroups = [];
+        if (!empty($sgIds)) {
+            $authorised = $this->User->Event->SharingGroup->fetchAllAuthorised($user, 'name', false);
+            foreach ($sgIds as $sgId) {
+                if (isset($authorised[$sgId])) {
+                    $sharingGroups[$sgId] = $authorised[$sgId];
+                }
+            }
+        }
+        return ['orgs' => $orgs, 'sharingGroups' => $sharingGroups];
+    }
+
+    /**
+     * The namespaces a summary can chart trends for: the enabled
+     * taxonomies', then each enabled galaxy's.
+     *
+     * @return string[]
+     */
+    private function __trendNamespaces()
+    {
+        $this->loadModel('Taxonomy');
+        $this->loadModel('Galaxy');
+        $taxonomies = $this->Taxonomy->find('column', [
+            'conditions' => ['Taxonomy.enabled' => true],
+            'fields' => ['Taxonomy.namespace'],
+            'order' => ['Taxonomy.namespace' => 'ASC'],
+        ]);
+        $galaxies = $this->Galaxy->find('column', [
+            'conditions' => ['Galaxy.enabled' => true],
+            'fields' => ['Galaxy.type'],
+            'order' => ['Galaxy.type' => 'ASC'],
+        ]);
+        $namespaces = array_merge($taxonomies, array_map(function ($type) {
+            return 'misp-galaxy:' . $type;
+        }, array_unique($galaxies)));
+        return array_values(array_unique($namespaces));
     }
 
     /**

@@ -77,6 +77,11 @@ $path = function($field) use ($model) {
     return $model . '.' . $field;
 };
 
+// The table draws an attribute's labels as the events index's lanes.
+App::uses('AttributeLanes', 'Tools/EventOverview');
+App::uses('MispAttribute', 'Model');
+$attributes = AttributeLanes::attach($attributes ?? [], $me, $model);
+
 $canTagAttr = false;
 if (empty($show_event_id) && !empty($event['Event']['id'])) {
     $canTagAttr = $this->Acl->canModifyTag($event);
@@ -163,11 +168,32 @@ $objectField = [
     'card_section' => 'relation',
 ];
 
+// In the event's Attributes tab a row's value, category and type change in
+// place (js/attribute-inline-edit.js), locked as the edit form locks them: an
+// object's attribute keeps its category and type, an attachment its type and
+// value.
+$_inlineEdit = function ($row, $field) use ($inEventView, $model, $_rowMayModify) {
+    $attribute = $model === null ? $row : ($row[$model] ?? []);
+    if (!$inEventView || !$_rowMayModify($attribute)
+        || !empty($attribute['deleted']) || !empty($row['is_proposal'])) {
+        return 0;
+    }
+    if ($field !== 'value' && !empty($attribute['object_id'])) {
+        return 0;
+    }
+    $attachment = array_merge(MispAttribute::ZIPPED_DEFINITION, MispAttribute::UPLOAD_DEFINITIONS);
+    if ($field !== 'category' && in_array($attribute['type'] ?? '', $attachment, true)) {
+        return 0;
+    }
+    return (int)($attribute['id'] ?? 0);
+};
+
 $fields = array_merge($fields, [
     [
         'name' => __('Value'),
         'data_path' => $path(''),
         'element' => 'attribute_value',
+        'edit' => $_inlineEdit,
         'show_distribution' => false,
         // The one cell that wraps, up to about two lines.
         'value_cap' => 128,
@@ -189,6 +215,7 @@ $fields = array_merge($fields, [
         'sort' => $path('category'),
         'data_path' => $path('category'),
         'element' => 'category',
+        'edit' => $_inlineEdit,
         'card_section' => 'category',
         'display_in' => ['table', 'card']
     ],
@@ -197,20 +224,47 @@ $fields = array_merge($fields, [
         'sort' => $path('type'),
         'data_path' => $path('type'),
         'element' => 'type',
+        'edit' => $_inlineEdit,
         'card_section' => 'type',
         'display_in' => ['table', 'card']
     ],
 ]);
 
 
+// A table's lanes, as the events index's (Elements/Events/index.ctp); adding
+// a label goes through the + ending the classification lane.
+$ei = $this->EventIndex;
+$lane = function ($key, $lane, $title = null, $add = null) use ($ei) {
+    return [
+        'name' => $ei->laneLabel($lane),
+        'header_html' => '<span class="te-lanecap"' . ($title ? ' title="' . h($title) . '"' : '') . '>'
+            . $ei->laneIcon($lane) . '<span>' . h($ei->laneLabel($lane)) . '</span></span>',
+        'element' => 'event_lane',
+        'lane' => $lane,
+        'add' => $add,
+        'class' => 'te-lane te-c-' . $key,
+        'header_class' => 'te-lane te-c-' . $key,
+        'display_in' => ['table'],
+    ];
+};
+$laneAdd = function ($row) use ($model, $_rowMayTag, $baseurl) {
+    if (!empty($row['is_proposal']) || !$_rowMayTag($row)) {
+        return [];
+    }
+    return AttributeLanes::addMenu($model === null ? $row : ($row[$model] ?? []), $baseurl);
+};
+
 $fields = array_merge($fields, [
+    $lane('attrib', 'attribution'),
+    $lane('behav', 'behaviour', __('ATT&CK techniques, then mitigations')),
+    $lane('classif', 'classification', __('Markings, other clusters and tags'), $laneAdd),
     [
         'name' => __('Tags'),
         'data_path' => $path('AttributeTag'),
         'element' => 'tag_list',
         'plan' => $labelPlan ?? null,
         'card_section' => 'tags',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['card'],
         // Cell actions are handled by the tag_list element
         'add_tag' => $_rowMayTag,
         'add_tag_url' => $baseurl . '/attributes/editAttributeTags/%id%',
@@ -224,7 +278,7 @@ $fields = array_merge($fields, [
         'element' => 'galaxy',
         'plan' => $labelPlan ?? null,
         'card_section' => 'galaxies',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['card'],
         // Cell actions are handled by the galaxy element
         'add_galaxy' => $_rowMayTag,
         'add_galaxy_url' => $baseurl . '/attributes/editAttributeGalaxies/%id%',
@@ -744,11 +798,21 @@ if (!$inEventView) {
     $this->Paginator->options(['url' => ['?' => $queryFilters]]);
 }
 
+// The lanes' chips, +N and popover are the events index's.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'events-index-table'],
+    'js' => $inEventView ? ['events-index-cards', 'attribute-inline-edit'] : ['events-index-cards'],
+]);
+echo '<div class="dk-lanes">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $attributes,
             'table_class' => 'ai-table',
+            // Where the lanes' popover finds its template
+            'row_data_callable' => function ($row) {
+                return ['dk-root' => '1'];
+            },
             'cards_per_row' => ['' => 1, 'lg' => 2, 'xxl' => 3, 'xxxxl' => 4],
             'card_element' => 'Attributes/index_card_tile',
             'primary_id_path' => $path('id'),
@@ -797,5 +861,6 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/attributes'
 ]);
+echo '</div>';
 
 ?>

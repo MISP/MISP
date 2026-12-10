@@ -141,6 +141,14 @@ $fields = [
         'display_in' => ['table'],
     ],
     [
+        'name' => __('Creator'),
+        'element' => 'source_org',
+        'data_path' => 'Orgc',
+        'library_path' => 'Galaxy.default',
+        'library_title' => __('Shipped with MISP, updated from the MISP galaxy library'),
+        'display_in' => ['table'],
+    ],
+    [
         'name' => __('Enabled'),
         'sort' => 'enabled',
         'data_path' => 'Galaxy.enabled',

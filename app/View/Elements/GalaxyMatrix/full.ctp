@@ -9,9 +9,14 @@
  * @var array $marks optional: cluster tag name => self|similar, ringed and kept out of the heat
  * @var bool $counts optional: print the event count in the used cells
  * @var bool $loneTab optional, default true: draw the tab strip of a galaxy that has a single tab
+ * @var bool $pick optional: the galaxy picker's matrix, every technique a pick
+ *      target; the column browser paints the picks
+ * @var array $inlineTabs optional: the tab keys drawn up front, the rest under "More"
  */
 App::uses('GalaxyColour', 'Tools');
 $origins = $matrix['origins'];
+$pick = !empty($pick);
+$inlineTabs = $inlineTabs ?? null;
 $marks = $marks ?? [];
 $markOf = function (array $item) use ($marks) {
     return $marks[$item['cluster']['tag_name'] ?? ''] ?? null;
@@ -36,11 +41,12 @@ if (!empty($heat)) {
         }
     }
 }
-$active = array_values(array_filter($matrix['tabs'], function ($tab) {
-    return $tab['active'] > 0;
-}));
-$others = array_values(array_filter($matrix['tabs'], function ($tab) {
-    return $tab['active'] === 0;
+$upFront = function ($tab) use ($inlineTabs) {
+    return $inlineTabs !== null ? in_array((string)$tab['key'], $inlineTabs, true) : $tab['active'] > 0;
+};
+$active = array_values(array_filter($matrix['tabs'], $upFront));
+$others = array_values(array_filter($matrix['tabs'], function ($tab) use ($upFront) {
+    return !$upFront($tab);
 }));
 if (empty($active)) {
     $active = array_slice($matrix['tabs'], 0, 1);
@@ -50,8 +56,18 @@ $current = $matrix['tab'];
 $inMore = !in_array($current, array_column($active, 'key'), true);
 
 $cellData = [];
-$cell = function (array $item, array $extra = []) use (&$cellData, $origins, $markOf) {
+$cell = function (array $item, array $extra = []) use (&$cellData, $origins, $markOf, $pick) {
     $index = count($cellData);
+    if ($pick) {
+        $cellData[] = $extra + [
+            'l' => $item['label'],
+            't' => $item['tid'],
+            'c' => $item['cluster']['id'] ?? null,
+            'g' => $item['cluster']['tag_name'] ?? null,
+            'v' => $item['cluster']['value'] ?? null,
+        ];
+        return $index;
+    }
     $foreign = empty($item['foreign']) ? [] : array_values(array_filter($item['origins'], function ($id) use ($origins) {
         return isset($origins[$id]);
     }));
@@ -72,7 +88,13 @@ $cell = function (array $item, array $extra = []) use (&$cellData, $origins, $ma
     return $index;
 };
 $showCounts = !empty($counts);
-$button = function (array $item, $state, $index) use ($lightIcon, $eventsOf, $maxEvents, $markOf, $showCounts) {
+$button = function (array $item, $state, $index) use ($lightIcon, $eventsOf, $maxEvents, $markOf, $showCounts, $pick) {
+    if ($pick) {
+        return sprintf(
+            '<button type="button" class="mx-cell" data-matrix-cell data-state="idle" data-i="%d" aria-pressed="false" aria-label="%s"><span class="mx-name">%s</span><span class="mx-meta"><span class="mx-tid">%s</span></span></button>',
+            $index, h(trim($item['label'] . ' ' . $item['tid'])), h($item['label']), h($item['tid'])
+        );
+    }
     $ind = $state === 'indicators';
     $mark = isset($item['cluster']) ? $markOf($item) : (isset($item['own']['cluster']) ? $markOf($item['own']) : null);
     $shade = '';
@@ -102,25 +124,26 @@ $button = function (array $item, $state, $index) use ($lightIcon, $eventsOf, $ma
     );
 };
 ?>
-<div class="mx-full" data-mx-full-galaxy="<?= (int)$matrix['galaxy']['id'] ?>" data-mx-tab="<?= h($current) ?>"<?= $maxEvents > 0 ? ' data-mx-heat' : '' ?>>
+<div class="mx-full" data-mx-full-galaxy="<?= (int)$matrix['galaxy']['id'] ?>" data-mx-tab="<?= h($current) ?>"<?= $maxEvents > 0 ? ' data-mx-heat' : '' ?><?= $pick ? ' data-mx-pick' : '' ?>>
     <?php if (count($matrix['tabs']) > 1 || ($loneTab ?? true)): ?>
     <div class="mx-full-tabs" role="tablist" aria-label="<?= h(__('Matrix tabs')) ?>">
         <?php foreach ($active as $tab): ?>
         <button type="button" class="mx-full-tab" role="tab" data-mx-tab-pick="<?= h($tab['key']) ?>"
                 aria-selected="<?= $tab['key'] === $current ? 'true' : 'false' ?>">
             <?= h($tab['label']) ?>
-            <?php if ($tab['active'] > 0): ?><span class="badge rounded-pill"><?= (int)$tab['active'] ?></span><?php endif; ?>
+            <?php if ($pick): ?><span class="badge rounded-pill" data-mx-tab-n="<?= h($tab['key']) ?>"<?= $tab['active'] > 0 ? '' : ' hidden' ?>><?= (int)$tab['active'] ?></span>
+            <?php elseif ($tab['active'] > 0): ?><span class="badge rounded-pill"><?= (int)$tab['active'] ?></span><?php endif; ?>
         </button>
         <?php endforeach; ?>
         <?php if (!empty($others)): ?>
         <div class="dropdown mx-full-more">
             <button type="button" class="mx-full-tab dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
-                    aria-selected="<?= $inMore ? 'true' : 'false' ?>">
+                    aria-selected="<?= $inMore ? 'true' : 'false' ?>"<?= $pick ? ' data-bs-popper-config=\'{"strategy":"fixed"}\'' : '' ?>>
                 <?= h($inMore ? $matrix['tabs'][array_search($current, array_column($matrix['tabs'], 'key'), true)]['label'] : __('More')) ?>
             </button>
             <ul class="dropdown-menu">
                 <?php foreach ($others as $tab): ?>
-                <li><button type="button" class="dropdown-item<?= $tab['key'] === $current ? ' active' : '' ?>" data-mx-tab-pick="<?= h($tab['key']) ?>"><?= h($tab['label']) ?></button></li>
+                <li><button type="button" class="dropdown-item<?= $tab['key'] === $current ? ' active' : '' ?>" data-mx-tab-pick="<?= h($tab['key']) ?>"><?= h($tab['label']) ?><?php if ($pick): ?> <span class="badge rounded-pill" data-mx-tab-n="<?= h($tab['key']) ?>"<?= $tab['active'] > 0 ? '' : ' hidden' ?>><?= (int)$tab['active'] ?></span><?php endif; ?></button></li>
                 <?php endforeach; ?>
             </ul>
         </div>
@@ -131,18 +154,22 @@ $button = function (array $item, $state, $index) use ($lightIcon, $eventsOf, $ma
         <?php if (empty($matrix['columns'])): ?>
         <div class="mx-full-empty"><?= __('This tab has no techniques.') ?></div>
         <?php else: ?>
-        <?php if (max(array_column($matrix['columns'], 'active')) === 0): ?>
+        <?php if (!$pick && max(array_column($matrix['columns'], 'active')) === 0): ?>
         <div class="mx-full-empty mx-full-none"><?= __('No technique of this tab is used.') ?></div>
         <?php endif; ?>
         <div class="mx-full-grid">
             <?php $columnIndex = 0; ?>
             <?php foreach ($matrix['columns'] as $column): ?>
             <?php $tone = GalaxyColour::paletteFromHue(GalaxyColour::stepHue($columnIndex++, count($matrix['columns']))); ?>
-            <section class="mx-col<?= $column['active'] > 0 ? '' : ' is-unused' ?>"
+            <section class="mx-col<?= $column['active'] > 0 || $pick ? '' : ' is-unused' ?>" data-mx-col="<?= h($column['key']) ?>"
                      style="--mx-col-bg:<?= h($tone['tintBg']) ?>;--mx-col-fg:<?= h($tone['headerText']) ?>;--mx-col-sub:<?= h($tone['subText']) ?>;--mx-col-edge:<?= h($tone['solidBg']) ?>;">
                 <div class="mx-col-h" title="<?= h($column['label']) ?>">
                     <span><?= h($column['label']) ?></span>
+                    <?php if ($pick): ?>
+                    <span class="mx-col-n"><span class="mx-col-pk" hidden></span><?= count($column['groups']) ?></span>
+                    <?php else: ?>
                     <span class="mx-col-n"><?= $column['active'] > 0 ? (int)$column['active'] . ' / ' : '' ?><?= count($column['groups']) ?></span>
+                    <?php endif; ?>
                 </div>
                 <?php foreach ($column['groups'] as $group): ?>
                 <?php

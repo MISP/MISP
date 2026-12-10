@@ -45,6 +45,11 @@ if ($canAdd) {
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$this->set('headerBreadcrumb', array(
+    array('label' => __('Decaying Models'),
+            'url' => array('action' => 'index')),
+        __('Index'),
+    ));
 
 
 $sortSuffix = '';
