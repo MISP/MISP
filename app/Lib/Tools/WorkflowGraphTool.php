@@ -55,11 +55,9 @@ class GraphUtil
 
     /**
      * isCyclic Return is the graph is cyclic, so if it contains a cycle.
-     * 
+     *
      * A directed graph G is acyclic if and only if a depth-first search of G yields no back edges.
      * Introduction to Algorithms, third edition By Thomas H. Cormen, Charles E. Leiserson, Ronald L. Rivest, Clifford Stein
-     *
-     * @return array
      */
     public function isCyclic(): array
     {
@@ -153,7 +151,6 @@ class GraphWalker
      * _executeModuleLogic function
      *
      * @param array $node
-     * @return array
      */
     private function _executeModuleLogic(array $node, WorkflowRoamingData $roamingData): array
     {
@@ -402,7 +399,6 @@ class WorkflowGraphTool
      * cleanGraphData Remove frame nodes from the graph data
      *
      * @param  array $graphData
-     * @return array
      */
     public static function cleanGraphData(array $graphData): array
     {
@@ -433,7 +429,6 @@ class WorkflowGraphTool
      *
      * @param  array $workflow
      * @param  bool $fullNode
-     * @return array
      */
     public static function extractTriggersFromWorkflow(array $graphData, bool $fullNode = false): array
     {
@@ -456,7 +451,6 @@ class WorkflowGraphTool
      *
      * @param  array $workflow
      * @param  bool $fullNode
-     * @return array
      */
     public static function extractConcurrentTasksFromWorkflow(array $graphData, bool $fullNode = false): array
     {
@@ -479,7 +473,6 @@ class WorkflowGraphTool
      *
      * @param  array $workflow
      * @param  bool $fullNode
-     * @return array
      */
     public static function extractFilterNodesFromWorkflow(array $graphData, bool $fullNode = false): array
     {
@@ -504,7 +497,6 @@ class WorkflowGraphTool
      *
      * @param  array $workflow
      * @param  bool $fullNode
-     * @return array
      */
     public static function extractResetFilterFromWorkflow(array $graphData, bool $fullNode = false): array
     {

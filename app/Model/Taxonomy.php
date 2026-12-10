@@ -1456,7 +1456,6 @@ class Taxonomy extends AppModel
      *
      * @param int $source_id
      * @param int $target_id
-     * @return array
      * @throws Exception
      */
     private function __updateTagToNormalized($source_id, $target_id): array

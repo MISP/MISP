@@ -318,7 +318,6 @@ class BackgroundJobsTool
 
     /**
      * Return current running jobs
-     * @return array
      * @throws RedisException
      */
     public function runningJobs(): array
@@ -736,7 +735,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @return Redis
      * @throws Exception
      */
     private function createRedisConnection(): Redis
@@ -780,7 +778,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @return \Supervisor\Supervisor
      * @throws Exception
      */
     private function createSupervisorConnection(): \Supervisor\Supervisor
@@ -840,7 +837,6 @@ class BackgroundJobsTool
      * Get Supervisor process by PID
      *
      * @param integer $pid
-     * @return \Supervisor\Process
      * @throws NotFoundException|Exception
      */
     private function getProcessByPid(int $pid): \Supervisor\Process

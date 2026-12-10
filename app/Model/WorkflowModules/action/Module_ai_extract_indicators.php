@@ -81,7 +81,6 @@ class Module_ai_extract_indicators extends WorkflowBaseActionModule
      * `Event`) or a list of reports (selector `Event.EventReport.{n}`).
      *
      * @param mixed $items
-     * @return array
      */
     private function collectReports($items): array
     {

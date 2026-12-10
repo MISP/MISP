@@ -1533,7 +1533,6 @@ class ACLComponent extends Component
      * @param array $user
      * @param array $analystData
      * @param string $modelType
-     * @return bool
      */
     public function canEditAnalystData(array $user, array $analystData, $modelType): bool
     {

@@ -1220,8 +1220,6 @@ class SharingGroup extends AppModel
 
     /**
      * fetchAllSharingGroup collect all saved sharing group ignore ACL checks
-     *
-     * @return array
      */
     public function fetchAllSharingGroup(): array
     {

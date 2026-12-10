@@ -361,7 +361,6 @@ class AttributesController extends AppController
      *
      * @param array $conditions
      * @param array $params the filters, with the clusters as `tags`
-     * @return array
      */
     private function __addGalaxyConditions(array $conditions, array $params): array
     {
@@ -383,7 +382,6 @@ class AttributesController extends AppController
      *
      * @param array $conditions
      * @param string $email
-     * @return array
      */
     private function __addCreatorConditions(array $conditions, $email): array
     {

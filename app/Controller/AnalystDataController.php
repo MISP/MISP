@@ -749,7 +749,6 @@ class AnalystDataController extends AppController
      * only as the requester may see them.
      *
      * @param array $rows
-     * @return array
      */
     private function __decodeGraphContents(array $rows): array
     {

@@ -156,7 +156,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
      *
      * @param string $key The cache item key.
      *
-     * @return bool
      *
      * @throws \Psr\SimpleCache\InvalidArgumentException
      *   MUST be thrown if the $key string is not a legal value.
@@ -168,7 +167,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
 
     /**
      * @param iterable $keys
-     * @return array
      */
     private function keysToFetch(iterable $keys): array
     {
@@ -181,7 +179,6 @@ class ApcuCacheTool implements \Psr\SimpleCache\CacheInterface
 
     /**
      * @param null|int|\DateInterval $ttl
-     * @return int
      */
     private function tllToInt(null|int|\DateInterval $ttl = null): int
     {

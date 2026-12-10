@@ -413,7 +413,6 @@ class AnalystData extends AppModel
      *
      * @param array $user
      * @param array $analystData
-     * @return bool
      */
     public function canEditAnalystData(array $user, array $analystData, $modelType): bool
     {
@@ -459,8 +458,6 @@ class AnalystData extends AppModel
      * The fields of the restSearch `query` tree (ComplexQueryTool): those every
      * type has, then the type's own QUERY_FIELDS. The target is matched by its
      * address only, as the target's own ACL is not part of the visible set.
-     *
-     * @return array
      */
     public function queryFields(): array
     {
@@ -930,7 +927,6 @@ class AnalystData extends AppModel
      *
      * @param array $user
      * @param array $described as describeTargets() builds it
-     * @return array
      */
     private function __describeTargetContext(array $user, array $described): array
     {
@@ -1525,11 +1521,10 @@ class AnalystData extends AppModel
     /**
      * Push Analyst Data to remote server. Collect eligible data locally and propose the list to the remote.
      * Remote will then return the list of UUIDs it's willing to get. Then, upload these entries.
-     * 
+     *
      * @param array $user
      * @param ServerSyncTool $serverSync
      * @param array|null $only [type => conditions]: these records alone, as a collection's publish sends them
-     * @return array
      * @throws Exception
      */
     public function push(array $user, ServerSyncTool $serverSync, ?array $only = null): array
@@ -1600,7 +1595,6 @@ class AnalystData extends AppModel
      * @param array $server
      * @param array $types
      * @param array $only [type => conditions] narrowing what each type collects
-     * @return array
      */
     public function collectDataForPush(array $server, array $types = self::ANALYST_DATA_TYPES, array $only = []): array
     {
@@ -1763,7 +1757,6 @@ class AnalystData extends AppModel
      * @param ServerSyncTool $serverSync
      * @param array $localAnalystData
      * @param array $conditions
-     * @return array
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
      * @throws JsonException
@@ -1841,7 +1834,6 @@ class AnalystData extends AppModel
      * types when it names none, as a caller that predates graphs does.
      *
      * @param mixed $requested
-     * @return array
      */
     public static function syncTypes($requested): array
     {
@@ -1908,7 +1900,6 @@ class AnalystData extends AppModel
      * @param array $findOptions
      * @param array $types
      * @param array $typeOptions Find options of one type, over $findOptions
-     * @return array
      */
     public function getAllAnalystData($findType='all', array $findOptions=[], array $types = self::ANALYST_DATA_TYPES, array $typeOptions = []): array
     {
@@ -2303,7 +2294,6 @@ class AnalystData extends AppModel
      *
      * @param array $analystData A single Note, Opinion or Relationship row
      * @param bool $downgrade
-     * @return array
      */
     public static function updatePulledAnalystData(array $analystData, $downgrade): array
     {
@@ -2324,7 +2314,6 @@ class AnalystData extends AppModel
      *
      * @param array $element
      * @param bool $downgrade
-     * @return array
      */
     public static function updatePulledNested(array $element, $downgrade): array
     {

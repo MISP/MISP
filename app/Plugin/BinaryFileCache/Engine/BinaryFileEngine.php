@@ -222,7 +222,6 @@ class BinaryFileEngine extends FileEngine
 
     /**
      * @param string $key
-     * @return SplFileInfo
      */
     private function cacheFilePath(string $key): SplFileInfo
     {

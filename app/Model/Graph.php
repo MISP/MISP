@@ -338,8 +338,6 @@ class Graph extends AnalystData
 
     /**
      * Every column but the document: what a push collects of each graph.
-     *
-     * @return array
      */
     public function metadataFields(): array
     {

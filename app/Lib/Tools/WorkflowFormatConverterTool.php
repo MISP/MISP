@@ -89,7 +89,6 @@ class WorkflowFormatConverterTool
      * However, the object will not be full and will only contain the attribute
      *
      * @param array $attribute
-     * @return array
      */
     private static function __convertAttribute(array $attribute): array
     {

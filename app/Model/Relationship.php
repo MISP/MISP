@@ -305,7 +305,6 @@ class Relationship extends AnalystData
      * @param array $user
      * @param string $object_type
      * @param string $address A uuid, or a SHA-256 for the SHA256_TARGETS.
-     * @return array
      */
     public function getInboundRelationships(array $user, $object_type, $address): array
     {

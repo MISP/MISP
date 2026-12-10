@@ -2199,7 +2199,6 @@ class Collection extends AppModel
      * the collections themselves still go.
      *
      * @param array $collections As collectDataForPush returns them
-     * @return array
      */
     public static function withoutElementsNewIn30(array $collections): array
     {
@@ -2232,7 +2231,6 @@ class Collection extends AppModel
      * collections themselves still go.
      *
      * @param array $collections As collectDataForPush returns them
-     * @return array
      */
     public static function withoutStandaloneObjects(array $collections): array
     {

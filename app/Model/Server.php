@@ -3402,7 +3402,6 @@ class Server extends AppModel
     /**
      * @param string $id
      * @param string $method
-     * @return array
      * @throws Exception
      */
     public function runTestSyncRules($id, $method): array
@@ -3754,8 +3753,6 @@ class Server extends AppModel
      * branch used to return by hand. The SESSION_VARIABLES / session_variables
      * key-casing dance is gone too; that existed only because Model::query()
      * nests a raw row under a driver-dependent table name.
-     *
-     * @return array
      */
     public function dbConfiguration(): array
     {
@@ -5142,7 +5139,6 @@ class Server extends AppModel
 
     /**
      * @param array $servers
-     * @return array
      */
     public function attachRuleDescriptions(array $servers, array $collection): array
     {
@@ -9001,8 +8997,6 @@ class Server extends AppModel
 
     /**
      * Get workers
-     *
-     * @return array
      */
     private function getWorkers(): array
     {

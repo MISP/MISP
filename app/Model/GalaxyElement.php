@@ -240,7 +240,6 @@ class GalaxyElement extends AppModel
      * @param array $user
      * @param array $elements an associative array containing the elements to search for
      *  Example: {"synonyms": "apt42"}
-     * @return array
      */
     public function getClusterIDsFromMatchingElements(array $user, array $elements): array
     {
