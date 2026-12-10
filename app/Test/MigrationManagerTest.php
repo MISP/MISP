@@ -32,7 +32,7 @@ class MigrationManagerTest extends TestCase
         'Migration_20260104_000000_unrelated.php',
     );
 
-    private function manager(array $rows = array(), array $files = null)
+    private function manager(array $rows = array(), ?array $files = null)
     {
         return new TestMigrationManager(
             $files === null ? self::$allFiles : $files,
@@ -257,7 +257,169 @@ class MigrationManagerTest extends TestCase
         $this->assertSame('the rows could not be merged', $row['error']);
     }
 
+    public function testADeferringBeforeUpLeavesTheMigrationPendingButNotFailed()
+    {
+        Migration_20260107_000000_data_on_both_sides::reset('defer: run the backfill first');
+        $manager = $this->executing();
+
+        $this->assertFalse($manager->apply('20260107_000000_data_on_both_sides'));
+        $this->assertSame(array('beforeUp'), Migration_20260107_000000_data_on_both_sides::$calls);
+        $this->assertSame(MigrationManager::STATUS_DEFERRED, $manager->lastStatus());
+        $this->assertSame('run the backfill first', $manager->lastError());
+
+        $row = $manager->ledger();
+        $row = $row['20260107_000000_data_on_both_sides'];
+        $this->assertSame(MigrationManager::STATUS_DEFERRED, $row['status']);
+        $this->assertSame('run the backfill first', $row['error']);
+        $this->assertSame(array('20260107_000000_data_on_both_sides'), $manager->deferred());
+        $this->assertSame(array(), $manager->failed());
+        $this->assertSame(array('20260107_000000_data_on_both_sides'), array_keys($manager->pending()));
+    }
+
+    /**
+     * After beforeUp() the DDL may have landed, so "not yet" is no longer true.
+     */
+    public function testADeferralOutOfAfterUpIsAFailure()
+    {
+        Migration_20260107_000000_data_on_both_sides::reset(true, 'too late');
+        $manager = $this->executing();
+
+        $this->assertFalse($manager->apply('20260107_000000_data_on_both_sides'));
+        $this->assertSame(MigrationManager::STATUS_FAILED, $manager->lastStatus());
+        $this->assertSame(array('20260107_000000_data_on_both_sides'), $manager->failed());
+        $this->assertSame(array(), $manager->deferred());
+    }
+
+    public function testARetrySucceedingClearsTheDeferredRow()
+    {
+        $id = '20260107_000000_data_on_both_sides';
+        Migration_20260107_000000_data_on_both_sides::reset('defer: not yet');
+        $manager = $this->executing();
+        $manager->apply($id);
+
+        Migration_20260107_000000_data_on_both_sides::reset();
+        $this->assertTrue($manager->apply($id));
+
+        $this->assertSame(MigrationManager::STATUS_APPLIED, $manager->lastStatus());
+        $this->assertSame(array(), $manager->deferred());
+        $this->assertSame(array(), $manager->pending());
+    }
+
+    public function testAutomaticRunsWaitBeforeRetryingADeferral()
+    {
+        $id = '20260104_000000_unrelated';
+        $deferred = TestMigrationManager::row($id, MigrationManager::STATUS_DEFERRED);
+        $at = strtotime($deferred['applied_at']);
+        $manager = $this->manager(array($id => $deferred));
+
+        $this->assertTrue($manager->waiting($id, $at));
+        $this->assertTrue($manager->waiting($id, $at + MigrationManager::DEFERRAL_RETRY_SECONDS - 1));
+        $this->assertFalse($manager->waiting($id, $at + MigrationManager::DEFERRAL_RETRY_SECONDS));
+        foreach (array(MigrationManager::STATUS_FAILED, MigrationManager::STATUS_APPLIED) as $status) {
+            $other = $this->manager(array($id => TestMigrationManager::row($id, $status)));
+            $this->assertFalse($other->waiting($id, $at), $status);
+        }
+        $this->assertFalse($this->manager()->waiting($id, $at));
+    }
+
+    /**
+     * A collation token refuses a server older than the floor while the
+     * migration is rendered, before any statement is sent: a deferral, like
+     * any other precondition only the administrator can meet.
+     */
+    public function testAServerBelowTheFloorDefersAtRendering()
+    {
+        $id = '20260108_000000_collated_table';
+        $manager = new ExecutingMigrationManager(
+            array('Migration_20260108_000000_collated_table.php'),
+            array(),
+            '10.6.18-MariaDB'
+        );
+
+        $this->assertFalse($manager->apply($id));
+        $this->assertSame(MigrationManager::STATUS_DEFERRED, $manager->lastStatus());
+        $this->assertStringContainsString('This database server is MariaDB 10.6.', $manager->lastError());
+        $this->assertStringContainsString('MISP 3.0 needs MariaDB 10.11 or later, or MySQL 8.4 or later.', $manager->lastError());
+        $this->assertSame(array($id), $manager->deferred());
+        $this->assertSame(array(), $manager->failed());
+    }
+
+    /**
+     * Checking what an existing table already has resolves the token too, and
+     * defers the same way.
+     */
+    public function testAServerBelowTheFloorDefersWhileCheckingTableOptions()
+    {
+        $id = '20260109_000000_table_options';
+        $manager = new ExecutingMigrationManager(
+            array('Migration_20260109_000000_table_options.php'),
+            array(),
+            '10.6.18-MariaDB'
+        );
+        $manager->liveSchema = new MigrationTestInspector('mysql', array(
+            'collated' => array('columns' => array('id'), 'options' => array('row_format' => 'COMPACT')),
+        ));
+
+        $this->assertFalse($manager->apply($id));
+        $this->assertSame(MigrationManager::STATUS_DEFERRED, $manager->lastStatus());
+        $this->assertStringContainsString('This database server is MariaDB 10.6.', $manager->lastError());
+        $this->assertSame(array($id), $manager->deferred());
+    }
+
     // ------------------------------------------------------------- rendering
+
+    /**
+     * A re-run renders only the options the table does not have yet, and the
+     * dry run says which ones it left out.
+     */
+    public function testTableOptionsTheTableHasAreLeftOut()
+    {
+        $id = '20260109_000000_table_options';
+        $manager = new SchemaRenderingMigrationManager(array('Migration_20260109_000000_table_options.php'));
+        $manager->liveSchema = new MigrationTestInspector('mysql', array(
+            'collated' => array('columns' => array('id'), 'options' => array(
+                'row_format' => 'DYNAMIC', 'collation' => 'utf8mb3_general_ci', 'charset' => 'utf8mb3',
+            )),
+        ));
+
+        $this->assertSame(
+            array('ALTER TABLE `collated` DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;'),
+            $manager->toSql($id)
+        );
+        $this->assertSame(array('collated: the table already has ROW_FORMAT=DYNAMIC'), $manager->lastSkipped());
+
+        $manager->liveSchema->schema['collated']['options']['collation'] = 'utf8mb4_uca1400_ai_ci';
+        $manager->liveSchema->schema['collated']['options']['charset'] = 'utf8mb4';
+        $this->assertSame(array(), $manager->toSql($id));
+        $this->assertSame(
+            array('collated: the table already has ROW_FORMAT=DYNAMIC, DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci'),
+            $manager->lastSkipped()
+        );
+    }
+
+    public function testATokenRendersForTheServer()
+    {
+        $id = '20260108_000000_collated_table';
+        $files = array('Migration_20260108_000000_collated_table.php');
+        $expected = function ($collation, $key) {
+            return array(
+                "CREATE TABLE `collated` (\n"
+                . "    `id` $key NOT NULL AUTO_INCREMENT,\n"
+                . "    `name` varchar(255) CHARACTER SET utf8mb4 COLLATE $collation NOT NULL,\n"
+                . "    PRIMARY KEY (`id`)\n"
+                . ");",
+            );
+        };
+
+        $manager = new SchemaRenderingMigrationManager($files);
+        $this->assertSame($expected('utf8mb4_uca1400_ai_ci', 'bigint(20)'), $manager->toSql($id));
+        $manager = new SchemaRenderingMigrationManager($files, array(), '8.4.6');
+        $this->assertSame($expected('utf8mb4_unicode_520_ci', 'bigint'), $manager->toSql($id));
+
+        $manager = new SchemaRenderingMigrationManager($files, array(), '8.0.43');
+        $this->expectException('MigrationDeferredException');
+        $manager->toSql($id);
+    }
 
     public function testUpIsRenderedThroughTheGrammarWithoutExecutingAnything()
     {
@@ -268,6 +430,19 @@ class MigrationManagerTest extends TestCase
             $manager->toSql('20260101_000000_add_column')
         );
         $this->assertSame(array(), $manager->executed);
+    }
+
+    public function testWhatTheDatabaseAlreadyHasIsNotRendered()
+    {
+        $manager = new SchemaRenderingMigrationManager(self::$allFiles);
+        $manager->liveSchema->schema = array('events' => array('columns' => array('id', 'replacement')));
+
+        $this->assertSame(array(), $manager->toSql('20260101_000000_add_column'));
+        $this->assertSame(array('events: column replacement is already there'), $manager->lastSkipped());
+
+        $manager->liveSchema->schema = array('events' => array('columns' => array('id')));
+        $this->assertCount(1, $manager->toSql('20260101_000000_add_column'));
+        $this->assertSame(array(), $manager->lastSkipped());
     }
 
     public function testAMigrationWithNoUpRendersNothing()
@@ -293,7 +468,7 @@ class MigrationManagerTest extends TestCase
         $sql = $manager->ledgerSchema()->toSql();
         $this->assertCount(1, $sql);
         $this->assertStringStartsWith('CREATE TABLE `schema_migrations` (', $sql[0]);
-        $this->assertStringContainsString('`id` int(11) NOT NULL AUTO_INCREMENT', $sql[0]);
+        $this->assertStringContainsString('`id` bigint(20) NOT NULL AUTO_INCREMENT', $sql[0]);
         $this->assertStringContainsString('`migration_id` varchar(191) NOT NULL', $sql[0]);
         $this->assertStringContainsString('PRIMARY KEY (`id`)', $sql[0]);
         $this->assertStringContainsString('UNIQUE INDEX `migration_id` (`migration_id`)', $sql[0]);
@@ -301,13 +476,15 @@ class MigrationManagerTest extends TestCase
         $manager->inspector->tables = array('schema_migrations' => array('id', 'applied_at', 'duration_ms', 'status', 'error'));
         $this->assertSame(
             array(
-                'ALTER TABLE `schema_migrations` CHANGE `id` `migration_id` varchar(191) NOT NULL;',
-                'ALTER TABLE `schema_migrations` ADD UNIQUE INDEX `migration_id` (`migration_id`);',
-                'ALTER TABLE `schema_migrations` DROP PRIMARY KEY;',
-                'ALTER TABLE `schema_migrations` ADD `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;',
+                "ALTER TABLE `schema_migrations`\n" .
+                "    CHANGE `id` `migration_id` varchar(191) NOT NULL,\n" .
+                "    ADD UNIQUE INDEX `migration_id` (`migration_id`);",
+                "ALTER TABLE `schema_migrations`\n" .
+                "    DROP PRIMARY KEY,\n" .
+                "    ADD `id` bigint(20) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;",
             ),
             $manager->ledgerSchema()->toSql(),
-            'the earlier shape is reshaped in place, rows kept'
+            'the earlier shape is reshaped in place, rows kept, never without a key'
         );
 
         $manager->inspector->tables = array('schema_migrations' => array('id', 'migration_id', 'applied_at', 'duration_ms', 'status', 'error'));

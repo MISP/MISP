@@ -1,5 +1,4 @@
 # Ignore tooling config files
-tools/misp-wipe/misp-wipe.conf
 tools/misp-backup/misp-backup.conf
 
 # Ignore mkdocs site directory and mkdocs virtualenv
@@ -66,6 +65,8 @@ app/Lib/EventWarning/Custom/*
 !/app/files/schemas/*
 !/app/files/dashboard-templates
 !/app/files/dashboard-templates/*
+!/app/files/analyst-profiles
+!/app/files/analyst-profiles/*
 /app/files/scripts/*.pyc
 /app/files/scripts/*.py~
 /app/files/scripts/__pycache__
@@ -144,5 +145,6 @@ vagrant/*.log
 
 .vscode/launch.json
 
+/tools/i18n/__pycache__/
 /tests/__pycache__
 /tests/ldapauth/__pycache__

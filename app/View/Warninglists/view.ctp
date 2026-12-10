@@ -1,59 +1,37 @@
 <?php
-    $data = $warninglist['Warninglist'];
-    $types = implode(', ', array_column($warninglist['WarninglistType'], 'type'));
-    $table_data = array(
-        array('key' => __('ID'), 'value' => $data['id']),
-        array('key' => __('Name'), 'value' => $data['name']),
-        array('key' => __('Description'), 'value' => $data['description']),
-        array('key' => __('Version'), 'value' => $data['version']),
-        array('key' => __('Category'), 'value' => $possibleCategories[$data['category']]),
-        array('key' => __('Type'), 'value' => $data['type']),
-        array('key' => __('Accepted attribute types'), 'value' => $types),
-        array(
-            'key' => __('Enabled'),
-            'boolean' => $data['enabled'],
-            'html' => $me['Role']['perm_warninglist'] ? ' ' . $this->Form->postLink(
-                $data['enabled'] ? __('Disable') : __('Enable'),
-                sprintf(
-                    '%s/warninglists/enableWarninglist/%s%s',
-                    $baseurl,
-                    h($warninglist['Warninglist']['id']),
-                    $data['enabled'] ? '' : '/1'
-                ),
-                array(
-                    'title' => $data['enabled'] ? __('Disable') : __('Enable'),
-                ),
-                $data['enabled']
-                    ? __('Are you sure you want to disable this warninglist?')
-                    : __('Are you sure you want to enable this warninglist?')
-            ): '',
-        ),
-    );
+$list = $warninglist['Warninglist'] ?? [];
+$railCards = $railCards ?? [];
+$warninglistId = (int)($list['id'] ?? 0);
 
-    $values = [];
-    foreach ($warninglist['WarninglistEntry'] as $entry) {
-        $value = '<span class="warninglist-value">'. h($entry['value']) . '</span>';
-        if ($entry['comment']) {
-            $value .= ' <span class="warninglist-comment"># ' . h($entry['comment']) . '</span>';
-        }
-        $values[] = $value;
-    }
+$this->set('headerIdentity', $list);
+$this->set('headerTitle', $list['name'] ?? '');
+$this->set('headerDescription', '');
 
-    echo '<div class="warninglist view">';
-    echo sprintf(
-        '<div class="row-fluid"><div class="span8" style="margin:0;">%s</div></div><h4>%s</h4>',
-        sprintf(
-            '<h2>%s</h2>%s',
-            h($warninglist['Warninglist']['name']),
-            $this->element('genericElements/viewMetaTable', array('table_data' => $table_data))
-        ),
-        __('Values')
-    );
-    echo implode('<br>', $values);
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', [
-        'menuList' => 'warninglist',
-        'menuItem' => 'view',
-        'id' => $data['id'],
-        'isDefault' => $data['default'] == 1,
-    ]);
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $warninglist,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'Warninglists/View/warninglists_general',
+            ],
+            'right' => array_merge([
+                'Warninglists/View/warninglists_actions',
+                'Warninglists/View/warninglists_test',
+            ], $this->RailCard->rail($railCards, ['warninglist-inventory'], 'general')),
+        ],
+        [
+            'id' => 'entries',
+            'title' => __('Entries'),
+            'icon' => 'fas fa-list',
+            'left' => [
+                ['ajax' => sprintf('%s/warninglists/entries/%s', $baseurl, $warninglistId)],
+            ],
+            'right' => array_merge([
+                'Warninglists/View/warninglists_test',
+            ], $this->RailCard->rail($railCards, ['warninglist-inventory'], 'entries')),
+        ],
+    ],
+]);

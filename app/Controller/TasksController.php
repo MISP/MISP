@@ -99,9 +99,9 @@ class TasksController extends AppController
         if ($this->request->is('post')) {
             $task['Task']['enabled'] = !$task['Task']['enabled'];
             $result = $this->Task->save($task);
-            if ($this->theme === 'Overmind' && !$this->IndexFilter->isRest()) {
-                // The themed confirm fragment submits natively, so redirect back
-                // to the (themed) index with a flash instead of raw JSON.
+            if (!$this->IndexFilter->isRest()) {
+                // The confirm fragment submits natively, so redirect back
+                // to the index with a flash instead of raw JSON.
                 if ($result) {
                     $this->Flash->success($task['Task']['enabled'] ? __('Task enabled.') : __('Task disabled.'));
                 } else {
@@ -120,7 +120,7 @@ class TasksController extends AppController
         $this->set('enabled', !$task['Task']['enabled']);
         $this->set('id', $id);
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->render('ajax/toggleEnabledConfirmationForm');
         } else {
             $this->autoRender = false;
@@ -140,6 +140,9 @@ class TasksController extends AppController
 
             $this->request->data['Task']['message'] = '';
             $this->request->data = $this->__massageFormInput($this->request->data);
+            if ($this->request->data === null && $this->_isRest()) {
+                return $this->RestResponse->failResponse(null, __('Invalid task: check its type, target and timer.'));
+            }
 
             $this->CRUD->add();
             if ($this->restResponsePayload) {
@@ -152,7 +155,7 @@ class TasksController extends AppController
             'menuItem' => 'tasks',
         ]);
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
             $this->render('add');
         }
@@ -166,8 +169,11 @@ class TasksController extends AppController
 
         $this->set('dropdownData', $this->__getDropdownData());
 
-        if ($this->request->is('put')) {
+        if ($this->request->is('post') || $this->request->is('put')) {
             $this->request->data = $this->__massageFormInput($this->request->data);
+            if ($this->request->data === null && $this->_isRest()) {
+                return $this->RestResponse->failResponse($id, __('Invalid task: check its type, target and timer.'));
+            }
             $this->CRUD->edit($id);
             if ($this->restResponsePayload) {
                 return $this->restResponsePayload;
@@ -245,7 +251,7 @@ class TasksController extends AppController
                 'menuList' => 'admin',
                 'menuItem' => 'tasks',
             ]);
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->layout = false;
             }
             $this->render('add');
@@ -394,7 +400,7 @@ class TasksController extends AppController
             $this->set('task', $task);
             $this->set('id', $id);
             $this->layout = false;
-            if ($this->theme === 'Overmind') {
+            if (!$this->_isRest()) {
                 $this->render('ajax/forceRunConfirmationForm');
             } else {
                 $this->render('ajax/force_run');
@@ -416,20 +422,28 @@ class TasksController extends AppController
 
         if (empty($task)) {
             if ($this->IndexFilter->isRest()) {
-                return $this->RestResponse->saveFailResponse('Task', 'viewTaskLogs', $id, __('Invalid Task'), $this->response->type());
+                return $this->RestResponse->saveFailResponse('Task', 'viewLogs', $id, __('Invalid Task'), $this->response->type());
             }
             $this->Flash->error(__('Invalid Task'));
             $this->redirect(['action' => 'index']);
             return;
         }
 
-        if (empty($task['Job'])) {
+        if (empty($task['Job']['id'])) {
             if ($this->IndexFilter->isRest()) {
-                return $this->RestResponse->saveFailResponse('Task', 'viewTaskLogs', $id, __('No job found for this task'), $this->response->type());
+                return $this->RestResponse->saveFailResponse('Task', 'viewLogs', $id, __('No job found for this task'), $this->response->type());
             }
             $this->Flash->error(__('No job found for this task'));
             $this->redirect(['action' => 'index']);
             return;
+        }
+
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData([
+                'Task' => $task['Task'],
+                'Job' => $task['Job'],
+                'logs' => $this->__getFailedJobLog($task['Job']['process_id']),
+            ], $this->response->type());
         }
 
         $this->Org = ClassRegistry::init('Organisation');
@@ -446,11 +460,7 @@ class TasksController extends AppController
         $this->set('task', $task);
         $this->set('logs', $this->__getFailedJobLog($task['Job']['process_id']));
         $this->layout = false;
-        if ($this->theme === 'Overmind') {
-            $this->render('ajax/viewLogs');
-        } else {
-            $this->render('ajax/view_logs');
-        }
+        $this->render('ajax/viewLogs');
     }
 
     private function __getFailedJobLog(string $id): array

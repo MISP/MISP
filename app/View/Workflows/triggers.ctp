@@ -1,270 +1,291 @@
 <?php
-    $warning_message_title = __('This trigger might have a negative impact on performance');
-    $trigger_overhead_mapping = [
-        1 => [
-            'class' => 'success',
-            'text' => __('low'),
-        ],
-        2 => [
-            'class' => 'warning',
-            'text' => __('medium'),
-        ],
-        3 => [
-            'class' => 'important',
-            'text' => __('high'),
-        ],
-    ];
 
-    $scopesFilters = [];
-    foreach ($scopes as $scope) {
-        $scopesFilters[] = [
-            'url' => $baseurl . sprintf('/workflows/triggers/scope:%s', h($scope)),
-            'text' => h($scope),
-            'active' => !empty($filters['scope']) && $filters['scope'] == $scope,
-        ];
-    }
+$this->set('headerTitle', __('Triggers'));
+$this->set('headerDescription', __('Hooks MISP calls on its own. Enable one, then attach the workflow that should listen to it.'));
 
-    $fields = [
-        [
-            'name' => __('Trigger name'),
-            'sort' => 'name',
-            'data_path' => 'name',
-            'element' => 'custom',
-            'class' => 'bold',
-            'function' => function ($row) {
-                return sprintf('<i class="fa-fw %s"></i> %s', $this->FontAwesome->getClass($row['icon']), h($row['name']));
+$headerActions = [];
+$this->set('headerActions', $headerActions);
+
+$canToggle = !empty($isSiteAdmin);
+
+$triggerOverhead = [
+    1 => ['class' => 'success', 'text' => __('low')],
+    2 => ['class' => 'warning', 'text' => __('medium')],
+    3 => ['class' => 'danger',  'text' => __('high')],
+];
+
+
+$fields =  [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'id',
+        'enable_path' => 'enabled',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('Trigger'),
+        'sort' => 'name',
+        'data_path' => 'name',
+        'element' => 'trigger_name',
+        // Full scope list so the per-scope tint is stable under filtering.
+        'scopes' => $scopes,
+        'card_section' => 'title',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Scope'),
+        'sort' => 'scope',
+        'data_path' => 'scope',
+        'element' => 'trigger_scope',
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Overhead'),
+        'sort' => 'trigger_overhead',
+        'data_path' => 'trigger_overhead',
+        'element' => 'custom',
+        'function' => function ($row) use ($triggerOverhead) {
+            $level = Hash::get($row, 'trigger_overhead');
+            if (empty($level) || empty($triggerOverhead[$level])) {
+                return '';
             }
-        ],
-        [
-            'name' => __('Scope'),
-            'data_path' => 'scope',
-            'sort' => 'scope',
-        ],
-        [
-            'name' => __('Trigger overhead'),
-            'data_path' => 'trigger_overhead',
-            'sort' => 'trigger_overhead',
-            'element' => 'custom',
-            'function' => function ($row) use ($trigger_overhead_mapping) {
-                return empty($row['trigger_overhead'])  ? '' :
-                    sprintf(
-                        '<span class="label %s">%s %s</span>',
-                        !empty($row['disabled']) ? '' : 'label-' . $trigger_overhead_mapping[$row['trigger_overhead']]['class'],
-                        h($trigger_overhead_mapping[$row['trigger_overhead']]['text']),
-                        empty($row['trigger_overhead_message']) ? '' :
-                            sprintf(
-                                '<i class="fa-fw %s" title="%s" data-placement="right" data-toggle="tooltip"></i>',
-                                $this->FontAwesome->getClass('question-circle'),
-                                sprintf('%s%s',
-                                    !empty($row['disabled']) ? sprintf('[%s]' . PHP_EOL, __('Trigger not enabled')) : '',
-                                    h($row['trigger_overhead_message'])
-                                )
-                            )
-                    );
+            $disabled = !empty(Hash::get($row, 'disabled'));
+            $message = Hash::get($row, 'trigger_overhead_message');
+            $hint = '';
+            if (!empty($message)) {
+                $hint = sprintf(
+                    ' <i class="fas fa-circle-question text-muted" title="%s"></i>',
+                    h(($disabled ? '[' . __('Trigger not enabled') . '] ' : '') . $message)
+                );
             }
-        ],
-        [
-            'name' => __('Description'),
-            'data_path' => 'description',
-        ],
-        [
-            'name' => __('Run counter'),
-            'sort' => 'Workflow.counter',
-            'data_path' => 'Workflow.counter',
-        ],
-        [
-            'name' => __('Blocking Workflow'),
-            'class' => 'short',
-            'sort' => 'blocking',
-            'data_path' => 'blocking',
-            'element' => 'boolean',
-            'colors' => true,
-            'title' => __('Can the workflow block the execution of the operation calling the trigger')
-        ],
-        [
-            'name' => __('MISP Core format'),
-            'class' => 'short',
-            'sort' => 'misp_core_format',
-            'data_path' => 'misp_core_format',
-            'element' => 'boolean',
-            'colors' => true,
-            'title' => __('Is the data compliant with the MISP Core format.')
-        ],
-        [
-            'name' => __('Workflow ID'),
-            'sort' => 'Workflow.id',
-            'data_path' => 'Workflow.id',
-            'element' => 'links',
-            'class' => 'short',
-            'url' => $baseurl . '/workflows/view/%s'
-        ],
-        [
-            'name' => __('Last Update'),
-            'class' => 'short',
-            'sort' => 'Workflow.timestamp',
-            'data_path' => 'Workflow.timestamp',
-            'element' => 'datetime',
-        ],
-        [
-            'name' => __('Debug enabled'),
-            'sort' => 'Workflow.debug_enabled',
-            'class' => 'short',
-            'data_path' => 'Workflow.debug_enabled',
-            'element' => 'checkbox_action',
-            'onclick' => "enableWorkflowDebugMode(%s, %s)",
-            'onclick_params_data_path' => ['Workflow.id', 'Workflow.debug_enabled'],
-            'title' => __('Set the workflow in debug mode. Each nodes will send data to the provided debug URL')
-        ],
-        [
-            'name' => __('Enabled'),
-            'sort' => 'disabled',
-            'class' => 'short',
-            'data_path' => 'disabled',
-            'element' => 'booleanOrNA',
-            'boolean_reverse' => true,
-            'colors' => true,
-            'title' => __('Only enabled workflows will be executed when their trigger is called')
-        ],
-    ];
+            return sprintf(
+                '<span class="badge rounded-pill %s">%s</span>%s',
+                $disabled ? 'text-bg-secondary' : 'text-bg-' . $triggerOverhead[$level]['class'],
+                h($triggerOverhead[$level]['text']),
+                $hint
+            );
+        },
+        'card_section' => 'attribute',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Enabled'),
+        'sort' => 'disabled',
+        'data_path' => 'disabled',
+        'element' => 'custom',
+        // Not the shared `enabled` element: it early-returns on a falsy value,
+        // so a disabled trigger would render an empty cell instead of a badge.
+        'function' => function ($row, $viewMode = 'table') {
+            $enabled = empty(Hash::get($row, 'disabled'));
+            return $this->element('genericElementsBS5/Badges/boolean', [
+                'boolean' => $enabled,
+                'full' => $viewMode === 'card',
+                'true' => __('Enabled'),
+                'false' => __('Disabled'),
+                'trueColor' => 'success',
+                'falseColor' => 'danger',
+                'trueIcon' => 'fa-check-circle',
+                'falseIcon' => 'fa-times-circle',
+            ]);
+        },
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Blocking'),
+        'sort' => 'blocking',
+        'data_path' => 'blocking',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Core format'),
+        'sort' => 'misp_core_format',
+        'data_path' => 'misp_core_format',
+        'element' => 'flag',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Workflow'),
+        'data_path' => 'Workflow.counter',
+        'element' => 'custom',
+        'function' => function ($row) use ($baseurl) {
+            $workflowId = Hash::get($row, 'Workflow.id');
+            $workflowUuid = Hash::get($row, 'Workflow.uuid');
+            if (empty($workflowId)) {
+                return sprintf('<span class="text-muted small">%s</span>', __('none yet'));
+            }
+            return sprintf(
+                '<a class="text-decoration-underline fw-semibold" href="%s/workflows/index/quickFilter:%s">#%s</a>'
+                    . '<span class="text-muted small ms-2">%s</span>',
+                h($baseurl),
+                h($workflowUuid),
+                h($workflowId),
+                h(__('%s runs', (int)Hash::get($row, 'Workflow.counter')))
+            );
+        },
+        'card_section' => 'links',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Debug'),
+        'data_path' => 'Workflow.debug_enabled',
+        'element' => 'debug_enabled',
+        // Triggers with no workflow attached have no debug state to show.
+        'empty_text' => __('no workflow'),
+        'card_section' => 'top',
+        'display_in' => ['table', 'card'],
+    ],
+    [
+        'name' => __('Last update'),
+        'data_path' => 'Workflow.timestamp',
+        'element' => 'datetime',
+        'card_section' => 'meta',
+        'display_in' => ['card'],
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'id',
+        'card_section' => 'extra',
+        'actions' => array_values(array_filter([
+            $canToggle ? [
+                'type' => 'toggle',
+                'label_on' => __('Disable'),
+                'label_off' => __('Enable'),
+                'icon_on' => 'stop',
+                'icon_off' => 'play',
+                'state_path' => 'enabled',
+                'action_on' => '0/1',
+                'action_off' => '1/1',
+                // toggleModule($module_id, $enabled, $is_trigger) — the trailing
+                // /1 flags this as a trigger rather than a workflow module.
+                'url' => $baseurl . '/workflows/toggleModule/%id%/%action%',
+            ] : null,
+            [
+                'type' => 'navigate',
+                'label' => __('Edit associated workflow'),
+                'icon' => 'code',
+                'url' => $baseurl . '/workflows/editor/%id%',
+            ],
+            [
+                'type' => 'navigate',
+                'label' => __('Trigger details'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/workflows/moduleView/%id%',
+            ],
+            [
+                'type' => 'navigate',
+                'label' => __('Execution logs'),
+                'icon' => 'rectangle-list',
+                'url' => $baseurl . '/admin/logs/index/model:Workflow/action:execute_workflow/model_id:%workflow_id%',
+                'url_params_data_paths' => ['workflow_id' => 'Workflow.id'],
+                'requirement' => function ($row) {
+                    return !empty(Hash::get($row, 'Workflow.id'));
+                },
+            ],
+            /*
+             * Debug mode belongs to the *workflow*, not the trigger, so both
+             * entries need one to exist. Two mutually exclusive actions rather
+             * than a `toggle`: that type renders a postLink, and this endpoint
+             * answers a confirmation modal first.
+             */
+            $canToggle ? [
+                'type' => 'modal',
+                'label' => __('Enable debug'),
+                'icon' => 'bug',
+                'size' => 'md',
+                'url' => $baseurl . '/workflows/toggleDebugMode/%workflow_id%/1',
+                'url_params_data_paths' => ['workflow_id' => 'Workflow.id'],
+                'requirement' => function ($row) {
+                    return !empty(Hash::get($row, 'Workflow.id'))
+                        && empty(Hash::get($row, 'Workflow.debug_enabled'));
+                },
+            ] : null,
+            $canToggle ? [
+                'type' => 'modal',
+                'label' => __('Disable debug'),
+                'icon' => 'bug-slash',
+                'size' => 'md',
+                'url' => $baseurl . '/workflows/toggleDebugMode/%workflow_id%/0',
+                'url_params_data_paths' => ['workflow_id' => 'Workflow.id'],
+                'requirement' => function ($row) {
+                    return !empty(Hash::get($row, 'Workflow.id'))
+                        && !empty(Hash::get($row, 'Workflow.debug_enabled'));
+                },
+            ] : null,
+        ])),
+    ],
+];
 
-    $html_description = sprintf('<div>%s</div><div>%s</div>',
-        __( 'Missing a trigger? Feel free to open a %s!',
-            sprintf('<a href="%s">%s %s</a>', 'https://github.com/MISP/MISP/issues/new?assignees=&labels=feature+request%2Cneeds+triage&template=feature-request-form.yml&title=Feature+Request%3A+',
-                sprintf('<i class="%s"></i>', $this->FontAwesome->getClass('github')),
-                __('GitHub issue')
-            )
-        ),
-        sprintf(
-            '<a href="#workflow-info-modal" data-toggle="modal">%s %s</a>',
-            sprintf('<i class="%s"></i>', $this->FontAwesome->getClass('info-circle')),
-            __('Documentation and concepts')
-        )
-    );
 
-    echo $this->element('genericElements/IndexTable/scaffold', [
-        'scaffold_data' => [
-            'data' => [
-                'data' => $data,
-                'top_bar' => [
-                    'children' => [
-                        [
-                            'type' => 'simple',
-                            'children' => [
-                                [
-                                    'url' => $baseurl . '/workflows/triggers',
-                                    'text' => __('All'),
-                                    'active' => empty($filters['scope']) && !isset($filters['enabled']) && empty($filters['blocking']),
-                                ],
-                            ],
-                        ],
-                        [
-                            'type' => 'simple',
-                            'children' => $scopesFilters,
-                        ],
-                        [
-                            'type' => 'simple',
-                            'children' => [
-                                [
-                                    'url' => $baseurl . '/workflows/triggers/blocking:1',
-                                    'text' => __('Blocking'),
-                                    'active' => !empty($filters['blocking']),
-                                ],
-                            ]
-                        ],
-                        [
-                            'type' => 'simple',
-                            'children' => [
-                                [
-                                    'url' => $baseurl . '/workflows/triggers/enabled:1',
-                                    'text' => __('Enabled'),
-                                    'active' => !empty($filters['enabled']),
-                                ],
-                                [
-                                    'url' => $baseurl . '/workflows/triggers/enabled:0',
-                                    'text' => __('Disabled'),
-                                    'active' => isset($filters['enabled']) && empty($filters['enabled']),
-                                ],
-                            ]
-                        ],
-                    ]
+$scopeOptions = ['' => __('All scopes')];
+foreach ($scopes as $scope) {
+    $scopeOptions[$scope] = $scope;
+}
+
+$filterBar = [
+    'action' => 'triggers',
+    'pull' => 'right',
+    'children' => [
+        [
+            'type' => 'search',
+            'button' => __('Search'),
+            'placeholder' => __('Search by trigger name'),
+            'mode' => 'quickFilter',
+        ],
+        [
+            'type' => 'more_filters',
+            'label' => __('More filters'),
+            'children' => [
+                [
+                    'type' => 'dropdown',
+                    'label' => __('Scope'),
+                    'name' => 'scope',
+                    'options' => $scopeOptions,
                 ],
-                'fields' => $fields,
-                'icon' => 'flag',
-                'title' => __('Triggers'),
-                'description' => __('List the available triggers that can be listened to by workflows.'),
-                'html' => $html_description,
-                'actions' => [
-                    [
-                        'title' => __('Enable'),
-                        'icon' => 'play',
-                        'postLink' => true,
-                        'url' => $baseurl . '/workflows/toggleModule',
-                        'url_params_data_paths' => ['id'],
-                        'url_suffix' => '/1/1',
-                        'postLinkConfirm' => __('Are you sure you want to enable this trigger?'),
-                        'complex_requirement' => array(
-                            'function' => function ($row, $options) use ($isSiteAdmin) {
-                                return $isSiteAdmin && $options['datapath']['disabled'];
-                            },
-                            'options' => array(
-                                'datapath' => array(
-                                    'disabled' => 'disabled'
-                                )
-                            )
-                        ),
+                [
+                    'type' => 'dropdown',
+                    'label' => __('Enabled'),
+                    'name' => 'enabled',
+                    'options' => [
+                        '' => __('All'),
+                        '1' => __('Enabled'),
+                        '0' => __('Disabled'),
                     ],
-                    [
-                        'title' => __('Disable'),
-                        'icon' => 'stop',
-                        'postLink' => true,
-                        'url' => $baseurl . '/workflows/toggleModule',
-                        'url_params_data_paths' => ['id'],
-                        'url_suffix' => '/0/1',
-                        'postLinkConfirm' => __('Are you sure you want to disable this trigger?'),
-                        'complex_requirement' => array(
-                            'function' => function ($row, $options) use ($isSiteAdmin) {
-                                return $isSiteAdmin && !$options['datapath']['disabled'];
-                            },
-                            'options' => array(
-                                'datapath' => array(
-                                    'disabled' => 'disabled'
-                                )
-                            )
-                        ),
+                ],
+                [
+                    'type' => 'dropdown',
+                    'label' => __('Blocking'),
+                    'name' => 'blocking',
+                    'options' => [
+                        '' => __('All'),
+                        '1' => __('Blocking only'),
+                        '0' => __('Non-blocking only'),
                     ],
-                    [
-                        'title' => __('Edit associated workflows'),
-                        'url' => $baseurl . '/workflows/editor',
-                        'url_params_data_paths' => ['id'],
-                        'icon' => 'code',
-                        'dbclickAction' => true,
-                    ],
-                    [
-                        'title' => __('View execution logs'),
-                        'url' => $baseurl . '/admin/logs/index/model:Workflow/action:execute_workflow',
-                        'url_named_params_data_paths' => ['model_id' => 'Workflow.id'],
-                        'icon' => 'list-alt',
-                        'complex_requirement' => [
-                            'function' => function ($row, $options) {
-                                return !empty($row['Workflow']);
-                            },
-                        ],
-                    ],
-                    [
-                        'title' => __('View trigger details'),
-                        'url' => $baseurl . '/workflows/moduleView',
-                        'url_params_data_paths' => ['id'],
-                        'icon' => 'eye',
-                    ],
-                ]
-            ]
-        ]
-    ]);
+                ],
+            ],
+        ],
+    ],
+];
+if ($canToggle) {
+    $filterBar['enable'] = 1;
+    $filterBar['enable_url'] = '/workflows/massToggleTrigger/1';
+    $filterBar['disable_url'] = '/workflows/massToggleTrigger/0';
+}
 
-    echo $this->element('/Workflows/infoModal');
-?>
-<script>
-    $(document).ready(function() {
-        $('[data-toggle="tooltip"]').tooltip();
-    });
-</script>
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'filter_bar' => $filterBar,
+            'fields' => $fields,
+            'primary_id_path' => 'id',
+            'row_dblclick_url' => $baseurl . '/workflows/moduleView/%id%',
+        ]
+    ],
+    'item_url' => '/workflows'
+]);

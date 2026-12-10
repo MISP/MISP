@@ -2,16 +2,16 @@
 /**
  * Canonical presentation of the accent a modal is dressed in.
  *
- * Every add/edit modal in the Overmind theme is the same shape — an accented
- * header strip, an accented section label per field group, an accented submit
- * button — and only the accent changes between them. Before this table each
- * template inlined its own version of it, which is how the theme ended up with
+ * Every add/edit modal is the same shape — an accented header strip, an
+ * accented section label per field group, an accented submit button — and
+ * only the accent changes between them. Before this table each template
+ * inlined its own version of it, which is how the modals ended up with
  * `var(--primary)` next to `var(--bs-primary)`, a tint written both as
  * `rgba(24,146,177,.06)` and `#97CC040f`, and a glyph at three different
  * opacities.
  *
  * An accent key is a *scope* name, not a colour: 'tag', 'galaxy', 'event'. The
- * solid colour of a scope lives in CSS (bootstrap5-custom.min.css builds the
+ * solid colour of a scope lives in CSS (each css/themes/ stylesheet builds the
  * `$theme-colors` map; mainOvermind.css adds the rest), so this table points at
  * the CSS custom property rather than restating the hash. `hex` is only the
  * fallback for the accents CSS has no variable for, and the value to hand to
@@ -66,6 +66,7 @@ class ModalAccent
         'type'        => array(),
         'analystData' => array('white' => true),
         'enrichment'  => array('white' => true),
+        'analystGraph' => array('white' => true),
     );
 
     /**

@@ -19,17 +19,11 @@
  */
 
 require_once __DIR__ . '/MigrationSchemaStubs.php';
+require_once APPLIBS . 'Migration/MigrationDeferredException.php';
 require_once APPLIBS . 'Migration/AbstractMigration.php';
 require_once APPLIBS . 'Migration/MigrationManager.php';
 
-if (!function_exists('__')) {
-    function __($string)
-    {
-        $args = func_get_args();
-        $format = array_shift($args);
-        return empty($args) ? $format : vsprintf($format, $args);
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 // -------- migrations to be discovered --------
 // Real classes with real names, because the id is derived from the class name
@@ -111,13 +105,17 @@ if (!class_exists('Migration_20260107_000000_data_on_both_sides', false)) {
         /** @var array The parts called, in order. */
         public static $calls = array();
 
-        /** @var bool|Exception What beforeUp() answers, or throws. */
+        /** @var bool|Exception|string What beforeUp() answers, or throws, or defers with ('defer: reason'). */
         public static $beforeUpOutcome = true;
 
-        public static function reset($beforeUpOutcome = true)
+        /** @var string|null A reason afterUp() defers with. */
+        public static $afterUpDefers = null;
+
+        public static function reset($beforeUpOutcome = true, $afterUpDefers = null)
         {
             self::$calls = array();
             self::$beforeUpOutcome = $beforeUpOutcome;
+            self::$afterUpDefers = $afterUpDefers;
         }
 
         public function beforeUp()
@@ -125,6 +123,9 @@ if (!class_exists('Migration_20260107_000000_data_on_both_sides', false)) {
             self::$calls[] = 'beforeUp';
             if (self::$beforeUpOutcome instanceof Exception) {
                 throw self::$beforeUpOutcome;
+            }
+            if (is_string(self::$beforeUpOutcome)) {
+                $this->defer(substr(self::$beforeUpOutcome, strlen('defer: ')));
             }
             return self::$beforeUpOutcome;
         }
@@ -137,7 +138,46 @@ if (!class_exists('Migration_20260107_000000_data_on_both_sides', false)) {
         public function afterUp()
         {
             self::$calls[] = 'afterUp';
+            if (self::$afterUpDefers !== null) {
+                $this->defer(self::$afterUpDefers);
+            }
             return true;
+        }
+    }
+}
+
+if (!class_exists('Migration_20260108_000000_collated_table', false)) {
+    /**
+     * Declares a collation token, so rendering asks which server it is on.
+     */
+    class Migration_20260108_000000_collated_table extends AbstractMigration
+    {
+        public $description = 'A table whose collation follows the server';
+
+        public function up(SchemaBuilder $schema)
+        {
+            $schema->createTable('collated', array(
+                'id' => array('type' => 'primary_key'),
+                'name' => array('type' => 'string', 'length' => 255, 'null' => false, 'collate' => Collation::CI),
+            ));
+        }
+    }
+}
+
+if (!class_exists('Migration_20260109_000000_table_options', false)) {
+    /**
+     * Changes an existing table's options, a collation token among them.
+     */
+    class Migration_20260109_000000_table_options extends AbstractMigration
+    {
+        public $description = 'Row format and default collation of an existing table';
+
+        public function up(SchemaBuilder $schema)
+        {
+            $schema->table('collated')->changeOptions(array(
+                'row_format' => 'DYNAMIC',
+                'collate' => Collation::CI,
+            ));
         }
     }
 }
@@ -162,6 +202,9 @@ if (!class_exists('TestMigrationManager', false)) {
 
         /** @var array Ids scripted to fail when executed. */
         public $failing = array();
+
+        /** @var array Ids scripted to defer when executed. */
+        public $deferring = array();
 
         /** @var array Ids execute() was actually called for, in order. */
         public $executed = array();
@@ -224,6 +267,10 @@ if (!class_exists('TestMigrationManager', false)) {
                 $this->lastError = 'scripted failure of ' . $id;
                 return false;
             }
+            if (in_array($id, $this->deferring, true)) {
+                $this->deferredReason = 'scripted deferral of ' . $id;
+                return false;
+            }
             return true;
         }
 
@@ -250,17 +297,26 @@ if (!class_exists('TestMigrationManager', false)) {
 if (!class_exists('SchemaRenderingMigrationManager', false)) {
     /**
      * The same, but with a connectionless MySQL datasource behind it, so that
-     * toSql() can be driven without a database.
+     * toSql() can be driven without a database, and a scripted live schema.
      */
     class SchemaRenderingMigrationManager extends TestMigrationManager
     {
+        /** @var MigrationTestInspector Empty unless a test scripts it. */
+        public $liveSchema;
+
         /** @var MigrationTestMysqlExtended */
         private $db;
 
-        public function __construct(array $files = array(), array $rows = array())
+        public function __construct(array $files = array(), array $rows = array(), $serverVersion = OfflineMysql::SERVER_VERSION)
         {
             parent::__construct($files, $rows);
-            $this->db = new MigrationTestMysqlExtended();
+            $this->db = new MigrationTestMysqlExtended($serverVersion);
+            $this->liveSchema = new MigrationTestInspector();
+        }
+
+        public function inspector()
+        {
+            return $this->liveSchema;
         }
 
         protected function dataSource()

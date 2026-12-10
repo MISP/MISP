@@ -3,14 +3,7 @@ require_once __DIR__ . '/../Lib/Tools/AttributeValidationTool.php';
 
 use PHPUnit\Framework\TestCase;
 
-if (!function_exists('__')) {
-    // Fake translation function
-    function __($singular, $args = null)
-    {
-        $arguments = func_get_args();
-        return vsprintf($singular, array_slice($arguments, 1));
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 
 class AttributeValidationToolTest extends TestCase
 {
@@ -63,6 +56,19 @@ class AttributeValidationToolTest extends TestCase
                 '::1/128/1',
             ]);
         }
+    }
+
+    public function testValidatePackageUrl(): void
+    {
+        $this->shouldBeValid('purl', [
+            'pkg:pypi/jinja2',
+            'pkg:npm/%40scope/widget@1.2.3',
+            'pkg:maven/org.example/CaseSensitive@1.0?classifier=sources#src/main',
+        ]);
+        $this->shouldBeInvalid('purl', [
+            'https://example.org/package', 'pkg:/widget', 'pkg:npm/', 'pkg:0bad/name',
+            'pkg:pypi/name with space', 'pkg:npm/%xxscope/widget',
+        ]);
     }
 
     public function testValidatePort(): void
@@ -160,6 +166,12 @@ class AttributeValidationToolTest extends TestCase
         $this->assertEquals('xn--hkyrky-ptac70bc.cz', AttributeValidationTool::modifyBeforeValidation('domain', 'HÁČKYČÁRKY.CZ'));
         $this->assertEquals('xn--hkyrky-ptac70bc.cz|127.0.0.1', AttributeValidationTool::modifyBeforeValidation('domain|ip', 'háčkyčárky.cz|127.0.0.1'));
         $this->assertEquals('xn--hkyrky-ptac70bc.cz|127.0.0.1', AttributeValidationTool::modifyBeforeValidation('domain|ip', 'HÁČKYČÁRKY.CZ|127.0.0.1'));
+    }
+
+    public function testFourByteCharactersKept()
+    {
+        $this->assertEquals("payload \u{1F600} \u{20000}", AttributeValidationTool::modifyBeforeValidation('text', "payload \u{1F600} \u{20000}"));
+        $this->assertEquals("\u{1F600}x.example.com", AttributeValidationTool::modifyBeforeValidation('hostname', "\u{1F600}X.EXAMPLE.COM"));
     }
 
     public function testSssdeep()

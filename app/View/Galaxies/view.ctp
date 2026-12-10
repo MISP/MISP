@@ -1,74 +1,81 @@
 <?php
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'galaxies', 'menuItem' => 'view'));
+$this->set('headerIdentity', $galaxy['Galaxy']);
+$this->set('headerTimestamps', $galaxy['Galaxy']);
+$data = $galaxy['Galaxy'];
+$railCards = $railCards ?? [];
 
-    $table_data = array();
-    $table_data[] = array('key' => __('Galaxy ID'), 'value' => $galaxy['Galaxy']['id']);
-    $table_data[] = array('key' => __('Name'), 'value' => $galaxy['Galaxy']['name']);
-    $table_data[] = array('key' => __('Namespace'), 'value' => $galaxy['Galaxy']['namespace']);
-    $table_data[] = array('key' => __('UUID'), 'value' => $galaxy['Galaxy']['uuid']);
-    $table_data[] = array('key' => __('Description'), 'value' => $galaxy['Galaxy']['description']);
-    $table_data[] = array('key' => __('Default'), 'boolean' => $galaxy['Galaxy']['default'], 'class' => 'black');
-    $table_data[] = array('key' => __('Version'), 'value' => $galaxy['Galaxy']['version']);
-    $table_data[] = array('key' => __('Created'), 'value' => $galaxy['Galaxy']['created'] == '0000-00-00 00:00:00' ? 'N/A' : $galaxy['Galaxy']['created']);
-    $table_data[] = array('key' => __('Modified'), 'value' => $galaxy['Galaxy']['modified'] == '0000-00-00 00:00:00' ? 'N/A' : $galaxy['Galaxy']['modified']);
-    $table_data[] = array('key' => __('Enabled'), 'boolean' => $galaxy['Galaxy']['enabled']);
-    $table_data[] = array('key' => __('Local Only'), 'value' => ($galaxy['Galaxy']['local_only'] ? __("Yes. It can only be added in the local context.") : __("No")));
-    $table_data[] = array('key' => __('Distribution'), 'element' => 'genericElements/IndexTable/Fields/distribution_levels', 'element_params' => array(
-        'row' => $galaxy['Galaxy'],
-        'field' => array('data_path' => 'distribution')
-    ));
-    $table_data[] = [
-        'key' => __('Owner Organisation'),
-        'html' => $this->OrgImg->getOrgImg(['name' => $galaxy['Galaxy']['Org']['name'], 'id' => $galaxy['Galaxy']['Org']['id'], 'size' => 18], true),
-    ];
-    $table_data[] = [
-        'key' => __('Creator Organisation'),
-        'html' => $this->OrgImg->getOrgImg(['name' => $galaxy['Galaxy']['Orgc']['name'], 'id' => $galaxy['Galaxy']['Orgc']['id'], 'size' => 18], true),
-    ];
-    $kco = '';
-    if (isset($galaxy['Galaxy']['kill_chain_order'])) {
-        $kco = '<strong>' . __('Kill chain order') . '</strong> <span class="useCursorPointer fa fa-expand" onclick="$(\'#killChainOrder\').toggle(\'blind\')"></span>';
-        $kco .= '<div id="killChainOrder" class="hidden" style="border: 1px solid #000; border-radius: 5px; padding: 3px; background: #f4f4f4; margin-left: 20px;">' . h(json_encode($galaxy['Galaxy']['kill_chain_order'])) . '</div>';
-    }
-?>
+$this->set('headerTitle', $data['name']);
+$palette = $this->GalaxyColour->palette($data['name'] ?? '');
+$this->set('headerTitleHtml', sprintf(
+    '<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0 align-self-center rounded-3 shadow-sm me-3"'
+    . ' style="width:1.4em;height:1.4em;background:%s;color:%s;"><i class="%s" style="font-size:.6em;"></i></span>'
+    . '<span class="d-flex flex-column justify-content-center min-w-0"><span>%s</span>%s</span>',
+    h($palette['tintBg']),
+    h($palette['tintIcon']),
+    h(!empty($data['icon']) ? $this->FontAwesome->getClass($data['icon']) : 'fas fa-shapes'),
+    h($data['name'] ?? ''),
+    empty($data['namespace']) ? '' : sprintf(
+        '<span class="fw-normal text-body-secondary mt-1" style="font-size:.4em;" title="%s">'
+        . '<i class="fas fa-folder-tree me-1 opacity-50"></i>%s</span>',
+        h(__('Namespace')),
+        h($data['namespace'])
+    )
+));
 
-<div class="view">
-    <div class="row-fluid">
-        <div class="span8">
-            <h2>
-                <span class="<?php echo $this->FontAwesome->findNamespace($galaxy['Galaxy']['icon']); ?> fa-<?php echo h($galaxy['Galaxy']['icon']); ?>"></span>&nbsp;
-                <?php echo h($galaxy['Galaxy']['name']); ?> galaxy
-            </h2>
-            <?php echo $this->element('genericElements/viewMetaTable', array('table_data' => $table_data)); ?>
-            <?php echo $kco; ?>
-        </div>
-    </div>
-    <div id="clusters_content"></div>
-</div>
+// The Assessment card is drawn as on the event view.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['event-overview', 'galaxy-view'],
+    'js' => ['event-overview'],
+]);
 
-<script type="text/javascript">
-$(function () {
-    <?php
-        $uri = $baseurl . "/galaxy_clusters/index/" . $galaxy['Galaxy']['id'];
-        if (isset($passedArgsArray) && isset($passedArgsArray['context']) && $passedArgsArray['context'] == 'fork_tree') {
-            $uri = '/galaxies/forkTree/' . $galaxy['Galaxy']['id'];
-        } elseif (isset($passedArgsArray) && isset($passedArgsArray['context']) && $passedArgsArray['context'] == 'relations') {
-            $uri = '/galaxies/relationsGraph/' . $galaxy['Galaxy']['id'];
-        } elseif (isset($passedArgsArray) && isset($passedArgsArray['context'])) {
-            $uri .= '/context:' . $passedArgsArray['context'];
-            if (isset($passedArgsArray) && isset($passedArgsArray['searchall'])) {
-                $uri .= '/searchall:' . $passedArgsArray['searchall'];
-            }
-        }
-    ?>
-    $.get("<?php echo h($uri);?>", function(data) {
-        $("#clusters_content").html(data);
-    }).fail(xhrFailCallback);
+if (!empty($isMatrixGalaxy)) {
+    echo $this->element('genericElements/assetLoader', [
+        'css' => ['misp-matrix'],
+        'js' => ['misp-matrix'],
+    ]);
+}
 
-    var $kco = $('#killChainOrder');
-    if ($kco && $kco.length > 0) {
-        var j = syntaxHighlightJson($kco.text(), 8)
-        $kco.html(j);
-    }
-});
-</script>
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $data,
+    'ownership' => [
+        'orgc' => $data['Orgc'] ?? [],
+        'org' => $data['Org'] ?? [],
+        'distribution' => $data['distribution'] ?? null,
+    ],
+    'tabs' => array_values(array_filter([
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => array_merge(
+                ['Galaxies/View/galaxies_general'],
+                $this->RailCard->rail($railCards, ['galaxy-composition'], 'general'),
+                ['Galaxies/View/galaxies_analyst_data']
+            ),
+            'right' => array_merge([
+                'Galaxies/View/galaxies_actions',
+            ], $this->RailCard->rail($railCards, ['galaxy-usage'], 'general')),
+        ],
+        [
+            'id' => 'clusters',
+            'title' => __('Clusters'),
+            'icon' => 'fas fa-diagram-project',
+            'count' => $clusterCount ?? 0,
+            'left' => [
+                [
+                    'ajax' => $baseurl . '/galaxy_clusters/index/' . h($data['id']),
+                ],
+            ],
+        ],
+        empty($isMatrixGalaxy) ? null : [
+            'id' => 'matrix',
+            'title' => __('Matrix'),
+            'icon' => 'fas fa-table-cells',
+            'left' => [
+                [
+                    'ajax' => $baseurl . '/galaxies/viewMatrix/' . h($data['id']),
+                ],
+            ],
+        ],
+    ])),
+]);

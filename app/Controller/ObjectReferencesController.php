@@ -8,14 +8,15 @@ class ObjectReferencesController extends AppController
 {
     public $components = array('RequestHandler', 'Session');
 
+    const TARGET_SEARCH_WINDOW = 20000;
+
     public function beforeFilter()
     {
         parent::beforeFilter();
-        // The event pivot explorer posts hand-built JSON to add(), so it sends
-        // the CSRF token as the X-CSRF-Token header instead of _Token fields.
-        // add() takes a hand-built body, delete() takes none at all; neither can
-        // produce the field hash _validatePost() wants, so both carry the token
-        // in the X-CSRF-Token header instead.
+        // The event pivot explorer posts hand-built JSON to add(), and
+        // delete() takes no body at all; neither can produce the field hash
+        // _validatePost() wants, so both carry the CSRF token in the
+        // X-CSRF-Token header instead.
         $this->_csrfTokenHeaderOnly(['add', 'delete']);
     }
 
@@ -103,16 +104,9 @@ class ObjectReferencesController extends AppController
             if ($this->_isRest()) {
                 return $this->RestResponse->describe('ObjectReferences', 'add', false, $this->response->type());
             }
-
-            list($event, $relationships) = $this->__referenceChoices(
-                $object,
-                $object['Object']['id']
-            );
-            $this->set('relationships', $relationships);
-            $this->set('event', $event);
-            $this->set('objectId', $object['Object']['id']);
+            $this->set('object', $object);
             $this->layout = false;
-            $this->render('ajax/add');
+            return $this->render('ajax/add');
         }
     }
 
@@ -321,7 +315,21 @@ class ObjectReferencesController extends AppController
             $objectConditions[] = $reach['object'];
             $attributeConditions[] = $reach['attribute'];
         }
-        if ($search !== '') {
+        $windowed = false;
+        if ($search !== '' && Validation::uuid($search)) {
+            $objectConditions['Object.uuid'] = $search;
+            $attributeConditions['Attribute.uuid'] = $search;
+        } elseif ($search !== '') {
+            // A substring match cannot use an index, so it only reads the event's newest rows.
+            $objectFloor = $this->__searchFloor($this->ObjectReference->Object, $eventId);
+            $attributeFloor = $this->__searchFloor($this->ObjectReference->Object->Attribute, $eventId);
+            if ($objectFloor !== null) {
+                $objectConditions['Object.id >'] = $objectFloor;
+            }
+            if ($attributeFloor !== null) {
+                $attributeConditions['Attribute.id >'] = $attributeFloor;
+            }
+            $windowed = $objectFloor !== null || $attributeFloor !== null;
             $like = '%' . $search . '%';
             $objectConditions[] = ['OR' => [
                 'Object.name LIKE' => $like,
@@ -345,7 +353,7 @@ class ObjectReferencesController extends AppController
         $attributes = $this->ObjectReference->Object->Attribute->find('all', [
             'recursive' => -1,
             'conditions' => $attributeConditions,
-            'fields' => ['Attribute.uuid', 'Attribute.value1', 'Attribute.value2',
+            'fields' => ['Attribute.uuid', 'Attribute.value',
                          'Attribute.type', 'Attribute.category'],
             'order' => ['Attribute.id' => 'desc'],
             'limit' => $limit,
@@ -361,14 +369,10 @@ class ObjectReferencesController extends AppController
             ];
         }
         foreach ($attributes as $row) {
-            $value = $row['Attribute']['value1'];
-            if ($row['Attribute']['value2'] !== '') {
-                $value .= '|' . $row['Attribute']['value2'];
-            }
             $targets[] = [
                 'uuid' => $row['Attribute']['uuid'],
                 'kind' => 'attribute',
-                'label' => $value,
+                'label' => $row['Attribute']['value'],
                 'context' => $row['Attribute']['category'] . '/' . $row['Attribute']['type'],
             ];
         }
@@ -386,10 +390,33 @@ class ObjectReferencesController extends AppController
                 'relationships' => $relationships,
                 'targets' => $targets,
                 'truncated' => count($objects) >= $limit || count($attributes) >= $limit,
+                'windowed' => $windowed,
+                'window' => self::TARGET_SEARCH_WINDOW,
             ]),
             'status' => 200,
             'type' => 'json',
         ]);
+    }
+
+    /**
+     * The id below which a substring search of the event stops reading, or null
+     * when the event holds fewer rows than the window.
+     *
+     * @param Model $model
+     * @param int $eventId
+     * @return int|null
+     */
+    private function __searchFloor(Model $model, $eventId)
+    {
+        $alias = $model->alias;
+        $row = $model->find('first', [
+            'recursive' => -1,
+            'conditions' => [$alias . '.event_id' => $eventId],
+            'fields' => [$alias . '.id'],
+            'order' => [$alias . '.id' => 'desc'],
+            'offset' => self::TARGET_SEARCH_WINDOW,
+        ]);
+        return empty($row) ? null : (int)$row[$alias]['id'];
     }
 
     /**
@@ -421,86 +448,6 @@ class ObjectReferencesController extends AppController
                 array('Object.distribution' => 4, 'Object.sharing_group_id' => $sgids),
             )),
         );
-    }
-
-    /**
-     * Everything the reference form offers: the event's objects and attributes
-     * as possible targets, keyed by uuid, and the relationship vocabulary.
-     *
-     * Shared by add() and targets() so that both answer with exactly the same
-     * set — the distribution rules a non site-admin is held to are the point of
-     * this, and they must not drift between the two.
-     *
-     * @param array $object the object the reference starts from, with its Event
-     * @param int|false $excludeObjectId an object to leave out, itself for add()
-     * @return array [$event, $relationships]
-     */
-    private function __referenceChoices(array $object, $excludeObjectId = false)
-    {
-        $user = $this->Auth->user();
-        $attributeConditions = array('Attribute.deleted' => 0, 'Attribute.object_id' => 0);
-        $objectConditions = array('Object.deleted' => 0);
-        if ($excludeObjectId !== false) {
-            $objectConditions['NOT'] = array('Object.id' => $excludeObjectId);
-        }
-        $objectAttributeConditions = array('Attribute.deleted' => 0);
-        $reach = $this->__referenceReachConditions($user, (int)$object['Event']['id']);
-        if ($reach !== null) {
-            $attributeConditions[] = $reach['attribute'];
-            $objectConditions[] = $reach['object'];
-            $objectAttributeConditions[] = $reach['attribute'];
-        }
-        $events = $this->ObjectReference->Object->Event->find('all', array(
-            'conditions' => array(
-                'OR' => array(
-                    'Event.id' => $object['Event']['id'],
-                    'AND' => array(
-                        'Event.uuid' => $object['Event']['extends_uuid'],
-                        $this->ObjectReference->Object->Event->createEventConditions($this->Auth->user())
-                    )
-                ),
-            ),
-            'recursive' => -1,
-            'fields' => array('Event.id'),
-            'contain' => array(
-                'Attribute' => array(
-                    'conditions' => $attributeConditions,
-                    'fields' => array('Attribute.id', 'Attribute.uuid', 'Attribute.type', 'Attribute.category', 'Attribute.value', 'Attribute.to_ids')
-                ),
-                'Object' => array(
-                    'conditions' => $objectConditions,
-                    'fields' => array('Object.id', 'Object.uuid', 'Object.name', 'Object.meta-category'),
-                    'Attribute' => array(
-                        'conditions' => $objectAttributeConditions,
-                        'fields' => array('Attribute.id', 'Attribute.uuid', 'Attribute.type', 'Attribute.category', 'Attribute.value', 'Attribute.to_ids')
-                    )
-                )
-            )
-        ));
-        $event = $events[0];
-        for ($i = 1; $i < count($events); $i++) {
-            $event['Attribute'] = array_merge($event['Attribute'], $events[$i]['Attribute']);
-            $event['Object'] = array_merge($event['Object'], $events[$i]['Object']);
-        }
-        $toRearrange = array('Attribute', 'Object');
-        foreach ($toRearrange as $d) {
-            if (!empty($event[$d])) {
-                $temp = array();
-                foreach ($event[$d] as $data) {
-                    $temp[$data['uuid']] = $data;
-                }
-                $event[$d] = $temp;
-            }
-        }
-        $this->loadModel('ObjectRelationship');
-        $relationships = $this->ObjectRelationship->find('column', array(
-            'recursive' => -1,
-            'fields' => ['name'],
-        ));
-        $relationships = array_combine($relationships, $relationships);
-        $relationships['custom'] = 'custom';
-        ksort($relationships);
-        return [$event, $relationships];
     }
 
 }

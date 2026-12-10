@@ -1,5 +1,5 @@
 #!/bin/bash
-# MISP 2.5 installation for Debian 12
+# MISP 3.0 installation for Debian 12
 
 # This guide is meant to be a simply installation of MISP on a pristine Debian 12 server.
 # Keep in mind that whilst this installs the software along with all of its dependencies, it's up to you to properly secure it.
@@ -137,7 +137,7 @@ function os_version_check ()
     # Check if we're on Debian 12 as expected:
     DEBIAN_VERSION=$(lsb_release -a | grep Release | grep -oP '[\d-]+$')
     if [[ "$DEBIAN_VERSION" != "12" ]]; then
-        print_error "This upgrade tool expects you to be running Debian 12. If you are on a prior upgrade of Debian, please make sure that you upgrade your distribution first, then execute this script again."
+        print_error "This installer expects you to be running Debian 12. If you are on a prior upgrade of Debian, please make sure that you upgrade your distribution first, then execute this script again."
         exit 1
     fi
 }
@@ -150,7 +150,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on Debian 12"
+echo -e "v3.0 Setup on Debian 12"
 
 os_version_check
 
@@ -275,8 +275,6 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile || echo "Continuing despite error in updating PECL channel"
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
 
@@ -299,10 +297,10 @@ print_status "Cloning MISP"
 sudo git clone https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
 error_check "MISP cloning"
 cd ${MISP_PATH}
-git fetch origin 2.5 &>> $logfile
-error_check "Fetching 2.5 branch"
-git checkout 2.5 &>> $logfile
-error_check "Checking out 2.5 branch"
+git fetch origin 3.0_wip &>> $logfile
+error_check "Fetching 3.0_wip branch"
+git checkout 3.0_wip &>> $logfile
+error_check "Checking out 3.0_wip branch"
 
 print_status "Cloning MISP submodules..."
 if ! sudo git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "${MISP_PATH}"; then
@@ -358,7 +356,7 @@ sudo mysql $DBCONN_ADMIN_STRING -e "CREATE USER '${DBUSER_MISP}'@'localhost' IDE
 sudo mysql $DBCONN_ADMIN_STRING -e "GRANT USAGE ON *.* to '${DBUSER_MISP}'@'localhost';"  &>> $logfile
 sudo mysql $DBCONN_ADMIN_STRING -e "GRANT ALL PRIVILEGES on ${DBNAME}.* to '${DBUSER_MISP}'@'localhost';"  &>> $logfile
 sudo mysql $DBCONN_ADMIN_STRING -e "FLUSH PRIVILEGES;"  &>> $logfile
-mysql $DBCONN_MISP_STRING $DBNAME < "${MISP_PATH}/INSTALL/MYSQL.sql"  &>> $logfile
+mysql $DBCONN_MISP_STRING $DBNAME < "${MISP_PATH}/INSTALL/MARIADB.sql"  &>> $logfile
 error_check "MISP database schema import"
 
 print_status "Moving and configuring MISP php config files.."
@@ -606,7 +604,6 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "MISP.log_new_audit" 1 &>> $logfile
 
   # Configure background workers
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "SimpleBackgroundJobs.enabled" 1 &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_host" '127.0.0.1' &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_port" 6379 &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_database" 13 &>> $logfile
@@ -689,7 +686,6 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.auth_enforced" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.log_each_individual_auth_fail" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.rest_client_baseurl" "" &>> $logfile
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.advanced_authkeys" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.password_policy_length" 12 &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.password_policy_complexity" '/^((?=.*\\d)|(?=.*\\W+))(?![\\n])(?=.*[A-Z])(?=.*[a-z]).*$|.{16,}/' &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.self_registration_message" "If you would like to send us a registration request, please fill out the form below. Make sure you fill out as much information as possible in order to ease the task of the administrators." &>> $logfile
@@ -698,7 +694,6 @@ error_check "Background workers setup"
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.disable_browser_cache" false &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.check_sec_fetch_site_header" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.csp_enforce" true &>> $logfile
-  sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.advanced_authkeys" true &>> $logfile
   sudo -u ${APACHE_USER} ${MISP_PATH}/app/Console/cake Admin setSetting "Security.do_not_log_authkeys" true &>> $logfile
 
   # Appease the security audit, #loggin

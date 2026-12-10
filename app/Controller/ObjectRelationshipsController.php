@@ -27,7 +27,7 @@ class ObjectRelationshipsController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->set('menuData', ['menuList' => 'objectTemplates', 'menuItem' => 'object_relationship_add']);
@@ -75,13 +75,13 @@ class ObjectRelationshipsController extends AppController
             $relationships[$i] = $relationships[$i]['ObjectRelationship'];
         }
 
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData($relationships, $this->response->type());
+        }
+
         App::uses('CustomPaginationTool', 'Tools');
         $customPagination = new CustomPaginationTool();
         $customPagination->truncateAndPaginate($relationships, $this->params, $this->modelClass, true);
-
-        if ($this->restResponsePayload) {
-            return $this->restResponsePayload;
-        }
 
         $this->set('data', $relationships);
         $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
@@ -102,7 +102,7 @@ class ObjectRelationshipsController extends AppController
             return $this->restResponsePayload;
         }
 
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
             $relationship = $this->request->data;
             $highlighted = $relationship['ObjectRelationship']['highlighted'];
@@ -139,36 +139,6 @@ class ObjectRelationshipsController extends AppController
         ]);
     }
 
-    // public function toggleHighlighted($name)
-    // {
-    //     $relationship = $this->ObjectRelationship->find('first', [
-    //         'fields' => ['id', 'name', 'highlighted'],
-    //         'recursive' => -1,
-    //         'conditions' => array('ObjectRelationship.name' => $name)
-    //     ]);
-    //     if (empty($relationship)) {
-    //         return $this->RestResponse->saveFailResponse('ObjectRelationship', 'toggleHighlighted', $name, 'Invalid ObjectRelationship', $this->response->type());
-    //     }
-    //     if ($this->request->is('post')) {
-    //         $relationship['ObjectRelationship']['highlighted'] = $this->request->data['ObjectRelationship']['highlighted'];
-    //         $result = $this->ObjectRelationship->save($relationship, ['highlighted', ]);
-    //         if ($result) {
-    //             return $this->RestResponse->saveSuccessResponse('ObjectRelationship', 'toggleHighlighted', $name, $this->response->type());
-    //         } else {
-    //             return $this->RestResponse->saveFailResponse('ObjectRelationship', 'toggleHighlighted', $name, $this->validationError, $this->response->type());
-    //         }
-    //     }
-
-    //     $this->set('highlighted', !$relationship['ObjectRelationship']['highlighted']);
-    //     $this->set('id', $relationship['ObjectRelationship']['id']);
-    //     $this->set('name', $name);
-    //     if($this->theme !== "Overmind"){
-    //         $this->autoRender = false;
-    //         $this->layout = false;
-    //         $this->render('ajax/toggle_highlighted');
-    //     }
-    // }
-
     public function toggleHighlighted($name)
     {
         $relationship = $this->ObjectRelationship->find('first', [
@@ -181,7 +151,7 @@ class ObjectRelationshipsController extends AppController
             return $this->RestResponse->saveFailResponse('ObjectRelationship', 'toggleHighlighted', $name, 'Invalid ObjectRelationship', $this->response->type());
         }
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->request->allowMethod(['post']);
 
             $newState = !$relationship['ObjectRelationship']['highlighted'];

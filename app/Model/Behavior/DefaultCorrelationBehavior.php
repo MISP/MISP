@@ -8,6 +8,10 @@ class DefaultCorrelationBehavior extends ModelBehavior
 {
     const TABLE_NAME = 'default_correlations';
 
+    // Events per UNION ALL statement, and related events per visibility check
+    const COUNT_BATCH = 50;
+    const VISIBILITY_CHUNK = 5000;
+
     const CONFIG = [
         'AttributeFetcher' => [
             'fields' =>  [
@@ -17,8 +21,8 @@ class DefaultCorrelationBehavior extends ModelBehavior
                 'Attribute.type',
                 'Attribute.distribution',
                 'Attribute.sharing_group_id',
-                'Attribute.value1',
-                'Attribute.value2',
+                'Attribute.value1_id',
+                'Attribute.value2_id',
             ],
             'contain' => [
                 'Event' => [
@@ -150,8 +154,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
             'object_sharing_group_id'
         ];
 
-        $this->Correlation->CorrelationValue->replaceValueWithId($correlations, $this->deadlockAvoidance ? 'value_id' : 0);
-
         if ($this->deadlockAvoidance) {
             return $this->Correlation->saveMany($correlations, [
                 'atomic' => false,
@@ -220,6 +222,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
         $maxCorrelations = Configure::read('MISP.max_correlations_per_event') ?: 5000;
         $source = $primary ? '' : '1_';
         $prefix = $primary ? '1_' : '';
+        $display = $this->Correlation->displayValueQuery('Correlation.' . $prefix . 'attribute_id');
         $correlations = $this->Correlation->find('all', array(
             'fields' => [
                 $source . 'attribute_id',
@@ -232,32 +235,20 @@ class DefaultCorrelationBehavior extends ModelBehavior
                 $prefix . 'object_distribution',
                 $prefix . 'object_sharing_group_id',
                 $prefix . 'distribution',
-                $prefix . 'sharing_group_id'
+                $prefix . 'sharing_group_id',
+                $display['field']
             ],
             'conditions' => [
                 'OR' => [
-                    $source . 'event_id' => $eventId
+                    'Correlation.' . $source . 'event_id' => $eventId
                 ],
                 'AND' => array_merge(
-                    [
-                        [
-                            'CorrelationValue.value NOT IN (select value from correlation_exclusions)'
-                        ],
-                        [
-                            'CorrelationValue.value NOT IN (select value from over_correlating_values)'
-                        ]
-                    ],
+                    $this->Correlation->excludedValueConditions(),
                     $this->__aclConditions($user, $sgids, $source)
                 )
             ],
             'recursive' => -1,
-            'contain' => [
-                'CorrelationValue' => [
-                    'fields' => [
-                        'CorrelationValue.value'
-                    ]
-                ]
-            ],
+            'joins' => $display['joins'],
             'order' => false,
             'limit' => $maxCorrelations
         ));
@@ -332,7 +323,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
                 'id' => $correlation['Correlation']['event_id'],
                 'attribute_id' => $correlation['Correlation']['attribute_id'],
                 'parent_id' => $correlation['Correlation']['1_attribute_id'],
-                'value' => $correlation['CorrelationValue']['value']
+                'value' => isset($correlation[0]['display_value']) ? $correlation[0]['display_value'] : ''
             ];
             $eventIds[$correlation['Correlation']['event_id']] = true;
         }
@@ -341,7 +332,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
                 'id' => $correlation['Correlation']['1_event_id'],
                 'attribute_id' => $correlation['Correlation']['1_attribute_id'],
                 'parent_id' => $correlation['Correlation']['attribute_id'],
-                'value' => $correlation['CorrelationValue']['value']
+                'value' => isset($correlation[0]['display_value']) ? $correlation[0]['display_value'] : ''
             ];
             $eventIds[$correlation['Correlation']['1_event_id']] = true;
         }
@@ -375,7 +366,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
         return $relatedAttributes;
     }
 
-    public function runGetRelatedAttributes(Model $Model, $user, $sgids, $attribute, $fields = [], $includeEventData = false)
+    public function runGetRelatedAttributes(Model $Model, $user, $sgids, $attribute, $fields = [], $includeEventData = false, $valueText = true)
     {
         // LATER getRelatedAttributes($attribute) this might become a performance bottleneck
         // prepare the conditions
@@ -472,7 +463,8 @@ class DefaultCorrelationBehavior extends ModelBehavior
             'recursive' => -1,
             'conditions' => $conditions,
             'fields' => $fields,
-            'contain' => $contain
+            'contain' => $contain,
+            'valueText' => $valueText,
         ]);
         if (!empty($includeEventData)) {
             $results = [];
@@ -562,12 +554,13 @@ class DefaultCorrelationBehavior extends ModelBehavior
 
         $correlations = [];
         $eventIds = [];
-        $valueIds = [];
         foreach ($conditions as $k => $condition) {
+            $display = $Model->displayValueQuery('Correlation.' . $prefixes[$k] . 'attribute_id');
             $rows = $Model->find('all', [
                 'recursive' => -1,
                 'conditions' => $condition,
-                'fields' => $corrFields[$k],
+                'fields' => array_merge($corrFields[$k], [$display['field']]),
+                'joins' => $display['joins'],
             ]);
             $prefix = $prefixes[$k];
             $sourceField = $sourceFields[$k];
@@ -593,10 +586,9 @@ class DefaultCorrelationBehavior extends ModelBehavior
                         $prefix . 'attribute_id'
                     ],
                     'parent_id' => $parentId,
-                    'value_id' => $corr['value_id'],
+                    'value' => isset($row[0]['display_value']) ? $row[0]['display_value'] : '',
                 ];
                 $eventIds[$targetEventId] = true;
-                $valueIds[$corr['value_id']] = true;
             }
         }
 
@@ -604,18 +596,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
             return [];
         }
 
-        // Resolve correlation values in bulk
-        $values = $Model->CorrelationValue->find('list', [
-            'recursive' => -1,
-            'conditions' => [
-                'CorrelationValue.id' =>
-                    array_keys($valueIds),
-            ],
-            'fields' => [
-                'CorrelationValue.id',
-                'CorrelationValue.value',
-            ],
-        ]);
 
         // Enrich with event metadata
         $eventConditions = $Model->Event
@@ -644,7 +624,7 @@ class DefaultCorrelationBehavior extends ModelBehavior
             $result[$parentId][] = [
                 'id' => $evId,
                 'attribute_id' => $corr['attribute_id'],
-                'value' => $values[$corr['value_id']] ?? '',
+                'value' => $corr['value'],
                 'org_id' => $event['orgc_id'],
                 'info' => $event['info'],
                 'date' => $event['date'],
@@ -656,20 +636,12 @@ class DefaultCorrelationBehavior extends ModelBehavior
     public function fetchRelatedEventIds(Model $Model, array $user, int $eventId, array $sgids, bool $excludeNonCorrelating = false)
     {
         if ($excludeNonCorrelating) {
-            // Run the very collector getAttributesRelatedToEvent() runs, so the
-            // list of related events and the correlations rendered for them are
-            // one set: __collectCorrelations() drops the values held in
-            // correlation_exclusions and over_correlating_values, which the
-            // plain path below does not, and an event related only through such
-            // a value has no correlation anyone can be shown.
-            $eventIds = [];
-            foreach ($this->__collectCorrelations($user, $eventId, $sgids, false) as $correlation) {
-                $eventIds[$correlation['Correlation']['event_id']] = true;
-            }
-            foreach ($this->__collectCorrelations($user, $eventId, $sgids, true) as $correlation) {
-                $eventIds[$correlation['Correlation']['1_event_id']] = true;
-            }
-            return $this->__filterVisibleEventIds($Model, $user, array_keys($eventIds));
+            // The same set getAttributesRelatedToEvent() lists: no value held in
+            // correlation_exclusions or over_correlating_values, and no more
+            // than max_correlations_per_event correlations read each way.
+            $limit = Configure::read('MISP.max_correlations_per_event') ?: 5000;
+            list($eventIds) = $this->__correlatingEventIds($user, [$eventId], $sgids, $limit)[$eventId];
+            return $this->__filterVisibleEventIds($Model, $user, $eventIds);
         }
         // search the correlation table for the event ids of the related events
         // Rules:
@@ -689,6 +661,158 @@ class DefaultCorrelationBehavior extends ModelBehavior
             $user,
             array_unique(array_merge($primaryEventIds,$secondaryEventIds), SORT_REGULAR)
         );
+    }
+
+    /**
+     * How many events fetchRelatedEventIds(..., true) finds within $limit
+     * correlations each way, and whether either way held more.
+     *
+     * @param Model $Model
+     * @param array $user
+     * @param int $eventId
+     * @param array $sgids
+     * @param int $limit
+     * @return array [int $count, bool $more]
+     */
+    public function fetchRelatedEventCount(Model $Model, array $user, int $eventId, array $sgids, int $limit)
+    {
+        return $this->fetchRelatedEventCounts($Model, $user, [$eventId], $sgids, $limit)[$eventId];
+    }
+
+    /**
+     * fetchRelatedEventCount() for several events, in one correlation read
+     * and one visibility check.
+     *
+     * @param Model $Model
+     * @param array $user
+     * @param int[] $eventIds
+     * @param array $sgids
+     * @param int $limit
+     * @return array event id => [int $count, bool $more]
+     */
+    public function fetchRelatedEventCounts(Model $Model, array $user, array $eventIds, array $sgids, int $limit)
+    {
+        $found = $this->__correlatingEventIds($user, $eventIds, $sgids, $limit + 1);
+        $related = [];
+        foreach ($found as $relatedIds) {
+            $related += array_flip($relatedIds[0]);
+        }
+        $visible = [];
+        foreach (array_chunk(array_keys($related), self::VISIBILITY_CHUNK) as $chunk) {
+            $visible += array_flip($this->__filterVisibleEventIds($Model, $user, $chunk));
+        }
+        $counts = [];
+        foreach ($found as $eventId => list($relatedIds, $read)) {
+            $counts[$eventId] = [
+                count(array_intersect_key(array_flip($relatedIds), $visible)),
+                $read > $limit,
+            ];
+        }
+        return $counts;
+    }
+
+    /**
+     * The events each of $eventIds correlates with through a value that is
+     * neither excluded nor over-correlating, read from at most $limit
+     * correlations each way. Every event and direction is its own capped
+     * branch of one UNION ALL, so the cap stays per event; the database
+     * returns one row per related event and set of distribution columns.
+     *
+     * @param array $user
+     * @param int[] $eventIds
+     * @param array $sgids
+     * @param int $limit
+     * @return array event id => [int[] $eventIds, int $read] the most
+     *      correlations read one way
+     */
+    private function __correlatingEventIds(array $user, array $eventIds, array $sgids, int $limit)
+    {
+        $db = $this->Correlation->getDataSource();
+        $isSiteAdmin = !empty($user['Role']['perm_site_admin']);
+        $columns = ['event_id'];
+        if (!$isSiteAdmin) {
+            $columns = array_merge($columns, [
+                'org_id', 'event_distribution', 'event_sharing_group_id',
+                'object_distribution', 'object_sharing_group_id',
+                'distribution', 'sharing_group_id',
+            ]);
+        }
+        $grouped = array_merge(['source_id', 'direction'], $columns);
+        if (!$isSiteAdmin) {
+            $grouped[] = 'object_id';
+        }
+        $grouped = implode(', ', array_map([$db, 'name'], $grouped));
+
+        $related = [];
+        $read = [];
+        foreach ($eventIds as $eventId) {
+            $related[(int)$eventId] = [];
+            $read[(int)$eventId] = [0, 0];
+        }
+        $excluded = $this->Correlation->excludedValueConditions();
+        foreach (array_chunk(array_keys($related), self::COUNT_BATCH) as $chunk) {
+            $branches = [];
+            foreach ($chunk as $eventId) {
+                foreach ([1, 0] as $primary) {
+                    $source = $primary ? '' : '1_';
+                    $prefix = $primary ? '1_' : '';
+                    $fields = [
+                        sprintf('%d AS %s', $eventId, $db->name('source_id')),
+                        sprintf('%d AS %s', $primary, $db->name('direction')),
+                    ];
+                    foreach ($columns as $column) {
+                        $fields[] = $db->name('Correlation.' . $prefix . $column) . ' AS ' . $db->name($column);
+                    }
+                    if (!$isSiteAdmin) {
+                        // checkCorrelationACL() only asks whether there is an object.
+                        $fields[] = sprintf(
+                            'CASE WHEN %s = 0 THEN 0 ELSE 1 END AS %s',
+                            $db->name('Correlation.' . $prefix . 'object_id'),
+                            $db->name('object_id')
+                        );
+                    }
+                    $branches[] = '(' . $db->buildStatement([
+                        'fields' => $fields,
+                        'table' => $db->fullTableName($this->Correlation),
+                        'alias' => 'Correlation',
+                        'joins' => [],
+                        'conditions' => [
+                            'Correlation.' . $source . 'event_id' => $eventId,
+                            'AND' => $excluded,
+                        ],
+                        'order' => null,
+                        'group' => null,
+                        'limit' => $limit,
+                        'offset' => null,
+                    ], $this->Correlation) . ')';
+                }
+            }
+            $rows = $db->fetchAll(
+                sprintf(
+                    'SELECT %s, COUNT(*) AS %s FROM (%s) AS %s GROUP BY %s',
+                    $grouped,
+                    $db->name('n'),
+                    implode(' UNION ALL ', $branches),
+                    $db->name('related'),
+                    $grouped
+                ),
+                [],
+                ['cache' => false]
+            );
+            foreach ($rows as $row) {
+                $row = ($row['related'] ?? []) + ($row[0] ?? []);
+                $eventId = (int)$row['source_id'];
+                $read[$eventId][(int)$row['direction']] += (int)$row['n'];
+                if ($isSiteAdmin || $this->checkCorrelationACL($user, $row, $sgids, '')) {
+                    $related[$eventId][$row['event_id']] = true;
+                }
+            }
+        }
+        $result = [];
+        foreach ($related as $eventId => $relatedIds) {
+            $result[$eventId] = [array_keys($relatedIds), max($read[$eventId])];
+        }
+        return $result;
     }
 
     /**
@@ -880,7 +1004,6 @@ class DefaultCorrelationBehavior extends ModelBehavior
     {
         if (!$eventId) {
             $Model->query('TRUNCATE TABLE default_correlations;');
-            //$Model->query('TRUNCATE TABLE correlation_values;');
             //$Model->query('TRUNCATE TABLE over_correlating_values;');
         } else {
             $Model->deleteAll([
@@ -894,20 +1017,9 @@ class DefaultCorrelationBehavior extends ModelBehavior
 
     public function purgeByValue(Model $Model, string $value)
     {
-        $valueIds = $Model->CorrelationValue->find('column', [
-            'recursive' => -1,
-            'conditions' => [
-                'OR' => [
-                    ['CorrelationValue.value LIKE' => '%' . $value],
-                    ['CorrelationValue.value LIKE' => $value . '%'],
-                ]
-            ],
-            'fields' => [
-                'CorrelationValue.id'
-            ]
-        ]);
-        $Model->deleteAll([
-            'Correlation.value_id' => $valueIds
-        ], false);
+        $condition = $Model->exclusionMatchCondition($value);
+        if ($condition !== null) {
+            $Model->deleteAll($condition, false);
+        }
     }
 }

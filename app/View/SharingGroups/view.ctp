@@ -1,108 +1,81 @@
 <?php
+$group = $sg['SharingGroup'] ?? [];
+$railCards = $railCards ?? [];
 
-echo $this->element(
-    'genericElements/SingleViews/single_view',
-    [
-        'title' => __('Sharing Group %s', $sg['SharingGroup']['name']),
-        'data' => $sg,
-        'fields' => [
-            [
-                'key' => __('ID'),
-                'path' => 'SharingGroup.id'
+$this->set('headerIdentity', $group);
+$this->set('headerTitle', $group['name'] ?? '');
+$this->set('headerTimestamps', $group);
+
+// The ownership card's distribution column says who the group reaches.
+$members = $sg['SharingGroupOrg'] ?? null;
+$memberCount = $members === null ? (int)($group['org_count'] ?? 0) : count($members);
+$reachMeta = [];
+if (!empty($group['roaming'])) {
+    $reachMeta[] = '<i class="fas fa-street-view me-1 opacity-75"></i>' . h(__('Roaming: wherever its members are'));
+} elseif (isset($sg['SharingGroupServer'])) {
+    $others = count(array_filter(array_column($sg['SharingGroupServer'], 'server_id')));
+    $reachMeta[] = h($others
+        ? __n('Pushed to %s other instance', 'Pushed to %s other instances', $others, $others)
+        : __('Stays on this instance'));
+} else {
+    $reachMeta[] = h(__('Who they are is not shown on this instance'));
+}
+$reachChips = [];
+if ($members !== null) {
+    $local = count(array_filter($members, function ($member) {
+        return !empty($member['Organisation']['local']);
+    }));
+    $remote = $memberCount - $local;
+    if ($local) {
+        $reachChips[] = ['icon' => 'fas fa-house', 'text' => __n('%s local', '%s local', $local, $local)];
+    }
+    if ($remote) {
+        $reachChips[] = ['icon' => 'fas fa-globe', 'text' => __n('%s remote', '%s remote', $remote, $remote)];
+    }
+}
+
+$syncOrg = is_array($group['sync_org'] ?? null) ? $group['sync_org'] : [];
+$ownership = [
+    'orgc' => $sg['Organisation'] ?? [],
+    'reach' => [
+        'level' => 4,
+        'label' => __n('%s organisation', '%s organisations', $memberCount, $memberCount),
+        'meta' => $reachMeta,
+        'chips' => $reachChips,
+    ],
+];
+if (!empty($syncOrg)) {
+    $ownership['org'] = $syncOrg;
+    $ownership['orgRole'] = __('synchronised by %s');
+} elseif (!empty($group['sync_user_id'])) {
+    $ownership['orgNote'] = __('Synchronised by a user no longer on this instance');
+}
+
+// The Assessment card is drawn as on the event view.
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['event-overview', 'sharing-group-view', 'org-peek'],
+    'js' => ['event-overview', 'org-peek'],
+]);
+
+echo $this->element('genericElementsBS5/Layout/view_layout', [
+    'data' => $sg,
+    'ownership' => $ownership,
+    'tabs' => [
+        [
+            'id' => 'general',
+            'title' => __('General'),
+            'icon' => 'fas fa-info-circle',
+            'left' => [
+                'SharingGroups/View/sharingGroups_general',
+                'SharingGroups/View/sharingGroups_members',
+                'SharingGroups/View/sharingGroups_instances',
+                'SharingGroups/View/sharingGroups_analyst_data',
             ],
-            [
-                'key' => __('UUID'),
-                'path' => 'SharingGroup.uuid'
-            ],
-            [
-                'key' => __('Name'),
-                'path' => 'SharingGroup.name'
-            ],
-            [
-                'key' => __('Releasability'),
-                'path' => 'SharingGroup.releasability'
-            ],
-            [
-                'key' => __('Description'),
-                'path' => 'SharingGroup.description'
-            ],
-            [
-                'key' => __('Selectable'),
-                'path' => 'SharingGroup.active',
-                'type' => 'boolean'
-            ],
-            [
-                'key' => __('Created by'),
-                'path' => 'Organisation',
-                'type' => 'org'
-            ],
-            [
-                'key' => __('Synced by'),
-                'path' => 'SharingGroup.sync_org',
-                'type' => 'org',
-                'requirement' => isset($sg['SharingGroup']['sync_org'])
-            ],
-            [
-                'key' => __('Events'),
-                'raw' => __n('%s event', '%s events', $sg['SharingGroup']['event_count'], $sg['SharingGroup']['event_count']),
-                'url' => sprintf('/events/index/searchsharinggroup:%s', h($sg['SharingGroup']['id']))
-            ],
-            [
-                'key' => __('Organisations'),
-                'type' => 'custom',
-                'requirement' => isset($sg['SharingGroupOrg']),
-                'function' => function (array $sharingGroup) {
-                    echo sprintf(
-                        '<div class="span6">
-                         <table class="table table-striped table-hover table-condensed">
-                            <tr>
-                                <th>%s</th>
-                                <th>%s</th>
-                                <th>%s</th>
-                            </tr>',
-                        __('Name'),
-                        __('Is local'),
-                        __('Can extend')
-                    );
-                    foreach ($sharingGroup['SharingGroupOrg'] as $sgo) {
-                        echo '<tr>';
-                        echo sprintf('<td>%s</td>', $this->OrgImg->getNameWithImg($sgo));
-                        echo sprintf('<td><span class="%s"></span></td>', $sgo['Organisation']['local'] ? 'fas fa-check' : 'fas fa-times');
-                        echo sprintf('<td><span class="%s"></span></td>', $sgo['extend'] ? 'fas fa-check' : 'fas fa-times');
-                        echo '</tr>';
-                    }
-                    echo '</table>
-                    </div>';
-                }
-            ],
-            [
-                'key' => __('Instances'),
-                'type' => 'custom',
-                'requirement' => isset($sg['SharingGroupServer']),
-                'function' => function (array $sharingGroup) {
-                    echo sprintf(
-                        '<div class="span6">
-                         <table class="table table-striped table-hover table-condensed">
-                            <tr>
-                                <th>%s</th>
-                                <th>%s</th>
-                                <th>%s</th>
-                            </tr>',
-                        __('Name'),
-                        __('URL'),
-                        __('All orgs')
-                    );
-                    foreach ($sharingGroup['SharingGroupServer'] as $sgs) {
-                        echo '<tr>';
-                        echo sprintf('<td>%s</td>', h($sgs['Server']['name']));
-                        echo sprintf('<td>%s</td>', h($sgs['Server']['url']));
-                        echo sprintf('<td><span class="%s"></span></td>', $sgs['all_orgs'] ? 'fas fa-check' : 'fas fa-times');
-                        echo '</tr>';
-                    }
-                    echo '</table>
-                    </div>';
-                }
-            ]
-        ]
-    ]
-);
+            'right' => array_merge([
+                'SharingGroups/View/sharingGroups_actions',
+            ], $this->RailCard->rail($railCards, [
+                'sg-inventory', 'sg-reach', 'sg-blueprint',
+            ], 'general')),
+        ],
+    ],
+]);

@@ -56,7 +56,7 @@ class RestResponseComponent extends Component
                 'operationId' => 'restSearchAttributes',
                 'method' => 'POST',
                 'mandatory' => array('returnFormat'),
-                'optional' => array('page', 'limit', 'value' , 'type', 'category', 'org', 'tags', 'date', 'last', 'eventid', 'withAttachments', 'uuid', 'publish_timestamp', 'timestamp', 'attribute_timestamp', 'enforceWarninglist', 'to_ids', 'deleted', 'includeEventUuid', 'includeEventTags', 'event_timestamp', 'threat_level_id', 'eventinfo', 'sharinggroup', 'includeProposals', 'includeDecayScore', 'includeFullModel', 'decayingModel', 'excludeDecayed', 'score', 'first_seen', 'last_seen'),
+                'optional' => array('page', 'limit', 'value' , 'type', 'category', 'org', 'tags', 'date', 'last', 'eventid', 'withAttachments', 'uuid', 'publish_timestamp', 'timestamp', 'attribute_timestamp', 'enforceWarninglist', 'to_ids', 'deleted', 'includeEventUuid', 'includeEventTags', 'event_timestamp', 'threat_level_id', 'eventinfo', 'sharinggroup', 'includeProposals', 'includeDecayScore', 'includeFullModel', 'decayingModel', 'excludeDecayed', 'score', 'first_seen', 'last_seen', 'attribute_created'),
                 'params' => array()
             ),
             'addTag' => array(
@@ -429,6 +429,38 @@ class RestResponseComponent extends Component
             )
         ),
         'Warninglist' => array(
+            'add' => array(
+                'description' => "POST a Warninglist object to create a custom warninglist.",
+                'operationId' => 'addWarninglist',
+                'method' => 'POST',
+                'mandatory' => array('name', 'type', 'entries'),
+                'optional' => array('description', 'category', 'matching_attributes')
+            ),
+            'edit' => array(
+                'description' => "POST an updated Warninglist object to modify an existing custom warninglist.",
+                'operationId' => 'editWarninglist',
+                'method' => 'POST',
+                'optional' => array('name', 'description', 'type', 'category', 'matching_attributes', 'entries'),
+                'params' => array('warninglist_id')
+            ),
+            'delete' => array(
+                'description' => "POST to this endpoint to delete a custom warninglist.",
+                'operationId' => 'deleteWarninglist',
+                'method' => 'POST',
+                'params' => array('warninglist_id')
+            ),
+            'export' => array(
+                'description' => "GET a warninglist in standard MISP JSON export format by its ID.",
+                'operationId' => 'exportWarninglist',
+                'method' => 'GET',
+                'params' => array('warninglist_id')
+            ),
+            'import' => array(
+                'description' => "POST a warninglist JSON export structure to import a custom warninglist.",
+                'operationId' => 'importWarninglist',
+                'method' => 'POST',
+                'mandatory' => array('name', 'type', 'version', 'description', 'matching_attributes', 'list')
+            ),
             'checkValue' => array(
                 'description' => "POST a JSON list with value(s) to check against the warninglists to get a JSON dictionary as a response with any hits, if there are any (with the key being the passed value triggering a warning).",
                 'operationId' => 'checkValueWarninglistsMatches',
@@ -436,7 +468,7 @@ class RestResponseComponent extends Component
                 'mandatory' => array('[]'),
             ),
             'toggleEnable' => array(
-                'description' => "POST a json object with a single or a list of warninglist IDsIDs, or alternatively a (list of) substring(s) that match the names of warninglist(s) to toggle whether they're enabled or disabled. Specify the optional enabled boolean flag if you would like to enforce the outcome state. Not setting this flag will just toggle the current state.",'mandatory' => array('id'),
+                'description' => "POST a json object with a single or a list of warninglist IDs, or alternatively a (list of) substring(s) that match the names of warninglist(s) to toggle whether they're enabled or disabled. Specify the optional enabled boolean flag if you would like to enforce the outcome state. Not setting this flag will just toggle the current state.",
                 'operationId' => 'toggleEnableWarninglist',
                 'method' => 'POST',
                 'optional' => array('id', 'name', 'enabled')
@@ -700,8 +732,6 @@ class RestResponseComponent extends Component
                 $response = $response->asXML();
             }
             $type = 'xml';
-        } elseif ($format === 'openioc') {
-            $type = 'xml';
         } elseif ($format === 'csv' || $format === 'text/csv') {
             $type = 'csv';
         } else {
@@ -748,10 +778,16 @@ class RestResponseComponent extends Component
             }
         }
 
+        App::uses('SyncTool', 'Tools');
         if ($response instanceof Generator) {
             $tmpFile = new TmpFileTool();
             $tmpFile->writeWithSeparator($response, null);
             $response = $tmpFile;
+        }
+        if (($type === 'json' || $type === 'application/json') && ($response instanceof TmpFileTool || is_string($response)) && SyncTool::requesterBelow30()) {
+            $response = $response instanceof TmpFileTool
+                ? SyncTool::withoutFourByteCharsInFile($response)
+                : SyncTool::withoutFourByteChars($response);
         }
         if ($response instanceof TmpFileTool) {
             $requestEtag = $this->requestEtag();
@@ -764,7 +800,7 @@ class RestResponseComponent extends Component
             }
             if ($this->signContents) {
                 $data = $response->intoString();
-                $headers['x-pgp-signature'] = $this->sign($data);
+                $headers = array_merge($headers, $this->sign($data));
                 $cakeResponse = new CakeResponse(['body' => $data, 'status' => $code, 'type' => $type]);
             } else {
                 App::uses('CakeResponseFile', 'Tools');
@@ -784,7 +820,7 @@ class RestResponseComponent extends Component
             }
             $cakeResponse = new CakeResponse(['body' => $response, 'status' => $code, 'type' => $type]);
             if ($this->signContents) {
-                $headers['x-pgp-signature'] = $this->sign($response);
+                $headers = array_merge($headers, $this->sign($response));
             }
         }
 
@@ -792,7 +828,7 @@ class RestResponseComponent extends Component
             $headers["Access-Control-Allow-Headers"] =  "Origin, Content-Type, Authorization, Accept";
             $headers["Access-Control-Allow-Methods"] = "*";
             $headers["Access-Control-Allow-Origin"] = explode(',', Configure::read('Security.cors_origins'));
-            $headers["Access-Control-Expose-Headers"] = ["X-Result-Count"];
+            $headers["Access-Control-Expose-Headers"] = ["X-Result-Count", "X-Result-Page-Limit", "X-Result-Offset", "X-Skipped-Elements-Count"];
         }
         if (Configure::read('Security.disable_browser_cache')) {
             $cakeResponse->disableCache();
@@ -829,8 +865,10 @@ class RestResponseComponent extends Component
     }
 
     /**
+     * The requester's capability is unknown, so it gets both signatures.
+     *
      * @param string $response
-     * @return string Signature as base64 encoded string
+     * @return array Signature headers, base64 encoded
      * @throws Crypt_GPG_BadPassphraseException
      * @throws Crypt_GPG_Exception
      * @throws Crypt_GPG_KeyNotFoundException
@@ -840,11 +878,11 @@ class RestResponseComponent extends Component
     {
         /** @var CryptographicKey $cryptographicKey */
         $cryptographicKey = ClassRegistry::init('CryptographicKey');
-        $signature = $cryptographicKey->signWithInstanceKey($response);
-        if (!$signature) {
+        $headers = $cryptographicKey->signatureHeaders($response, null);
+        if (!$headers) {
             throw new Exception('Could not sign data.');
         }
-        return base64_encode($signature);
+        return $headers;
     }
 
     /**
@@ -948,13 +986,13 @@ class RestResponseComponent extends Component
         return $this->Controller->response;
     }
 
-    public function throwException($code, $message, $url = '', $format = false, $raw = false, $headers = array())
+    public function throwException($code, $message, $url = '', $format = false, $raw = false, $headers = array(), $extra = array())
     {
-        $message = array(
+        $message = array_merge(array(
             'name' => $message,
             'message' => $message,
             'url' => $url
-        );
+        ), $extra);
         return $this->prepareResponse($message, $code, $format, $raw, false, $headers);
     }
 
@@ -1269,6 +1307,11 @@ class RestResponseComponent extends Component
                 'values' => array(1 => 'True', 0 => 'False' ),
                 'help' => __('Should the warning list be enforced. Adds `blocked` field for matching attributes')
             ),
+            'entries' => array(
+                'input' => 'textarea',
+                'type' => 'string',
+                'help' => __('List of warninglist entries (newline-separated string or array)')
+            ),
             'event' => array(
                 'input' => 'number',
                 'type' => 'integer',
@@ -1301,6 +1344,13 @@ class RestResponseComponent extends Component
                 'operators' => array('equal', 'not_equal'),
                 'validation' => array('min' => 0, 'step' => 1),
                 'help' => __('The timestamp at which the attribute was last modified')
+            ),
+            'attribute_created' => array(
+                'input' => 'number',
+                'type' => 'integer',
+                'operators' => array('equal', 'not_equal'),
+                'validation' => array('min' => 0, 'step' => 1),
+                'help' => __('When this instance created the attribute; attributes from before MISP 3.0 never match')
             ),
             'eventid' => array(
                 'input' => 'number',
@@ -1521,6 +1571,11 @@ class RestResponseComponent extends Component
                 'validation' => array('min' => 0, 'step' => 1),
                 'help' => __('Limit on the pagination. Lower bounded by the one set by the admin')
             ),
+            'list' => array(
+                'input' => 'text',
+                'type' => 'array',
+                'help' => __('Array of warninglist entries')
+            ),
             'local' => array(
                 'input' => 'radio',
                 'type' => 'integer',
@@ -1532,6 +1587,11 @@ class RestResponseComponent extends Component
                 'type' => 'integer',
                 'values' => array(1 => 'True', 0 => 'False' ),
                 'help' => __('The lookup will not be visible in the feed correlation')
+            ),
+            'matching_attributes' => array(
+                'input' => 'text',
+                'type' => 'array',
+                'help' => __('Array of attribute types to match against')
             ),
             'message' => array(
                 'input' => 'text',
@@ -1562,7 +1622,7 @@ class RestResponseComponent extends Component
                 'input' => 'select',
                 'type' => 'string',
                 'operators' => array('equal'),
-                'values' => array('Attribute', 'Event', 'EventBlocklist', 'EventTag', 'MispObject', 'Organisation', 'Post', 'Regexp', 'Role', 'Server', 'ShadowAttribute', 'SharingGroup', 'Tag', 'Task', 'Taxonomy', 'Template', 'Thread', 'User', 'Whitelist'),
+                'values' => array('Attribute', 'Event', 'EventBlocklist', 'EventTag', 'MispObject', 'Organisation', 'Regexp', 'Role', 'Server', 'ShadowAttribute', 'SharingGroup', 'Tag', 'Task', 'Taxonomy', 'User'),
             ),
             'model_id' => array(
                 'input' => 'number',
@@ -1813,7 +1873,7 @@ class RestResponseComponent extends Component
                 'input' => 'select',
                 'type' => 'string',
                 'operators' => array('equal'),
-                'values' => array('json', 'openioc', 'xml', 'suricata', 'snort', 'text', 'rpz', 'csv', 'cache', 'stix', 'stix2'),
+                'values' => array('json', 'xml', 'suricata', 'snort', 'text', 'rpz', 'csv', 'cache', 'stix', 'stix2'),
             ),
             'roaming' => array(
                 'input' => 'radio',

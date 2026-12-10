@@ -29,12 +29,14 @@ App::uses('JsonTool', 'Tools');
 App::uses('ColumnLimits', 'Tools');
 App::uses('RedisTool', 'Tools');
 App::uses('BetterCakeEventManager', 'Tools');
+App::uses('AfterCommitTool', 'Tools');
 App::uses('Folder', 'Utility');
 App::uses('MigrationRunner', 'Migration');
 App::uses('MigrationManager', 'Migration');
 App::uses('SchemaInspector', 'Migration');
 App::uses('SqlDialect', 'Migration');
 App::uses('LegacyMigrationsTrait', 'Migration');
+App::uses('CakeCacheTool', 'Tools');
 
 class AppModel extends Model
 {
@@ -49,8 +51,6 @@ class AppModel extends Model
 
     /** @var BackgroundJobsTool */
     private static $loadedBackgroundJobsTool;
-
-    private $__profiler = array();
 
     /** @var AttachmentTool|null */
     private $attachmentTool;
@@ -74,6 +74,14 @@ class AppModel extends Model
 
     /** @var SqlDialect|null */
     private $sqlDialect = null;
+
+    /**
+     * @var array Per find() in progress: whether association rows in it still
+     *   hold value ids, the value keys the find was asked for (valueKeys), the
+     *   ones its primary model's field list named, and whether it wants the
+     *   value text at all (valueText).
+     */
+    private static $valueFinds = [];
 
     // deprecated, use $db_changes
     // major -> minor -> hotfix -> requires_logout
@@ -146,7 +154,6 @@ class AppModel extends Model
             'requirements' => 'MySQL version must be >= 5.6', # message stating the requirements necessary for the update
             'record' => false, # should the update success be saved in the admin_table
             // 'preUpdate' => 'seenOnAttributeAndObjectPreUpdate', # Function to execute before the update. If it throws an error, it cancels the update
-            'url' => '/servers/updateDatabase/seenOnAttributeAndObject/' # url pointing to the function performing the update
         ),
     );
 
@@ -246,18 +253,7 @@ class AppModel extends Model
 
     public function cleanCacheFiles()
     {
-        Cache::clear();
-        Cache::clear(false, '_cake_core_');
-        Cache::clear(false, '_cake_model_');
-        clearCache();
-
-        $files = glob(CACHE . 'models' . DS . 'myapp*');
-        $files = array_merge($files, glob(CACHE . 'persistent' . DS . 'myapp*'));
-        foreach ($files as $file) {
-            if (is_file($file)) {
-                unlink($file);
-            }
-        }
+        CakeCacheTool::clear();
         return true;
     }
 
@@ -293,6 +289,9 @@ class AppModel extends Model
     /** @var array|null the $validate the column limit rules were added for */
     private $columnLimitRulesFor = null;
 
+    /** @var string[] columns the model's beforeSave() truncates to fit */
+    public $truncatedColumns = [];
+
     /**
      * Every save validates through here, so this is where each text column
      * gets a rule for its own length: in strict mode a value that does not fit
@@ -312,7 +311,9 @@ class AppModel extends Model
         $validator = $this->validator();
         foreach (ColumnLimits::of($this) as $field => $limit) {
             $rules = $this->validate[$field] ?? [];
-            if (isset($rules['maxLength']) || isset($rules['maxBytes'])) {
+            if (isset($rules['maxLength']) || isset($rules['maxBytes'])
+                || in_array($field, $this->truncatedColumns, true)
+            ) {
                 continue;
             }
             $validator->add($field, 'columnLimit', [
@@ -388,7 +389,102 @@ class AppModel extends Model
         }
     }
 
-    public function runUpdates($verbose = false, $useWorker = true, $processId = false, $avoidSilentFail = false)
+    /**
+     * Whether the database waits on an upgrade only the command line runs:
+     * the MISP 2.x layout (no attribute_values table yet), or a pending
+     * migration that is too long to start from a web request.
+     *
+     * @return bool
+     */
+    public function awaitsV3Upgrade()
+    {
+        $manager = $this->getMigrationManager();
+        $files = glob($manager->directory() . DS . 'Migration_*.php') ?: [];
+        $cacheKey = 'misp:v3_schema:' . md5(implode(',', array_map('basename', $files)));
+        try {
+            $redis = RedisTool::init();
+            if ($redis->get($cacheKey) === '1') {
+                return false;
+            }
+        } catch (Exception $e) {
+            $redis = null;
+        }
+        $inspector = new SchemaInspector($this->getDataSource());
+        if (!$inspector->hasTable('attribute_values')) {
+            return true;
+        }
+        foreach (array_keys($manager->pending()) as $id) {
+            if ($manager->migration($id)->offline) {
+                return true;
+            }
+        }
+        if ($redis) {
+            try {
+                $redis->setex($cacheKey, 3600, '1');
+            } catch (Exception $e) {
+                // Uncached, the schema is read again on the next request.
+            }
+        }
+        return false;
+    }
+
+    /**
+     * How far the command line upgrade has got.
+     *
+     * @return array 'applied' and 'total' migrations; 'running' while a run
+     *   holds the update lock, with 'since' its start time; 'next', the
+     *   first pending migration's id and
+     *   description; 'stopped', its status and error when it failed or
+     *   deferred; 'statement', MariaDB's stage and progress of the statement
+     *   a running upgrade waits on.
+     */
+    public function v3UpgradeProgress()
+    {
+        $manager = $this->getMigrationManager();
+        $pending = array_keys($manager->pending());
+        $total = count($manager->ids());
+        // The lock holds the run's start time, '0' once released.
+        $lock = (int)ClassRegistry::init('AdminSetting')->getSetting('update_locked');
+        $progress = [
+            'applied' => $total - count($pending),
+            'total' => $total,
+            'running' => $lock > 0,
+            'since' => $lock > 0 ? $lock : null,
+            'next' => null,
+            'stopped' => null,
+            'statement' => null,
+        ];
+        if (empty($pending)) {
+            return $progress;
+        }
+        $next = $pending[0];
+        $progress['next'] = ['id' => $next, 'description' => $manager->migration($next)->description];
+        $ledger = $manager->ledger();
+        $status = isset($ledger[$next]['status']) ? $ledger[$next]['status'] : null;
+        if (!$progress['running'] && in_array($status, [MigrationManager::STATUS_FAILED, MigrationManager::STATUS_DEFERRED], true)) {
+            $progress['stopped'] = ['status' => $status, 'error' => (string)$ledger[$next]['error']];
+        }
+        if ($progress['running']) {
+            foreach ($manager->inspector()->runningQueries() as $row) {
+                if (!empty($row['MAX_STAGE']) && preg_match('/^\s*(ALTER|CREATE|OPTIMIZE)\b/i', (string)($row['INFO'] ?? ''))) {
+                    $progress['statement'] = [
+                        'stage' => (int)$row['STAGE'],
+                        'maxStage' => (int)$row['MAX_STAGE'],
+                        'percent' => (float)$row['PROGRESS'],
+                        'seconds' => (int)$row['TIME'],
+                    ];
+                    break;
+                }
+            }
+        }
+        return $progress;
+    }
+
+    /**
+     * @param string|null $stopBefore An update to stop in front of, leaving it
+     *   and everything after it pending; Admin runUpgrade runs steps in between.
+     */
+    public function runUpdates($verbose = false, $useWorker = true, $processId = false, $avoidSilentFail = false, $retryDeferred = false, $stopBefore = null)
     {
         $this->AdminSetting = ClassRegistry::init('AdminSetting');
         $this->Job = ClassRegistry::init('Job');
@@ -424,6 +520,14 @@ class AppModel extends Model
                 $job = null;
             }
             if (!empty($updates)) {
+                $refusal = $this->getMigrationManager()->refusal(array_keys($updates));
+                if ($refusal !== null) {
+                    // A page load leaves it for the command line, quietly.
+                    if ($avoidSilentFail) {
+                        throw new Exception($refusal);
+                    }
+                    return true;
+                }
                 $this->Log = ClassRegistry::init('Log');
                 $this->Server = ClassRegistry::init('Server');
                 // Exit if updates are locked.
@@ -515,8 +619,12 @@ class AppModel extends Model
 
                 $update_done = 0;
                 $haltedOn = null;
+                $deferred = false;
                 $migrationManager = $this->getMigrationManager();
                 foreach ($updates as $update => $temp) {
+                    if ($stopBefore !== null && $update === $stopBefore) {
+                        break;
+                    }
                     if ($verbose) {
                         echo str_pad('Executing ' . $update, 30, '.');
                     }
@@ -528,6 +636,14 @@ class AppModel extends Model
                     // findUpgrades() merged two key spaces into one map; this is
                     // where they part company again.
                     $isMigration = $migrationManager->has($update);
+                    if ($isMigration && !$retryDeferred && $migrationManager->waiting($update)) {
+                        $haltedOn = $update;
+                        $deferred = true;
+                        if ($verbose) {
+                            echo "\033[33mDeferred\033[0m" . PHP_EOL;
+                        }
+                        break;
+                    }
                     $dbUpdateSuccess = $isMigration ? $migrationManager->apply($update) : $this->updateMISP($update);
                     if ($temp) {
                         $requiresLogout = true;
@@ -544,6 +660,16 @@ class AppModel extends Model
                         if ($verbose) {
                             echo "\033[32mDone\033[0m" . PHP_EOL;
                         }
+                    } elseif ($isMigration && $migrationManager->lastStatus() === MigrationManager::STATUS_DEFERRED) {
+                        // Not ready yet, which is not a failure: the run stops
+                        // here, but the failure count and the lock stay as they are.
+                        $haltedOn = $update;
+                        $deferred = true;
+                        $this->__logUpdateDeferred($update, $migrationManager->lastError(), array_slice(array_keys($updates), $update_done));
+                        if ($verbose) {
+                            echo "\033[33mDeferred\033[0m" . PHP_EOL . $migrationManager->lastError() . PHP_EOL;
+                        }
+                        break;
                     } else {
                         $haltedOn = $update;
                         $this->__increaseUpdateFailNumber();
@@ -566,12 +692,16 @@ class AppModel extends Model
                     // A halted run is not a finished one. Saying "Update done"
                     // over a stalled instance is the same silence the ledger
                     // fields in the schema diagnostic exist to break.
-                    $job['Job']['message'] = $haltedOn === null
-                        ? __('Update done')
-                        : __('Update halted: %s failed', $haltedOn);
+                    if ($haltedOn === null) {
+                        $job['Job']['message'] = __('Update done');
+                    } elseif ($deferred) {
+                        $job['Job']['message'] = __('Update waiting: %s is deferred', $haltedOn);
+                    } else {
+                        $job['Job']['message'] = __('Update halted: %s failed', $haltedOn);
+                    }
                 }
                 $this->changeLockState(false);
-                $this->__queueCleanDB();
+                $this->queueCleanDB();
             } else {
                 if (!empty($job)) {
                     $job['Job']['message'] = __('Update done in another worker. Gracefully stopping.');
@@ -621,6 +751,30 @@ class AppModel extends Model
             'change' => empty($blocked)
                 ? __('Nothing was left to run after it.')
                 : __('%s update(s) after it were not attempted and remain pending: %s', count($blocked), implode(', ', $blocked)),
+        ));
+    }
+
+    /**
+     * @param string $migration The deferred migration.
+     * @param string|null $reason
+     * @param array $blocked The updates after it, none of which were attempted.
+     * @return void
+     */
+    private function __logUpdateDeferred($migration, $reason, array $blocked)
+    {
+        $this->Log = ClassRegistry::init('Log');
+        $this->Log->create();
+        $this->Log->saveOrFailSilently(array(
+            'org' => 'SYSTEM',
+            'model' => 'Server',
+            'model_id' => 0,
+            'email' => 'SYSTEM',
+            'action' => 'update_database',
+            'user_id' => 0,
+            'title' => __('Database updates waiting: %s is deferred', $migration),
+            'change' => trim($reason . PHP_EOL . (empty($blocked)
+                ? ''
+                : __('%s update(s) after it wait with it: %s', count($blocked), implode(', ', $blocked)))),
         ));
     }
 
@@ -775,7 +929,12 @@ class AppModel extends Model
         return $this->getMigrationRunner()->UpdateFailNumberReached();
     }
 
-    private function __queueCleanDB()
+    /**
+     * Have the next web request that checks for updates clear its own caches.
+     *
+     * @return void
+     */
+    public function queueCleanDB()
     {
         $this->AdminSetting = ClassRegistry::init('AdminSetting');
         $cleanDB = $this->AdminSetting->find('first', array('conditions' => array('setting' => 'clean_db')));
@@ -795,6 +954,15 @@ class AppModel extends Model
             $this->cleanCacheFiles();
             $this->AdminSetting->changeSetting('clean_db', 0);
         }
+    }
+
+    /**
+     * @return array What runUpdates() would apply now, in its order.
+     */
+    public function pendingUpdates()
+    {
+        $version = ClassRegistry::init('AdminSetting')->getSetting('db_version');
+        return $this->findUpgrades($version === false ? '0' : $version);
     }
 
     /**
@@ -953,13 +1121,7 @@ class AppModel extends Model
         if (!self::$loadedBackgroundJobsTool) {
             App::uses('BackgroundJobsTool', 'Tools');
 
-            // TODO: remove after CakeResque is deprecated
-            $settings = ['enabled' => false];
-            if (Configure::read('SimpleBackgroundJobs.enabled')) {
-                $settings = Configure::read('SimpleBackgroundJobs');
-            }
-
-            $backgroundJobsTool = new BackgroundJobsTool($settings);
+            $backgroundJobsTool = new BackgroundJobsTool(Configure::read('SimpleBackgroundJobs') ?: []);
             self::$loadedBackgroundJobsTool = $backgroundJobsTool;
         }
         return self::$loadedBackgroundJobsTool;
@@ -1011,7 +1173,20 @@ class AppModel extends Model
         );
     }
 
-    protected function subQueryGenerator(AppModel $model, array $options, $lookupKey, $negation = false)
+    /**
+     * The conditions of a subquery on this model's table. No beforeFind sees
+     * them, so a model that rewrites its conditions there does it here too.
+     *
+     * @param mixed $conditions
+     * @param string $alias
+     * @return mixed
+     */
+    public function subQueryConditions($conditions, $alias)
+    {
+        return $conditions;
+    }
+
+    public function subQueryGenerator(AppModel $model, array $options, $lookupKey, $negation = false)
     {
         $defaults = array(
             'fields' => array('*'),
@@ -1032,6 +1207,7 @@ class AppModel extends Model
                 $params[$key] = $defaultValue;
             }
         }
+        $params['conditions'] = $model->subQueryConditions($params['conditions'], $params['alias']);
         $db = $model->getDataSource();
         $subQuery = $db->buildStatement($params, $model);
         if ($negation) {
@@ -1055,73 +1231,6 @@ class AppModel extends Model
     public function tableRows()
     {
         return $this->getSchemaInspector()->tableRowEstimate($this->table);
-    }
-
-    // start a benchmark run for the given bench name
-    public function benchmarkInit($name = 'default')
-    {
-        $this->__profiler[$name]['start'] = microtime(true);
-        if (empty($this->__profiler[$name]['memory_start'])) {
-            $this->__profiler[$name]['memory_start'] = memory_get_usage();
-        }
-        return true;
-    }
-
-    // calculate the duration from the init time to the current point in execution. Aggregate flagged executions will increment the duration instead of just setting it
-    public function benchmark($name = 'default', $aggregate = false, $memory_chart = false)
-    {
-        if (!empty($this->__profiler[$name]['start'])) {
-            if ($aggregate) {
-                if (!isset($this->__profiler[$name]['duration'])) {
-                    $this->__profiler[$name]['duration'] = 0;
-                }
-                if (!isset($this->__profiler[$name]['executions'])) {
-                    $this->__profiler[$name]['executions'] = 0;
-                }
-                $this->__profiler[$name]['duration'] += microtime(true) - $this->__profiler[$name]['start'];
-                $this->__profiler[$name]['executions']++;
-                $currentUsage = memory_get_usage();
-                if ($memory_chart) {
-                    $this->__profiler[$name]['memory_chart'][] = $currentUsage - $this->__profiler[$name]['memory_start'];
-                }
-                if (
-                    empty($this->__profiler[$name]['memory_peak']) ||
-                    $this->__profiler[$name]['memory_peak'] < ($currentUsage - $this->__profiler[$name]['memory_start'])
-                ) {
-                    $this->__profiler[$name]['memory_peak'] = $currentUsage - $this->__profiler[$name]['memory_start'];
-                }
-            } else {
-                $this->__profiler[$name]['memory_peak'] = memory_get_usage() - $this->__profiler[$name]['memory_start'];
-                $this->__profiler[$name]['duration'] = microtime(true) - $this->__profiler[$name]['start'];
-            }
-        }
-        return true;
-    }
-
-    // return the results of the benchmark(s). If no name is set all benchmark results are returned in an array.
-    public function benchmarkResult($name = false)
-    {
-        if ($name) {
-            return array($name => $this->__profiler[$name]['duration']);
-        } else {
-            $results = array();
-            foreach ($this->__profiler as $name => $benchmark) {
-                if (!empty($benchmark['duration'])) {
-                    $results[$name] = $benchmark;
-                    unset($results[$name]['start']);
-                    unset($results[$name]['memory_start']);
-                }
-            }
-            return $results;
-        }
-    }
-
-    public function benchmarkCustomAdd($valueToAdd = 0, $name = 'default', $customName = 'custom')
-    {
-        if (empty($this->__profiler[$name]['custom'][$customName])) {
-            $this->__profiler[$name]['custom'][$customName] = 0;
-        }
-        $this->__profiler[$name]['custom'][$customName] += $valueToAdd;
     }
 
     public function setupHttpSocket($server, $HttpSocket = null, $timeout = false, $model = null)
@@ -1689,6 +1798,13 @@ class AppModel extends Model
     protected function executeTrigger($trigger_id, array $data=[], array &$blockingErrors=[], array $logging=[]): bool
     {
         if ($this->isTriggerCallable($trigger_id)) {
+           if (AfterCommitTool::isDeferring() && $this->Workflow->isNonBlockingTrigger($trigger_id)) {
+               AfterCommitTool::defer(function () use ($trigger_id, $data, $logging) {
+                   $errors = [];
+                   $this->executeTrigger($trigger_id, $data, $errors, $logging);
+               });
+               return true;
+           }
            $success = $this->Workflow->executeWorkflowForTriggerRouter($trigger_id, $data, $blockingErrors, $logging);
            if (!empty($logging) && empty($success)) {
                 $logging['message'] = !empty($logging['message']) ? $logging['message'] : __('Error while executing workflow.');
@@ -1802,6 +1918,22 @@ class AppModel extends Model
     }
 
     /**
+     * The row a restSearch page starts at: page wins over the offset filter, as in
+     * RestSearchComponent::offset, which only checks requests that come through the controller.
+     *
+     * @param array $filters
+     * @param int $limit
+     * @return int
+     */
+    public function restSearchOffset(array $filters, $limit)
+    {
+        if (isset($filters['page'])) {
+            return $limit ? max(0, (int)$filters['page'] - 1) * $limit : 0;
+        }
+        return max(0, (int)($filters['offset'] ?? 0));
+    }
+
+    /**
      * @return string|null
      */
     public function _remoteIp()
@@ -1826,7 +1958,20 @@ class AppModel extends Model
         if (!empty($query['order']) && $this->validOrderClause($query['order']) === false) {
             throw new InvalidArgumentException('Invalid order clause');
         }
-        $results = parent::find($type, $query);
+        self::$valueFinds[] = [
+            'deferred' => false,
+            'keys' => isset($query['valueKeys']) ? $query['valueKeys'] : null,
+            'primaryKeys' => null,
+            'text' => !isset($query['valueText']) || $query['valueText'],
+        ];
+        try {
+            $results = parent::find($type, $query);
+        } finally {
+            $find = array_pop(self::$valueFinds);
+        }
+        if ($find['deferred'] && $find['text']) {
+            ClassRegistry::init('AttributeValue')->attachNested($results, $find['keys']);
+        }
         if (!empty($query['includeAnalystData']) && $this->Behaviors->enabled('AnalystDataParent')) {
             if ($type === 'first') {
                 $results[$this->alias] = array_merge($results[$this->alias], $this->attachAnalystData($results[$this->alias]));
@@ -1837,6 +1982,60 @@ class AppModel extends Model
             }
         }
         return $results;
+    }
+
+    /**
+     * Leaves the value text of association rows to the find in progress, which
+     * fills in all of them at once when it returns.
+     *
+     * @return bool False when no find is in progress.
+     */
+    public static function deferValueRows()
+    {
+        if (empty(self::$valueFinds)) {
+            return false;
+        }
+        self::$valueFinds[count(self::$valueFinds) - 1]['deferred'] = true;
+        return true;
+    }
+
+    /**
+     * The value keys for the primary rows of the find in progress: the ones
+     * it was asked for, else the ones its field list named.
+     *
+     * @return string[]|null Null for all of them.
+     */
+    public static function primaryValueKeys()
+    {
+        if (empty(self::$valueFinds)) {
+            return null;
+        }
+        $find = end(self::$valueFinds);
+        return $find['keys'] !== null ? $find['keys'] : $find['primaryKeys'];
+    }
+
+    /**
+     * Whether the find in progress wants value text. One asked for
+     * valueText => false hands its attribute rows back with their ids, for
+     * the caller to fill in later (AttributeValue::attachNested), together
+     * with those of other finds.
+     *
+     * @return bool
+     */
+    public static function valueTextWanted()
+    {
+        return empty(self::$valueFinds) || end(self::$valueFinds)['text'];
+    }
+
+    /**
+     * @param string[] $keys The value keys the find in progress named.
+     * @return void
+     */
+    public static function setPrimaryValueKeys(array $keys)
+    {
+        if (!empty(self::$valueFinds)) {
+            self::$valueFinds[count(self::$valueFinds) - 1]['primaryKeys'] = $keys;
+        }
     }
 
     private function validOrderClause($order)

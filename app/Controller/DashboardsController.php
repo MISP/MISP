@@ -163,8 +163,7 @@ class DashboardsController extends AppController
 
         // DD-51 — light/dark appearance preference (a stopgap
         // dashboard-local toggle until a global MISP dark theme ships).
-        // Read the per-user setting and hand it to the view so
-        // theme_boot.ctp can seed data-theme before first paint (no FOUC).
+        // Read the per-user setting and hand it to the view.
         // Values: 'auto' (follow the browser's prefers-color-scheme),
         // 'light', 'dark'. No row / a legacy or empty value normalises to
         // 'auto'. Resolved here (after the REST early-return) so REST
@@ -358,11 +357,11 @@ class DashboardsController extends AppController
      * pattern depends on. The POST therefore stays a normal request (so
      * the token is enforced) and returns JSON explicitly.
      *
-     * Immediate purge of the Redis session keys, NOT MISP's lazy
-     * `force_logout` flag (which only fires on the user's next request
-     * and never clears abandoned sessions). Engine scope is the
-     * SessionStore tool's: PHP→Redis only. Only the user id flows in;
-     * no session token/payload is read.
+     * Immediate purge of the Redis session keys, plus the per-user
+     * session cutoff `admin/users/destroy` sets, so a session the scan
+     * misses (or a running request writes back) ends at its next
+     * request. Engine scope is the SessionStore tool's: PHP→Redis only.
+     * Only the user id flows in; no session token/payload is read.
      */
     public function invalidateUserSessions($userId = null)
     {
@@ -422,6 +421,7 @@ class DashboardsController extends AppController
             )));
             return $this->response;
         }
+        $this->User->setSessionDestroyCutoff($userId, time());
         $killed = $store->destroy($store->keysForUser($userId));
 
         $this->Log = ClassRegistry::init('Log');
@@ -434,7 +434,7 @@ class DashboardsController extends AppController
             'action' => 'logout',
             'user_id' => $this->Auth->user('id'),
             'title' => sprintf(__('Invalidated %d active session(s) for user %s (#%d)'), $killed, $email, $userId),
-            'change' => __('Sessions purged from the dashboard logged-in-users widget.'),
+            'change' => __('Sessions purged from the dashboard logged-in-users widget; session cutoff set.'),
         ));
 
         $this->response->body(json_encode(array(
@@ -932,6 +932,81 @@ class DashboardsController extends AppController
     }
 
     /**
+     * Typeahead search for the `org_filter` canonical picker and the
+     * analyst profile's organisation grading. Returns up to 50
+     * organisations matching the optional `q` substring query, against
+     * the name or the uuid.
+     *
+     *   [{ id:   int,
+     *      uuid: string,
+     *      name: string }, ...]
+     *
+     * **The name match is case-insensitive, and has to be forced to
+     * be.** `organisations.name` is `utf8mb3_bin`, so a plain `LIKE`
+     * compares bytes: `%CIRCL%` finds CIRCL and `%circl%` finds
+     * nothing. A typeahead where the answer depends on the shift key
+     * reads as *this organisation is not on the instance*.
+     *
+     * **The uuid is matched too**, because it is what a profile stores
+     * and what an exported one is read in, so pasting one is a way
+     * people arrive here.
+     *
+     * **Scoped to what the caller may see.** Names and uuids are not
+     * sensitive on an instance that lets its users read the
+     * organisation index — but `Security.hide_organisation_index_from_users`
+     * exists to make an instance where they are, and a picker that
+     * enumerated every organisation 50 at a time would be a way round
+     * it. The rule is the index's own, so what this offers is what
+     * `/organisations` would have listed; where the index is closed,
+     * what is left is the organisations the caller already reaches
+     * through their events and proposals, plus their own, and grading
+     * your own is still a thing you may do. Per-org event and
+     * attribute ACL is enforced downstream, on the consumer's query.
+     *
+     * Result order: name ASC for deterministic UX.
+     */
+    public function searchOrganisations()
+    {
+        $named = isset($this->request->params['named']) ? $this->request->params['named'] : [];
+        $query = isset($this->request->query) ? $this->request->query : [];
+        $q = isset($query['q'])
+            ? (string)$query['q']
+            : (isset($named['q']) ? (string)$named['q'] : '');
+        $this->loadModel('Organisation');
+        $conditions = [];
+        if ($q !== '') {
+            // Same LIKE-wildcard scrub as the galaxy cluster search.
+            $cleanQ = str_replace(['%', '_'], '', $q);
+            $conditions['OR'] = [
+                'LOWER(Organisation.name) LIKE' => '%' . mb_strtolower($cleanQ) . '%',
+                'LOWER(Organisation.uuid) LIKE' => '%' . mb_strtolower($cleanQ) . '%',
+            ];
+        }
+        // `createConditions()` is the plural form of `Organisation::canSee()`,
+        // which `/organisations/view` already enforces.
+        $acl = $this->Organisation->createConditions($this->Auth->user());
+        if (!empty($acl)) {
+            $conditions[] = $acl;
+        }
+        $rows = $this->Organisation->find('all', [
+            'recursive'  => -1,
+            'fields'     => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+            'conditions' => $conditions,
+            'order'      => 'Organisation.name ASC',
+            'limit'      => 50,
+        ]);
+        $out = [];
+        foreach ($rows as $row) {
+            $out[] = [
+                'id'   => (int)$row['Organisation']['id'],
+                'uuid' => (string)$row['Organisation']['uuid'],
+                'name' => (string)$row['Organisation']['name'],
+            ];
+        }
+        return $this->RestResponse->viewData($out, 'json');
+    }
+
+    /**
      * Typeahead-style search for galaxy clusters, scoped by galaxy
      * type. Returns up to 50 matching clusters per query, ordered
      * alphabetically by value.
@@ -957,72 +1032,6 @@ class DashboardsController extends AppController
      * Read-only public endpoint; same '*' ACL policy as the other
      * dashboard read endpoints.
      */
-    /**
-     * Typeahead search for the `org_filter` canonical picker. Returns
-     * up to 50 organisations matching the optional `q` substring query
-     * (matched against `Organisation.name`).
-     *
-     *   [{ id:   int,
-     *      uuid: string,
-     *      name: string }, ...]
-     *
-     * Read-only; same '*' ACL policy as the other dashboard picker
-     * endpoints, but the result set is scoped: organisation names are
-     * only non-sensitive while `Security.hide_organisation_index_from_users`
-     * is off. With it on, `/organisations/index` refuses outright and
-     * `Organisation::canSee()` gates the per-organisation view, so this
-     * picker honours the same control via `createConditions()`. Per-org
-     * event/attribute ACL is still enforced downstream by the consumer
-     * widget's query path against an already-ACL-filtered base set.
-     * Result order: name ASC for deterministic UX.
-     */
-    public function searchOrganisations()
-    {
-        $named = isset($this->request->params['named']) ? $this->request->params['named'] : [];
-        $query = isset($this->request->query) ? $this->request->query : [];
-        $q = isset($query['q'])
-            ? (string)$query['q']
-            : (isset($named['q']) ? (string)$named['q'] : '');
-        $this->loadModel('Organisation');
-        $conditions = [];
-        if ($q !== '') {
-            // Same LIKE-wildcard scrub as the galaxy cluster search.
-            $cleanQ = str_replace(['%', '_'], '', $q);
-            $conditions['Organisation.name LIKE'] = '%' . $cleanQ . '%';
-        }
-        // Scope to the organisations the caller is allowed to know about.
-        // `createConditions()` is the plural form of `Organisation::canSee()`,
-        // which `/organisations/view` already enforces: it returns [] (no
-        // restriction) when `Security.hide_organisation_index_from_users` is
-        // off or the caller holds `perm_sharing_group` - the same two
-        // conditions the ACL's `organisation_index` dynamic check reads - and
-        // otherwise narrows to the organisations whose events or proposals the
-        // caller can already see, plus their own. Narrowing rather than
-        // refusing keeps the picker usable for the users it is meant for,
-        // where the blunt ACL entry `/organisations/index` carries would empty
-        // it; the same choice `searchGalaxyClusters` below makes.
-        $acl = $this->Organisation->createConditions($this->Auth->user());
-        if (!empty($acl)) {
-            $conditions[] = $acl;
-        }
-        $rows = $this->Organisation->find('all', [
-            'recursive'  => -1,
-            'fields'     => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
-            'conditions' => $conditions,
-            'order'      => 'Organisation.name ASC',
-            'limit'      => 50,
-        ]);
-        $out = [];
-        foreach ($rows as $row) {
-            $out[] = [
-                'id'   => (int)$row['Organisation']['id'],
-                'uuid' => (string)$row['Organisation']['uuid'],
-                'name' => (string)$row['Organisation']['name'],
-            ];
-        }
-        return $this->RestResponse->viewData($out, 'json');
-    }
-
     public function searchGalaxyClusters()
     {
         $named = isset($this->request->params['named']) ? $this->request->params['named'] : [];
@@ -1071,15 +1080,14 @@ class DashboardsController extends AppController
     }
 
     /**
-     * Render the widget wrapper element (PRD §8.3) for a new tile
+     * Render the widget wrapper element for a new tile
      * just placed by the Add Widget flow. The wrapper carries every
-     * §8.5 hook attribute (data-misp-widget, data-widget-*, data-
+     * hook attribute (data-misp-widget, data-widget-*, data-
      * position-*, data-drag-handle, data-misp-widget-content, data-
-     * misp-widget-action, data-resize-handle) and resolves through
-     * Cake's themed view path, so an Overmind dashboard gets the
-     * Overmind-shaped card and a default dashboard gets the default
-     * <article>. The widget body stays a "Loading…" placeholder
-     * until the client kicks off the usual renderWidget POST.
+     * misp-widget-action, data-resize-handle) and renders the card
+     * (Elements/dashboard/widget/wrapper.ctp). The widget body stays a
+     * "Loading…" placeholder until the client kicks off the usual
+     * renderWidget POST.
      *
      * Wire contract:
      *   POST /dashboards/renderWrapper/<instance_id>
@@ -1087,7 +1095,7 @@ class DashboardsController extends AppController
      *     config   JSON-encoded user config (post-form-save)
      *     w, h     grid footprint (cell count); x, y placement
      *
-     * ACL posture (per user direction during the placement design):
+     * ACL posture:
      *   `loadWidget` enforces `checkPermissions($user)` and throws
      *   `NotFoundException` on failure with the same error shape as
      *   an unknown widget class, so the endpoint cannot be probed
@@ -1192,16 +1200,6 @@ class DashboardsController extends AppController
             'position'         => array('x' => $x, 'y' => $y, 'w' => $w, 'h' => $h),
         );
 
-        // Cake's themed view resolver picks Themed/<Theme>/Elements/
-        // dashboard/widget/wrapper.ctp when a theme is active, falls
-        // back to the default Elements/dashboard/widget/wrapper.ctp
-        // otherwise. AppController::beforeFilter sets $this->theme
-        // off UserSetting:ui_theme for non-REST requests; our XHR is
-        // not REST (sends Accept: text/html, no auth-key) so the
-        // active theme propagates here without extra wiring. The
-        // render_wrapper.ctp view file just dispatches to the
-        // themed-resolved element — mirrors render_widget.ctp's
-        // structure.
         $this->layout = false;
         $this->set('widget', $widgetData);
         $this->render('render_wrapper');

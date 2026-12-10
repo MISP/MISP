@@ -1,12 +1,11 @@
 /**
- * misp-report-markdown.js — event report markdown for the Overmind theme.
+ * misp-report-markdown.js — event report markdown.
  *
  * An event report is not plain markdown: it also carries MISP's own element
- * syntax, which the stock theme resolves with jQuery + doT + CodeMirror
- * (js/markdownEditor/event-report.js). Overmind's BS5 pages load none of
- * those, so this is the vanilla equivalent, and the ONE place that knows how
- * to turn a report's content into HTML — the report's General tab preview, the
- * event view teaser and the Edit Content live preview all go through it.
+ * syntax, resolved here in vanilla JS (no jQuery, doT or CodeMirror), and the
+ * ONE place that knows how to turn a report's content into HTML — the report's
+ * General tab preview, the event view teaser and the Edit Content live preview
+ * all go through it.
  *
  *   @[attribute](uuid)       an attribute, as a type / value pill
  *   @![attribute](uuid)      the attachment behind an attribute, as a picture
@@ -25,7 +24,7 @@
  *   r.ready.then(function () { r.render(raw, document.getElementById('x')); });
  *
  * The styling lives in mainOvermind.css (.markdown-preview-body, .ov-md-*), so
- * CSS stays authoritative the way it does everywhere else in the theme.
+ * CSS stays authoritative the way it does everywhere else.
  */
 (function (window, document) {
     'use strict';
@@ -39,7 +38,7 @@
     var SCOPES = ['attribute', 'object', 'tag', 'galaxymatrix'];
 
     /* A rendering rule turned off keeps the element parsed but prints its bare
-       value — the stock theme's "Markdown rendering rules" menu. */
+       value — the "Markdown rendering rules" menu. */
     var RENDERING_RULES = [
         'attribute', 'attribute-picture', 'object',
         'object-attribute', 'tag', 'galaxymatrix'
@@ -172,7 +171,7 @@
         if (scope === 'tag') {
             if (!/^[^\n)]+$/.test(elementId)) { return false; }
         } else if (scope === 'suggestion') {
-            if (!/^\d+$/.test(elementId)) { return false; }
+            if (isPicture || !/^\d+$/.test(elementId)) { return false; }
         } else if (!UUID_RE.test(elementId)) {
             return false;
         }
@@ -227,10 +226,19 @@
             this.renderingRules[RENDERING_RULES[i]] = true;
         }
         this.parsingRules = {image: true, link: true, misp: true};
+        this.suggestionSource = null;
 
         this.md = window.markdownit({html: false, linkify: true, typographer: true});
         this._installRules();
+        this.resetParsingRules();
         this.ready = this._loadProxy();
+    }
+
+    /* Links start off and images follow MISP.enableEventReportImageParsingRule,
+       as in the classic editor: a report can come from another instance. */
+    function defaultParsingRules() {
+        var meta = document.querySelector('meta[name="misp-report-images"]');
+        return {image: !!meta && meta.content === '1', link: false, misp: true};
     }
 
     Renderer.prototype._installRules = function () {
@@ -267,23 +275,20 @@
         return this.proxy !== null;
     };
 
-    /* After the server created attributes the report now cites. */
-    Renderer.prototype.reloadProxy = function () {
+    /* After a save that added attributes or tags the report now points to. */
+    Renderer.prototype.reload = function () {
+        this.hintCache = null;
         this.ready = this._loadProxy();
         return this.ready;
     };
 
-    Renderer.prototype.attribute = function (uuid) {
-        return this.proxy && this.proxy.attribute ? this.proxy.attribute[uuid] : undefined;
-    };
-
     /**
-     * `@[suggestion](n)` is not report syntax: the manual extraction writes one
-     * per occurrence into the preview's copy of the text and draws them through
-     * this callback (n → HTML). Without one they render as invalid pills.
+     * Manual extraction marks each occurrence it offers as `@[suggestion](n)`;
+     * the source answers {key, value, checked, current} for occurrence n, or
+     * null to print nothing.
      */
-    Renderer.prototype.setSuggestionRenderer = function (fn) {
-        this.suggestionRenderer = typeof fn === 'function' ? fn : null;
+    Renderer.prototype.setSuggestionSource = function (source) {
+        this.suggestionSource = typeof source === 'function' ? source : null;
     };
 
     Renderer.prototype.setRenderingRule = function (name, enabled) {
@@ -314,12 +319,19 @@
             } else {
                 this.md.inline.ruler.disable(['misp_element'], true);
             }
-        } else if (enabled) {
-            this.md.enable([name], true);
         } else {
-            this.md.disable([name], true);
+            // A bare URL is linked by linkify, not by the link rule.
+            var names = name === 'link' ? ['link', 'linkify'] : [name];
+            this.md[enabled ? 'enable' : 'disable'](names, true);
         }
         return true;
+    };
+
+    Renderer.prototype.resetParsingRules = function () {
+        var defaults = defaultParsingRules();
+        Object.keys(defaults).forEach(function (name) {
+            this.setParsingRule(name, defaults[name]);
+        }, this);
     };
 
     Renderer.prototype.getParsingRule = function (name) {
@@ -392,9 +404,7 @@
         var elementId = meta.elementId;
 
         if (scope === 'suggestion') {
-            return this.suggestionRenderer
-                ? this.suggestionRenderer(parseInt(elementId, 10))
-                : this._invalid(scope, elementId);
+            return this._renderSuggestion(elementId);
         }
         if (SCOPES.indexOf(scope) === -1) {
             return this._invalid(scope, elementId);
@@ -464,6 +474,18 @@
             + 'galaxy</a></span>';
     };
 
+    Renderer.prototype._renderSuggestion = function (index) {
+        var entry = this.suggestionSource ? this.suggestionSource(Number(index)) : null;
+        if (!entry) { return ''; }
+        return '<span class="ov-md-el ov-md-suggest' + (entry.checked ? '' : ' is-off')
+            + (entry.current ? ' is-current' : '') + '"'
+            + ' data-suggestion="' + esc(index) + '" role="checkbox" tabindex="0"'
+            + ' aria-checked="' + (entry.checked ? 'true' : 'false') + '">'
+            + '<span class="ov-md-el-k"><i class="ov-md-suggest-box fas fa-check"></i>'
+            + esc(entry.key) + '</span>'
+            + '<span class="ov-md-el-v">' + esc(entry.value) + '</span></span>';
+    };
+
     /**
      * The value a report shows for an object: the attribute its template ranks
      * highest, falling back to the first one.
@@ -516,7 +538,8 @@
         var known = this.tagData[name]
             || (this.proxy && this.proxy.tagname ? {Tag: this.proxy.tagname[name]} : null);
         var body = this._tagBody(name, known && known.Tag ? known : null);
-        return '<span class="ov-md-tag" data-scope="tag" data-md-pop="1" tabindex="0"'
+        return '<span class="ov-md-tag' + (body.chip ? ' is-chip' : '') + '"'
+            + ' data-scope="tag" data-md-pop="1" tabindex="0"'
             + ' data-tagname="' + esc(name) + '"'
             + (body.resolved ? '' : ' data-md-tag-pending="1"')
             + ' style="' + body.style + '">' + body.html + '</span>';
@@ -531,8 +554,10 @@
         var colour = GREY;
         var resolved = false;
         var html = esc(name);
+        var numericalValue = null;
 
         if (data) {
+            if (data.Tag) { numericalValue = data.Tag.numerical_value; }
             if (data.Tag && data.Tag.colour) { colour = data.Tag.colour; }
             else if (data.TaxonomyPredicate && data.TaxonomyPredicate.colour) {
                 colour = data.TaxonomyPredicate.colour;
@@ -547,10 +572,35 @@
                 resolved = true;
             }
         }
+        if (window.TagChips && data && data.GalaxyCluster) {
+            var gc = data.GalaxyCluster;
+            return {
+                html: window.TagChips.cluster({
+                    value: gc.value,
+                    galaxy: gc.Galaxy && gc.Galaxy.name ? gc.Galaxy.name : gc.type,
+                    iconClass: faClass(gc.Galaxy ? gc.Galaxy.icon : null),
+                    description: gc.description
+                }, {href: function () { return null; }}),
+                style: '',
+                resolved: resolved,
+                chip: true
+            };
+        }
+        if (window.TagChips) {
+            return {
+                html: window.TagChips.chip({
+                    name: name, colour: colour, numerical_value: numericalValue
+                }, {searchUrl: ''}),
+                style: '',
+                resolved: resolved,
+                chip: true
+            };
+        }
         return {
             html: html,
             style: 'background-color:' + esc(colour) + ';color:' + textColour(colour) + ';',
-            resolved: resolved
+            resolved: resolved,
+            chip: false
         };
     };
 
@@ -613,6 +663,7 @@
         var body = this._tagBody(name, data && data.Tag ? data : null);
         node.innerHTML = body.html;
         node.setAttribute('style', body.style);
+        node.classList.toggle('is-chip', body.chip);
         node.removeAttribute('data-md-tag-pending');
     };
 
@@ -804,6 +855,13 @@
             var tags = this.proxy.tagname || {};
             Object.keys(tags).forEach(function (name) {
                 push(name, '', name, [name]);
+                if (window.TagChips) {
+                    list[list.length - 1].html = window.TagChips.chip({
+                        name: name,
+                        colour: tags[name] ? tags[name].colour : null,
+                        numerical_value: tags[name] ? tags[name].numerical_value : null
+                    }, {searchUrl: ''});
+                }
             });
         }
 
@@ -815,7 +873,7 @@
     /* ── GFM substitution ─────────────────────────────────────────────── */
 
     /**
-     * The "Download GFM simplified format" of the stock theme: every MISP
+     * The "Download GFM simplified format": every MISP
      * element becomes plain text, so the document parses anywhere.
      */
     Renderer.prototype.toGfm = function (raw) {
@@ -1251,7 +1309,9 @@
             popup.innerHTML = items.map(function (hint, index) {
                 return '<div class="ov-raw-hint' + (index === active ? ' is-active' : '') + '"'
                     + ' role="option" data-index="' + index + '">'
-                    + '<span class="ov-raw-hint-label">' + esc(hint.label) + '</span>'
+                    + (hint.html
+                        ? '<span class="ov-raw-hint-label is-chip">' + hint.html + '</span>'
+                        : '<span class="ov-raw-hint-label">' + esc(hint.label) + '</span>')
                     + (hint.detail ? '<span class="ov-raw-hint-detail">' + esc(hint.detail) + '</span>' : '')
                     + '</div>';
             }).join('');

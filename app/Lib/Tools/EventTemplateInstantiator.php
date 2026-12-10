@@ -97,6 +97,11 @@ class EventTemplateInstantiator
 
         $eventModel = ClassRegistry::init('Event');
         $db = $eventModel->getDataSource();
+        // _add() saves inside this transaction, so its values are interned first
+        $primed = $eventModel->Attribute->primeValues(array_merge(
+            $eventData['Event']['Attribute'] ?? [],
+            $eventModel->Object->objectAttributes($eventData['Event']['Object'] ?? [])
+        ));
         $transactionBegun = $db->begin();
 
         try {
@@ -216,6 +221,8 @@ class EventTemplateInstantiator
                 $db->rollback();
             }
             throw $e;
+        } finally {
+            $eventModel->Attribute->releaseValues($primed);
         }
     }
 
@@ -426,6 +433,26 @@ class EventTemplateInstantiator
     }
 
     /**
+     * Name of the report an instantiation writes, shared with the template
+     * view's preview of it.
+     */
+    public static function summaryReportName($name, $version)
+    {
+        return sprintf('Instantiation report — %s v%d', $name, $version);
+    }
+
+    /**
+     * Opening of that report, up to the filled-values list.
+     */
+    public static function summaryIntro($name, $uuid, $version, $isoTime)
+    {
+        return sprintf(
+            "This event was created from event template **%s** (uuid `%s`, version %d) on %s.\n\n## Filled values\n\n",
+            $name, $uuid, $version, $isoTime
+        );
+    }
+
+    /**
      * Writes a system-generated EventReport summarising the instantiation
      * call: which template was used, by whom, and the field-by-field
      * choices. Useful audit trail for the resulting event.
@@ -480,10 +507,7 @@ class EventTemplateInstantiator
             $bullets[] = sprintf('- **%s**: %s', $label, $rendered);
         }
 
-        $body = sprintf(
-            "This event was created from event template **%s** (uuid `%s`, version %d) on %s.\n\n## Filled values\n\n",
-            $name, $uuid, $version, $isoTime
-        );
+        $body = self::summaryIntro($name, $uuid, $version, $isoTime);
         $body .= empty($bullets)
             ? "_(no fields were filled)_\n"
             : implode("\n", $bullets) . "\n";
@@ -492,7 +516,7 @@ class EventTemplateInstantiator
         // in the bullets render as report links rather than literal text.
         $body = $this->applyAutoLinks($body, $autoLinkMap);
 
-        $reportName = sprintf('Instantiation report — %s v%d', $name, $version);
+        $reportName = self::summaryReportName($name, $version);
 
         try {
             $eventReport = ClassRegistry::init('EventReport');
@@ -573,6 +597,17 @@ class EventTemplateInstantiator
     {
         $pairs = array();
         foreach ($map as $rel => $v) {
+            if (is_array($v)) {
+                $names = array();
+                foreach ($this->normaliseFileInstances($v) as $file) {
+                    if (is_array($file) && !empty($file['filename'])) {
+                        $names[] = (string)$file['filename'];
+                    } elseif (is_scalar($file)) {
+                        $names[] = (string)$file;
+                    }
+                }
+                $v = implode(', ', $names);
+            }
             $s = $this->summariseScalarValue($v);
             if ($s !== '') {
                 $pairs[] = sprintf('%s=%s', (string)$rel, $s);
@@ -832,6 +867,32 @@ class EventTemplateInstantiator
         // report). Reject array shapes so a stale form widget doesn't slip
         // through unnoticed.
         foreach ($interactiveIds as $id => $el) {
+            if ($el['type'] !== 'object_field' || empty($userInput[$id]) || !is_array($userInput[$id])) {
+                continue;
+            }
+            foreach ($this->normaliseObjectInstances($userInput[$id]) as $idx => $instance) {
+                if (!is_array($instance)) {
+                    continue;
+                }
+                foreach ($instance as $rel => $relValue) {
+                    if (!is_array($relValue)) {
+                        continue;
+                    }
+                    foreach ($this->normaliseFileInstances($relValue) as $file) {
+                        if (is_array($file) && isset($file['data'])
+                            && (!is_string($file['data']) || base64_decode($file['data'], true) === false)
+                        ) {
+                            $errors[] = sprintf(
+                                'object_field "%s" instance %d: the file for "%s" is not valid base64',
+                                $id, $idx + 1, $rel
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach ($interactiveIds as $id => $el) {
             if ($el['type'] !== 'event_report' || !isset($userInput[$id])) {
                 continue;
             }
@@ -919,7 +980,7 @@ class EventTemplateInstantiator
 
         $event = array(
             'published' => 0,
-            'info' => $this->renderInfo($defaults, $userInput, $user),
+            'info' => $this->renderInfo($defaults, $this->titleValues($definition, $userInput), $user),
             'distribution' => isset($defaults['distribution']) ? (int)$defaults['distribution'] : 0,
             'threat_level_id' => isset($defaults['threat_level_id']) ? (int)$defaults['threat_level_id'] : 4,
             'analysis' => isset($defaults['analysis']) ? (int)$defaults['analysis'] : 0,
@@ -935,6 +996,28 @@ class EventTemplateInstantiator
         // (silently drops them when the shape is not exactly what it expects).
 
         return array('Event' => $event);
+    }
+
+    /**
+     * The input as the event title reads it: a galaxy field picked by its
+     * cluster's tag name shows the cluster's value.
+     */
+    private function titleValues(array $definition, array $userInput)
+    {
+        $structure = isset($definition['structure']) && is_array($definition['structure'])
+            ? $definition['structure']
+            : array();
+        foreach ($structure as $el) {
+            if (!is_array($el) || ($el['type'] ?? '') !== 'galaxy_field' || !isset($el['id'], $userInput[$el['id']])) {
+                continue;
+            }
+            $strip = function ($v) {
+                return is_string($v) && preg_match('/^misp-galaxy:[^=]+="(.*)"$/s', $v, $m) ? $m[1] : $v;
+            };
+            $v = $userInput[$el['id']];
+            $userInput[$el['id']] = is_array($v) ? array_map($strip, $v) : $strip($v);
+        }
+        return $userInput;
     }
 
     private function renderInfo(array $defaults, array $userInput, array $user)
@@ -1100,6 +1183,31 @@ class EventTemplateInstantiator
                         continue;
                     }
                     $def = $relationMap[$relationName];
+                    // A file relation picked in the form arrives as the file
+                    // itself, {filename, data}, like a file_field.
+                    if (in_array($def['type'], array('attachment', 'malware-sample'), true) && is_array($relValue)
+                        && (isset($relValue['filename']) || is_array(reset($relValue)))
+                    ) {
+                        foreach ($this->normaliseFileInstances($relValue) as $file) {
+                            if (!is_array($file) || empty($file['filename']) || empty($file['data'])) {
+                                continue;
+                            }
+                            $attr = array(
+                                'object_relation' => $relationName,
+                                'type' => $def['type'],
+                                'category' => $def['category'],
+                                'value' => (string)$file['filename'],
+                                'data' => (string)$file['data'],
+                                'to_ids' => $def['to_ids'] ? 1 : 0,
+                                'distribution' => 5,
+                            );
+                            if ($def['type'] === 'malware-sample') {
+                                $attr['encrypt'] = true;
+                            }
+                            $nestedAttrs[] = $attr;
+                        }
+                        continue;
+                    }
                     foreach ($this->normaliseScalarInstances($relValue) as $v) {
                         $nestedAttrs[] = array(
                             'object_relation' => $relationName,
@@ -1433,6 +1541,7 @@ class EventTemplateInstantiator
                 $matchedVersion = (int)$ot['ObjectTemplate']['version'];
             }
             if (!empty($ot['ObjectTemplateElement'])) {
+                $typeDefinitions = ClassRegistry::init('MispAttribute')->typeDefinitions;
                 foreach ($ot['ObjectTemplateElement'] as $elDef) {
                     $relation = isset($elDef['object_relation']) ? $elDef['object_relation'] : null;
                     if ($relation === null) {
@@ -1446,9 +1555,14 @@ class EventTemplateInstantiator
                     if (!is_array($categories)) {
                         $categories = array();
                     }
+                    $type = isset($elDef['type']) ? (string)$elDef['type'] : '';
+                    // A relation listing no category takes its type's default,
+                    // as objects/add does: `Other` refuses most types.
                     $relations[$relation] = array(
-                        'type' => isset($elDef['type']) ? (string)$elDef['type'] : '',
-                        'category' => !empty($categories) ? (string)$categories[0] : 'Other',
+                        'type' => $type,
+                        'category' => !empty($categories)
+                            ? (string)$categories[0]
+                            : (string)($typeDefinitions[$type]['default_category'] ?? 'Other'),
                         'to_ids' => isset($elDef['to_ids']) ? (bool)$elDef['to_ids'] : true,
                     );
                 }

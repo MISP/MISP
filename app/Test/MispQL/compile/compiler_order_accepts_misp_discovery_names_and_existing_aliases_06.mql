@@ -1,0 +1,1 @@
+SELECT * FROM attributes ORDER BY publish_timestamp DESC LIMIT 1

@@ -85,6 +85,23 @@ $generatePopover = function (array $cluster) use ($normalizeKey) {
 <?php if (!empty($data)): ?>
 <div class="galaxyQuickView">
 <?php $data = array_values(array_combine(array_column($data, 'id'), $data)); ?>
+<?php
+// The reader's galaxy priority, where a caller resolved one; galaxies are
+// keyed by `type`, the key a profile's lists hold.
+if (!empty($labelPlan)) {
+    App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+    foreach ($data as $galaxyAt => $galaxyRow) {
+        $data[$galaxyAt]['key'] = isset($galaxyRow['type'])
+            ? $galaxyRow['type']
+            : null;
+    }
+    $data = ValueLabelPriority::order(
+        $data,
+        $labelPlan,
+        ValueLabelPriority::GALAXIES
+    );
+}
+?>
 <?php foreach ($data as $galaxy): ?>
     <h3 title="<?= isset($galaxy['description']) ? h($galaxy['description']) : h($galaxy['name']) ?>">
         <?= h($galaxy['name']) ?>
@@ -148,21 +165,22 @@ $generatePopover = function (array $cluster) use ($normalizeKey) {
                     );
                 }
             }
+            $chip = $this->TagChip->cluster([
+                'value' => $cluster['value'],
+                'galaxy' => $galaxy['name'],
+                'local' => !empty($cluster['local']),
+                'relationship_type' => $cluster['relationship_type'] ?? null,
+            ], [
+                'display' => 'leaf',
+                'href' => function () {
+                    return null;
+                },
+            ]);
             echo sprintf(
-                '<li>%s %s</li>',
-                sprintf(
-                    '%s<b %s data-content="%s"><i class="fas fa-%s" title="%s"></i> %s</b>',
-                    empty($cluster['relationship_type']) ?  '' : sprintf(
-                        '<span class="tagComplete white" style="background-color:black">%s:</span> ',
-                        h($cluster['relationship_type'])
-                    ),
-                    $preview ? '' : 'class="useCursorPointer" data-clusterid="' . h($cluster['id']) . '"',
-                    h($generatePopover($cluster)),
-                    $cluster['local'] ? 'user' : 'globe-americas',
-                    $cluster['local'] ? __('Local galaxy') : __('Global galaxy'),
-
-                    h($cluster['value'])
-                ),
+                '<li><b %s data-content="%s">%s</b> %s</li>',
+                $preview ? '' : 'class="useCursorPointer" data-clusterid="' . h($cluster['id']) . '"',
+                h($generatePopover($cluster)),
+                $chip,
                 $action_html
             );
         }

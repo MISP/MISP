@@ -4,6 +4,10 @@ App::uses('Xml', 'Utility');
 App::uses('AttachmentTool', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
+App::uses('PullRules', 'Tools');
+App::uses('IndexPicker', 'Tools');
+App::uses('Validation', 'Utility');
+App::uses('RedisTool', 'Tools');
 App::uses('SecurityAudit', 'Tools');
 App::uses('SystemSetting', 'Model');
 
@@ -22,10 +26,10 @@ class ServersController extends AppController
                 'fields' => array('User.id', 'User.org_id', 'User.email'),
             ),
             'Organisation' => array(
-                'fields' => array('Organisation.name', 'Organisation.id'),
+                'fields' => array('Organisation.name', 'Organisation.id', 'Organisation.uuid'),
             ),
             'RemoteOrg' => array(
-                'fields' => array('RemoteOrg.name', 'RemoteOrg.id'),
+                'fields' => array('RemoteOrg.name', 'RemoteOrg.id', 'RemoteOrg.uuid'),
             ),
         ),
         'maxLimit' => 9999,
@@ -36,17 +40,34 @@ class ServersController extends AppController
 
     public $uses = array('Server', 'Event');
 
+    private const CSP_REPORT_MAX_SIZE = 65536;
+
     public function beforeFilter()
     {
         $this->Auth->allow(['cspReport']); // cspReport must work without authentication
 
         parent::beforeFilter();
+        // Before RequestHandler decodes a JSON body. Auth matches action
+        // names case-insensitively, so this has to as well.
+        if (strtolower($this->request->params['action']) === 'cspreport' &&
+            strlen($this->request->input()) > self::CSP_REPORT_MAX_SIZE
+        ) {
+            throw new HttpException('CSP report is larger than the allowed maximum.', 413);
+        }
         $this->Security->unlockedActions[] = 'cspReport';
-        // updateJSON and aiDryRun are only ever reached by the settings page's
-        // hand-built AJAX, which has no rendered form behind it to produce the
-        // field hash _validatePost() compares against. They send the page's
-        // CSRF token in the X-CSRF-Token header instead.
-        $this->_csrfTokenHeaderOnly(['updateJSON', 'aiDryRun']);
+        // Only reached by hand-built AJAX, which has no rendered form behind it
+        // to produce the field hash _validatePost() compares against. They send
+        // the page's CSRF token in the X-CSRF-Token header instead.
+        $this->_csrfTokenHeaderOnly([
+            'updateJSON',
+            'aiDryRun',
+            'queryAvailableSyncFilteringRules',
+            'previewPullRules',
+            'previewPushRules',
+            'startZeroMQServer',
+            'stopZeroMQServer',
+            'changePriority',
+        ]);
         // permit reuse of CSRF tokens on some pages.
         switch ($this->request->params['action']) {
             case 'push':
@@ -179,11 +200,32 @@ class ServersController extends AppController
             $params['prevPage'] = $params['page'] > 1;
             $params['nextPage'] = $params['page'] < $params['pageCount'];
         }
-        $this->params->params['paging'] = array($this->modelClass => $params);
         if (count($events) > 60) {
             $customPagination->truncateByPagination($events, $params);
         }
-        $this->set('events', $events);
+        // As CakePHP's paginator has it: the rows on this page, which the filter bar counts.
+        $params['current'] = count($events);
+        $this->params->params['paging'] = array($this->modelClass => $params);
+        App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+        App::uses('EventCardBatch', 'Tools/EventOverview');
+        $user = $this->Auth->user();
+        $profile = ClassRegistry::init('AnalystProfile')->resolveFor($user);
+        $plan = ValueLabelPriority::planFor($profile);
+        $rows = $this->__previewIndexRows($events, $user);
+        foreach (EventCardBatch::cards($rows, $user, $profile, $plan) as $k => $card) {
+            $rows[$k]['EventCard'] = $card;
+        }
+        // The object counts already read; the page asks previewIndexCounts() for the others.
+        $timestamps = [];
+        foreach ($rows as $k => $row) {
+            $timestamps[(int)$row['Event']['id']] = (int)($row['Event']['timestamp'] ?? 0);
+        }
+        $cached = $this->Server->previewCounts($server, $timestamps, false);
+        foreach ($rows as $k => $row) {
+            $rows[$k]['Event'] += (array)($cached[(int)$row['Event']['id']] ?? []);
+        }
+        $this->set('events', $rows);
+        $this->set('labelPlan', $plan);
         $this->set('eventDescriptions', $this->Event->fieldDescriptions);
         $this->set('analysisLevels', $this->Event->analysisLevels);
         $this->set('distributionLevels', $this->Event->distributionLevels);
@@ -195,6 +237,90 @@ class ServersController extends AppController
         $this->set('passedArgs', JsonTool::encodeForScript($passedArgs));
         $this->set('passedArgsArray', $passedArgs);
         $this->set('server', $server);
+    }
+
+    /**
+     * The attribute and object counts of a few events of a remote instance,
+     * for its preview index to fill in (Servers/preview_index.ctp). The
+     * `events` query lists remote id:timestamp pairs, the timestamp keying the
+     * cache.
+     */
+    public function previewIndexCounts($serverId)
+    {
+        $server = $this->Server->find('first', [
+            'conditions' => ['Server.id' => $serverId],
+            'recursive' => -1,
+        ]);
+        if (empty($server)) {
+            throw new NotFoundException(__('Invalid server ID.'));
+        }
+        // Each event is a download: don't hold the session lock meanwhile.
+        $this->_closeSession();
+        $events = [];
+        foreach (array_slice(explode(',', (string)$this->request->query('events')), 0, 10) as $token) {
+            $parts = explode(':', $token, 2);
+            if (count($parts) === 2 && ctype_digit($parts[0]) && ctype_digit($parts[1])) {
+                $events[(int)$parts[0]] = (int)$parts[1];
+            }
+        }
+        $this->set('counts', $this->Server->previewCounts($server, $events));
+        $this->layout = false;
+        $this->render('ajax/preview_index_counts');
+    }
+
+    /**
+     * The remote index's events as the events index draws its own. The remote
+     * instance's ids name nothing here: its creator orgs and sharing groups
+     * are matched to local ones by uuid, and kept by name only otherwise.
+     *
+     * @param array $events rows of Event, as Server::previewIndex() returns them
+     * @param array $user
+     * @return array rows of Event, Orgc, EventTag, GalaxyCluster, SharingGroup
+     */
+    private function __previewIndexRows(array $events, array $user)
+    {
+        $uuids = ['Orgc' => [], 'SharingGroup' => []];
+        foreach ($events as $event) {
+            foreach ($uuids as $model => $list) {
+                if (!empty($event['Event'][$model]['uuid'])) {
+                    $uuids[$model][] = $event['Event'][$model]['uuid'];
+                }
+            }
+        }
+        $localOrgs = empty($uuids['Orgc']) ? [] : ClassRegistry::init('Organisation')->find('list', [
+            'conditions' => ['Organisation.uuid' => array_unique($uuids['Orgc'])],
+            'fields' => ['Organisation.uuid', 'Organisation.id'],
+        ]);
+        $localGroups = [];
+        if (!empty($uuids['SharingGroup'])) {
+            $SharingGroup = ClassRegistry::init('SharingGroup');
+            $localGroups = $SharingGroup->find('list', [
+                'conditions' => [
+                    'SharingGroup.uuid' => array_unique($uuids['SharingGroup']),
+                    'SharingGroup.id' => $SharingGroup->authorizedIds($user),
+                ],
+                'fields' => ['SharingGroup.uuid', 'SharingGroup.id'],
+            ]);
+        }
+        $local = function ($record, array $ids) {
+            if (empty($record)) {
+                return [];
+            }
+            $record['id'] = $ids[$record['uuid'] ?? ''] ?? null;
+            return $record;
+        };
+        $rows = [];
+        foreach ($events as $k => $event) {
+            $remote = $event['Event'];
+            $rows[$k] = [
+                'Event' => array_diff_key($remote, array_flip(['Orgc', 'Org', 'EventTag', 'GalaxyCluster', 'SharingGroup'])),
+                'Orgc' => $local($remote['Orgc'] ?? [], $localOrgs),
+                'EventTag' => $remote['EventTag'] ?? [],
+                'GalaxyCluster' => $remote['GalaxyCluster'] ?? [],
+                'SharingGroup' => $local($remote['SharingGroup'] ?? [], $localGroups),
+            ];
+        }
+        return $rows;
     }
 
     public function previewEvent($serverId, $eventId, $all = false)
@@ -228,11 +354,13 @@ class ServersController extends AppController
         }
 
         $this->loadModel('Event');
-        if ($this->theme === 'Overmind') {
-            // The Overmind preview loads the attribute/object tabs over ajax, so
-            // the page itself needs the complete set
-            $all = true;
-        }
+        // The preview loads the attribute/object tabs over ajax, so
+        // the page itself needs the complete set
+        $all = true;
+        // Read before rearrangeEventForView() folds the body into `objects`.
+        App::uses('RemoteEventOverviewTool', 'Tools/EventOverview');
+        $this->set('previewOverview', (new RemoteEventOverviewTool())->overview($this->Auth->user(), $event));
+        $this->set('previewContext', $this->__serverPreviewContext($server, $eventId));
         $params = $this->Event->rearrangeEventForView($event, $this->passedArgs, $all);
         $this->__removeGalaxyClusterTags($event);
         $this->params->params['paging'] = array('Server' => $params);
@@ -307,7 +435,12 @@ class ServersController extends AppController
          * attribute+object array, so a 60-row slice of a large event would leave
          * the Objects tab all but empty. The view caps what it renders instead.
          */
-        $params = $this->Event->rearrangeEventForView($event, $this->passedArgs, true);
+        $params = $this->Event->rearrangeEventForView(
+            $event,
+            // The tab's own filters (RemoteEventPreviewFilter) are applied after.
+            array_diff_key($this->passedArgs, $this->request->params['named']),
+            true
+        );
         $this->__removeGalaxyClusterTags($event);
         $this->params->params['paging'] = array('Server' => $params);
         $this->set('event', $event);
@@ -337,6 +470,9 @@ class ServersController extends AppController
             'tagFilterUrl' => $baseurl . '/servers/previewIndex/' . $serverId . '/searchtag:%tag%',
             'tagFilterKey' => 'id',
             'pagingModel' => 'Server',
+            // What the tabs' filter bars build on.
+            'attributesUrl' => $baseurl . '/servers/previewEventAttributes/' . $serverId . '/' . $eventId,
+            'objectsUrl' => $baseurl . '/servers/previewEventObjects/' . $serverId . '/' . $eventId,
             // Reloads this same fragment uncapped, in place.
             'viewAllUrl' => $baseurl . '/servers/previewEventAttributes/'
                 . $serverId . '/' . $eventId . '/all',
@@ -456,34 +592,6 @@ class ServersController extends AppController
         }
     }
 
-    public function compareServers()
-    {
-        list($servers, $overlap) = $this->Server->serverEventsOverlap();
-        $this->set('servers', $servers);
-        $this->set('overlap', $overlap);
-        $this->set('title_for_layout', __('Server overlap analysis matrix'));
-    }
-
-    public function filterEventIndex($id)
-    {
-        if (!$this->_isSiteAdmin()) {
-            throw new MethodNotAllowedException('You are not authorised to do that.');
-        }
-        $validFilters = $this->Server->validEventIndexFilters;
-        $validatedFilterString = '';
-        foreach ($this->passedArgs as $k => $v) {
-            if (in_array('' . $k, $validFilters)) {
-                if ($validatedFilterString != '') {
-                    $validatedFilterString .= '/';
-                }
-                $validatedFilterString .= $k . ':' . $v;
-            }
-        }
-        $this->set('id', $id);
-        $this->set('validFilters', $validFilters);
-        $this->set('filter', $validatedFilterString);
-    }
-
     public function add()
     {
         if ($this->request->is('post')) {
@@ -504,16 +612,15 @@ class ServersController extends AppController
                 $this->request->data['Server']['internal'] = 0;
             }
             // test the filter fields
-            if (!empty($this->request->data['Server']['pull_rules']) && !JsonTool::isValid($this->request->data['Server']['pull_rules'])) {
+            $pullRulesError = empty($this->request->data['Server']['pull_rules']) ? null : PullRules::pullRulesError($this->request->data['Server']['pull_rules']);
+            if ($pullRulesError !== null) {
                 $fail = true;
-                $error_msg = __('The pull filter rules must be in valid JSON format.');
+                $error_msg = $pullRulesError;
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Servers', 'add', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
 
@@ -524,9 +631,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'add', false, array('push_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail) {
@@ -567,9 +672,7 @@ class ServersController extends AppController
                     if ($this->request->data['Server']['organisation_type'] === ""){
                         $fail = true;
                         $this->Flash->error(__('No organisation type provided'));
-                        if($this->theme === "Overmind"){
-                            $this->redirect(['action' => 'index']);
-                        }
+                        $this->redirect(['action' => 'index']);
                     }
                     elseif ($this->request->data['Server']['organisation_type'] < 2) {
                         $this->request->data['Server']['remote_org_id'] = $json['id'];
@@ -582,9 +685,7 @@ class ServersController extends AppController
                          if (!empty($existingOrgs)) {
                             $fail = true;
                             $this->Flash->error(__('That organisation could not be created as the uuid is in use already.'));
-                            if($this->theme === "Overmind"){
-                                $this->redirect(['action' => 'index']);
-                            }
+                            $this->redirect(['action' => 'index']);
                         }
                         if (!$fail) {
                             $this->Server->Organisation->create();
@@ -598,9 +699,7 @@ class ServersController extends AppController
                             if (!$orgSave) {
                                 $this->Flash->error(__('Couldn\'t save the new organisation, are you sure that the uuid is in the correct format? Also, make sure the organisation\'s name doesn\'t clash with an existing one.'));
                                 $fail = true;
-                                if($this->theme === "Overmind"){
-                                    $this->redirect(['action' => 'index']);
-                                }
+                                $this->redirect(['action' => 'index']);
                                 $this->request->data['Server']['external_name'] = $json['name'];
                                 $this->request->data['Server']['external_uuid'] = $json['uuid'];
                             } else {
@@ -649,9 +748,7 @@ class ServersController extends AppController
                             return $this->RestResponse->saveFailResponse('Servers', 'add', false, $this->Server->validationErrors, $this->response->type());
                         } else {
                             $this->Flash->error(__('The server could not be saved. Please, try again.'));
-                            if($this->theme === "Overmind"){
-                                $this->redirect(['action' => 'index']);
-                            }
+                            $this->redirect(['action' => 'index']);
                         }
                     }
                 }
@@ -666,7 +763,6 @@ class ServersController extends AppController
                 'fields' => array('id', 'name', 'local'),
                 'order' => array('lower(Organisation.name) ASC')
             ));
-            $allOrgs = [];
             $localOrganisations = array();
             $externalOrganisations = array();
             foreach ($temp as $o) {
@@ -675,22 +771,17 @@ class ServersController extends AppController
                 } else {
                     $externalOrganisations[$o['Organisation']['id']] = $o['Organisation']['name'];
                 }
-                $allOrgs[] = array('id' => $o['Organisation']['id'], 'name' => $o['Organisation']['name']);
             }
-            if($this->theme === "Overmind"){
-                $this->layout = false;
-            }
+            $this->layout = false;
             $allTypes = $this->Server->getAllTypes();
 
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
             $this->set('organisationOptions', $organisationOptions);
             $this->set('localOrganisations', $localOrganisations);
             $this->set('externalOrganisations', $externalOrganisations);
-            $this->set('allOrganisations', $allOrgs);
             $this->set('allAttributeTypes', $allTypes['attribute']);
             $this->set('allObjectTypes', $allTypes['object']);
 
-            $this->set('allTags', $this->__getTags());
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
             $this->set('pull_scope', 'server');
             $this->render('edit');
@@ -721,16 +812,15 @@ class ServersController extends AppController
             $fail = false;
 
             // test the filter fields
-            if (!empty($this->request->data['Server']['pull_rules']) && !JsonTool::isValid($this->request->data['Server']['pull_rules'])) {
+            $pullRulesError = empty($this->request->data['Server']['pull_rules']) ? null : PullRules::pullRulesError($this->request->data['Server']['pull_rules']);
+            if ($pullRulesError !== null) {
                 $fail = true;
-                $error_msg = __('The pull filter rules must be in valid JSON format.');
+                $error_msg = $pullRulesError;
                 if ($this->_isRest()) {
                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('pull_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail && !empty($this->request->data['Server']['push_rules']) && !JsonTool::isValid($this->request->data['Server']['push_rules'])) {
@@ -740,9 +830,7 @@ class ServersController extends AppController
                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('push_rules' => $error_msg), $this->response->type());
                 } else {
                     $this->Flash->error($error_msg);
-                    if($this->theme === "Overmind"){
-                        $this->redirect(['action' => 'index']);
-                    }
+                    $this->redirect(['action' => 'index']);
                 }
             }
             if (!$fail && !empty($this->request->data['Server']['push_rules'])) {
@@ -791,9 +879,7 @@ class ServersController extends AppController
                                 return $this->RestResponse->saveFailResponse('Servers', 'edit', false, array('Organisation' => 'Remote Organisation\'s uuid already used'), $this->response->type());
                             } else {
                                 $this->Flash->error(__('That organisation could not be created as the uuid is in use already.'));
-                                if($this->theme === "Overmind"){
-                                    $this->redirect(['action' => 'index']);
-                                }
+                                $this->redirect(['action' => 'index']);
                             }
                         }
 
@@ -811,9 +897,7 @@ class ServersController extends AppController
                                     return $this->RestResponse->saveFailResponse('Servers', 'edit', false, $this->Server->Organisation->validationErrors, $this->response->type());
                                 } else {
                                     $this->Flash->error(__('Couldn\'t save the new organisation, are you sure that the uuid is in the correct format?.'));
-                                    if($this->theme === "Overmind"){
-                                        $this->redirect(['action' => 'index']);
-                                    }
+                                    $this->redirect(['action' => 'index']);
                                 }
                                 $fail = true;
                                 $this->request->data['Server']['external_name'] = $json['name'];
@@ -860,9 +944,7 @@ class ServersController extends AppController
                         return $this->RestResponse->saveFailResponse('Servers', 'edit', false, $this->Server->validationErrors, $this->response->type());
                     } else {
                         $this->Flash->error(__('The server could not be saved. Please, try again.'));
-                        if($this->theme === "Overmind"){
-                            $this->redirect(['action' => 'index']);
-                        }
+                        $this->redirect(['action' => 'index']);
                     }
                 }
             }
@@ -880,7 +962,6 @@ class ServersController extends AppController
                 'fields' => array('id', 'name', 'local', 'uuid'),
                 'order' => array('lower(Organisation.name) ASC')
             ));
-            $allOrgs = [];
             $localOrganisations = array();
             $externalOrganisations = array();
             foreach ($temp as $o) {
@@ -889,7 +970,6 @@ class ServersController extends AppController
                 } else {
                     $externalOrganisations[$o['Organisation']['id']] = $o['Organisation']['name'];
                 }
-                $allOrgs[] = array('id' => $o['Organisation']['id'], 'name' => $o['Organisation']['name'], 'uuid' => $o['Organisation']['uuid']);
             }
 
             $allTypes = $this->Server->getAllTypes();
@@ -898,9 +978,7 @@ class ServersController extends AppController
             if (!$this->Server->data['RemoteOrg']['local']) {
                 $oldRemoteSetting = 1;
             }
-            if($this->theme === "Overmind"){
-                $this->layout = false;
-            }
+            $this->layout = false;
             $this->set('host_org_id', Configure::read('MISP.host_org_id'));
             $this->set('oldRemoteSetting', $oldRemoteSetting);
             $this->set('oldRemoteOrg', $this->Server->data['RemoteOrg']['id']);
@@ -908,9 +986,7 @@ class ServersController extends AppController
             $this->set('organisationOptions', $organisationOptions);
             $this->set('localOrganisations', $localOrganisations);
             $this->set('externalOrganisations', $externalOrganisations);
-            $this->set('allOrganisations', $allOrgs);
 
-            $this->set('allTags', $this->__getTags());
             $this->set('allAttributeTypes', $allTypes['attribute']);
             $this->set('allObjectTypes', $allTypes['object']);
             $this->set('server', $s);
@@ -997,6 +1073,10 @@ class ServersController extends AppController
             return $this->RestResponse->viewData(['value' => $value], $this->response->type());
         }
         $this->set('setting', ['AdminSetting' => ['setting' => 'eventBlockRule', 'value' => is_string($value) ? $value : '']]);
+        // Opened as a modal from the Event Blocklists index
+        if ($this->request->is('ajax')) {
+            $this->layout = false;
+        }
     }
 
     /**
@@ -1296,14 +1376,7 @@ class ServersController extends AppController
     public function serverSettingsReloadSetting($setting, $id)
     {
         $pathToSetting = explode('.', $setting);
-        if (
-            strpos($setting, 'Plugin.Enrichment') !== false ||
-            strpos($setting, 'Plugin.Import') !== false ||
-            strpos($setting, 'Plugin.Export') !== false ||
-            strpos($setting, 'Plugin.Cortex') !== false ||
-            strpos($setting, 'Plugin.Action') !== false ||
-            strpos($setting, 'Plugin.Workflow') !== false
-        ) {
+        if ($this->Server->isDynamicSetting($setting)) {
             $settingObject = $this->Server->getCurrentServerSettings();
         } else {
             $settingObject = $this->Server->serverSettings;
@@ -1332,7 +1405,7 @@ class ServersController extends AppController
         }
         $this->set('subGroup', $subGroup);
 
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->set('variant', $this->request->query('variant') === 'essential' ? 'essential' : 'standard');
             $this->set('rowDestination', (string)$this->request->query('dest'));
             $this->set('rowDestinationTitle', (string)$this->request->query('destTitle'));
@@ -1351,7 +1424,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException('Just GET method is allowed.');
         }
 
-        if ($this->theme === 'Overmind' && $tab !== 'download' && !$this->_isRest()) {
+        if ($tab !== 'download' && !$this->_isRest()) {
             return $this->__overmindServerSettings($tab);
         }
 
@@ -1746,7 +1819,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException(__('Just GET method is allowed.'));
         }
         App::uses('ServerHealthProbes', 'Tools');
-        if ($this->theme !== 'Overmind' || !ServerHealthProbes::isKnown($probe)) {
+        if ($this->_isRest() || !ServerHealthProbes::isKnown($probe)) {
             throw new NotFoundException(__('Unknown diagnostic.'));
         }
         // The probes of a page run in parallel; a locked session would queue them.
@@ -2021,42 +2094,9 @@ class ServersController extends AppController
             throw new MethodNotAllowedException();
         }
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            $message = __('Worker start signal sent');
-            $this->Server->getBackgroundJobsTool()->startWorkerByQueue($type);
-
-            if ($this->_isRest()) {
-                return $this->RestResponse->saveSuccessResponse('Servers', 'startWorker', $type, $this->response->type(), $message);
-            } else {
-                $this->Flash->info($message);
-                $this->redirect('/servers/serverSettings/workers');
-            }
-        }
-
-        // CakeResque
-        $validTypes = array('default', 'email', 'scheduler', 'cache', 'prio', 'update');
-        if (!in_array($type, $validTypes)) {
-            throw new MethodNotAllowedException('Invalid worker type.');
-        }
-
-        $prepend = '';
-        if ($type != 'scheduler') {
-            $workerIssueCount = 0;
-            $workerDiagnostic = $this->Server->workerDiagnostics($workerIssueCount);
-            if ($type == 'update' && isset($workerDiagnostic['update']['ok']) && $workerDiagnostic['update']['ok']) {
-                $message = __('Only one `update` worker can run at a time');
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveFailResponse('Servers', 'startWorker', false, $message, $this->response->type());
-                } else {
-                    $this->Flash->error($message);
-                    $this->redirect('/servers/serverSettings/workers');
-                }
-            }
-            shell_exec($prepend . APP . 'Console' . DS . 'cake CakeResque.CakeResque start --interval 5 --queue ' . $type .' > /dev/null 2>&1 &');
-        } else {
-            shell_exec($prepend . APP . 'Console' . DS . 'cake CakeResque.CakeResque startscheduler -i 5 > /dev/null 2>&1 &');
-        }
         $message = __('Worker start signal sent');
+        $this->Server->getBackgroundJobsTool()->startWorkerByQueue($type);
+
         if ($this->_isRest()) {
             return $this->RestResponse->saveSuccessResponse('Servers', 'startWorker', $type, $this->response->type(), $message);
         } else {
@@ -2072,19 +2112,8 @@ class ServersController extends AppController
         }
 
         $message = __('Worker stop signal sent');
+        $this->Server->getBackgroundJobsTool()->stopWorker($pid);
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            $this->Server->getBackgroundJobsTool()->stopWorker($pid);
-            if ($this->_isRest()) {
-                return $this->RestResponse->saveSuccessResponse('Servers', 'stopWorker', $pid, $this->response->type(), $message);
-            } else {
-                $this->Flash->info($message);
-                $this->redirect('/servers/serverSettings/workers');
-            }
-        }
-
-        // CakeResque
-        $this->Server->killWorker($pid, $this->Auth->user());
         if ($this->_isRest()) {
             return $this->RestResponse->saveSuccessResponse('Servers', 'stopWorker', $pid, $this->response->type(), $message);
         } else {
@@ -2257,9 +2286,7 @@ class ServersController extends AppController
             } else {
                 $this->set('subGroup', $subGroup);
                 $this->set('setting', $setting);
-                $this->render($this->theme === 'Overmind'
-                    ? '/Servers/ajax/server_settings_edit_bs5'
-                    : 'ajax/server_settings_edit');
+                $this->render('/Servers/ajax/server_settings_edit_bs5');
             }
         } else if ($this->request->is('post')) {
             if (!isset($this->request->data['Server'])) {
@@ -2320,30 +2347,13 @@ class ServersController extends AppController
         }
     }
 
-    public function killAllWorkers($force = false)
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException();
-        }
-        $this->Server->killAllWorkers($this->Auth->user(), $force);
-        if ($this->_isRest()) {
-            return $this->RestResponse->saveSuccessResponse('Server', 'killAllWorkers', false, $this->response->type(), __('Killing workers.'));
-        }
-        $this->redirect(array('controller' => 'servers', 'action' => 'serverSettings', 'workers'));
-    }
-
     public function restartWorkers()
     {
         if (!$this->request->is('post')) {
             throw new MethodNotAllowedException();
         }
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            $this->Server->getBackgroundJobsTool()->restartWorkers();
-        } else {
-            // CakeResque
-            $this->Server->restartWorkers($this->Auth->user());
-        }
+        $this->Server->getBackgroundJobsTool()->restartWorkers();
 
         if ($this->_isRest()) {
             return $this->RestResponse->saveSuccessResponse('Server', 'restartWorkers', false, $this->response->type(), __('Restarting workers.'));
@@ -2357,12 +2367,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException();
         }
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            $this->Server->getBackgroundJobsTool()->restartDeadWorkers();
-        } else {
-            // CakeResque
-            $this->Server->restartDeadWorkers($this->Auth->user());
-        }
+        $this->Server->getBackgroundJobsTool()->restartDeadWorkers();
 
         if ($this->_isRest()) {
             return $this->RestResponse->saveSuccessResponse('Server', 'restartDeadWorkers', false, $this->response->type(), __('Restarting workers.'));
@@ -2591,6 +2596,7 @@ class ServersController extends AppController
 
     public function startZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->restartServer();
         if ($result === true) {
@@ -2602,6 +2608,7 @@ class ServersController extends AppController
 
     public function stopZeroMQServer()
     {
+        $this->request->allowMethod(['post']);
         $pubSubTool = $this->Server->getPubSubTool();
         $result = $pubSubTool->killService();
         if ($result === true) {
@@ -2626,6 +2633,7 @@ class ServersController extends AppController
 
     public function purgeSessions()
     {
+        $this->request->allowMethod(['post']);
         if ($this->Server->updateDatabase('cleanSessionTable') == false) {
             $this->Flash->error('Could not purge the session table.');
         }
@@ -2638,17 +2646,7 @@ class ServersController extends AppController
             throw new MethodNotAllowedException();
         }
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            $this->Server->getBackgroundJobsTool()->clearQueue($worker);
-        } else {
-            // CakeResque
-            $worker_array = array('cache', 'default', 'email', 'prio');
-            if (!in_array($worker, $worker_array)) {
-                throw new MethodNotAllowedException('Invalid worker');
-            }
-            $redis = Resque::redis();
-            $redis->del('queue:' . $worker);
-        }
+        $this->Server->getBackgroundJobsTool()->clearQueue($worker);
 
         $this->Flash->success('Queue cleared.');
         $this->redirect($this->referer());
@@ -2669,6 +2667,11 @@ class ServersController extends AppController
             'request_encoding' => $this->CompressedRequestHandler->supportedEncodings(),
             'filter_sightings' => true, // check if Sightings::filterSightingUuidsForPush method is supported
             'collection_sync' => true, // check if Collection sync (indexMinimal/fetch/capture) is supported
+            'analyst_graph' => true, // analyst data sync carries the Graph type
+            'analyst_data_batch_push' => true, // analyst_data/pushAnalystDataBatch takes a list of records
+            'standalone_objects' => true, // collections carry objects MISP does not hold, with their records
+            // protected events verified over their exact bytes
+            'signature_v2' => true,
         ];
         return $this->RestResponse->viewData($response, 'json');
     }
@@ -2684,7 +2687,12 @@ class ServersController extends AppController
 
     public function checkout()
     {
+        $this->request->allowMethod(['post']);
         $result = $this->Server->checkoutMain();
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData(array('results' => $result), $this->response->type());
+        }
+        return new CakeResponse(array('body' => $result, 'type' => 'txt'));
     }
 
     public function update($branch = false)
@@ -2903,112 +2911,6 @@ public function updateJSON()
         return $this->RestResponse->viewData($results, $this->response->type());
     }
 
-    public function createSync()
-    {
-        if ($this->_isSiteAdmin()) {
-            throw new MethodNotAllowedException('Site admin accounts cannot be used to create server sync configurations.');
-        }
-        $baseurl = Configure::read('MISP.external_baseurl');
-        if (empty($baseurl)) {
-            $baseurl = Configure::read('MISP.baseurl');
-            if (empty($baseurl)) {
-                $baseurl = Router::url('/', true);
-            }
-        }
-        $host_org_id = Configure::read('MISP.host_org_id');
-        if (empty($host_org_id)) {
-            throw new MethodNotAllowedException(__('Cannot create sync config - no host org ID configured for the instance.'));
-        }
-        $this->loadModel('Organisation');
-        $host_org = $this->Organisation->find('first', array(
-            'conditions' => array('Organisation.id' => $host_org_id),
-            'recursive' => -1,
-            'fields' => array('name', 'uuid')
-        ));
-        if (empty($host_org)) {
-            throw new MethodNotAllowedException(__('Configured host org not found. Please make sure that the setting is current on the instance.'));
-        }
-        if (Configure::read('Security.advanced_authkeys')) {
-            $this->loadModel('AuthKey');
-            $authkey = $this->AuthKey->createnewkey($this->Auth->user('id'), null, __('Auto generated sync key - %s', date('Y-m-d H:i:s')));
-        } else {
-            $this->loadModel('User');
-            $authkey = $this->User->find('column', [
-                'conditions' => ['User.id' => $this->Auth->user('id')],
-                'recursive' => -1,
-                'fields' => ['User.authkey']
-            ]);
-            $authkey = $authkey[0];
-        }
-        $server = array(
-            'Server' => array(
-                'url' => $baseurl,
-                'uuid' => Configure::read('MISP.uuid'),
-                'authkey' => h($authkey),
-                'Organisation' => array(
-                    'name' => $host_org['Organisation']['name'],
-                    'uuid' => $host_org['Organisation']['uuid'],
-                )
-            )
-        );
-        if ($this->_isRest()) {
-            return $this->RestResponse->viewData($server, $this->response->type());
-        } else {
-            $this->set('server', $server);
-        }
-    }
-
-    public function import()
-    {
-        if ($this->request->is('post')) {
-            $server = $this->request->data;
-            if (isset($server['Server'])) {
-                $server = $server['Server'];
-            }
-            if (isset($server['json'])) {
-                $server = json_decode($server['json'], true)['Server'];
-            }
-            $this->loadModel('Organisation');
-            $org_id = $this->Organisation->captureOrg($server['Organisation'], $this->Auth->user());
-            $toSave = array(
-                'push' => 0,
-                'pull' => 0,
-                'caching_enabled' => 0,
-                'json' => '[]',
-                'push_rules' => '[]',
-                'pull_rules' => '[]',
-                'self_signed' => 0,
-                'org_id' => $this->Auth->user('org_id'),
-                'remote_org_id' => $org_id,
-                'name' => empty($server['name']) ? $server['url'] : $server['name'],
-                'url' => $server['url'],
-                'uuid' => $server['uuid'],
-                'authkey' => $server['authkey']
-            );
-            $this->Server->create();
-            $result = $this->Server->save($toSave);
-            if ($result) {
-                if ($this->_isRest()) {
-                    $server = $this->Server->find('first', array(
-                        'conditions' => array('Server.id' => $this->Server->id),
-                        'recursive' => -1
-                    ));
-                    return $this->RestResponse->viewData($server, $this->response->type());
-                } else {
-                    $this->Flash->success(__('The server has been saved'));
-                    $this->redirect(array('action' => 'index', $this->Server->id));
-                }
-            } else {
-                if ($this->_isRest()) {
-                    return $this->RestResponse->saveFailResponse('Servers', 'addFromJson', false, $this->Server->validationErrors, $this->response->type());
-                } else {
-                    $this->Flash->error(__('Could not save the server. Error: %s', json_encode($this->Server->validationErrors)));
-                    $this->redirect(array('action' => 'index'));
-                }
-            }
-        }
-    }
-
     public function resetRemoteAuthKey($id)
     {
         if (!$this->request->is('post')) {
@@ -3035,12 +2937,15 @@ public function updateJSON()
 
     public function changePriority($id = false, $direction = 'down')
     {
+        $this->request->allowMethod(['post']);
         $this->Server->id = $id;
         if (!$this->Server->exists()) {
-            throw new InvalidArgumentException(__('ID has to be a valid server connection'));
+            throw new NotFoundException(__('Invalid server.'));
         }
         if ($direction !== 'up' && $direction !== 'down') {
-            throw new InvalidArgumentException(__('Invalid direction. Valid options: ', 'up', 'down'));
+            throw new BadRequestException(
+                __('Invalid direction. Valid options: %s', 'up, down')
+            );
         }
         $success = $this->Server->reprioritise($id, $direction);
         if ($success) {
@@ -3068,22 +2973,18 @@ public function updateJSON()
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($dbSchemaDiagnostics, $this->response->type());
         } else {
-            $this->set('checkedTableColumn', $dbSchemaDiagnostics['checked_table_column']);
-            $this->set('dbSchemaDiagnostics', $dbSchemaDiagnostics['diagnostic']);
-            $this->set('dbIndexDiagnostics', $dbSchemaDiagnostics['diagnostic_index']);
             $this->set('expectedDbVersion', $dbSchemaDiagnostics['expected_db_version']);
             $this->set('actualDbVersion', $dbSchemaDiagnostics['actual_db_version']);
-            $this->set('error', $dbSchemaDiagnostics['error']);
             $this->set('remainingLockTime', $dbSchemaDiagnostics['remaining_lock_time']);
             $this->set('updateFailNumberReached', $dbSchemaDiagnostics['update_fail_number_reached']);
             $this->set('updateLocked', $dbSchemaDiagnostics['update_locked']);
             $this->set('dataSource', $dbSchemaDiagnostics['dataSource']);
-            $this->set('columnPerTable', $dbSchemaDiagnostics['columnPerTable']);
-            $this->set('indexes', $dbSchemaDiagnostics['indexes']);
+            $this->set('warnings', $dbSchemaDiagnostics['warnings']);
             $this->set('migrationsPending', $dbSchemaDiagnostics['migrations_pending']);
             $this->set('migrationsPendingIds', $dbSchemaDiagnostics['migrations_pending_ids']);
             $this->set('migrationsFailed', $dbSchemaDiagnostics['migrations_failed']);
             $this->set('migrationsFailedIds', $dbSchemaDiagnostics['migrations_failed_ids']);
+            $this->set('migrationsDeferredReasons', $dbSchemaDiagnostics['migrations_deferred_reasons']);
             $this->set('migrationsApplied', $dbSchemaDiagnostics['migrations_applied']);
             $this->render('/Elements/healthElements/db_schema_diagnostic');
         }
@@ -3116,7 +3017,8 @@ public function updateJSON()
         if ($remoteIp) {
             $message .= ' from IP ' . $remoteIp;
         }
-        $report = JsonTool::encode($report['csp-report'], true);
+        // Not pretty-printed: indentation multiplies nested input before the cut
+        $report = JsonTool::encode($report['csp-report']);
         if (strlen($report) > 1024) { // limit report to 1 kB
             $report = substr($report, 0, 1024) . '...';
         }
@@ -3130,20 +3032,6 @@ public function updateJSON()
      *
      * @return array
      */
-    private function __getTags()
-    {
-        $this->loadModel('Tag');
-        $list = $this->Tag->find('list', array(
-            'recursive' => -1,
-            'order' => array('LOWER(TRIM(Tag.name))' => 'ASC'),
-            'fields' => array('name'),
-        ));
-        $allTags = array();
-        foreach ($list as $id => $name) {
-            $allTags[] = array('id' => $id, 'name' => trim($name));
-        }
-        return $allTags;
-    }
 
     public function removeOrphanedCorrelations()
     {
@@ -3156,6 +3044,514 @@ public function updateJSON()
             $this->Flash->success($message);
             $this->redirect(array('action' => 'serverSettings', 'diagnostics'));
         }
+    }
+
+    /**
+     * The pull filter vocabulary, marked with what the remote's version reads.
+     *
+     * @param int|null $id null while the server is not saved yet
+     */
+    public function pullFilterCatalogue($id = null)
+    {
+        $this->request->allowMethod(['get']);
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only reachable from the page that uses it.'));
+        }
+        $remote = ['reachable' => false, 'version' => null, 'now' => time()];
+        if ($id === null) {
+            $remote['error'] = __('Save the server first: suggestions and the preview come from the remote.');
+        } else {
+            $server = $this->__pullRulesServer($id);
+            $this->_closeSession();
+            try {
+                $remote['version'] = $this->__pullRulesVersion($server, $this->__pullRulesSync($server), true);
+                $remote['reachable'] = true;
+            } catch (Exception $e) {
+                $remote['error'] = __('Connection failed. Error returned: %s', $e->getMessage());
+            }
+        }
+        $catalogue = PullRules::catalogue($remote['version']);
+        $catalogue['remote'] = $remote;
+        return $this->RestResponse->viewData($catalogue, 'json');
+    }
+
+    /**
+     * Suggestions for a pull rule, from the remote: organisations and tags from
+     * the lists it already gives for sync rules, sharing groups from its index,
+     * galaxy clusters from its picker search (3.0+). With `values`, the rows
+     * labelling those saved values.
+     *
+     * @param int $id
+     */
+    public function remotePickerSearch($id)
+    {
+        $this->request->allowMethod(['get']);
+        if (!$this->request->is('ajax')) {
+            throw new MethodNotAllowedException(__('This action is only reachable from the page that uses it.'));
+        }
+        $server = $this->__pullRulesServer($id);
+        $this->_closeSession();
+        $kind = (string)$this->request->query('kind');
+        $term = (string)$this->request->query('q');
+        $limit = min(max((int)$this->request->query('limit') ?: 20, 1), 50);
+        $values = $this->request->query('values');
+        if ($values !== null && !is_array($values)) {
+            $values = explode(',', (string)$values);
+        }
+        $sync = $this->__pullRulesSync($server);
+        try {
+            switch ($kind) {
+                case 'org':
+                    $orgs = $this->__pullRulesLists($server, $sync)['organisations'] ?? [];
+                    if (empty($orgs)) {
+                        // No organisation at all means the remote hides them from this sync
+                        // user; it still filters on them, so saved values are unchecked.
+                        if ($values !== null) {
+                            return $this->RestResponse->viewData(array_map(function ($value) {
+                                return ['value' => (string)$value, 'label' => (string)$value, 'style' => new stdClass(), 'unverified' => true];
+                            }, $values), 'json');
+                        }
+                        return new CakeResponse([
+                            'body' => JsonTool::encode([
+                                'error' => __('This remote does not list its organisations to the sync user: names cannot be shown or checked. Type an organisation\'s UUID or exact name.'),
+                                'orgs_hidden' => true,
+                            ]),
+                            'status' => 409,
+                            'type' => 'json',
+                        ]);
+                    }
+                    $rows = [];
+                    foreach ($orgs as $org) {
+                        $rows[] = ['value' => $org['uuid'], 'label' => $org['name'], 'style' => new stdClass()];
+                    }
+                    break;
+                case 'tag':
+                    // A 3.0 remote searches its own tags (with their colours)
+                    // instead of us decoding its whole tag list per keystroke.
+                    if ($values === null && version_compare($this->__pullRulesVersion($server, $sync), '3.0.0', '>=')) {
+                        $found = $sync->pickerSearch('tags', ['q' => $term, 'limit' => $limit])->json();
+                        $rows = [];
+                        foreach (is_array($found) ? $found : [] as $row) {
+                            $rows[] = [
+                                'value' => $row['value'],
+                                'label' => $row['label'] ?? $row['value'],
+                                'style' => $row['style'] ?? new stdClass(),
+                            ];
+                        }
+                        return $this->RestResponse->viewData($rows, 'json');
+                    }
+                    $rows = [];
+                    foreach ($this->__pullRulesLists($server, $sync)['tags'] ?? [] as $name) {
+                        if (!str_starts_with((string)$name, 'misp-galaxy:')) {
+                            $rows[] = ['value' => $name, 'label' => $name, 'style' => new stdClass()];
+                        }
+                    }
+                    break;
+                case 'sharinggroup':
+                    $rows = $this->__pullRulesSharingGroups($server, $sync);
+                    break;
+                case 'galaxy':
+                    $version = $this->__pullRulesVersion($server, $sync);
+                    if (version_compare($version, '3.0.0', '<')) {
+                        return $this->__pullRulesError(__('This remote (MISP %s) cannot filter on galaxy clusters.', $version), 409);
+                    }
+                    if ($values !== null) {
+                        return $this->RestResponse->viewData($this->__pullRulesClusterRows($values), 'json');
+                    }
+                    $rows = $sync->pickerSearch('galaxy_clusters', ['q' => $term, 'limit' => $limit])->json();
+                    return $this->RestResponse->viewData(is_array($rows) ? array_values($rows) : [], 'json');
+                default:
+                    return $this->__pullRulesError(__('Unknown kind.'), 400);
+            }
+        } catch (Exception $e) {
+            return $this->__pullRulesError(__('Connection failed. Error returned: %s', $e->getMessage()), 502);
+        }
+        if ($values !== null) {
+            $wanted = array_flip(array_map('strval', $values));
+            $rows = array_values(array_filter($rows, function ($row) use ($wanted) {
+                return isset($wanted[(string)$row['value']]);
+            }));
+        } else {
+            $rows = PullRules::search($rows, 'label', $term, $limit);
+        }
+        if ($kind === 'tag') {
+            $rows = $this->__pullRulesTagColours($rows);
+        }
+        return $this->RestResponse->viewData($rows, 'json');
+    }
+
+    /**
+     * What unsaved pull rules would bring: the request the remote receives,
+     * how many of its published events match, and the newest of them.
+     * Conditions on attribute values are only counted when asked (run_heavy).
+     *
+     * @param int $id
+     */
+    public function previewPullRules($id)
+    {
+        $this->request->allowMethod(['post']);
+        $server = $this->__pullRulesServer($id);
+        $this->_closeSession();
+        $rules = $this->request->data['pull_rules'] ?? [];
+        if (!is_array($rules)) {
+            return $this->__pullRulesError(__('pull_rules must be an object.'), 400);
+        }
+        $error = PullRules::urlParamsError($rules['url_params'] ?? null);
+        if ($error !== null) {
+            return $this->__pullRulesError($error, 400);
+        }
+        $request = $this->Server->filterRuleToParameter(JsonTool::encode($rules));
+        $request['minimal'] = 1;
+        $request['published'] = 1;
+        if (!empty($server['Server']['internal'])) {
+            $request['include_event_tags_fingerprint'] = 1;
+        }
+        $sync = $this->__pullRulesSync($server);
+        $result = ['request' => $request, 'count' => null, 'total' => null, 'sample' => [], 'deferred' => false];
+        if (PullRules::isHeavy($request) && empty($this->request->data['run_heavy'])) {
+            $result['deferred'] = true;
+            return $this->RestResponse->viewData($result, 'json');
+        }
+        try {
+            $result['remote'] = ['version' => $this->__pullRulesVersion($server, $sync)];
+            $result['count'] = $this->__remoteEventCount($sync, $request);
+            $sampleQuery = array_merge($request, ['limit' => 5, 'page' => 1, 'sort' => 'timestamp', 'direction' => 'desc']);
+            unset($sampleQuery['minimal'], $sampleQuery['include_event_tags_fingerprint'], $sampleQuery['order']);
+            $rows = $sync->eventIndex($sampleQuery)->json();
+            $result['sample'] = array_map([PullRules::class, 'previewRow'], is_array($rows) ? $rows : []);
+            $totalKey = 'misp:pull_rules:total:' . $server['Server']['id'];
+            $redis = RedisTool::init();
+            $total = $redis->get($totalKey);
+            if ($total === false) {
+                $total = $this->__remoteEventCount($sync, ['minimal' => 1, 'published' => 1]);
+                $redis->setex($totalKey, 600, (string)$total);
+            }
+            $result['total'] = (int)$total;
+        } catch (Exception $e) {
+            return $this->__pullRulesError(__('Connection failed. Error returned: %s', $e->getMessage()), 502);
+        }
+        return $this->RestResponse->viewData($result, 'json');
+    }
+
+    /**
+     * The push rule vocabulary: tags and creator organisations, checked here.
+     */
+    public function pushFilterCatalogue()
+    {
+        $this->request->allowMethod(['get']);
+        $catalogue = PullRules::pushCatalogue();
+        $catalogue['remote'] = ['reachable' => true, 'version' => null, 'now' => time(), 'local' => true];
+        return $this->RestResponse->viewData($catalogue, 'json');
+    }
+
+    /**
+     * Suggestions for a push rule, from this instance: organisations and tags
+     * by id, as push rules store them; galaxy cluster tags included. With
+     * `values`, the rows labelling saved values; organisations saved by UUID
+     * are labelled too.
+     */
+    public function localPickerSearch()
+    {
+        $this->request->allowMethod(['get']);
+        $kind = (string)$this->request->query('kind');
+        $term = mb_strtolower(trim((string)$this->request->query('q')));
+        $limit = min(max((int)$this->request->query('limit') ?: 20, 1), 50);
+        $values = $this->request->query('values');
+        if ($values !== null && !is_array($values)) {
+            $values = explode(',', (string)$values);
+        }
+        if ($kind === 'org') {
+            $this->loadModel('Organisation');
+            $model = $this->Organisation;
+            $fields = ['Organisation.id', 'Organisation.uuid', 'Organisation.name'];
+            $byValues = ['OR' => ['Organisation.uuid' => $values ?? [], 'Organisation.id' => array_filter($values ?? [], 'ctype_digit')]];
+            $nameField = 'Organisation.name';
+        } elseif ($kind === 'tag') {
+            $this->loadModel('Tag');
+            $model = $this->Tag;
+            $fields = ['Tag.id', 'Tag.name', 'Tag.colour', 'Tag.is_galaxy'];
+            $byValues = ['Tag.id' => array_filter($values ?? [], 'ctype_digit')];
+            $nameField = 'Tag.name';
+        } else {
+            return $this->__pullRulesError(__('Unknown kind.'), 400);
+        }
+        $toRow = function (array $row) use ($kind, $values) {
+            if ($kind === 'org') {
+                $value = (string)$row['Organisation']['id'];
+                if ($values !== null && in_array($row['Organisation']['uuid'], $values, true)) {
+                    $value = $row['Organisation']['uuid'];
+                }
+                return ['value' => $value, 'label' => $row['Organisation']['name'], 'style' => new stdClass()];
+            }
+            $style = ['colour' => $row['Tag']['colour']];
+            if (!empty($row['Tag']['is_galaxy'])) {
+                $style['is_galaxy'] = true;
+            }
+            return ['value' => (string)$row['Tag']['id'], 'label' => $row['Tag']['name'], 'style' => $style];
+        };
+        if ($values !== null) {
+            $found = $model->find('all', ['conditions' => $byValues, 'fields' => $fields, 'recursive' => -1]);
+            return $this->RestResponse->viewData(array_map($toRow, $found), 'json');
+        }
+        // tags.name compares case-blind on its own; organisations.name does not.
+        $rows = IndexPicker::search(
+            $model,
+            ['fields' => $fields, 'order' => [$nameField => 'ASC'], 'recursive' => -1],
+            $kind === 'org' ? 'LOWER(Organisation.name)' : 'Tag.name',
+            $term,
+            $toRow,
+            $limit
+        );
+        return $this->RestResponse->viewData($rows, 'json');
+    }
+
+    /**
+     * What unsaved push rules let through: how many published events here
+     * would go to this server, and the newest of them. Distribution is
+     * checked as a full push checks it; sharing groups need the server.
+     *
+     * @param int|null $id null while the server is not saved yet
+     */
+    public function previewPushRules($id = null)
+    {
+        $this->request->allowMethod(['post']);
+        $rules = $this->request->data['push_rules'] ?? [];
+        if (!is_array($rules)) {
+            return $this->__pullRulesError(__('push_rules must be an object.'), 400);
+        }
+        $server = $id === null ? null : $this->__pullRulesServer($id);
+        $this->loadModel('Event');
+        $distribution = [
+            'Event.distribution >=' => empty($server['Server']['internal']) ? 2 : 1,
+            'Event.distribution <' => 4,
+        ];
+        $sgIds = [-1];
+        if ($server !== null) {
+            $sharingGroups = $this->Event->SharingGroup->find('all', [
+                'recursive' => -1,
+                'contain' => ['Organisation', 'SharingGroupOrg' => ['Organisation'], 'SharingGroupServer'],
+            ]);
+            foreach ($sharingGroups as $sharingGroup) {
+                if ($this->Event->SharingGroup->checkIfServerInSG($sharingGroup, $server)) {
+                    $sgIds[] = $sharingGroup['SharingGroup']['id'];
+                }
+            }
+        }
+        $base = [
+            'Event.published' => 1,
+            'OR' => [
+                ['AND' => $distribution],
+                ['AND' => ['Event.distribution' => 4, 'Event.sharing_group_id' => $sgIds]],
+            ],
+        ];
+        $conditions = ['AND' => array_merge([$base], $this->__pushRuleConditions($rules))];
+        $count = $this->Event->find('count', ['conditions' => $conditions, 'recursive' => -1]);
+        $total = $this->Event->find('count', ['conditions' => $base, 'recursive' => -1]);
+        $events = $count === 0 ? [] : $this->Event->find('all', [
+            'conditions' => $conditions,
+            'fields' => ['Event.uuid', 'Event.info', 'Event.date', 'Event.timestamp', 'Event.publish_timestamp',
+                'Event.distribution', 'Event.threat_level_id', 'Event.analysis'],
+            'contain' => ['Orgc' => ['fields' => ['Orgc.name', 'Orgc.uuid']], 'EventTag' => ['Tag' => ['fields' => ['Tag.name', 'Tag.colour', 'Tag.is_galaxy']]]],
+            'order' => ['Event.timestamp' => 'DESC'],
+            'limit' => 5,
+        ]);
+        return $this->RestResponse->viewData([
+            'request' => null,
+            'count' => $count,
+            'total' => $total,
+            'sample' => array_map([PullRules::class, 'previewRow'], $events),
+            'deferred' => false,
+            'remote' => ['version' => null, 'local' => true],
+        ], 'json');
+    }
+
+    /**
+     * Push rules as conditions on events, matching what a push lets through:
+     * tags by id on the event, creator organisations by id or UUID. A value
+     * that is neither matches nothing, as in the push check.
+     *
+     * @param array $rules
+     * @return array
+     */
+    private function __pushRuleConditions(array $rules)
+    {
+        $conditions = [];
+        $eventTags = $this->Event->EventTag->table;
+        foreach (['OR' => 'IN', 'NOT' => 'NOT IN'] as $op => $sql) {
+            $tagIds = array_map('intval', array_filter(array_map('strval', (array)($rules['tags'][$op] ?? [])), 'ctype_digit'));
+            if (!empty($tagIds) || ($op === 'OR' && !empty($rules['tags'][$op]))) {
+                $conditions[] = sprintf(
+                    'Event.id %s (SELECT %s.event_id FROM %s WHERE %s.tag_id IN (%s))',
+                    $sql, $eventTags, $eventTags, $eventTags, implode(',', $tagIds ?: [-1])
+                );
+            }
+            $orgs = array_map('strval', (array)($rules['orgs'][$op] ?? []));
+            if (empty($orgs)) {
+                continue;
+            }
+            $orgIds = array_map('intval', array_filter($orgs, 'ctype_digit'));
+            $uuids = array_values(array_filter($orgs, [Validation::class, 'uuid']));
+            if (!empty($uuids)) {
+                $orgIds = array_merge($orgIds, array_map('intval', $this->Event->Orgc->find('column', [
+                    'fields' => ['id'],
+                    'conditions' => ['uuid' => $uuids],
+                ])));
+            }
+            if ($op === 'OR') {
+                $conditions[] = ['Event.orgc_id' => $orgIds ?: [-1]];
+            } elseif (!empty($orgIds)) {
+                $conditions[] = ['NOT' => ['Event.orgc_id' => $orgIds]];
+            }
+        }
+        return $conditions;
+    }
+
+    private function __pullRulesServer($id)
+    {
+        $server = $this->Server->find('first', ['conditions' => ['Server.id' => $id], 'recursive' => -1]);
+        if (empty($server)) {
+            throw new NotFoundException(__('Invalid server'));
+        }
+        return $server;
+    }
+
+    private function __pullRulesSync(array $server)
+    {
+        return new ServerSyncTool($server, $this->Server->setupSyncRequest($server));
+    }
+
+    private function __pullRulesError($message, $status)
+    {
+        return new CakeResponse(['body' => JsonTool::encode(['error' => $message]), 'status' => $status, 'type' => 'json']);
+    }
+
+    /**
+     * @param bool $fresh ask the remote even when a version is cached
+     * @return string
+     */
+    private function __pullRulesVersion(array $server, ServerSyncTool $sync, $fresh = false)
+    {
+        $key = 'misp:pull_rules:version:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $version = $fresh ? false : $redis->get($key);
+        if ($version === false) {
+            $version = (string)$sync->info()['version'];
+            $redis->setex($key, 600, $version);
+        }
+        return $version;
+    }
+
+    /**
+     * The remote's organisations and tag names, as it gives them for sync
+     * rules, kept ten minutes: a busy remote has hundreds of thousands of tags.
+     */
+    private function __pullRulesLists(array $server, ServerSyncTool $sync)
+    {
+        $key = 'misp:pull_rules:lists:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $cached = $redis->get($key);
+        if ($cached !== false) {
+            return JsonTool::decode(RedisTool::decompress($cached));
+        }
+        $lists = $sync->getAvailableSyncFilteringRules()->json();
+        $redis->setex($key, 600, RedisTool::compress(JsonTool::encode($lists)));
+        return $lists;
+    }
+
+    private function __pullRulesSharingGroups(array $server, ServerSyncTool $sync)
+    {
+        $key = 'misp:pull_rules:sharing_groups:' . $server['Server']['id'];
+        $redis = RedisTool::init();
+        $cached = $redis->get($key);
+        if ($cached !== false) {
+            return JsonTool::decode(RedisTool::decompress($cached));
+        }
+        $index = $sync->sharingGroupIndex()->json();
+        $rows = [];
+        foreach ($index['response'] ?? $index as $entry) {
+            if (isset($entry['SharingGroup']['id'], $entry['SharingGroup']['name'])) {
+                $rows[] = [
+                    'value' => (string)$entry['SharingGroup']['id'],
+                    'label' => $entry['SharingGroup']['name'],
+                    'style' => new stdClass(),
+                ];
+            }
+        }
+        $redis->setex($key, 600, RedisTool::compress(JsonTool::encode($rows)));
+        return $rows;
+    }
+
+    /**
+     * Saved cluster tag names, labelled from the tag name and this instance's
+     * galaxies: a remote's shipped galaxies are the same ones.
+     */
+    private function __pullRulesClusterRows(array $tagNames)
+    {
+        $parsed = [];
+        foreach ($tagNames as $tagName) {
+            $cluster = PullRules::parseClusterTag($tagName);
+            if ($cluster !== null) {
+                $parsed[$tagName] = $cluster;
+            }
+        }
+        if (empty($parsed)) {
+            return [];
+        }
+        $this->loadModel('Galaxy');
+        $galaxies = $this->Galaxy->find('all', [
+            'conditions' => ['Galaxy.type' => array_unique(array_column($parsed, 0))],
+            'fields' => ['Galaxy.type', 'Galaxy.name', 'Galaxy.icon', 'Galaxy.namespace'],
+            'recursive' => -1,
+        ]);
+        $byType = array_column(array_column($galaxies, 'Galaxy'), null, 'type');
+        $rows = [];
+        foreach ($parsed as $tagName => [$type, $value]) {
+            $galaxy = $byType[$type] ?? null;
+            $rows[] = [
+                'value' => $tagName,
+                'label' => $value,
+                'style' => [
+                    'galaxy' => $galaxy['name'] ?? $type,
+                    'icon' => $galaxy['icon'] ?? null,
+                    'galaxy_type' => $type,
+                ],
+            ];
+        }
+        return $rows;
+    }
+
+    /**
+     * Tag colours from this instance where it has the same tag: the remote's
+     * list carries names only.
+     */
+    private function __pullRulesTagColours(array $rows)
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $this->loadModel('Tag');
+        $colours = $this->Tag->find('list', [
+            'conditions' => ['Tag.name' => array_column($rows, 'value')],
+            'fields' => ['Tag.name', 'Tag.colour'],
+        ]);
+        $colours = array_change_key_case($colours, CASE_LOWER);
+        foreach ($rows as &$row) {
+            $colour = $colours[mb_strtolower($row['value'])] ?? null;
+            if ($colour !== null) {
+                $row['style'] = ['colour' => $colour];
+            }
+        }
+        return $rows;
+    }
+
+    private function __remoteEventCount(ServerSyncTool $sync, array $request)
+    {
+        $response = $sync->eventIndex(array_merge($request, ['limit' => 1, 'page' => 1]));
+        $count = $response->getHeader('X-Result-Count');
+        if (!is_numeric($count)) {
+            throw new Exception(__('The remote did not say how many events match.'));
+        }
+        return (int)$count;
     }
 
     public function queryAvailableSyncFilteringRules($serverID)
@@ -3180,113 +3576,6 @@ public function updateJSON()
         return $this->RestResponse->viewData($syncFilteringRules);
     }
 
-    public function pruneDuplicateUUIDs()
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException();
-        }
-        $this->loadModel('MispAttribute');
-        $duplicates = $this->MispAttribute->find('all', array(
-            'fields' => array('Attribute.uuid', 'count(*) as occurrence'),
-            'recursive' => -1,
-            'group' => array('Attribute.uuid HAVING COUNT(*) > 1'),
-        ));
-        $counter = 0;
-        foreach ($duplicates as $duplicate) {
-            $attributes = $this->MispAttribute->find('all', array(
-                'recursive' => -1,
-                'conditions' => array('uuid' => $duplicate['Attribute']['uuid'])
-            ));
-            foreach ($attributes as $k => $attribute) {
-                if ($k > 0) {
-                    $this->MispAttribute->delete($attribute['Attribute']['id']);
-                    $counter++;
-                }
-            }
-        }
-        $this->Server->updateDatabase('makeAttributeUUIDsUnique');
-        $this->Flash->success('Done. Deleted ' . $counter . ' duplicate attribute(s).');
-        $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
-    }
-
-    public function removeDuplicateEvents()
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException();
-        }
-        $this->loadModel('Event');
-        $duplicates = $this->Event->find('all', array(
-            'fields' => array('Event.uuid', 'count(*) as occurrence'),
-            'recursive' => -1,
-            'group' => array('Event.uuid HAVING COUNT(*) > 1'),
-        ));
-        $counter = 0;
-
-        // load this so we can remove the blocklist item that will be created, this is the one case when we do not want it.
-        if (Configure::read('MISP.enableEventBlocklisting') !== false) {
-            $this->EventBlocklist = ClassRegistry::init('EventBlocklist');
-        }
-
-        foreach ($duplicates as $duplicate) {
-            $events = $this->Event->find('all', array(
-                'recursive' => -1,
-                'conditions' => array('uuid' => $duplicate['Event']['uuid'])
-            ));
-            foreach ($events as $k => $event) {
-                if ($k > 0) {
-                    $uuid = $event['Event']['uuid'];
-                    $this->Event->delete($event['Event']['id']);
-                    $counter++;
-                    // remove the blocklist entry that we just created with the event deletion, if the feature is enabled
-                    // We do not want to block the UUID, since we just deleted a copy
-                    if (Configure::read('MISP.enableEventBlocklisting') !== false) {
-                        $this->EventBlocklist->deleteAll(array('EventBlocklist.event_uuid' => $uuid));
-                    }
-                }
-            }
-        }
-        $this->Server->updateDatabase('makeEventUUIDsUnique');
-        $this->Flash->success('Done. Removed ' . $counter . ' duplicate events.');
-        $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
-    }
-
-    public function upgrade2324()
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException();
-        }
-        if (!Configure::read('MISP.background_jobs')) {
-            $this->Server->upgrade2324($this->Auth->user('id'));
-            $this->Flash->success('Done. For more details check the audit logs.');
-            $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
-        } else {
-
-            $this->loadModel('Job');
-            $jobId = $this->Job->createJob(
-                $this->Auth->user(),
-                Job::WORKER_DEFAULT,
-                'upgrade_24',
-                'Old database',
-                __('Job created.')
-            );
-
-            $this->Server->getBackgroundJobsTool()->enqueue(
-                BackgroundJobsTool::DEFAULT_QUEUE,
-                BackgroundJobsTool::CMD_ADMIN,
-                [
-                    'jobUpgrade24',
-                    $jobId,
-                    $this->Auth->user('id'),
-                ],
-                true,
-                $jobId
-            );
-
-            $this->Flash->success(__('Job queued. You can view the progress if you navigate to the active jobs view (administration -> jobs).'));
-            $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
-        }
-    }
-
     public function cleanModelCaches()
     {
         if (!$this->request->is('post')) {
@@ -3295,23 +3584,6 @@ public function updateJSON()
         $this->Server->cleanCacheFiles();
         $this->Flash->success('Caches cleared.');
         $this->redirect(array('controller' => 'servers', 'action' => 'serverSettings', 'diagnostics'));
-    }
-
-    public function updateDatabase($command)
-    {
-        if (!$this->request->is('post')) {
-            throw new MethodNotAllowedException();
-        }
-        if (is_numeric($command)) {
-            $command = intval($command);
-        }
-        $this->Server->updateDatabase($command);
-        $this->Flash->success('Done.');
-        if ($liveOff) {
-            $this->redirect(array('controller' => 'servers', 'action' => 'updateProgress'));
-        } else {
-            $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
-        }
     }
 
     public function ipUser($input = false)
@@ -3349,14 +3621,5 @@ public function updateJSON()
             ];
         }
         return $this->RestResponse->viewData($users, $this->response->type());
-    }
-
-    /**
-     * @deprecated
-     * @return void
-     */
-    public function rest()
-    {
-        $this->redirect(['controller' => 'api', 'action' => 'rest']);
     }
 }

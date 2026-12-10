@@ -15,6 +15,10 @@ class Relationship extends AnalystData
     public $current_type = 'Relationship';
     public $current_type_id = 2;
 
+    // Targets resolve one level deep: a related relationship comes back without its own
+    // target, so relationships pointing at each other cannot recurse
+    private static $resolvingTarget = false;
+
     public const EDITABLE_FIELDS = [
         'relationship_type',
     ];
@@ -23,16 +27,45 @@ class Relationship extends AnalystData
         'relationship_type',
     ];
 
+    const QUERY_FIELDS = [
+        'relationship_type' => [
+            'kind' => 'string', 'column' => 'Relationship.relationship_type', 'nullable' => 'Relationship.relationship_type',
+        ],
+        'related_object_type' => [
+            'kind' => 'string', 'column' => 'Relationship.related_object_type', 'ops' => ComplexQueryTool::EXACT_STRING_OPS,
+        ],
+        'related_object_uuid' => [
+            'kind' => 'string', 'column' => 'Relationship.related_object_uuid', 'nullable' => 'Relationship.related_object_uuid',
+            'ops' => ComplexQueryTool::EXACT_STRING_OPS,
+        ],
+        'related_object_sha256' => [
+            'kind' => 'string', 'column' => 'Relationship.related_object_sha256', 'nullable' => 'Relationship.related_object_sha256',
+            'lower' => 'value', 'ops' => ComplexQueryTool::EXACT_STRING_OPS,
+        ],
+    ];
+
+    const REST_SEARCH_ORDER_FIELDS = [
+        'Relationship' => ['id', 'created', 'modified', 'distribution', 'relationship_type'],
+    ];
+
+    const ADDRESS_ENDS = [
+        'object',
+        'related_object',
+    ];
+
     public $childValidate = [
         'related_object_uuid' => [
-            'uuid' => [
-                'rule' => 'uuid',
-                'message' => 'Please provide a valid RFC 4122 UUID',
-                'required' => 'create',
+            'address' => [
+                'rule' => 'validAddress',
             ],
             'notSelf' => [
                 'rule' => 'notSelfReference',
                 'message' => 'A relationship cannot point at itself.',
+            ],
+        ],
+        'related_object_sha256' => [
+            'address' => [
+                'rule' => 'validAddress',
             ],
         ],
         'related_object_type' => [
@@ -71,6 +104,26 @@ class Relationship extends AnalystData
         return true;
     }
 
+    public function afterSave($created, $options = array())
+    {
+        parent::afterSave($created, $options);
+        if (!empty($this->data[$this->alias]['locked'])) {
+            return;
+        }
+        $saved = $this->find('first', [
+            'conditions' => [$this->alias . '.id' => $this->id],
+            'fields' => [
+                'object_type', 'object_uuid', 'object_sha256', 'related_object_type',
+                'related_object_uuid', 'related_object_sha256', 'orgc_uuid', 'locked', 'distribution',
+            ],
+            'recursive' => -1,
+            'callbacks' => false,
+        ]);
+        if (!empty($saved)) {
+            ClassRegistry::init('Collection')->relationshipSaved($saved[$this->alias]);
+        }
+    }
+
     /**
      * @param array $check
      * @return bool
@@ -82,13 +135,18 @@ class Relationship extends AnalystData
 
     /**
      * @param array $relationship
-     * @return bool True when both ends name the same uuid.
+     * @return bool True when both ends name the same uuid or the same SHA-256.
      */
     public static function isSelfReference(array $relationship)
     {
-        $from = trim((string)($relationship['object_uuid'] ?? ''));
-        $to = trim((string)($relationship['related_object_uuid'] ?? ''));
-        return $from !== '' && strcasecmp($from, $to) === 0;
+        foreach (['_uuid', '_sha256'] as $suffix) {
+            $from = trim((string)($relationship['object' . $suffix] ?? ''));
+            $to = trim((string)($relationship['related_object' . $suffix] ?? ''));
+            if ($from !== '' && strcasecmp($from, $to) === 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function afterFind($results, $primary = false)
@@ -102,30 +160,67 @@ class Relationship extends AnalystData
             }
         }
         foreach ($results as $i => $v) {
-            if (!empty($v[$this->alias]['related_object_type']) && !empty($v[$this->alias]['related_object_uuid']) && empty($results[$i][$this->alias]['related_object'])) {
-                $results[$i][$this->alias]['related_object'] = $this->getRelatedElement($this->__currentUser, $v[$this->alias]['related_object_type'], $v[$this->alias]['related_object_uuid']);
+            $type = $v[$this->alias]['related_object_type'] ?? null;
+            $address = $v[$this->alias][self::addressColumn($type, 'related_object')] ?? null;
+            if (!self::$resolvingTarget && !empty($this->__currentUser) && !empty($type) && !empty($address) && empty($results[$i][$this->alias]['related_object'])) {
+                $results[$i][$this->alias]['related_object'] = $this->getRelatedElement($this->__currentUser, $type, $address);
             }
         }
         return $results;
     }
 
-    public function getRelatedElement(array $user, $type, $uuid): array
+    /**
+     * The REST index rows also carry the target as the user sees it (afterFind).
+     */
+    protected function restSearchRows(array $user, array $rows)
+    {
+        $targets = [];
+        $rows = parent::restSearchRows($user, $rows);
+        foreach ($rows as &$row) {
+            $type = $row[$this->alias]['related_object_type'] ?? null;
+            $address = $row[$this->alias][self::addressColumn($type, 'related_object')] ?? null;
+            if (!empty($type) && !empty($address)) {
+                $key = $type . ':' . $address;
+                if (!isset($targets[$key])) {
+                    $targets[$key] = $this->getRelatedElement($user, $type, $address);
+                }
+                $row[$this->alias]['related_object'] = $targets[$key];
+            }
+        }
+        unset($row);
+        return $rows;
+    }
+
+    /**
+     * @param array $user
+     * @param string $type
+     * @param string $address A uuid, or a SHA-256 for the SHA256_TARGETS.
+     * @return array Empty when the target is missing or not visible to $user.
+     */
+    public function getRelatedElement(array $user, $type, $address): array
     {
         $data = [];
-        if ($type == 'Event') {
+        if ($type == 'AttributeValue') {
+            $ids = $this->visibleValuesBySha256($user, [$address]);
+            $values = empty($ids) ? [] : ClassRegistry::init('MispAttribute')->loadAttributeValue()->fetchValues($ids);
+            // No id: value ids never leave the instance, and this rides in REST payloads
+            if (!empty($values)) {
+                $data = ['AttributeValue' => ['value' => current($values), 'sha256' => key($ids)]];
+            }
+        } else if ($type == 'Event') {
             $this->Event = ClassRegistry::init('Event');
             $params = [
             ];
             $backup = $this->Event->includeAnalystData;
             $this->Event->includeAnalystData = false;
-            $data = $this->Event->fetchSimpleEvent($user, $uuid, $params);
+            $data = $this->Event->fetchSimpleEvent($user, $address, $params);
             $data = $data ?? [];
             $this->Event->includeAnalystData = $backup;
         } else if ($type == 'Attribute') {
             $this->Attribute = ClassRegistry::init('MispAttribute');
             $params = [
                 'conditions' => [
-                    ['Attribute.uuid' => $uuid],
+                    ['Attribute.uuid' => $address],
                 ],
                 'contain' => ['Event' => 'Orgc', 'Object',]
             ];
@@ -138,7 +233,7 @@ class Relationship extends AnalystData
             $this->Object = ClassRegistry::init('MispObject');
             $params = [
                 'conditions' => [
-                    ['Object.uuid' => $uuid],
+                    ['Object.uuid' => $address],
                 ],
                 'contain' => ['Event' => 'Orgc',]
             ];
@@ -150,33 +245,38 @@ class Relationship extends AnalystData
                 $data = $data[0];
             }
             $data = $this->rearrangeData($data, 'Object');
-        } else if ($type == 'Note') {
-            $this->Note = ClassRegistry::init('Note');
-            $params = [
-
-            ];
-            $backup = $this->Note->includeAnalystData;
-            $this->Note->includeAnalystData = false;
-            $data = $this->Note->fetchNote();
-            $this->Note->includeAnalystData = $backup;
-        } else if ($type == 'Opinion') {
-            $this->Opinion = ClassRegistry::init('Opinion');
-            $params = [
-
-            ];
-            $backup = $this->Opinion->includeAnalystData;
-            $this->Opinion->includeAnalystData = false;
-            $data = $this->Opinion->fetchOpinion();
-            $this->Opinion->includeAnalystData = $backup;
-        } else if ($type == 'Relationship') {
-            $this->Relationship = ClassRegistry::init('Relationship');
-            $params = [
-
-            ];
-            $backup = $this->Relationship->includeAnalystData;
-            $this->Relationship->includeAnalystData = false;
-            $data = $this->Relationship->fetchRelationship();
-            $this->Relationship->includeAnalystData = $backup;
+        } else if ($type == 'GalaxyCluster') {
+            $this->GalaxyCluster = ClassRegistry::init('GalaxyCluster');
+            $backup = $this->GalaxyCluster->includeAnalystData;
+            $this->GalaxyCluster->includeAnalystData = false;
+            $cluster = $this->GalaxyCluster->fetchGalaxyClusters($user, [
+                'conditions' => ['GalaxyCluster.uuid' => $address],
+                'fields' => [
+                    'GalaxyCluster.id', 'GalaxyCluster.uuid',
+                    'GalaxyCluster.value', 'GalaxyCluster.tag_name',
+                    'GalaxyCluster.type', 'GalaxyCluster.galaxy_id',
+                    'GalaxyCluster.deleted',
+                ],
+                'contain' => ['Galaxy' => ['fields' => ['id', 'name', 'type']]],
+                'first' => true,
+            ]);
+            $this->GalaxyCluster->includeAnalystData = $backup;
+            if (!empty($cluster['GalaxyCluster'])) {
+                $data = ['GalaxyCluster' => $cluster['GalaxyCluster'] + [
+                    'Galaxy' => $cluster['Galaxy'] ?? [],
+                ]];
+            }
+        } else if (in_array($type, ['Note', 'Opinion', 'Relationship'], true)) {
+            $model = ClassRegistry::init($type);
+            $fetchRecursive = $model->fetchRecursive ?? null;
+            $model->fetchRecursive = false;
+            self::$resolvingTarget = true;
+            try {
+                $data = $model->fetchSimple($user, $address);
+            } finally {
+                self::$resolvingTarget = false;
+                $model->fetchRecursive = $fetchRecursive;
+            }
         }
         return $data;
     }
@@ -201,11 +301,20 @@ class Relationship extends AnalystData
         return $data;
     }
 
-    public function getInboundRelationships(array $user, $object_type, $object_uuid): array
+    /**
+     * @param array $user
+     * @param string $object_type
+     * @param string $address A uuid, or a SHA-256 for the SHA256_TARGETS.
+     * @return array
+     */
+    public function getInboundRelationships(array $user, $object_type, $address): array
     {
+        if (in_array($object_type, self::SHA256_TARGETS, true)) {
+            $address = strtolower((string)$address);
+        }
         $conditions = [
             'related_object_type' => $object_type,
-            'related_object_uuid' => $object_uuid,
+            self::addressColumn($object_type, 'related_object') => $address,
         ];
         $acl = $this->analystDataConditions($user);
         if (!empty($acl)) {
@@ -216,13 +325,32 @@ class Relationship extends AnalystData
             'conditions' => $conditions,
             'contain' => ['Org', 'Orgc', 'SharingGroup'],
         ]);
+        if (SyncTool::requesterIsMisp()) {
+            $inboundRelations = ClassRegistry::init('Collection')->servedRelationships($inboundRelations);
+        }
 
         foreach ($inboundRelations as $i => $relationship) {
             $relationship = $relationship['Relationship'];
-            $inboundRelations[$i]['Relationship']['related_object'] = $this->getRelatedElement($user, $relationship['object_type'], $relationship['object_uuid']);
+            $from = $relationship[self::addressColumn($relationship['object_type'], 'object')] ?? null;
+            $inboundRelations[$i]['Relationship']['related_object'] = $this->getRelatedElement($user, $relationship['object_type'], $from);
         }
 
         return $inboundRelations;
+    }
+
+    /**
+     * @param array $user
+     * @param string $object_type
+     * @param array $object_uuids
+     * @return array Inbound relationships keyed by the uuid they point at
+     */
+    public function getInboundRelationshipsForUuids(array $user, $object_type, array $object_uuids): array
+    {
+        $byUuid = [];
+        foreach ($this->getInboundRelationships($user, $object_type, $object_uuids) as $relationship) {
+            $byUuid[$relationship['Relationship']['related_object_uuid']][] = $relationship['Relationship'];
+        }
+        return $byUuid;
     }
 
     public function countRelationships(): array

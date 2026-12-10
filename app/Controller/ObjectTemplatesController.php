@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('ObjectTemplateRailCards', 'Tools/RailCards');
 
 /**
  * @property ObjectTemplate  $ObjectTemplate
@@ -23,80 +24,10 @@ class ObjectTemplatesController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
-        if (in_array($this->request->action, ['objectMetaChoice', 'objectChoice', 'possibleObjectTemplates'], true)) {
+        if ($this->request->action === 'possibleObjectTemplates') {
             $this->Security->doNotGenerateToken = true;
         }
         $this->Security->unlockedActions[] = 'possibleObjectTemplates';
-    }
-
-    public function objectMetaChoice($eventId)
-    {
-        session_abort();
-
-        $metas = $this->ObjectTemplate->find('column', array(
-            'conditions' => array('ObjectTemplate.active' => 1),
-            'fields' => array('ObjectTemplate.meta-category'),
-            'order' => array('ObjectTemplate.meta-category asc'),
-            'unique' => true,
-        ));
-
-        $items = [[
-            'name' => __('All Objects'),
-            'value' => $this->baseurl . "/ObjectTemplates/objectChoice/$eventId/0"
-        ]];
-        foreach ($metas as $meta) {
-            $items[] = array(
-                'name' => $meta,
-                'value' => $this->baseurl . "/ObjectTemplates/objectChoice/$eventId/$meta",
-            );
-        }
-
-        $this->set('items', $items);
-        $this->set('options', array(
-            'multiple' => 0,
-        ));
-        $this->render('/Elements/generic_picker');
-    }
-
-    public function objectChoice($event_id, $category=false)
-    {
-        $user = $this->_closeSession();
-        $this->ObjectTemplate->populateIfEmpty($user);
-        $conditions = array('ObjectTemplate.active' => 1);
-        if ($category !== false && $category !== "0") {
-            $conditions['meta-category'] = $category;
-        }
-        $templates_raw = $this->ObjectTemplate->find('all', array(
-            'recursive' => -1,
-            'conditions' => $conditions,
-            'fields' => array('id', 'meta-category', 'name', 'description'),
-            'order' => array('ObjectTemplate.name asc')
-        ));
-
-        $items = array();
-        foreach($templates_raw as $template) {
-            $template = $template['ObjectTemplate'];
-            $items[] = array(
-                'name' => $template['name'],
-                'value' => $template['id'],
-                'template' => array(
-                    'name' => $template['name'],
-                    'infoExtra' => $template['description'],
-                    'infoContextual' => $template['meta-category']
-                )
-            );
-        }
-
-        $this->set('items', $items);
-        $this->set('options', array(
-            'functionName' => 'redirectAddObject',
-            'multiple' => 0,
-            'auto_open' => true,
-            'select_options' => array(
-                'additionalData' => array('event_id' => $event_id),
-            ),
-        ));
-        $this->render('/Elements/generic_picker');
     }
 
     public function view($id)
@@ -134,6 +65,14 @@ class ObjectTemplatesController extends AppController
         }
         $this->set('id', $id);
         $this->set('template', $this->viewVars['data']);
+        $railCards = new ObjectTemplateRailCards();
+        $template = $this->viewVars['data'];
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('template-usage', $id),
+            $railCards->inventory($template),
+            $railCards->versions($template),
+            $railCards->requiredBy($this->Auth->user(), $template),
+        ]));
         $this->set('templateElements', $this->ObjectTemplate->ObjectTemplateElement->find('all', [
             'recursive' => -1,
             'conditions' => ['ObjectTemplateElement.object_template_id' => $id],
@@ -144,6 +83,24 @@ class ObjectTemplatesController extends AppController
             ],
             'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
         ]));
+    }
+
+    /**
+     * One of the template page's lazy rail cards.
+     *
+     * @param int $id
+     * @param string $cardId
+     */
+    public function railCard($id, $cardId)
+    {
+        $template = $this->ObjectTemplate->find('first', [
+            'recursive' => -1,
+            'conditions' => ['ObjectTemplate.id' => (int)$id],
+        ]);
+        if (empty($template)) {
+            throw new NotFoundException(__('Invalid object template'));
+        }
+        $this->_renderRailCard((new ObjectTemplateRailCards())->lazy($cardId, $this->Auth->user(), $template));
     }
 
     public function delete($id)
@@ -173,7 +130,7 @@ class ObjectTemplatesController extends AppController
     public function index($all = false)
     {
         $conditions = [];
-        if ((!$all || !$this->_isSiteAdmin()) && $this->theme !== "Overmind") {
+        if ((!$all || !$this->_isSiteAdmin()) && $this->_isRest()) {
             $conditions['ObjectTemplate.active'] = 1;
             $this->set('all', false);
         } else {
@@ -206,11 +163,14 @@ class ObjectTemplatesController extends AppController
         if (!empty($this->params['named']['force'])) {
             $force = $this->params['named']['force'];
         }
-        if ($this->theme === 'Overmind' && $this->request->is('ajax') && $this->request->is('get')) {
+        if (!$this->_isRest() && $this->request->is('ajax') && $this->request->is('get')) {
             $this->set('templateName', $type);
             $this->set('force', !empty($force));
             $this->layout = false;
             return $this->render('ajax/update_confirmation');
+        }
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException('This action is only accessible via POST requests.');
         }
         $result = $this->ObjectTemplate->update($this->Auth->user(), $type, $force);
         $this->loadModel('ObjectRelationship');
@@ -280,7 +240,7 @@ class ObjectTemplatesController extends AppController
             }
             $this->Flash->success($message);
         }
-        if ($this->theme === 'Overmind' && $type) {
+        if (!$this->_isRest() && $type) {
             $latest = $this->ObjectTemplate->find('first', [
                 'recursive' => -1,
                 'conditions' => ['ObjectTemplate.name' => $type],
@@ -395,6 +355,18 @@ class ObjectTemplatesController extends AppController
     {
         session_abort();
         $this->request->allowMethod(['post']);
+
+        if (isset($this->request->data['typesByRow'])) {
+            $typesByRow = $this->_jsonDecode($this->request->data['typesByRow']);
+            if (!is_array($typesByRow)) {
+                throw new BadRequestException(__('Expected attribute types by row.'));
+            }
+            $attribute = ClassRegistry::init('MispAttribute');
+            $typesByRow = array_filter($typesByRow, static function ($type) use ($attribute) {
+                return is_string($type) && isset($attribute->typeDefinitions[$type]);
+            });
+            return $this->RestResponse->viewData($this->ObjectTemplate->suggestFreetextObjects($typesByRow), 'json');
+        }
 
         $attributeTypes = $this->request->data['attributeTypes'];
         $templates = $this->ObjectTemplate->fetchPossibleTemplatesBasedOnTypes($attributeTypes)['templates'];

@@ -34,7 +34,7 @@ class GpgTool
         return new CryptGpgExtended($options);
     }
 
-    public function __construct(CryptGpgExtended $gpg = null)
+    public function __construct(?CryptGpgExtended $gpg = null)
     {
         $this->gpg = $gpg;
     }
@@ -90,10 +90,12 @@ class GpgTool
     /**
      * Validates PGP key
      * @param string $keyData
+     * @param bool $usableOnly Also refuse a revoked or expired key
      * @return string Primary key fingerprint
+     * @throws GpgKeyUnusableException
      * @throws Exception
      */
-    public function validateGpgKey($keyData)
+    public function validateGpgKey($keyData, $usableOnly = false)
     {
         if (!$this->gpg instanceof CryptGpgExtended) {
             throw new InvalidArgumentException("Valid CryptGpgExtended instance required.");
@@ -105,6 +107,15 @@ class GpgTool
         $primaryKey = $fetchedKeyInfo[0]->getPrimaryKey();
         if (empty($primaryKey)) {
             throw new Exception("No primary key found");
+        }
+        if ($usableOnly) {
+            if ($primaryKey->isRevoked()) {
+                throw new GpgKeyUnusableException('The key has been revoked.');
+            }
+            $expiration = $primaryKey->getExpirationDate();
+            if ($expiration && $expiration <= time()) {
+                throw new GpgKeyUnusableException('The key has expired.');
+            }
         }
         $this->gpg->importKey($keyData);
         return $primaryKey->getFingerprint();
@@ -265,4 +276,8 @@ class GpgTool
         }
         return $response;
     }
+}
+
+class GpgKeyUnusableException extends Exception
+{
 }

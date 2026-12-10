@@ -68,7 +68,7 @@ class BackgroundJob implements JsonSerializable
      * Run the job command
      * @param callable|null $runningCallback
      */
-    public function run(callable $runningCallback = null): void
+    public function run(?callable $runningCallback = null): void
     {
         $descriptorSpec = [
             1 => ["pipe", "w"], // stdout
@@ -109,7 +109,7 @@ class BackgroundJob implements JsonSerializable
      * @param callable|null $runningCallback
      * @return void
      */
-    private function pool($process, array $pipes, callable $runningCallback = null)
+    private function pool($process, array $pipes, ?callable $runningCallback = null)
     {
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
@@ -167,8 +167,9 @@ class BackgroundJob implements JsonSerializable
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'status' => $this->status,
-            'output' => $this->output,
-            'error' => $this->error,
+            // Job stdout/stderr may contain invalid UTF-8
+            'output' => $this->output === null ? null : mb_scrub($this->output, 'UTF-8'),
+            'error' => $this->error === null ? null : mb_scrub($this->error, 'UTF-8'),
             'metadata' => $this->metadata,
         ];
     }

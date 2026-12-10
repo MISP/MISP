@@ -95,7 +95,7 @@ class TagCollectionsController extends AppController
                         $this->response->type()
                     );
                 }
-                $this->Flash->success(__('Collection sauvegardée.'));
+                $this->Flash->success(__('Tag collection saved.'));
                 return $this->redirect(['action' => 'index']);
             }
             if ($this->IndexFilter->isRest()) {
@@ -111,46 +111,12 @@ class TagCollectionsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        $this->layout=false;
-        $this->loadModel('Tag');
-        $this->__setPickerTags();
-        $this->set('galaxyList', $this->__galaxyListForPicker());
+        if ($this->request->is('ajax')) {
+            $this->layout = false;
+        }
         $this->set('currentTags', []);
         $this->set('currentClusters', []);
         $this->set('action', 'add');
-    }
-
-    private function __setPickerTags()
-    {
-        $user = $this->Auth->user();
-        $this->set('pickerAllTags', $this->Tag->getAllTagsForPicker($user));
-        $this->set('pickerCustomTags', $this->Tag->getCustomTagsForPicker($user));
-    }
-
-    /**
-     * The galaxies of the galaxy-picker field's category buttons.
-     *
-     * @return array [['id' => int, 'name' => string, 'icon' => string], ...]
-     */
-    private function __galaxyListForPicker()
-    {
-        $this->loadModel('Galaxy');
-        $galaxyRows = $this->Galaxy->find('all', [
-            'recursive' => -1,
-            'fields' => ['Galaxy.id', 'Galaxy.name', 'Galaxy.icon'],
-            'order' => ['Galaxy.name asc'],
-        ]);
-        $galaxyList = [];
-        foreach ($galaxyRows as $galaxy) {
-            $galaxyList[] = [
-                'id' => (int)$galaxy['Galaxy']['id'],
-                'name' => $galaxy['Galaxy']['name'],
-                'icon' => !empty($galaxy['Galaxy']['icon'])
-                    ? $galaxy['Galaxy']['icon']
-                    : 'meteor',
-            ];
-        }
-        return $galaxyList;
     }
 
     /**
@@ -196,7 +162,7 @@ class TagCollectionsController extends AppController
      * the collection's galaxy tag names back to their clusters.
      *
      * @param array $galaxyTagNames `misp-galaxy:` tag names
-     * @return array [['id' => int, 'name' => string, 'galaxy' => string, 'hue' => int], ...]
+     * @return array [['id' => int, 'name' => string, 'galaxy' => string, 'hue' => int, 'tag_name' => string], ...]
      */
     private function __clustersForPicker(array $galaxyTagNames)
     {
@@ -215,6 +181,7 @@ class TagCollectionsController extends AppController
                 'name' => $cluster['GalaxyCluster']['value'],
                 'galaxy' => $galaxyName,
                 'hue' => GalaxyColour::hue($galaxyName),
+                'tag_name' => $cluster['GalaxyCluster']['tag_name'],
             ];
         }
         return $entries;
@@ -403,7 +370,7 @@ class TagCollectionsController extends AppController
                         $this->response->type()
                     );
                 }
-                $this->Flash->success(__('Collection mise à jour.'));
+                $this->Flash->success(__('Tag collection updated.'));
                 return $this->redirect(['action' => 'index']);
             }
             if ($this->IndexFilter->isRest()) {
@@ -422,11 +389,10 @@ class TagCollectionsController extends AppController
             $this->request->data['TagCollection']['galaxies'] = $storedGalaxyTagIds;
         }
 
-        $this->layout = false;
+        if ($this->request->is('ajax')) {
+            $this->layout = false;
+        }
         $this->loadModel('Tag');
-        $this->__setPickerTags();
-        $this->set('galaxyList', $this->__galaxyListForPicker());
-
         $currentTags = [];
         foreach ($tagCollection['TagCollectionTag'] as $collectionTag) {
             if (!empty($collectionTag['Tag']) && empty($collectionTag['Tag']['is_galaxy'])) {
@@ -505,16 +471,19 @@ class TagCollectionsController extends AppController
             }
             $tagConditions = $this->TagCollection->TagCollectionTag->Tag->createConditions($this->Auth->user());
             if (!is_numeric($tag_id)) {
-                $tag_ids = json_decode($tag_id);
-                $tag_lookups = array();
-                foreach ($tag_ids as $temp) {
-                    if (is_numeric($temp)) {
-                        $tag_lookups['OR']['Tag.id'][] = $temp;
-                    } else {
-                        $tag_lookups['OR'][] = array('LOWER(Tag.name) LIKE' => strtolower(trim($temp)));
+                $tag_ids = json_decode($tag_id, true);
+                if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
+                    $tag_lookups = array();
+                    foreach ($tag_ids as $temp) {
+                        if (!is_string($temp) && !is_int($temp)) {
+                            return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                        }
+                        if (is_numeric($temp)) {
+                            $tag_lookups['OR']['Tag.id'][] = $temp;
+                        } else {
+                            $tag_lookups['OR'][] = array('LOWER(Tag.name) LIKE' => strtolower(trim($temp)));
+                        }
                     }
-                }
-                if ($tag_ids !== null && is_array($tag_ids)) { // can decode json
                     $tag_ids = $this->TagCollection->TagCollectionTag->Tag->find('list', array(
                         'conditions' => array(
                             'AND' => array(
@@ -731,6 +700,10 @@ class TagCollectionsController extends AppController
             }
             $list = $this->TagCollection->find('all', $params);
         } else {
+            $term = $this->request->params['named']['quickFilter'] ?? '';
+            if ($term !== '') {
+                $conditions = ['AND' => [$conditions, ['LOWER(TagCollection.name) LIKE' => '%' . mb_strtolower($term) . '%']]];
+            }
             $this->paginate['conditions'] = $conditions;
             $list = $this->paginate();
         }

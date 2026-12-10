@@ -1,7 +1,10 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('MispTheme', 'Lib/MispTheme');
 App::uses('BetterSecurity', 'Tools');
 App::uses('EncryptedValue', 'Tools');
+App::uses('JsonTool', 'Tools');
+App::uses('Module', 'Model');
 
 /**
  * @property User $User
@@ -29,8 +32,31 @@ class UserSetting extends AppModel
         'User'
     );
 
+    // Column names `event_index_hide_columns` may hold
+    const EVENT_INDEX_HIDEABLE_COLUMNS = [
+        'owner_org',
+        'is_extension',
+        'clusters',
+        'tags',
+        'highlights',
+        'attribute_count',
+        'correlations',
+        'report_count',
+        'sightings',
+        'proposals',
+        'creator_user',
+        'timestamp',
+        'publish_timestamp',
+    ];
+
+    const MODULE_SECRET_MASK = '*****';
+
     // private
     const VALID_SETTINGS = array(
+        'module_api_keys' => [
+            'placeholder' => ['Enrichment' => ['virustotal' => ['apikey' => 'your-personal-key']]],
+            'validation' => 'validate_module_api_keys',
+        ],
         'publish_alert_filter' => array(
             'placeholder' => array(
                 'AND' => array(
@@ -51,22 +77,18 @@ class UserSetting extends AppModel
             ),
             'validation' => 'validate_json',
         ),
-        'dashboard_access' => array(
-            'placeholder' => 1,
-            'restricted' => 'perm_site_admin',
-            'validation' => 'validate_json',
-        ),
         'dashboard' => array(
             'placeholder' => array(
                 array(
+                    'instance_id' => 'w_1',
                     'widget' => 'MispStatusWidget',
                     'config' => array(
                     ),
                     'position' => array(
                         'x' => 0,
                         'y' => 0,
-                        'width' => 2,
-                        'height' => 2
+                        'w' => 2,
+                        'h' => 2
                     )
                 )
             ),
@@ -110,6 +132,22 @@ class UserSetting extends AppModel
             'internal' => true,
             'validation' => 'validate_json',
         ],
+        /*
+         * The values an analyst has pinned to the Analyst Profile
+         * simulator, so a candidate profile can be scored against the
+         * handful they actually argue about
+         * (prd/analyst-profile/09-editor.md §2.2).
+         *
+         * `internal`, following `oidc`: it is written by one feature's
+         * own UI rather than typed into the generic settings form, and
+         * a JSON list of raw indicator values is not something to offer
+         * for hand-editing there. It also keeps the audit log free of an
+         * entry per pin, which is what `setSettingInternal` skips.
+         */
+        'analyst_profile_comparison_set' => [
+            'internal' => true,
+            'validation' => 'validate_json',
+        ],
         'periodic_notification_filters' => [
             'placeholder' => [
                 'orgc_id' => '1',
@@ -120,14 +158,10 @@ class UserSetting extends AppModel
             ],
             'validation' => 'validate_json',
         ],
-        'ui_beta_opt_in' => [
-            'placeholder' => false,
-            'validation' => 'validate_json',
-        ],
-        'ui_theme' => [
-            'placeholder' => 'Default, Overmind, UiBeta, EventTest',
-            'options' => ['Default', 'Overmind', 'UiBeta', 'EventTest'],
-            'validation' => 'validate_theme',
+        // No static options: themes are discovered from the build output.
+        'ui_bootstrap_theme' => [
+            'placeholder' => 'overmind',
+            'validation' => 'validate_bootstrap_theme',
         ],
         'event_template_user_form_mode' => [
             'placeholder' => 'all',
@@ -154,7 +188,122 @@ class UserSetting extends AppModel
             'placeholder' => true,
             'validation' => 'validate_json',
         ],
+        // The last few values a reader opened on the Value Intelligence, as
+        // `/values/index` carries them over — `{value, at}`, newest
+        // first, capped at `ValueIntelligence::RECENT_CAP`. Internal for the
+        // same reason as `onboarding_pending` and one more: a list of
+        // which values a colleague is looking at is precisely the
+        // disclosure that feature refuses elsewhere, so it is kept out
+        // of the audit log as well as out of the settings list.
+        'value_intelligence_recent' => [
+            'internal' => true,
+            'placeholder' => [],
+            'validation' => 'validate_json',
+        ],
+        // The workspace, `{collection_uuid, graph_uuid}`: the collection
+        // "Add to workspace" feeds, and the graph laying it out. Internal
+        // for the reason `value_intelligence_recent` is: which collection a
+        // colleague is working in is a per-viewer convenience, not an
+        // audited choice.
+        'active_workspace' => [
+            'internal' => true,
+            'placeholder' => ['collection_uuid' => null, 'graph_uuid' => null],
+            'validation' => 'validate_json',
+        ],
+        // The collections used last as the workspace, `{collection_uuid,
+        // at}`, newest first, capped at `ActiveWorkspaceTool::RECENT_CAP`.
+        'recent_workspaces' => [
+            'internal' => true,
+            'placeholder' => [],
+            'validation' => 'validate_json',
+        ],
+        // The query console's history, `{statement, ran_at}`, newest first
+        // (MispQLHistory). Kept out of the audit log: statements may name
+        // the values an analyst is looking for.
+        'mispql_history' => [
+            'internal' => true,
+            'placeholder' => [],
+            'validation' => 'validate_json',
+        ],
+        /*
+         * The uuid of the Analyst Profile this user has selected
+         * (prd/personas/03-profiles.md §5, D45). The way to *use* a
+         * shipped profile rather than fork it: `resolveFor()`
+         * dereferences this before it falls through to the
+         * organisation's selection and then to the instance setting.
+         *
+         * Not internal. D13 needs no grant for a user to choose their
+         * own profile - the same reasoning that leaves user settings
+         * ungated at all - and it is a preference a reader may want to
+         * read, clear or set from the settings form as well as from the
+         * profile index. Stored as a bare uuid string, not JSON.
+         *
+         * Clearing it is writing an empty value, which is why the
+         * validator accepts one: a user with no selection resolves the
+         * next scope, and that is a supported state rather than a hole.
+         */
+        'analyst_profile' => [
+            'placeholder' => '6e2679bc-ebb0-417f-90d8-16cb1d0144ba',
+            'validation' => 'validate_analyst_profile',
+        ],
     );
+
+    /**
+     * A selection names a profile this reader may actually read.
+     *
+     * Checked here rather than only in the controller because the
+     * generic settings form writes this field too, and a uuid nobody can
+     * resolve would leave a reader silently scored by the next scope with
+     * nothing on screen saying why. `fetchProfile()` applies the same
+     * readability rule the index does.
+     *
+     * @param string $value
+     * @param array $user
+     * @return bool
+     */
+    public static function validate_analyst_profile($value, $user)
+    {
+        if (is_array($value)) {
+            return false;
+        }
+        $value = trim((string)$value);
+        if ($value === '') {
+            return true;
+        }
+        if (!Validation::uuid($value)) {
+            return false;
+        }
+        $AnalystProfile = ClassRegistry::init('AnalystProfile');
+        return $AnalystProfile->fetchProfile($user, $value) !== null;
+    }
+
+    public static function validate_module_api_keys($value, $user)
+    {
+        $value = is_string($value) ? json_decode($value, true) : $value;
+        if (!is_array($value)) {
+            return false;
+        }
+        foreach ($value as $family => $modules) {
+            if (!in_array($family, ['Enrichment', 'Import', 'Export'], true) || !is_array($modules)) {
+                return false;
+            }
+            foreach ($modules as $module => $credentials) {
+                if (!is_string($module) || !preg_match('/^[a-zA-Z0-9_-]+$/D', $module) || !is_array($credentials)) {
+                    return false;
+                }
+                foreach ($credentials as $name => $credential) {
+                    if (!Module::isPersonalCredential($name) || ($credential !== null && !is_string($credential))) {
+                        return false;
+                    }
+                    // A masked secret keeps the saved one; account names are never masked.
+                    if ($credential === self::MODULE_SECRET_MASK && !Module::isPersonalSecret($name)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
 
     public static function validate_homepage($value, $user)
     {
@@ -196,36 +345,16 @@ class UserSetting extends AppModel
         return InternalRedirectValidator::sanitize($homepage['path']);
     }
 
-    public static function validate_theme($value, $user)
+    public static function validate_bootstrap_theme($value, $user)
     {
         if (empty($value)) {
             return true;
         }
-        if (!in_array($value, self::VALID_SETTINGS['ui_theme']['options'])) {
-            return false;
-        }
-        return true;
+        return MispTheme::isBootstrapTheme($value);
     }
 
         public static function validate_event_index_hide_columns($value, $user)
         {
-            // Valid column names that can be hidden in the event index
-            $validColumns = [
-                'owner_org',
-                'is_extension',
-                'clusters',
-                'tags',
-                'highlights',
-                'attribute_count',
-                'correlations',
-                'report_count',
-                'sightings',
-                'proposals',
-                'creator_user',
-                'timestamp',
-                'publish_timestamp'
-            ];
-
             // Decode if it's a JSON string
             if (is_string($value)) {
                 $decoded = json_decode($value, true);
@@ -246,7 +375,7 @@ class UserSetting extends AppModel
 
             // All column names must be valid
             foreach ($value as $column) {
-                if (!in_array($column, $validColumns, true)) {
+                if (!in_array($column, self::EVENT_INDEX_HIDEABLE_COLUMNS, true)) {
                     return false;
                 }
             }
@@ -303,12 +432,153 @@ class UserSetting extends AppModel
         return true;
     }
 
+    public function beforeSave($options = array())
+    {
+        $setting = $this->data['UserSetting'] ?? [];
+        if (($setting['setting'] ?? null) !== 'module_api_keys' || !isset($setting['value'])) {
+            return true;
+        }
+        $value = $this->data['UserSetting']['value'];
+        $value = is_string($value) ? json_decode($value, true) : $value;
+        if (!self::validate_module_api_keys($value, [])) {
+            return false;
+        }
+        $userId = $this->data['UserSetting']['user_id'] ?? null;
+        $saved = null;
+        $missing = false;
+        $keep = function ($credential, $name, $module, $family) use ($userId, &$saved, &$missing) {
+            if ($credential !== self::MODULE_SECRET_MASK) {
+                return $credential;
+            }
+            if ($saved === null) {
+                $saved = $userId ? $this->getModuleApiKeys($userId) : [];
+            }
+            if (!isset($saved[$family][$module][$name])) {
+                $missing = true;
+                return null;
+            }
+            return $saved[$family][$module][$name];
+        };
+        $credentials = self::mapModuleCredentials($value, $keep);
+        if ($missing) {
+            return false;
+        }
+        $key = Configure::read('Security.encryption_key');
+        $this->data['UserSetting']['value'] = $this->encodeModuleApiKeys($credentials, $key);
+        return true;
+    }
+
+    /**
+     * @param array $credentials family => module => credential name => value
+     * @param callable $callback ($value, $name, $module, $family), returns the new value
+     * @return array
+     */
+    private static function mapModuleCredentials(array $credentials, callable $callback)
+    {
+        foreach ($credentials as $family => $modules) {
+            foreach ((array)$modules as $module => $fields) {
+                foreach ((array)$fields as $name => $value) {
+                    $credentials[$family][$module][$name] = $callback($value, $name, $module, $family);
+                }
+            }
+        }
+        return $credentials;
+    }
+
+    /** Secrets are encrypted one by one, so account names stay readable without the key. */
+    private function encodeModuleApiKeys(array $credentials, $key)
+    {
+        if ($key) {
+            $credentials = self::mapModuleCredentials($credentials, function ($value, $name) use ($key) {
+                if (!Module::isPersonalSecret($name) || !is_string($value) || $value === '') {
+                    return $value;
+                }
+                $encrypted = EncryptedValue::ENCRYPTED_MAGIC . BetterSecurity::encrypt($value, $key);
+                return ['encrypted' => base64_encode($encrypted)];
+            });
+        }
+        return JsonTool::encode($credentials);
+    }
+
+    private function decodeModuleApiKeys($json, $key)
+    {
+        $credentials = JsonTool::decode($json);
+        if (!is_array($credentials)) {
+            return [];
+        }
+        return self::mapModuleCredentials($credentials, function ($value) use ($key) {
+            if (!is_array($value)) {
+                return $value;
+            }
+            $encrypted = base64_decode((string)($value['encrypted'] ?? ''), true);
+            if ($encrypted === false || !EncryptedValue::isEncrypted($encrypted)) {
+                throw new RuntimeException('Invalid encrypted personal module credentials.');
+            }
+            return BetterSecurity::decrypt(substr($encrypted, 2), $key);
+        });
+    }
+
+    /** Account names as saved; every other set value is masked, encrypted or not. */
+    private static function maskModuleApiKeys($json)
+    {
+        $credentials = is_array($json) ? $json : json_decode((string)$json, true);
+        if (!is_array($credentials)) {
+            return self::MODULE_SECRET_MASK;
+        }
+        return self::mapModuleCredentials($credentials, function ($value, $name) {
+            if ($value === null || $value === '' || (Module::isPersonalIdentifier($name) && is_string($value))) {
+                return $value;
+            }
+            return self::MODULE_SECRET_MASK;
+        });
+    }
+
+    /** Credentials are decrypted only for execution, never by the generic settings endpoints. */
+    public function getModuleApiKeys($userId)
+    {
+        $row = $this->find('first', [
+            'recursive' => -1,
+            'callbacks' => false,
+            'fields' => ['UserSetting.value'],
+            'conditions' => ['UserSetting.user_id' => $userId, 'UserSetting.setting' => 'module_api_keys'],
+        ]);
+        return $row ? $this->decodeModuleApiKeys($row['UserSetting']['value'], Configure::read('Security.encryption_key')) : [];
+    }
+
+    /** Participate in the same encryption-key rotation as instance credentials. */
+    public function reencryptModuleApiKeys($old, $new)
+    {
+        $rows = $this->find('all', [
+            'recursive' => -1,
+            'callbacks' => false,
+            'fields' => ['UserSetting.id', 'UserSetting.value'],
+            'conditions' => ['UserSetting.setting' => 'module_api_keys'],
+        ]);
+        foreach ($rows as $row) {
+            $value = $this->encodeModuleApiKeys($this->decodeModuleApiKeys($row['UserSetting']['value'], $old), $new);
+            if (!$this->updateAll(['UserSetting.value' => $this->getDataSource()->value($value, 'text')], ['UserSetting.id' => $row['UserSetting']['id']])) {
+                throw new RuntimeException('Could not rotate personal module credentials.');
+            }
+        }
+    }
+
     // Once we run a find, let us decode the JSON field so we can interact with the contents as if it was an array
     public function afterFind($results, $primary = false)
     {
+        // Cake also passes unwrapped rows when loading UserSetting as an association.
+        if (($results['setting'] ?? null) === 'module_api_keys' && array_key_exists('value', $results)) {
+            $results['value'] = self::maskModuleApiKeys($results['value']);
+            return $results;
+        }
         foreach ($results as $k => $v) {
+            if (is_array($v) && ($v['setting'] ?? null) === 'module_api_keys' && array_key_exists('value', $v)) {
+                $results[$k]['value'] = self::maskModuleApiKeys($v['value']);
+                continue;
+            }
             if (isset($v['UserSetting']['value'])) {
-                $results[$k]['UserSetting']['value'] = json_decode($v['UserSetting']['value'], true);
+                $results[$k]['UserSetting']['value'] = ($v['UserSetting']['setting'] ?? null) === 'module_api_keys'
+                    ? self::maskModuleApiKeys($v['UserSetting']['value'])
+                    : json_decode($v['UserSetting']['value'], true);
             }
         }
         return $results;
@@ -343,6 +613,9 @@ class UserSetting extends AppModel
     {
         $output = [];
         foreach (self::VALID_SETTINGS as $setting => $config) {
+            if ($setting === 'module_api_keys' && !Configure::read('Plugin.Modules_allow_personal_credentials')) {
+                continue;
+            }
             if ($this->checkSettingAccess($user, $setting) === true) {
                 $output[$setting]['placeholder'] = $config['placeholder'];
                 if (!empty($config['options'])) {
@@ -362,17 +635,15 @@ class UserSetting extends AppModel
     public function settingDescriptions()
     {
         return [
+            'module_api_keys' => __('Your own credentials for the Enrichment, Import and Export modules you may use, as a JSON object keyed by family, module and credential name. Once you set any credential for a module, none of its credentials come from the instance. Saving replaces the whole object; leave a secret as ***** to keep the saved one. Secrets are hidden after saving, account names are not.'),
             'publish_alert_filter' => __('Filters which published events send you an email alert. Matched against the event, its tags and its organisations.'),
-            'dashboard_access' => __('Legacy flag that granted access to the dashboard. Kept for compatibility, it no longer gates anything.'),
-            'dashboard' => __('Layout of your legacy dashboard: the widgets shown, their configuration and their position on the grid.'),
+            'dashboard' => __('Layout of your dashboard: the widgets shown, their configuration and their position on the grid.'),
             'homepage' => __('The page you land on after logging in and when clicking the MISP logo.'),
             'default_restsearch_parameters' => __('Parameters merged into every restSearch query you run, unless the query overrides them.'),
             'tag_numerical_value_override' => __('Replaces the numerical value of the listed tags with your own, for the scores computed on your behalf (e.g. decaying models).'),
             'event_index_hide_columns' => __('Columns hidden from your event index.'),
             'oidc' => __('Data stored by the OpenID Connect plugin for this account. Managed automatically.'),
             'periodic_notification_filters' => __('Filters which events make it into your periodic (daily, weekly, monthly) summary emails.'),
-            'ui_beta_opt_in' => __('Opts you in to interface features still in beta.'),
-            'ui_theme' => __('The interface theme used for your account.'),
             'event_template_user_form_mode' => __('How an event template form is shown to you: every step at once (all) or one step at a time (wizard).'),
             'dashboard_theme' => __('Light or dark appearance of the dashboard; auto follows your browser.'),
             'onboarding_pending' => __('Marks that the onboarding tour still has to be shown. Cleared once the tour has been displayed.'),
@@ -453,6 +724,14 @@ class UserSetting extends AppModel
          if (is_numeric($user)) {
              $user = $this->User->getAuthUser($user);
          }
+         if (($setting['UserSetting']['setting'] ?? null) === 'module_api_keys') {
+             // Site admins may view (secrets masked) and delete it; only the owner writes it.
+             if (!empty($user['Role']['perm_site_admin'])) {
+                 return true;
+             }
+             return $user['id'] == $setting['UserSetting']['user_id'] &&
+                 (empty(Configure::read('MISP.disableUserSelfManagement')) || !empty($user['Role']['perm_admin']));
+         }
          if ($this->isInternal($setting['UserSetting']['setting']) && !$user['Role']['perm_site_admin']) {
              return false;
          }
@@ -506,28 +785,6 @@ class UserSetting extends AppModel
      }
 
     /**
-     * Check if a user has opted into the beta UI
-     * @param int $userId
-     * @return bool
-     */
-     public function isUiBetaEnabled($userId)
-     {
-         $value = $this->getValueForUser($userId, 'ui_beta_opt_in');
-         return !empty($value);
-     }
-
-    /**
-     * Check if a user has opted into the beta UI
-     * @param int $userId
-     * @return bool
-     */
-    public function getUserTheme($userId)
-    {
-        $value = $this->getValueForUser($userId, 'ui_theme');
-        return $value ?: null;
-    }
-
-    /**
      * @param int $userId
      * @param string $setting
      * @return mixed|null
@@ -536,7 +793,7 @@ class UserSetting extends AppModel
      {
          $output = $this->find('first', array(
              'recursive' => -1,
-             'fields' => ['value'],
+             'fields' => ['setting', 'value'],
              'conditions' => array(
                  'UserSetting.user_id' => $userId,
                  'UserSetting.setting' => $setting,
@@ -715,6 +972,14 @@ class UserSetting extends AppModel
         }
         if (empty($data['UserSetting']['setting'])) {
             throw new MethodNotAllowedException(__('This endpoint expects both a setting and a value to be set.'));
+        }
+        if ($data['UserSetting']['setting'] === 'module_api_keys') {
+            if ($userSetting['user_id'] != $user['id']) {
+                throw new MethodNotAllowedException(__('Personal module credentials can only be changed by their owner.'));
+            }
+            if (!Configure::read('Plugin.Modules_allow_personal_credentials')) {
+                throw new MethodNotAllowedException(__('Personal module credentials are disabled on this instance.'));
+            }
         }
         if (!$this->checkSettingValidity($data['UserSetting']['setting'])) {
             throw new MethodNotAllowedException(__('Invalid setting.'));

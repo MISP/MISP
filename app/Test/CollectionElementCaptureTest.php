@@ -98,8 +98,11 @@ class CollectionElementCaptureProbe extends CollectionElement
             if ($otherId == $id) {
                 continue;
             }
-            $sameTarget = !empty($row['element_uuid']) && $other['collection_id'] == $row['collection_id']
-                && strtolower($other['element_uuid']) === strtolower($row['element_uuid']);
+            $sameTarget = false;
+            foreach (['element_uuid', 'element_sha256'] as $column) {
+                $sameTarget = $sameTarget || (!empty($row[$column]) && $other['collection_id'] == $row['collection_id']
+                    && strtolower($other[$column] ?? '') === strtolower($row[$column]));
+            }
             if ($other['uuid'] === $row['uuid'] || $sameTarget) {
                 $e = new PDOException('SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry');
                 $e->errorInfo = ['23000', 1062, 'Duplicate entry'];
@@ -137,6 +140,12 @@ class CollectionElementCaptureTest extends TestCase
 
     const OTHER_EVENT = 'c3d4e5f6-0718-4293-a4b5-c6d7e8f90a33';
 
+    const ATTRIBUTE = 'd4e5f607-1829-43a4-b5c6-d7e8f90a1b44';
+
+    const OBJECT = 'e5f60718-293a-44b5-c6d7-e8f90a1b2c55';
+
+    const VALUE = '3cbad7bc936718f07fa8665bc64ce46986142bea60f86fd0c05cd2a4a8ea2bc4';
+
     /** @var CollectionElementCaptureProbe */
     private $elements;
 
@@ -150,18 +159,28 @@ class CollectionElementCaptureTest extends TestCase
                 'uuid' => $row[0],
                 'element_type' => $row[1],
                 'element_uuid' => $row[2],
+                'element_sha256' => null,
                 'collection_id' => self::COLLECTION,
                 'description' => 'stored',
             ];
         }
+        $this->elements->rows[102] = [
+            'id' => 102,
+            'uuid' => 'stored-value',
+            'element_type' => 'AttributeValue',
+            'element_uuid' => null,
+            'element_sha256' => self::VALUE,
+            'collection_id' => self::COLLECTION,
+            'description' => 'stored',
+        ];
     }
 
-    private function capture(array $elements)
+    private function capture(array $elements, $fromPre30 = false)
     {
-        $this->elements->captureElements(['Collection' => ['id' => self::COLLECTION, 'CollectionElement' => $elements]]);
+        $this->elements->captureElements(['Collection' => ['id' => self::COLLECTION, 'CollectionElement' => $elements]], $fromPre30);
         $byUuid = [];
         foreach ($this->elements->rows as $row) {
-            $byUuid[$row['uuid']] = [$row['id'], $row['element_uuid'], $row['description']];
+            $byUuid[$row['uuid']] = [$row['id'], $row['element_uuid'] ?? $row['element_sha256'], $row['description']];
         }
         ksort($byUuid);
         return $byUuid;
@@ -172,10 +191,12 @@ class CollectionElementCaptureTest extends TestCase
         $rows = $this->capture([
             ['element_type' => 'Event', 'element_uuid' => strtoupper(self::EVENT), 'description' => 'edited'],
             ['element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+            ['element_type' => 'AttributeValue', 'element_sha256' => strtoupper(self::VALUE)],
         ]);
         $this->assertSame([
             'stored-cluster' => [101, self::CLUSTER, 'stored'],
             'stored-event' => [100, self::EVENT, 'edited'],
+            'stored-value' => [102, self::VALUE, 'stored'],
         ], $rows);
         $this->assertSame([], $this->elements->deleted);
         $this->assertSame([], $this->elements->logged);
@@ -186,8 +207,9 @@ class CollectionElementCaptureTest extends TestCase
         $rows = $this->capture([
             ['uuid' => 'remote-event', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
             ['uuid' => 'stored-cluster', 'element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+            ['uuid' => 'remote-value', 'element_type' => 'AttributeValue', 'element_sha256' => self::VALUE],
         ]);
-        $this->assertSame(['stored-cluster', 'stored-event'], array_keys($rows));
+        $this->assertSame(['stored-cluster', 'stored-event', 'stored-value'], array_keys($rows));
         $this->assertSame([], $this->elements->logged);
     }
 
@@ -199,10 +221,69 @@ class CollectionElementCaptureTest extends TestCase
         ]);
         $this->assertSame([100, self::EVENT, 'stored'], $rows['stored-event']);
         $this->assertArrayNotHasKey('stored-cluster', $rows);
-        $this->assertSame([101], $this->elements->deleted);
+        $this->assertArrayNotHasKey('stored-value', $rows);
+        $this->assertSame([101, 102], $this->elements->deleted);
         $added = array_values(array_diff_key($rows, ['stored-event' => true]));
         $this->assertCount(1, $added);
         $this->assertSame([self::OTHER_EVENT, 'new'], array_slice($added[0], 1));
+    }
+
+    public function testACopyFromAMispOlderThan30KeepsTheValueElements()
+    {
+        $rows = $this->capture([
+            ['uuid' => 'stored-event', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
+            ['uuid' => 'remote-value', 'element_type' => 'AttributeValue', 'element_sha256' => str_repeat('a', 64)],
+        ], true);
+        $this->assertSame(['stored-event', 'stored-value'], array_keys($rows));
+        $this->assertSame([101], $this->elements->deleted, 'an absent uuid element is still culled');
+    }
+
+    public function testACopyFrom30WithoutAValueElementCullsIt()
+    {
+        $rows = $this->capture([
+            ['uuid' => 'stored-event', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
+            ['uuid' => 'stored-cluster', 'element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+        ]);
+        $this->assertSame(['stored-cluster', 'stored-event'], array_keys($rows));
+        $this->assertSame([102], $this->elements->deleted);
+    }
+
+    private function storeAttributeAndObject()
+    {
+        foreach ([103 => ['stored-attribute', 'Attribute', self::ATTRIBUTE], 104 => ['stored-object', 'Object', self::OBJECT]] as $id => $row) {
+            $this->elements->rows[$id] = [
+                'id' => $id,
+                'uuid' => $row[0],
+                'element_type' => $row[1],
+                'element_uuid' => $row[2],
+                'element_sha256' => null,
+                'collection_id' => self::COLLECTION,
+                'description' => 'stored',
+            ];
+        }
+    }
+
+    public function testACopyFromAMispOlderThan30KeepsTheAttributeAndObjectElements()
+    {
+        $this->storeAttributeAndObject();
+        $rows = $this->capture([
+            ['uuid' => 'stored-event', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
+            ['uuid' => 'remote-attribute', 'element_type' => 'Attribute', 'element_uuid' => 'f6071829-3a4b-45c6-87e8-f90a1b2c3d66'],
+        ], true);
+        $this->assertSame(['stored-attribute', 'stored-event', 'stored-object', 'stored-value'], array_keys($rows));
+        $this->assertSame([101], $this->elements->deleted, 'an absent cluster element is still culled');
+    }
+
+    public function testACopyFrom30WithoutTheAttributeAndObjectElementsCullsThem()
+    {
+        $this->storeAttributeAndObject();
+        $rows = $this->capture([
+            ['uuid' => 'stored-event', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
+            ['uuid' => 'stored-cluster', 'element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+            ['uuid' => 'stored-value', 'element_type' => 'AttributeValue', 'element_sha256' => self::VALUE],
+        ]);
+        $this->assertSame(['stored-cluster', 'stored-event', 'stored-value'], array_keys($rows));
+        $this->assertSame([103, 104], $this->elements->deleted);
     }
 
     public function testOneStoredRowServesOneResentElement()
@@ -211,8 +292,26 @@ class CollectionElementCaptureTest extends TestCase
             ['element_type' => 'Event', 'element_uuid' => self::EVENT],
             ['element_type' => 'Event', 'element_uuid' => self::EVENT],
             ['element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+            ['element_type' => 'AttributeValue', 'element_sha256' => self::VALUE],
         ]);
-        $this->assertCount(2, $this->elements->rows);
-        $this->assertCount(1, $this->elements->logged, 'The second copy collides and is logged.');
+        $this->assertCount(3, $this->elements->rows);
+        $this->assertSame([], $this->elements->logged, 'The second copy is dropped before it can collide.');
+    }
+
+    public function testRowUuidsCompareAsTheColumnDoes()
+    {
+        $rows = $this->capture([
+            ['uuid' => 'STORED-EVENT', 'element_type' => 'Event', 'element_uuid' => self::EVENT],
+        ]);
+        $this->assertSame([100, self::EVENT, 'stored'], $rows['stored-event']);
+        $this->assertSame([], $this->elements->logged);
+    }
+
+    public function testCapturedCorpusIsReturned()
+    {
+        $data = $this->elements->captureElements(['Collection' => ['id' => self::COLLECTION, 'CollectionElement' => [
+            ['element_type' => 'GalaxyCluster', 'element_uuid' => self::CLUSTER],
+        ]]]);
+        $this->assertSame(['stored-cluster'], array_column($data['Collection']['CollectionElement'], 'uuid'));
     }
 }

@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    var CLICKS_TO_LAUNCH = 4;
+    var CLICKS_TO_LAUNCH = 3;
     var CLICK_WINDOW = 400;     // ms a click waits for its successor
 
     var W = 480, H = 360;       // logical canvas, scaled by CSS
@@ -50,7 +50,7 @@
     // --- launcher ---------------------------------------------------------
 
     function bindLogo() {
-        var logo = document.querySelector('.navbar-brand .navbar-logo');
+        var logo = document.querySelector('.rc-brand img, .rail-brand img');
         if (!logo) { return; }
         var link = logo.closest('a');
         var count = 0, timer = null;

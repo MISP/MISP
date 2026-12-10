@@ -1,144 +1,169 @@
 <?php
-    echo '<div class="objectTemplates index">';
-    echo $this->element('/genericElements/IndexTable/index_table', [
-        'data' => [
-            'title' => __('Object Template index'),
-            'data' => $list,
-            'top_bar' => [
-                'children' => [
-                    [
-                        'type' => 'simple',
-                        'children' => [
-                            [
-                                'active' => empty($all),
-                                'url' => $baseurl . '/objectTemplates/index',
-                                'text' => __('Enabled'),
-                            ],
-                            [
-                                'active' => !empty($all),
-                                'url' => $baseurl . '/objectTemplates/index/all',
-                                'text' => __('All'),
-                            ]
-                        ]
-                    ],
-                    [
-                        'type' => 'search',
-                        'button' => __('Filter'),
-                        'placeholder' => __('Enter value to search'),
-                        'data' => '',
-                        'searchKey' => 'searchall'
-                    ]
-                ]
+// Title of the index displayed in the header section, leaving it empty will fallback to controller name
+$headerTitle = __('');
+
+// Description displayed under the title in the header section, leave empty if not needed
+$headerDescription = __('');
+
+// Actions displayed as buttons in the header section, leave empty if not needed
+$headerActions = [];
+if ($this->Acl->canAccess('objectTemplates', 'update')) {
+    $headerActions[] = [
+        'type' => 'action',
+        'label' => __('Update Object'),
+        'icon' => 'sync',
+        'url' => $baseurl . '/objectTemplates/update'
+    ];
+}
+
+$this->set('headerTitle', $headerTitle);
+$this->set('headerDescription', $headerDescription);
+$this->set('headerActions', $headerActions);
+
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'ObjectTemplate.id',
+        'card_section' => 'selector',
+    ],
+    [
+        'name' => __('ID'),
+        'sort' => 'ObjectTemplate.id',
+        'data_path' => 'ObjectTemplate.id',
+        'element' => 'id',
+        'url' => $baseurl . '/objectTemplates/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('UUID'),
+        'sort' => 'ObjectTemplate.uuid',
+        'data_path' => 'ObjectTemplate.uuid',
+        'element' => 'uuid',
+        'url' => $baseurl . '/objectTemplates/view/%id%',
+        'card_section' => 'top',
+        'display_in' => ['card']
+    ],
+    [
+        'name' => __('Name'),
+        'sort' => 'ObjectTemplate.name',
+        'data_path' => 'ObjectTemplate.name, ObjectTemplate.description',
+        'element' => 'name_description',
+        'card_section' => 'title',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Meta-category'),
+        'sort' => 'ObjectTemplate.meta-category',
+        'data_path' => 'ObjectTemplate.meta-category',
+        'element' => 'category',
+        'card_section' => 'category',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Version'),
+        'data_path' => 'ObjectTemplate.version',
+        'element' => 'version',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Active'),
+        'sort' => 'ObjectTemplate.active',
+        'data_path' => 'ObjectTemplate.active',
+        'element' => 'enabled',
+        'card_section' => 'top',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Requirements'),
+        'data_path' => 'ObjectTemplate.requirements',
+        'element' => 'object_template_requirements',
+        'card_section' => 'tag',
+        'display_in' => ['table', 'card']
+    ],
+    [
+        'name' => __('Owner Org'),
+        'data_path' => 'Organisation',
+        'element' => 'organisation',
+        'card_section' => 'meta',
+        'display_in' => ['card']
+    ],
+    [
+        'name' => __('Actions'),
+        'element' => 'row_actions',
+        'data_path' => 'ObjectTemplate.id',
+        'active_path' => 'ObjectTemplate.active',
+        'card_section' => 'extra',
+        'actions' => [
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $baseurl . '/objectTemplates/view/%id%'
             ],
-            'fields' => [
-                [
-                    'name' => __('Active'),
-                    'data_path' => 'ObjectTemplate.active',
-                    'sort' => 'ObjectTemplate.active',
-                    'class' => 'short',
-                    'element' => 'checkbox_action',
-                    'onclick' => "toggleSetting(event, 'activate_object_template', %s)",
-                    'onclick_params_data_path' => ['ObjectTemplate.id'],
-                    'checkbox_name' => 'GenericCheckbox'
-                ],
-                [
-                    'name' => __('ID'),
-                    'sort' => 'ObjectTemplate.id',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplate.id',
-                ],
-                [
-                    'name' => __('Name'),
-                    'sort' => 'ObjectTemplate.name',
-                    'element' => 'object_template_name',
-                    'class' => 'shortish',
-                    'data_path' => 'ObjectTemplate'
-                ],
-                [
-                    'name' => __('UUID'),
-                    'sort' => 'ObjectTemplate.uuid',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplate.uuid',
-                ],
-                [
-                    'name' => __('Organisation'),
-                    'sort' => 'Organisation.name',
-                    'element' => 'org',
-                    'class' => 'short',
-                    'data_path' => 'Organisation',
-                ],
-                [
-                    'name' => __('Version'),
-                    'sort' => 'ObjectTemplate.version',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplate.version',
-                ],
-                [
-                    'name' => __('Meta-category'),
-                    'sort' => 'ObjectTemplate.meta-category',
-                    'class' => 'short',
-                    'data_path' => 'ObjectTemplate.meta-category',
-                ],
-                [
-                    'name' => __('Description'),
-                    'sort' => 'ObjectTemplate.descripition',
-                    'class' => 'long',
-                    'data_path' => 'ObjectTemplate.description',
-                ],
-                [
-                    'name' => __('Requirements'),
-                    'class' => 'short',
-                    'element' => 'object_template_requirements',
-                    'data_path' => 'ObjectTemplate.requirements'
-                ]
+            [
+                'type' => 'modal',
+                'size' => 'md',
+                'label' => __('Force update'),
+                'icon' => 'sync',
+                'url' => $baseurl . '/objectTemplates/update/%name%/%id%',
+                'url_params_data_paths' => ['name' => 'ObjectTemplate.name'],
+                'requirement' => $isSiteAdmin
             ],
-            'actions' => [
-                [
-                    'url' => $baseurl . '/objectTemplates/view',
-                    'url_params_data_paths' => [
-                        'ObjectTemplate.id'
-                    ],
-                    'icon' => 'eye',
-                    'title' => __('View')
-                ],
-                [
-                    'url' => $baseurl . '/objectTemplates/update',
-                    'url_params_data_paths' => [
-                        'ObjectTemplate.id'
-                    ],
-                    'postLink' => '',
-                    'postLinkConfirm' => __('Are you sure you want to force an update for this template ?'),
-                    'icon' => 'sync',
-                    'title' => __('Force update'),
-                    'requirement' => $isSiteAdmin,
-                ],
-                [
-                    'url' => $baseurl . '/objectTemplates/delete',
-                    'url_params_data_paths' => [
-                        'ObjectTemplate.id'
-                    ],
-                    'postLink' => '',
-                    'postLinkConfirm' => __('Are you sure you want to delete this template ?'),
-                    'icon' => 'trash',
-                    'title' => __('Delete'),
-                    'requirement' => $isSiteAdmin,
-                ]
+            [
+                'type' => 'modal',
+                'label' => __('Delete'),
+                'icon' => 'trash',
+                'url' => $baseurl . '/objectTemplates/deleteSelection/%id%',
+                'class' => 'text-danger',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'divider',
+                'url' => '#',
+                'requirement' => $isSiteAdmin
+            ],
+            [
+                'type' => 'toggle',
+                'label_on' => __('Deactivate'),
+                'label_off' => __('Activate'),
+                'icon_on' => 'fas fa-stop text-danger',
+                'icon_off' => 'fas fa-play text-success',
+                'url' => '/objectTemplates/%action%/%id%',
+                'state_path' => 'ObjectTemplate.active',
+                'action_on' => 'toggleActive',
+                'action_off' => 'toggleActive',
+                'requirement' => $isSiteAdmin
             ]
         ]
-    ]);
-    echo sprintf(
-        '<div id="hiddenFormDiv">%s%s%s</div>',
-        $this->Form->create('ObjectTemplate', ['url' => $baseurl . '/objectTemplates/activate']),
-        $this->Form->input('data', ['label' => false, 'style' => 'display:none;']),
-        $this->Form->end()
-    );
-    echo '</div>';
-    echo $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'objectTemplates', 'menuItem' => 'index'));
-?>
-<script type="text/javascript">
-    $(document).ready(function(){
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter();
-        });
-    });
-</script>
+    ],
+];
+
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $data,
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'filter_bar' => [
+                'pull' => 'right',
+                'children' => [
+                    [
+                        'type' => 'search',
+                        'button' => 'Search',
+                        'placeholder' => 'Search in all fields',
+                        'name'        => 'searchall',
+                        'mode'        => 'legacy',
+                    ],
+                ],
+                'delete' => '/deleteSelection',
+                'active' => 1,
+            ],
+            'fields' => $fields,
+            'primary_id_path' => 'ObjectTemplate.id',
+            'row_dblclick_url' => $baseurl . '/objectTemplates/view/%id%',
+        ]
+    ],
+    'item_url' => '/objectTemplates'
+]);

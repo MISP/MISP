@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('MispLanguage', 'Tools');
 App::uses('AnalystData', 'Model');
 App::uses('GpgTool', 'Tools');
 App::uses('ServerSyncTool', 'Tools');
@@ -20,6 +21,11 @@ class Server extends AppModel
     const SETTING_CRITICAL = 0,
         SETTING_RECOMMENDED = 1,
         SETTING_OPTIONAL = 2;
+
+    // Families whose per-module settings are generated from misp-modules.
+    const MODULE_SETTING_FAMILIES = [
+        'Enrichment', 'Import', 'Export', 'Action', 'Gathering', 'Cortex'
+    ];
 
     public $name = 'Server';
 
@@ -207,10 +213,10 @@ class Server extends AppModel
             'description' => "Run a full validation of all GnuPG keys within this instance's userbase. The script will try to identify possible issues with each key and report back on the results.",
             'url' => '/users/verifyGPG/'
         ),
-        'databaseCleanupScripts' => array(
-            'title' => 'Database Cleanup Scripts',
-            'description' => 'If you run into an issue with an infinite upgrade loop (when upgrading from version ~2.4.50) that ends up filling your database with upgrade script log messages, run the following script.',
-            'url' => '/logs/pruneUpdateLogs/'
+        'verifyCertificates' => array(
+            'title' => 'Verify certificates',
+            'description' => "Check whether the S/MIME certificate of every user within this instance's userbase is usable, and list the users whose certificate is not.",
+            'url' => '/users/verifyCertificate/'
         ),
         'releaseUpdateLock' => array(
             'title' => 'Release update lock',
@@ -488,16 +494,21 @@ class Server extends AppModel
         $existingEvent = $eventModel->find('first', [
             'conditions' => ['Event.uuid' => $event['Event']['uuid']],
             'recursive' => -1,
-            'fields' => ['id', 'locked', 'protected'],
+            'fields' => ['id', 'uuid', 'locked', 'protected'],
             'contain' => ['CryptographicKey']
         ]);
         $passAlong = $server['Server']['id'];
+        $peer = sprintf(
+            'server #%s (%s)',
+            $server['Server']['id'],
+            $server['Server']['name'] ?? ''
+        );
         if (!$existingEvent) {
             // add data for newly imported events
             // An internal link needs no signature
             $fingerprint = true;
             if (!$server['Server']['internal'] && isset($event['Event']['protected']) && $event['Event']['protected']) {
-                $fingerprint = $eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $event);
+                $fingerprint = $eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $event, $response->getHeader('x-pgp-signature-v2'), $peer);
                 if (!$fingerprint) {
                     $fails[$eventId] = __('Event failed the validation checks. The remote instance claims that the event can be signed with a valid key which is sus.');
                     return false;
@@ -520,7 +531,7 @@ class Server extends AppModel
                 $fails[$eventId] = __('Blocked an edit to an event that was created locally. This can happen if a synchronised event that was created on this instance was modified by an administrator on the remote side.');
             } else {
                 if (!$server['Server']['internal'] && $existingEvent['Event']['protected']) {
-                    if (!$eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $existingEvent)) {
+                    if (!$eventModel->CryptographicKey->validateProtectedEvent($response->body, $user, $response->getHeader('x-pgp-signature'), $existingEvent, $response->getHeader('x-pgp-signature-v2'), $peer)) {
                         $fails[$eventId] = __('Event failed the validation checks. The remote instance claims that the event can be signed with a valid key which is sus.');
                         return false;
                     }
@@ -710,12 +721,13 @@ class Server extends AppModel
 
             $pulledSightings = $eventModel->Sighting->pullSightings($user, $serverSync);
 
-            if ($jobId) {
-                $job->saveProgress($jobId, 'Pulling analyst data.', 87);
+            if (!empty($server['Server']['pull_analyst_data'])) {
+                if ($jobId) {
+                    $job->saveProgress($jobId, 'Pulling analyst data.', 87);
+                }
+                $this->AnalystData = ClassRegistry::init('AnalystData');
+                $pulledAnalystData = $this->AnalystData->pull($user, $serverSync);
             }
-
-            $this->AnalystData = ClassRegistry::init('AnalystData');
-            $pulledAnalystData = $this->AnalystData->pull($user, $serverSync);
 
             // Collections: gated on the per-server pull_collections toggle (T1.2) AND
             // feature negotiation (isSupported reads the already-cached remote info, so no
@@ -758,7 +770,11 @@ class Server extends AppModel
         foreach ($filter_rules as $field => $rules) {
             $temp = array();
             if ($field === 'url_params') {
-                $url_params = empty($rules) ? [] : $this->jsonDecode($rules);
+                if (is_array($rules)) {
+                    $url_params = $rules;
+                } else {
+                    $url_params = trim((string)$rules) === '' ? [] : $this->jsonDecode($rules);
+                }
             } else {
                 foreach ($rules as $operator => $elements) {
                     foreach ($elements as $k => $element) {
@@ -1228,56 +1244,6 @@ class Server extends AppModel
         return array_keys($eventUuids);
     }
 
-    public function serverEventsOverlap()
-    {
-        $servers = $this->find('all', [
-            'conditions' => ['Server.pull' => 1],
-            'order' => ['Server.id ASC'],
-            'recursive' => -1,
-        ]);
-
-        if (count($servers) < 2) {
-            return [$servers, []];
-        }
-
-        $serverUuids = [];
-        foreach ($servers as &$server) {
-            try {
-                $serverSync = new ServerSyncTool($server, $this->setupSyncRequest($server));
-                $uuids = array_column($this->getEventIndexFromServer($serverSync, true), 'uuid');
-                $serverUuids[$server['Server']['id']] = array_flip($uuids);
-                $server['Server']['events_count'] = count($uuids);
-            } catch (Exception $e) {
-                $this->logException("Could not get event UUIDs for server {$server['Server']['id']}", $e);
-            }
-        }
-        unset($server);
-
-        $compared = [];
-        foreach ($servers as $server) {
-            if (!isset($serverUuids[$server['Server']['id']])) {
-                continue;
-            }
-
-            foreach ($servers as $server2) {
-                if ($server['Server']['id'] == $server2['Server']['id']) {
-                    continue;
-                }
-                if (!isset($serverUuids[$server2['Server']['id']])) {
-                    continue;
-                }
-
-                $intersect = count(array_intersect_key($serverUuids[$server['Server']['id']], $serverUuids[$server2['Server']['id']]));
-                $percentage = round(100 * $intersect / $server['Server']['events_count']);
-                $compared[$server['Server']['id']][$server2['Server']['id']] = [
-                    'percentage' => $percentage,
-                    'events' => $intersect,
-                ];
-            }
-        }
-        return [$servers, $compared];
-    }
-
     /**
      * @param int $id Server ID
      * @param string|int $technique Can be 'full', 'incremental' or event ID
@@ -1457,7 +1423,7 @@ class Server extends AppModel
                 $server['Server']['lastpushedid'] = $lastpushedid;
                 $this->save($server);
             }
-            $this->syncProposals($HttpSocket, $server, null, null, $this->Event);
+            $this->syncProposals($HttpSocket, $server, null, $this->Event);
         }
 
         if ($push['canPush'] || $push['canSight']) {
@@ -1632,72 +1598,62 @@ class Server extends AppModel
         return $successes;
     }
 
-    public function syncProposals($HttpSocket, array $server, $sa_id = null, $event_id = null, $eventModel)
+    public function syncProposals($HttpSocket, array $server, $event_id, $eventModel)
     {
         $saModel = ClassRegistry::init('ShadowAttribute');
         $HttpSocket = $this->setupHttpSocket($server, $HttpSocket);
-        if ($sa_id == null) {
-            if ($event_id == null) {
-                // event_id is null when we are doing a push
-                $serverSync = new ServerSyncTool($server, $this->setupSyncRequest($server));
-                try {
-                    $ids = $this->getEventIdsFromServer($serverSync, true, true);
-                } catch (Exception $e) {
-                    $this->logException("Could not fetch event IDs from server {$server['Server']['name']}", $e);
-                    return false;
-                }
-                $conditions = array('uuid' => $ids);
-            } else {
-                $conditions = array('id' => $event_id);
-                // event_id is not null when we are doing a publish
+        if ($event_id == null) {
+            // event_id is null when we are doing a push
+            $serverSync = new ServerSyncTool($server, $this->setupSyncRequest($server));
+            try {
+                $ids = $this->getEventIdsFromServer($serverSync, true, true);
+            } catch (Exception $e) {
+                $this->logException("Could not fetch event IDs from server {$server['Server']['name']}", $e);
+                return false;
             }
-            $events = $eventModel->find('all', array(
-                    'conditions' => $conditions,
-                    'recursive' => 1,
-                    'contain' => ['ShadowAttribute' => 'Org'],
-                    'fields' => array('Event.uuid')
-            ));
+            $conditions = array('uuid' => $ids);
+        } else {
+            $conditions = array('id' => $event_id);
+            // event_id is not null when we are doing a publish
+        }
+        $events = $eventModel->find('all', array(
+                'conditions' => $conditions,
+                'recursive' => 1,
+                'contain' => ['ShadowAttribute' => 'Org'],
+                'fields' => array('Event.uuid')
+        ));
 
-            $fails = 0;
-            $success = 0;
-            $error_message = "";
-            foreach ($events as $k => &$event) {
-                if (!empty($event['ShadowAttribute'])) {
-                    foreach ($event['ShadowAttribute'] as &$sa) {
-                        $sa['data'] = $saModel->base64EncodeAttachment($sa);
-                        unset($sa['id']);
-                        unset($sa['value1']);
-                        unset($sa['value2']);
-                    }
+        $fails = 0;
+        $success = 0;
+        $error_message = "";
+        foreach ($events as $k => &$event) {
+            if (!empty($event['ShadowAttribute'])) {
+                foreach ($event['ShadowAttribute'] as &$sa) {
+                    $sa['data'] = $saModel->base64EncodeAttachment($sa);
+                    unset($sa['id']);
+                    unset($sa['value1']);
+                    unset($sa['value2']);
+                }
 
-                    $data = json_encode($event['ShadowAttribute']);
-                    $request = $this->setupSyncRequest($server);
-                    $uri = $server['Server']['url'] . '/events/pushProposals/' . $event['Event']['uuid'];
-                    $response = $HttpSocket->post($uri, $data, $request);
-                    if ($response->code == '200') {
-                        $result = json_decode($response->body(), true);
-                        if ($result['success']) {
-                            $success += intval($result['counter']);
-                        } else {
-                            $fails++;
-                            if ($error_message == "") {
-                                $result['message'];
-                            } else {
-                                $error_message .= " --- " . $result['message'];
-                            }
-                        }
+                $data = json_encode($event['ShadowAttribute']);
+                $request = $this->setupSyncRequest($server);
+                $uri = $server['Server']['url'] . '/events/pushProposals/' . $event['Event']['uuid'];
+                $response = $HttpSocket->post($uri, $data, $request);
+                if ($response->code == '200') {
+                    $result = json_decode($response->body(), true);
+                    if ($result['success']) {
+                        $success += intval($result['counter']);
                     } else {
                         $fails++;
+                        if ($error_message == "") {
+                            $result['message'];
+                        } else {
+                            $error_message .= " --- " . $result['message'];
+                        }
                     }
+                } else {
+                    $fails++;
                 }
-            }
-        } else {
-            // connect to checkuuid($uuid)
-            $request = $this->setupSyncRequest($server);
-            $uri = $server['Server']['url'] . '/events/checkuuid/' . $sa_id;
-            $response = $HttpSocket->get($uri, '', $request);
-            if ($response->code != '200') {
-                return false;
             }
         }
         return true;
@@ -1708,9 +1664,28 @@ class Server extends AppModel
      */
     public function getCurrentServerSettings()
     {
-        $serverSettings = $this->serverSettings;
-        $moduleTypes = array('Enrichment', 'Import', 'Export', 'Action', 'Gathering', 'Cortex');
-        return $this->readModuleSettings($serverSettings, $moduleTypes);
+        return $this->readModuleSettings(
+            $this->serverSettings,
+            self::MODULE_SETTING_FAMILIES
+        );
+    }
+
+    /**
+     * Whether a setting is generated at runtime (per-module or workflow
+     * trigger settings), so it only exists in getCurrentServerSettings().
+     *
+     * @param string $settingName
+     * @return bool
+     */
+    public static function isDynamicSetting($settingName)
+    {
+        $families = array_merge(self::MODULE_SETTING_FAMILIES, ['Workflow']);
+        foreach ($families as $family) {
+            if (strpos($settingName, 'Plugin.' . $family . '_') === 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1950,18 +1925,22 @@ class Server extends AppModel
     public function loadAvailableLanguages()
     {
         $dirs = glob(APP . 'Locale/*', GLOB_ONLYDIR);
-        $languages = array('eng' => 'eng');
+        $languages = array('eng' => MispLanguage::label('eng'));
         foreach ($dirs as $dir) {
+            // Runtime aliases do not represent additional selectable languages.
+            if (is_link($dir)) {
+                continue;
+            }
             $dir = str_replace(APP . 'Locale' . DS, '', $dir);
-            $languages[$dir] = $dir;
+            $languages[$dir] = MispLanguage::label($dir);
         }
         return $languages;
     }
 
-    public function loadAvailableThemes()
+    public function loadAvailableBootstrapThemes()
     {
-        $this->UserSetting = ClassRegistry::init('UserSetting');
-        return array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
+        App::uses('MispTheme', 'Lib/MispTheme');
+        return array_column(MispTheme::getBootstrapThemes(), 'label', 'name');
     }
 
     public function testLanguage($value)
@@ -2077,11 +2056,13 @@ class Server extends AppModel
         };
     }
 
-    public function testTheme($value)
+    public function testBootstrapTheme($value)
     {
-        $themes = $this->loadAvailableThemes();
-        if (!isset($themes[$value])) {
-            return __('Invalid theme.');
+        if ($value === '' || $value === null) {
+            return true;
+        }
+        if (!isset($this->loadAvailableBootstrapThemes()[$value])) {
+            return __('Invalid Bootstrap theme.');
         }
         return true;
     }
@@ -2117,7 +2098,7 @@ class Server extends AppModel
     public function testForSessionDefaults($value)
     {
         if (empty($value) || !in_array($value, array('php', 'database', 'cake', 'cache'))) {
-            return 'Please choose a valid session handler. Recommended values: php or database. Alternate options are cake (cakephp file based sessions) and cache.';
+            return 'Please choose a valid session handler. Recommended value: php. Alternate options are cake (cakephp file based sessions) and cache.';
         } else {
             return true;
         }
@@ -2128,7 +2109,7 @@ class Server extends AppModel
         $defaults = $this->generateServerSettings();
         $options = $defaults['MISP']['correlation_engine']['options'];
         if (!empty($value) && !in_array($value, array_keys($options))) {
-            return __('Please select a valid option from the list of available engines: ', implode(', ', array_keys($options)));
+            return __('Please select a valid option from the list of available engines: %s', implode(', ', array_keys($options)));
         }
         if ($value === 'OnDemand' && !$this->isMysql()) {
             return $this->onDemandEngineUnsupportedMessage();
@@ -2175,6 +2156,71 @@ class Server extends AppModel
         $value = trim($value);
         if ($value === '') {
             return 'Value not set.';
+        }
+        return true;
+    }
+
+    /**
+     * The instance's Analyst Profile names a shipped profile that is here.
+     *
+     * A warning rather than a refusal when the row is missing: the
+     * setting is written by `Admin setSetting` on instances where the
+     * profiles have not been loaded yet - `updateDefaults()` runs on
+     * upgrade, and a deployment may set this first - and refusing would
+     * make the order of two unrelated steps matter. What it does refuse
+     * is a value that can never work: something that is not a uuid, or a
+     * profile owned by a user or an organisation.
+     *
+     * @param string $value
+     * @return string|true
+     */
+    public function testAnalystProfileUuid($value)
+    {
+        $value = trim((string)$value);
+        if ($value === '') {
+            return 'Value not set.';
+        }
+        if (!Validation::uuid($value)) {
+            return 'This has to be the uuid of an Analyst Profile.';
+        }
+        $profile = ClassRegistry::init('AnalystProfile')->find('first', array(
+            'conditions' => array('AnalystProfile.uuid' => $value),
+            'fields' => array(
+                'AnalystProfile.name',
+                'AnalystProfile.user_id',
+                'AnalystProfile.org_id',
+                'AnalystProfile.default',
+                'AnalystProfile.shared',
+                'AnalystProfile.enabled',
+            ),
+            'recursive' => -1,
+        ));
+        if (empty($profile)) {
+            return 'No Analyst Profile on this instance carries that uuid.'
+                . ' If the shipped profiles have not been loaded yet, run'
+                . ' the profile update and this will resolve.';
+        }
+        if (!empty($profile['AnalystProfile']['shared'])) {
+            return empty($profile['AnalystProfile']['enabled'])
+                ? 'That shared profile is disabled.'
+                : true;
+        }
+        if (empty($profile['AnalystProfile']['default'])) {
+            return 'That profile belongs to a user or an organisation.'
+                . ' Only a profile MISP ships or one a site admin shared can'
+                . ' be put in force for the whole instance.';
+        }
+        return true;
+    }
+
+    public function testClientIpHeader($value)
+    {
+        $result = $this->testForEmpty($value);
+        if ($result !== true || trim($value) === 'REMOTE_ADDR') {
+            return $result;
+        }
+        if (empty(ClientIpTool::parseList(Configure::read('MISP.trusted_proxies')))) {
+            return __('MISP.trusted_proxies is empty, so a client that reaches MISP without passing through a proxy that appends to this header chooses the address used for API key IP restrictions, brute-force protection and logs. List your reverse proxies in MISP.trusted_proxies.');
         }
         return true;
     }
@@ -2306,7 +2352,12 @@ class Server extends AppModel
     {
         $check = array_values($check);
         $check = $check[0];
-        return $this->testURL($check);
+        $result = $this->testURL($check);
+        if ($result !== true) {
+            return $result;
+        }
+        App::uses('SyncTool', 'Tools');
+        return SyncTool::syncUrlError($check) ?? true;
     }
 
     public function testBaseURL($value)
@@ -2354,14 +2405,6 @@ class Server extends AppModel
     {
         if (isset($value) && $value) {
             return 'E-mailing is blocked.';
-        }
-        return true;
-    }
-
-    public function testDisableCache($value)
-    {
-        if (isset($value) && $value) {
-            return 'Export caches are disabled.';
         }
         return true;
     }
@@ -2627,83 +2670,6 @@ class Server extends AppModel
         return true;
     }
 
-    public function testNDJSONLogPath($value)
-    {
-        // Controls where the ndjson error log is written (JsonLogTool). Those log
-        // lines can contain attacker-influenced content, so an unconstrained path
-        // is an RCE primitive (e.g. writing a *.php file under the webroot). We are
-        // therefore strict about BOTH the target directory and the file name.
-
-        // Empty is allowed: the logger falls back to its built-in default under
-        // APP/tmp/logs. On the save path the value already arrives trimmed.
-        if ($value === null || !is_string($value) || trim($value) === '') {
-            return true;
-        }
-        $value = trim($value);
-
-        // No NUL bytes, line breaks or stream wrappers (phar://, php://, ...).
-        if (strpos($value, "\0") !== false || preg_match('/[\r\n]/', $value) || strpos($value, '://') !== false) {
-            return 'Invalid characters in the log path.';
-        }
-
-        // Must be an absolute path.
-        if ($value[0] !== '/') {
-            return 'The log path must be an absolute path.';
-        }
-
-        // Resolve the parent directory so that symlinks and '..' traversal are
-        // collapsed before the allow-list check. The file need not exist yet, but
-        // its directory must (JsonLogTool does not create directories).
-        $realDir = realpath(dirname($value));
-        if ($realDir === false) {
-            return 'The directory for the log file does not exist.';
-        }
-
-        // The directory must sit inside one of the two permitted roots, and
-        // nowhere else - this is what keeps the log out of the webroot.
-        $allowedRoots = array();
-        foreach (array(realpath(APP . 'tmp/logs'), realpath('/var/log')) as $root) {
-            if ($root !== false) {
-                $allowedRoots[] = $root;
-            }
-        }
-        $inAllowedRoot = false;
-        foreach ($allowedRoots as $root) {
-            if ($realDir === $root || strpos($realDir, $root . DS) === 0) {
-                $inAllowedRoot = true;
-                break;
-            }
-        }
-        if (!$inAllowedRoot) {
-            return 'The log file must be located within ' . APP . 'tmp/logs/ or /var/log/.';
-        }
-
-        // Strict file name: ASCII alphanumerics plus '_' and '-', split into
-        // dot-separated segments and ending in an allowed log extension. Each
-        // segment must be non-empty, so '..' (and path traversal) cannot occur;
-        // this also rules out path separators, unicode look-alikes, leading dots
-        // and executable extensions such as .php.
-        $fileName = basename($value);
-        if (!preg_match('/^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*\.(log|ndjson|json)$/', $fileName)) {
-            return 'Invalid log file name. Use ASCII letters, digits, "_", "-" and "." only (no ".."), ending in .log, .ndjson or .json (e.g. error.log.ndjson).';
-        }
-
-        // Defence in depth: reject script/executable extensions appearing as any
-        // dotted segment (e.g. error.php.ndjson), which some web server
-        // mis-configurations would still execute.
-        $forbidden = array(
-            'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phps', 'phtml',
-            'pht', 'phar', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'exe',
-        );
-        foreach (explode('.', strtolower($fileName)) as $segment) {
-            if (in_array($segment, $forbidden, true)) {
-                return 'The log file name must not contain an executable extension.';
-            }
-        }
-
-        return true;
-    }
-
     public function testForRdKafkaConfig($value)
     {
         // Path to the ini file parsed for rdkafka (AppModel::getKafkaPubTool ->
@@ -2794,30 +2760,6 @@ class Server extends AppModel
             return true;
         }
         $this->getPubSubTool()->reloadServer();
-        return true;
-    }
-
-    public function disableCacheAfterHook($setting, $value)
-    {
-        if ($value) {
-            $this->Event = ClassRegistry::init('Event');
-            App::uses('Folder', 'Utility');
-            App::uses('File', 'Utility');
-            // delete all cache files
-            foreach ($this->Event->exportTypes() as $type => $settings) {
-                $dir = new Folder(APP . 'tmp/cached_exports/' . $type);
-                // No caches created for this type of export, move on
-                if ($dir == null) {
-                    continue;
-                }
-                $files = $dir->find('.*' . $settings['extension']);
-                foreach ($files as $file) {
-                    $file = new File($dir->pwd() . DS . $file);
-                    $file->delete();
-                    $file->close();
-                }
-            }
-        }
         return true;
     }
 
@@ -2931,7 +2873,7 @@ class Server extends AppModel
         // This is just hack to reset opcache, so for next request cache will be reloaded.
         $this->opcacheResetConfig();
 
-        if (strpos($settingName, 'Plugin.Enrichment') !== false || strpos($settingName, 'Plugin.Import') !== false || strpos($settingName, 'Plugin.Export') !== false || strpos($settingName, 'Plugin.Cortex') !== false || strpos($settingName, 'Plugin.Action') !== false || strpos($settingName, 'Plugin.Workflow') !== false) {
+        if (self::isDynamicSetting($settingName)) {
             $serverSettings = $this->getCurrentServerSettings();
         } else {
             $serverSettings = $this->serverSettings;
@@ -3417,7 +3359,7 @@ class Server extends AppModel
      * @return array|string
      * @throws JsonException
      */
-    public function checkVersionCompatibility(array $server, $user = [], ServerSyncTool $serverSync = null)
+    public function checkVersionCompatibility(array $server, $user = [], ?ServerSyncTool $serverSync = null)
     {
         // for event publishing when we don't have a user.
         if (empty($user)) {
@@ -3506,7 +3448,10 @@ class Server extends AppModel
         if (isset($server[0])) {
             $server = $server[0];
         }
-        if ($server['url'] == Configure::read('MISP.baseurl')) {
+        if (empty($server['url']) || !is_string($server['url'])) {
+            return false;
+        }
+        if (self::isLocalInstanceUrl($server['url'])) {
             return 0;
         }
         $existingServer = $this->find('first', array(
@@ -3519,6 +3464,32 @@ class Server extends AppModel
             return false;
         }
         return $existingServer[$this->alias]['id'];
+    }
+
+    /**
+     * Whether a sharing group's server URL names this instance: MISP.baseurl,
+     * or MISP.external_baseurl, which other instances know it by. Case and
+     * trailing slashes are ignored.
+     *
+     * @param mixed $url
+     * @return bool
+     */
+    public static function isLocalInstanceUrl($url)
+    {
+        $url = is_string($url) ? rtrim($url, '/') : '';
+        if ($url === '') {
+            return false;
+        }
+        foreach (['MISP.baseurl', 'MISP.external_baseurl'] as $setting) {
+            $instanceUrl = Configure::read($setting);
+            if (
+                is_string($instanceUrl) &&
+                strcasecmp($url, rtrim($instanceUrl, '/')) === 0
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -3584,12 +3555,14 @@ class Server extends AppModel
             'checked_table_column' => array(),
             'diagnostic' => array(),
             'diagnostic_index' => array(),
-            'expected_db_version' => '?',
+            // The legacy corpus is frozen, so this is a constant; API callers still compare against it
+            'expected_db_version' => (string)AppModel::DB_CHANGES_FREEZE,
             'error' => '',
             'update_locked' => $this->isUpdateLocked(),
             'remaining_lock_time' => $this->getLockRemainingTime(),
             'update_fail_number_reached' => $this->UpdateFailNumberReached(),
             'indexes' => array(),
+            'columnPerTable' => array(),
             'warnings' => array(),
         );
         // A setting that validates only on MySQL can still arrive on another
@@ -3608,13 +3581,8 @@ class Server extends AppModel
         // an instance is behind on rather than just how far. A failed migration
         // is still pending - it is retried first on the next run - so its id is
         // in both lists.
-        // The expected version is the one db_schema.json was dumped at, on
-        // any engine - the file is JSON and reads the same everywhere. Only
-        // the column-by-column comparison below is MySQL-shaped.
-        $dbExpectedSchema = $this->getExpectedDBSchema();
-        if ($dbExpectedSchema !== false && isset($dbExpectedSchema['db_version'])) {
-            $schemaDiagnostic['expected_db_version'] = $dbExpectedSchema['db_version'];
-        }
+        // Nothing is read from db_schema.json. The column and index comparison
+        // was dropped for its false positives; its keys stay, empty, for API callers.
         $migrationManager = $this->getMigrationManager();
         $pendingMigrations = array_keys($migrationManager->pending());
         $failedMigrations = $migrationManager->failed();
@@ -3622,35 +3590,15 @@ class Server extends AppModel
         $schemaDiagnostic['migrations_pending_ids'] = $pendingMigrations;
         $schemaDiagnostic['migrations_failed'] = count($failedMigrations);
         $schemaDiagnostic['migrations_failed_ids'] = $failedMigrations;
+        // Deferred ones are pending too, waiting for what their reason names.
+        $ledger = $migrationManager->ledger();
+        $deferredReasons = array();
+        foreach ($migrationManager->deferred() as $id) {
+            $deferredReasons[$id] = (string)$ledger[$id]['error'];
+        }
+        $schemaDiagnostic['migrations_deferred'] = count($deferredReasons);
+        $schemaDiagnostic['migrations_deferred_reasons'] = $deferredReasons;
         $schemaDiagnostic['migrations_applied'] = count($migrationManager->applied());
-        if ($this->isMysql()) {
-            $dbActualSchema = $this->getActualDBSchema();
-            if ($dbExpectedSchema !== false) {
-                $db_schema_comparison = $this->compareDBSchema($dbActualSchema['schema'], $dbExpectedSchema['schema']);
-                $db_indexes_comparison = $this->compareDBIndexes($dbActualSchema['indexes'], $dbExpectedSchema['indexes'], $dbExpectedSchema);
-                $schemaDiagnostic['checked_table_column'] = $dbActualSchema['column'];
-                $schemaDiagnostic['diagnostic'] = $db_schema_comparison;
-                $schemaDiagnostic['diagnostic_index'] = $db_indexes_comparison;
-                $schemaDiagnostic['expected_db_version'] = $dbExpectedSchema['db_version'];
-                foreach($dbActualSchema['schema'] as $tableName => $tableMetas) {
-                    foreach($tableMetas as $tableMeta) {
-                        $schemaDiagnostic['columnPerTable'][$tableName][] = $tableMeta['column_name'];
-                    }
-                }
-                $schemaDiagnostic['indexes'] = $dbActualSchema['indexes'];
-            } else {
-                $schemaDiagnostic['error'] = 'Diagnostic not available as the expected schema file could not be loaded';
-            }
-        } else {
-            $schemaDiagnostic['error'] = sprintf('Diagnostic not available for DataSource `%s`', $dataSource);
-        }
-        if (!empty($schemaDiagnostic['diagnostic'])) {
-            foreach ($schemaDiagnostic['diagnostic'] as $table => &$fields) {
-                foreach ($fields as &$field) {
-                    $field = $this->__attachRecoveryQuery($field, $table);
-                }
-            }
-        }
         return $schemaDiagnostic;
     }
 
@@ -3684,104 +3632,6 @@ class Server extends AppModel
             ];
         }
         return $configuration;
-    }
-
-    /*
-     * Work in progress, still needs DEFAULT in the schema for it to work correctly
-     * Currently only works for missing_column and column_different
-     * Only currently supported field types are: int, tinyint, varchar, text
-     */
-    private function __attachRecoveryQuery($field, $table)
-    {
-        if (isset($field['error_type'])) {
-            $length = false;
-            if (in_array($field['error_type'], array('missing_column', 'column_different'))) {
-                preg_match('/([a-z]+)(?:\((?<dw>[0-9,]+)\))?\s*([a-z]+)?/i', $field['expected']['column_type'], $displayWidthMatches);
-                if (isset($displayWidthMatches['dw'])) {
-                    $length = $displayWidthMatches[2];
-                } elseif ($field['expected']['data_type'] === 'int') {
-                    $length = 11;
-                } elseif ($field['expected']['data_type'] === 'tinyint') {
-                    $length = 1;
-                } elseif ($field['expected']['data_type'] === 'varchar') {
-                    $length = $field['expected']['character_maximum_length'];
-                } elseif ($field['expected']['data_type'] === 'text') {
-                    $length = null;
-                }
-            }
-            if ($length !== false) {
-                switch($field['error_type']) {
-                    case 'missing_column':
-                        $field['sql'] = sprintf(
-                            'ALTER TABLE `%s` ADD COLUMN `%s` %s%s %s %s %s %s %s;',
-                            $table,
-                            $field['column_name'],
-                            $field['expected']['data_type'],
-                            $length !== null ? sprintf('(%d)', $length) : '',
-                            strpos($field['expected']['column_type'], 'unsigned') !== false ? 'UNSIGNED' : '',
-                            isset($field['expected']['column_default']) ? 'DEFAULT "' . $field['expected']['column_default'] . '"' : '',
-                            $field['expected']['is_nullable'] === 'NO' ? 'NOT NULL' : 'NULL',
-                            empty($field['expected']['collation_name']) ? '' : 'COLLATE ' . $field['expected']['collation_name'],
-                            empty($field['expected']['extra']) ? '' : $field['expected']['extra']
-                        );
-                        break;
-                    case 'column_different':
-                        $field['sql'] = sprintf(
-                            'ALTER TABLE `%s` MODIFY COLUMN `%s` %s%s %s %s %s %s %s;',
-                            $table,
-                            $field['column_name'],
-                            $field['expected']['data_type'],
-                            $length !== null ? sprintf('(%d)', $length) : '',
-                            strpos($field['expected']['column_type'], 'unsigned') !== false ? 'UNSIGNED' : '',
-                            isset($field['expected']['column_default']) ? 'DEFAULT "' . $field['expected']['column_default'] . '"' : '',
-                            $field['expected']['is_nullable'] === 'NO' ? 'NOT NULL' : 'NULL',
-                            empty($field['expected']['collation_name']) ? '' : 'COLLATE ' . $field['expected']['collation_name'],
-                            empty($field['expected']['extra']) ? '' : $field['expected']['extra']
-                        );
-                        break;
-                }
-            } elseif($field['error_type'] == 'missing_table') {
-                $allFields = array();
-                foreach ($field['expected_table'] as $expectedField) {
-                    $length = false;
-                    if ($expectedField['data_type'] === 'int') {
-                        $length = 11;
-                    } elseif ($expectedField['data_type'] === 'tinyint') {
-                        $length = 1;
-                    } elseif ($expectedField['data_type'] === 'varchar') {
-                        $length = $expectedField['character_maximum_length'];
-                    } elseif ($expectedField['data_type'] === 'text') {
-                        $length = null;
-                    }
-                    $fieldSql = sprintf('`%s` %s%s %s %s %s %s %s',
-                        $expectedField['column_name'],
-                        $expectedField['data_type'],
-                        $length !== null ? sprintf('(%d)', $length) : '',
-                        strpos($expectedField['column_type'], 'unsigned') !== false ? 'UNSIGNED' : '',
-                        isset($expectedField['column_default']) ? 'DEFAULT "' . $expectedField['column_default'] . '"' : '',
-                        $expectedField['is_nullable'] === 'NO' ? 'NOT NULL' : 'NULL',
-                        empty($expectedField['collation_name']) ? '' : 'COLLATE ' . $expectedField['collation_name'],
-                        empty($field['expected']['extra']) ? '' : $field['expected']['extra']
-                    );
-                    $allFields[] = $fieldSql;
-                }
-                $field['sql'] = __("% The command below is a suggestion and might be incorrect. Please ask if you are not sure what you are doing.") . "</br></br>" . sprintf(
-                    "CREATE TABLE IF NOT EXISTS `%s` ( %s ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_bin;",
-                        $table,
-                        implode(', ', $allFields)
-                );
-            }
-        }
-        return $field;
-    }
-
-    public function getExpectedDBSchema()
-    {
-        try {
-            return FileAccessTool::readJsonFromFile(ROOT . DS . 'db_schema.json');
-        } catch (Exception $e) {
-            return false;
-        }
     }
 
     // TODO: Use CakePHP 3.X's Schema System
@@ -3835,214 +3685,6 @@ class Server extends AppModel
             return array('Database/Postgres' => array('description' => __('Can\'t check database schema for Postgres database type')));
         }
         return ['schema' => $dbActualSchema, 'column' => $tableColumnNames, 'indexes' => $dbActualIndexes];
-    }
-
-    private function compareDBSchema($dbActualSchema, $dbExpectedSchema)
-    {
-        // Column that should be ignored while performing the comparison
-        $allowedlistFields = array(
-            'users' => array('external_auth_required', 'external_auth_key'),
-        );
-        $nonCriticalColumnElements = array('collation_name');
-        $dbDiff = array();
-        // perform schema comparison for tables
-        foreach($dbExpectedSchema as $tableName => $columns) {
-            if (!array_key_exists($tableName, $dbActualSchema)) {
-                $dbDiff[$tableName][] = array(
-                    'description' => __('Table `%s` does not exist', $tableName),
-                    'error_type' => 'missing_table',
-                    'expected_table' => $columns,
-                    'column_name' => $tableName,
-                    'is_critical' => true
-                );
-            } else {
-                // perform schema comparison for table's columns
-                $expectedColumnKeys = array();
-                $keyedExpectedColumn = array();
-                foreach($columns as $column) {
-                    $expectedColumnKeys[] = $column['column_name'];
-                    $keyedExpectedColumn[$column['column_name']] = $column;
-                }
-                $existingColumnKeys = array();
-                $keyedActualColumn = array();
-                foreach($dbActualSchema[$tableName] as $column) {
-                    $existingColumnKeys[] = $column['column_name'];
-                    $keyedActualColumn[$column['column_name']] = $column;
-                }
-
-                $additionalKeysInActualSchema = array_diff($existingColumnKeys, $expectedColumnKeys);
-                foreach($additionalKeysInActualSchema as $additionalKeys) {
-                    if (isset($allowedlistFields[$tableName]) && in_array($additionalKeys, $allowedlistFields[$tableName])) {
-                        continue; // column is allowedlisted
-                    }
-                    $dbDiff[$tableName][] = array(
-                        'description' => __('Column `%s` exists but should not', $additionalKeys),
-                        'error_type' => 'additional_column',
-                        'column_name' => $additionalKeys,
-                        'is_critical' => false
-                    );
-                }
-                foreach ($keyedExpectedColumn as $columnName => $column) {
-                    if (isset($allowedlistFields[$tableName]) && in_array($columnName, $allowedlistFields[$tableName])) {
-                        continue; // column is allowedlisted
-                    }
-                    if (isset($keyedActualColumn[$columnName])) {
-                        $colDiff = array_diff_assoc($column, $keyedActualColumn[$columnName]);
-                        if (count($colDiff) > 0) {
-                            $colElementDiffs = array_keys(array_diff_assoc($column, $keyedActualColumn[$columnName]));
-                            $isCritical = false;
-                            foreach($colElementDiffs as $colElementDiff) {
-                                if(!in_array($colElementDiff, $nonCriticalColumnElements)) {
-                                    if ($colElementDiff == 'column_default') {
-                                        $expectedValue = $column['column_default'];
-                                        $actualValue = $keyedActualColumn[$columnName]['column_default'];
-                                        if (preg_match(sprintf('@(\'|")+%s(\1)+@', $expectedValue), $actualValue) || (empty($expectedValue) && $actualValue === 'NULL')) { // some version of mysql quote the default value
-                                            continue;
-                                        } else {
-                                            $isCritical = true;
-                                            break;
-                                        }
-                                    } else {
-                                        $isCritical = true;
-                                        break;
-                                    }
-                                }
-                            }
-                            $dbDiff[$tableName][] = array(
-                                'description' => __('Column `%s` is different', $columnName),
-                                'column_name' => $column['column_name'],
-                                'error_type' => 'column_different',
-                                'actual' => $keyedActualColumn[$columnName],
-                                'expected' => $column,
-                                'is_critical' => $isCritical
-                            );
-                        }
-                    } else {
-                        $dbDiff[$tableName][] = array(
-                            'description' => __('Column `%s` does not exist but should', $columnName),
-                            'column_name' => $columnName,
-                            'error_type' => 'missing_column',
-                            'actual' => array(),
-                            'expected' => $column,
-                            'is_critical' => true
-                        );
-                    }
-                }
-            }
-        }
-        foreach (array_diff(array_keys($dbActualSchema), array_keys($dbExpectedSchema)) as $additionalTable) {
-            $dbDiff[$additionalTable][] = array(
-                'description' => __('Table `%s` is an additional table', $additionalTable),
-                'column_name' => $additionalTable,
-                'error_type' => 'additional_table',
-                'is_critical' => false
-            );
-        }
-        return $dbDiff;
-    }
-
-    /**
-     * Returns `true` if given column for given table contains just unique values.
-     *
-     * @param string $tableName
-     * @param string $columnName
-     * @return bool
-     */
-    private function checkIfColumnContainsJustUniqueValues($tableName, $columnName)
-    {
-        $db = $this->getDataSource();
-        $duplicates = $this->query(
-            sprintf('SELECT %s, COUNT(*) c FROM %s GROUP BY %s HAVING COUNT(*) > 1;',
-                $db->name($columnName), $db->name($tableName), $db->name($columnName))
-        );
-        return empty($duplicates);
-    }
-
-    private function generateSqlDropIndexQuery($tableName, $columnName)
-    {
-        return sprintf('DROP INDEX `%s` ON %s;',
-            $columnName,
-            $tableName
-        );
-    }
-
-    private function generateSqlIndexQuery(array $dbExpectedSchema, $tableName, $columnName, $shouldBeUnique = false, $defaultIndexKeylength = 255)
-    {
-        $columnData = Hash::extract($dbExpectedSchema['schema'][$tableName], "{n}[column_name=$columnName]");
-        if (empty($columnData)) {
-            throw new Exception("Index in db_schema.json is defined for `$tableName.$columnName`, but this column is not defined.");
-        }
-
-        $columnData = $columnData[0];
-        if ($columnData['data_type'] === 'varchar') {
-            $keyLength = sprintf('(%s)', $columnData['character_maximum_length'] < $defaultIndexKeylength ? $columnData['character_maximum_length'] : $defaultIndexKeylength);
-        } elseif ($columnData['data_type'] === 'text') {
-            $keyLength = sprintf('(%s)', $defaultIndexKeylength);
-        } else {
-            $keyLength = '';
-        }
-        return sprintf('CREATE%s INDEX `%s` ON `%s` (`%s`%s);',
-            $shouldBeUnique ? ' UNIQUE' : '',
-            $columnName,
-            $tableName,
-            $columnName,
-            $keyLength
-        );
-    }
-
-    /**
-     * @throws Exception
-     */
-    private function compareDBIndexes(array $actualIndex, array $expectedIndex, array $dbExpectedSchema)
-    {
-        $indexDiff = array();
-        foreach ($expectedIndex as $tableName => $indexes) {
-            if (!array_key_exists($tableName, $actualIndex)) {
-                continue; // If table does not exist, it is covered by the schema diagnostic
-            }
-            $tableIndexDiff = array_diff(array_keys($indexes), array_keys($actualIndex[$tableName])); // check for missing indexes
-            foreach ($tableIndexDiff as $columnDiff) {
-                $shouldBeUnique = $indexes[$columnDiff];
-
-                $message = __('Column `%s` should be indexed', $columnDiff);
-                $indexDiff[$tableName][$columnDiff] = array(
-                    'message' => $message,
-                    'sql' => $this->generateSqlIndexQuery($dbExpectedSchema, $tableName, $columnDiff, $shouldBeUnique),
-                );
-            }
-            $tableIndexDiff = array_diff(array_keys($actualIndex[$tableName]), array_keys($indexes)); // check for additional indexes
-            foreach ($tableIndexDiff as $columnDiff) {
-                $message = __('Column `%s` is indexed but should not', $columnDiff);
-                $indexDiff[$tableName][$columnDiff] = array(
-                    'message' => $message,
-                    'sql' => $this->generateSqlDropIndexQuery($tableName, $columnDiff),
-                );
-            }
-            foreach ($indexes as $column => $unique) {
-                if (isset($actualIndex[$tableName][$column]) && $actualIndex[$tableName][$column] != $unique) {
-                    if ($actualIndex[$tableName][$column]) {
-                        $sql = $this->generateSqlDropIndexQuery($tableName, $column);
-                        $sql .= '<br>' . $this->generateSqlIndexQuery($dbExpectedSchema, $tableName, $column, false);
-
-                        $message = __('Column `%s` has unique index, but should be non unique', $column);
-                        $indexDiff[$tableName][$column] = array(
-                            'message' => $message,
-                            'sql' => $sql,
-                        );
-                    } else {
-                        $sql = $this->generateSqlDropIndexQuery($tableName, $column);
-                        $sql .= '<br>' . $this->generateSqlIndexQuery($dbExpectedSchema, $tableName, $column, true);
-
-                        $message = __('Column `%s` should be unique index', $column);
-                        $indexDiff[$tableName][$column] = array(
-                            'message' => $message,
-                            'sql' => $sql,
-                        );
-                    }
-                }
-            }
-        }
-        return $indexDiff;
     }
 
     /**
@@ -4172,7 +3814,7 @@ class Server extends AppModel
     {
         $expected = array(
             'stix' => '>=1.2.0.11', 'cybox' => '>=2.1.0.21', 'mixbox' => '>=1.0.5', 'maec' => '>=4.1.0.17',
-            'stix2' => '>=3.0.1', 'pymisp' => '>=2.5.1', 'misp-stix' => '>=2026.10.12'
+            'stix2' => '>=3.0.1', 'pymisp' => '>=2.5.1', 'misp-stix' => '>=2026.12.7'
         );
         // check if the STIX and Cybox libraries are working using the test script stixtest.py
         $scriptFile = APP . 'files' . DS . 'scripts' . DS . 'stixtest.py';
@@ -4485,13 +4127,11 @@ class Server extends AppModel
             $worker_array['controls'] = Configure::read('MISP.manage_workers');
         }
 
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            try {
-                $worker_array['supervisord_status'] = $this->getBackgroundJobsTool()->getSupervisorStatus();
-            } catch (Exception $exception) {
-                $this->logException('Error getting supervisor status.', $exception);
-                $worker_array['supervisord_status'] = false;
-            }
+        try {
+            $worker_array['supervisord_status'] = $this->getBackgroundJobsTool()->getSupervisorStatus();
+        } catch (Exception $exception) {
+            $this->logException('Error getting supervisor status.', $exception);
+            $worker_array['supervisord_status'] = false;
         }
 
         return $worker_array;
@@ -4499,6 +4139,10 @@ class Server extends AppModel
 
     public function backgroundJobsDiagnostics(&$diagnostic_errors)
     {
+        if (!Configure::read('MISP.background_jobs')) {
+            App::uses('BackgroundJobsTool', 'Tools');
+            return BackgroundJobsTool::STATUS_NOT_ENABLED;
+        }
         $backgroundJobsStatus = $this->getBackgroundJobsTool()->getStatus();
 
         if ($backgroundJobsStatus > 0) {
@@ -4550,109 +4194,6 @@ class Server extends AppModel
         }
     }
 
-    public function killWorker($pid, $user)
-    {
-        if (!is_numeric($pid)) {
-            throw new MethodNotAllowedException('Non numeric PID found!');
-        }
-        $this->ResqueStatus = new ResqueStatus\ResqueStatus(Resque::redis());
-        $workers = $this->ResqueStatus->getWorkers();
-        $this->Log = ClassRegistry::init('Log');
-        if (isset($workers[$pid])) {
-            $worker = $workers[$pid];
-            if (substr_count(trim(shell_exec('ps -p ' . $pid)), PHP_EOL) > 0 ? true : false) {
-                shell_exec('kill ' . $pid . ' > /dev/null 2>&1 &');
-                $this->__logRemoveWorker($user, $pid, $worker['queue'], false);
-            } else {
-                $this->ResqueStatus->removeWorker($pid);
-                $this->__logRemoveWorker($user, $pid, $worker['queue'], true);
-            }
-            $this->ResqueStatus->removeWorker($pid);
-        }
-    }
-
-    public function killAllWorkers($user = false, $force = false)
-    {
-        $this->ResqueStatus = new ResqueStatus\ResqueStatus(Resque::redis());
-        $workers = $this->ResqueStatus->getWorkers();
-        $killed = array();
-        foreach ($workers as $pid => $worker) {
-            if (!is_numeric($pid)) {
-                continue;
-            }
-            if (substr_count(trim(shell_exec('ps -p ' . $pid)), PHP_EOL) > 0) {
-                shell_exec('kill ' . ($force ? ' -9 ' : '') . $pid . ' > /dev/null 2>&1 &');
-                $this->ResqueStatus->removeWorker($pid);
-                $this->__logRemoveWorker($user, $pid, $worker['queue'], false);
-            } else {
-                $this->ResqueStatus->removeWorker($pid);
-                $this->__logRemoveWorker($user, $pid, $worker['queue'], true);
-            }
-        }
-        return $killed;
-    }
-
-    public function workerRemoveDead($user = false)
-    {
-        $this->ResqueStatus = new ResqueStatus\ResqueStatus(Resque::redis());
-        $workers = $this->ResqueStatus->getWorkers();
-        $killed = array();
-        foreach ($workers as $pid => $worker) {
-            if (!is_numeric($pid)) {
-                throw new MethodNotAllowedException('Non numeric PID found!');
-            }
-            $pidTest = file_exists('/proc/' . addslashes($pid));
-            if (!$pidTest) {
-                $this->ResqueStatus->removeWorker($pid);
-                $this->__logRemoveWorker($user, $pid, $worker['queue'], true);
-                if (empty($killed[$worker['queue']])) {
-                    $killed[$worker['queue']] = 1;
-                } else {
-                    $killed[$worker['queue']] += 1;
-                }
-            }
-        }
-        return $killed;
-    }
-
-    private function __logRemoveWorker($user, $pid, $queue, $dead = false)
-    {
-        $this->Log = ClassRegistry::init('Log');
-        $this->Log->create();
-        if (empty($user)) {
-            $user = array(
-                'id' => 0,
-                'Organisation' => array(
-                    'name' => 'SYSTEM'
-                ),
-                'email' => 'SYSTEM'
-            );
-        }
-        $type = $dead ? 'dead' : 'kill';
-        $text = array(
-            'dead' => array(
-                'action' => 'remove_dead_workers',
-                'title' => __('Removing a dead worker.'),
-                'change' => sprintf(__('Removing dead worker data. Worker was of type %s with pid %s'), $queue, $pid)
-            ),
-            'kill' => array(
-                'action' => 'stop_worker',
-                'title' => __('Stopping a worker.'),
-                'change' => sprintf(__('Stopping a worker. Worker was of type %s with pid %s'), $queue, $pid)
-            )
-        );
-        $this->Log->saveOrFailSilently(array(
-            'org' => $user['Organisation']['name'],
-            'model' => 'User',
-            'model_id' => $user['id'],
-            'email' => $user['email'],
-            'action' => $text[$type]['action'],
-            'user_id' => $user['id'],
-            'title' => $text[$type]['title'],
-            'change' => $text[$type]['change']
-        ));
-    }
-
     /**
      * Returns an array with the events
      * @param array $server
@@ -4690,6 +4231,27 @@ class Server extends AppModel
         }
 
         return array($events, $totalCount);
+    }
+
+    /**
+     * How many attributes and objects these events of a remote instance hold,
+     * for its preview index: the remote event index counts attributes only.
+     *
+     * @param array $server
+     * @param array $events remote event id => timestamp
+     * @param bool $download false answers from the cache alone
+     * @return array as RemoteEventCounts::read()
+     */
+    public function previewCounts(array $server, array $events, $download = true)
+    {
+        App::uses('RemoteEventCounts', 'Tools');
+        return RemoteEventCounts::read(
+            'misp:server_preview_counts:' . (int)$server['Server']['id'],
+            $events,
+            $download ? function ($eventId) use ($server) {
+                return $this->previewEvent($server, $eventId);
+            } : null
+        );
     }
 
     /**
@@ -4939,26 +4501,26 @@ class Server extends AppModel
                 }    
             }
         }
+        if (empty($latest_versions)) {
+            return false;
+        }
         $version_array = $this->checkMISPVersion();
-        $current = implode('.', $version_array);
-        $latest_version_string = sprintf('v%s.%s.%s', $version_array['major'], $version_array['minor'], $latest_versions[$version_array['major']][$version_array['minor']]);
-        $latest_major = 0;
-        $latest_minor = 0;
-        foreach ($latest_versions as $major => $minor) {
-            if ($major > $latest_major) {
-                $latest_major = $major;
-            }
+        $major = $version_array['major'];
+        $minor = $version_array['minor'];
+        $latest_major = max(array_keys($latest_versions));
+        // A line with no release yet (a new major or minor before its first tag)
+        // compares against the newest release overall
+        if (isset($latest_versions[$major][$minor])) {
+            $newest = [$major, $minor, $latest_versions[$major][$minor]];
+        } else {
+            $newestMinor = max(array_keys($latest_versions[$latest_major]));
+            $newest = [$latest_major, $newestMinor, $latest_versions[$latest_major][$newestMinor]];
         }
-        foreach ($latest_versions[$major] as $minor => $hotfix) {
-            if ($minor > $latest_minor) {
-                $latest_minor = $minor;
-            }
-        }
-        $result = $this->checkVersion($latest_version_string);
-        if ($latest_major > $version_array['major']) {
+        $result = $this->checkVersion(vsprintf('v%s.%s.%s', $newest));
+        if ($latest_major > $major) {
             $result['new_major'] = $latest_major;
-        } else if ($latest_minor > $version_array['minor']) {
-            $result['new_minor'] = $latest_major . '.' . $latest_minor;
+        } else if (isset($latest_versions[$major]) && max(array_keys($latest_versions[$major])) > $minor) {
+            $result['new_minor'] = $major . '.' . max(array_keys($latest_versions[$major]));
         }
         return $result;
     }
@@ -5013,7 +4575,7 @@ class Server extends AppModel
 
     public function checkoutMain()
     {
-        $mainBranch = '2.5';
+        $mainBranch = '3.0';
         return exec('git checkout ' . $mainBranch);
     }
 
@@ -5284,56 +4846,15 @@ class Server extends AppModel
         return (empty($server)) ? false : $server;
     }
 
-    public function restartWorkers($user=false)
+    // Only caller: legacy update 8 in the frozen LegacyMigrationsTrait.
+    public function restartWorkers()
     {
         if (Configure::read('MISP.background_jobs')) {
-            $this->workerRemoveDead($user);
-            $prepend = '';
-            shell_exec($prepend . APP . 'Console' . DS . 'worker' . DS . 'start.sh > /dev/null 2>&1 &');
-        }
-        return true;
-    }
-
-    public function restartDeadWorkers($user=false)
-    {
-        if (Configure::read('MISP.background_jobs')) {
-            $killed = $this->workerRemoveDead($user);
-            foreach ($killed as $queue => $count) {
-                for ($i = 0; $i < $count; $i++) {
-                    $this->startWorker($queue);
-                }
+            try {
+                $this->getBackgroundJobsTool()->restartWorkers();
+            } catch (Exception $e) {
+                $this->logException('Could not restart the workers.', $e);
             }
-        }
-        return true;
-    }
-
-    public function restartWorker($pid)
-    {
-        if (Configure::read('MISP.background_jobs')) {
-            $this->ResqueStatus = new ResqueStatus\ResqueStatus(Resque::redis());
-            $workers = $this->ResqueStatus->getWorkers();
-            $pid = intval($pid);
-            if (!isset($workers[$pid])) {
-                return __('Invalid worker.');
-            }
-            $currentWorker = $workers[$pid];
-            $this->killWorker($pid, false);
-            $this->startWorker($currentWorker['queue']);
-            return true;
-        }
-        return __('Background workers not enabled.');
-    }
-
-    public function startWorker($queue)
-    {
-        $validTypes = array('default', 'email', 'scheduler', 'cache', 'prio', 'update');
-        if (!in_array($queue, $validTypes)) {
-            return __('Invalid worker type.');
-        }
-        if ($queue != 'scheduler') {
-            shell_exec(APP . 'Console' . DS . 'cake CakeResque.CakeResque start --interval 5 --queue ' . $queue .' > /dev/null 2>&1 &');
-        } else {
-            shell_exec(APP . 'Console' . DS . 'cake CakeResque.CakeResque startscheduler -i 5 > /dev/null 2>&1 &');
         }
         return true;
     }
@@ -5556,7 +5077,7 @@ class Server extends AppModel
      */
     public function updateJSON()
     {
-        foreach (['Galaxy', 'Noticelist', 'Warninglist', 'Taxonomy', 'ObjectTemplate', 'ObjectRelationship'] as $target) {
+        foreach (['Galaxy', 'Noticelist', 'Warninglist', 'Taxonomy', 'ObjectTemplate', 'ObjectRelationship', 'AnalystProfile'] as $target) {
             $model = ClassRegistry::init($target);
             $start = microtime(true);
             $result = $model->update();
@@ -5936,26 +5457,16 @@ class Server extends AppModel
                     },
                     'afterHook' => 'cleanCacheFiles'
                 ),
-                'enable_themes' => array(
-                    'level' => 0,
-                    'description' => __('Enable themes for users of the instance. Currently this is used to allow users to opt-in to a the various preview/beta modes.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true,
-                    'cli_only' => 1
-                ),
-                'default_theme' => array(
+                'default_bootstrap_theme' => array(
                     'level' => 2,
-                    'description' => __('Set a default theme for the instance. This is mostly used for developer purposes for now, but will be more interesting in the future.'),
-                    'value' => false,
-                    'test' => 'testTheme',
+                    'description' => __('The Bootstrap theme pages render with under the Overmind UI, for users who have not chosen one themselves.'),
+                    'value' => '',
+                    'test' => 'testBootstrapTheme',
                     'type' => 'string',
                     'optionsSource' => function () {
-                        return $this->loadAvailableThemes();
+                        return $this->loadAvailableBootstrapThemes();
                     },
                     'null' => true,
-                    'cli_only' => 1
                 ),
                 'default_attribute_memory_coefficient' => array(
                     'level' => 1,
@@ -5981,6 +5492,38 @@ class Server extends AppModel
                     'type' => 'numeric',
                     'null' => true
                 ],
+                'complex_query_max_depth' => [
+                    'level' => 1,
+                    'description' => __('The maximum nesting depth of a complex query tree. Defaults to 5.'),
+                    'value' => 5,
+                    'test' => 'testForPositiveInteger',
+                    'type' => 'numeric',
+                    'null' => true
+                ],
+                'complex_query_max_nodes' => [
+                    'level' => 1,
+                    'description' => __('The maximum number of nodes (operators and conditions) in a complex query tree. Defaults to 50.'),
+                    'value' => 50,
+                    'test' => 'testForPositiveInteger',
+                    'type' => 'numeric',
+                    'null' => true
+                ],
+                'complex_query_max_list' => [
+                    'level' => 1,
+                    'description' => __('The maximum number of operands of an IN / NOT IN condition in a complex query. Defaults to 100.'),
+                    'value' => 100,
+                    'test' => 'testForPositiveInteger',
+                    'type' => 'numeric',
+                    'null' => true
+                ],
+                'complex_query_max_value_length' => [
+                    'level' => 1,
+                    'description' => __('The maximum length of a single value in a complex query. Defaults to 1024.'),
+                    'value' => 1024,
+                    'test' => 'testForPositiveInteger',
+                    'type' => 'numeric',
+                    'null' => true
+                ],
                 'event_index_pull_chunk_size' => [
                     'level' => self::SETTING_RECOMMENDED,
                     'description' => __('When pulling from a remote server, the list of remote events is fetched and filtered down to the actual pull targets in pages of this many events rather than all at once. This bounds the memory used during the negotiation phase of a pull. Lower it to reduce memory usage on low-spec instances. Raising it reduces the number of requests, but increases the peak memory burden on BOTH this instance and the remote server being pulled from (which has to build a larger page in one shot) - be considerate when pulling from a shared or central hub instance and avoid setting this higher than needed. Defaults to 10000.'),
@@ -6002,14 +5545,6 @@ class Server extends AppModel
                     'description' => __('If an instance has an extremely high number of sightings, including the sightings in the search algorithms can bring an instance to a grinding halt. Enable this setting to temporarily disable the search until the issue is remedied. This setting will also disable sightings from being attached via /events/view API calls.'),
                     'value' => false,
                     'test' => 'testBoolFalse',
-                    'type' => 'boolean',
-                    'null' => true
-                ],
-                'disable_event_locks' => [
-                    'level' => 1,
-                    'description' => __('Disable the event locks that are executed periodically when a user browses an event view. It can be useful to leave event locks enabled to warn users that someone else is editing the same event, but generally it\'s extremely verbose and can cause issues in certain setups, so it\'s recommended to disable this.'),
-                    'value' => false,
-                    'test' => 'testBoolTrue',
                     'type' => 'boolean',
                     'null' => true
                 ],
@@ -6124,44 +5659,6 @@ class Server extends AppModel
                     'test' => 'testForEmpty',
                     'type' => 'string',
                 ),
-                'name' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'version' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'disable_cached_exports' => array(
-                    'level' => 2,
-                    'description' => __('Cached exports can take up a considerable amount of space and can be disabled instance wide using this setting. Even tough the feature is deprecated and will be removed in the future, you can still decide to enable it.'),
-                    'value' => true,
-                    'null' => true,
-                    'test' => 'testDisableCache',
-                    'type' => 'boolean',
-                    'afterHook' => 'disableCacheAfterHook',
-                ),
-                'disable_threat_level' => array(
-                    'level' => 1,
-                    'description' => __('Disable displaying / modifications to the threat level altogether on the instance (deprecated field).'),
-                    'value' => false,
-                    'null' => true,
-                    'test' => 'testBool',
-                    'type' => 'boolean'
-                ),
-                'header' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
                 'footermidleft' => array(
                     'level' => 2,
                     'description' => __('Footer text prepending the "Powered by MISP" text.'),
@@ -6172,34 +5669,6 @@ class Server extends AppModel
                 'footermidright' => array(
                     'level' => 2,
                     'description' => __('Footer text following the "Powered by MISP" text.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'footerpart1' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'footerpart2' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'footer' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'footerversion' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
                     'value' => '',
                     'test' => 'testForEmpty',
                     'type' => 'string',
@@ -6250,13 +5719,6 @@ class Server extends AppModel
                     'test' => 'testUuid',
                     'type' => 'string'
                 ),
-                'logo' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
                 'showorg' => array(
                     'level' => 0,
                     'description' => __('Setting this setting to \'false\' will hide all organisation names / logos.'),
@@ -6306,20 +5768,6 @@ class Server extends AppModel
                     'test' => 'testForEmpty',
                     'type' => 'string',
                 ],
-                'taxii_sync' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'taxii_client_path' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
                 'background_jobs' => array(
                     'level' => 1,
                     'description' => __('Enables the use of MISP\'s background processing.'),
@@ -6329,7 +5777,7 @@ class Server extends AppModel
                 ),
                 'attachments_dir' => array(
                     'level' => 2,
-                    'description' => __('Directory where attachments are stored. MISP will NOT migrate the existing data if you change this setting. The only safe way to change this setting is in config.php, when MISP is not running, and after having moved/copied the existing data to the new location. This directory must already exist and be writable and readable by the MISP application.'),
+                    'description' => __('Directory where attachments are stored. MISP will NOT migrate the existing data if you change this setting. The only safe way to change this setting is in config.php, when MISP is not running, and after having moved/copied the existing data to the new location. This directory must already exist and be writable and readable by the MISP application. A value starting with s3 (such as s3://) stores attachments in the bucket set by the Plugin.S3_* settings instead.'),
                     'value' => APP . '/files', # GUI display purpose only.
                     'null' => false,
                     'test' => 'testForWritableDir',
@@ -6384,13 +5832,6 @@ class Server extends AppModel
                 'contact' => array(
                     'level' => 1,
                     'description' => __('The e-mail address that MISP should include as a contact address for the instance\'s support team.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                ),
-                'dns' => array(
-                    'level' => 3,
-                    'description' => __('This setting is deprecated and can be safely removed.'),
                     'value' => '',
                     'test' => 'testForEmpty',
                     'type' => 'string',
@@ -6554,14 +5995,6 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ),
-                'full_tags_on_event_index' => array(
-                    'level' => 2,
-                    'description' => __('Show the full tag names on the event index.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                    'options' => array(0 => 'Minimal tags', 1 => 'Full tags', 2 => 'Shortened tags'),
-                ),
                 'disable_taxonomy_consistency_checks' => array(
                     'level' => 0,
                     'description' => __('*WARNING* This will disable taxonomy tags conflict checks when browsing attributes and objects, does not impact checks when adding tags. It can dramatically increase the performance when loading events with lots of tagged attributes or objects.'),
@@ -6640,9 +6073,16 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean'
                 ),
+                'value_hover_card' => array(
+                    'level' => 1,
+                    'description' => __('Hovering an attribute value shows a card summarising what this instance records about that value — its assessment, how widely it is reported, when it was last seen and how long it stays relevant. Each hover is a database read, so this is off by default; the card costs the same as the assessment on the Value Intelligence page and nothing more. Where Plugin.Enrichment_hover_enable is also on, this card takes over the hover and the enrichment popover is not shown; enrichment\'s click-to-open form, if configured, is unaffected.'),
+                    'value' => false,
+                    'test' => 'testBool',
+                    'type' => 'boolean'
+                ),
                 'unpublishedprivate' => array(
                     'level' => 2,
-                    'description' => __('True will deny access to unpublished events to users outside the organization of the submitter except site admins.'),
+                    'description' => __('True will deny access to unpublished events and collections to users outside the organization of the submitter except site admins.'),
                     'value' => '',
                     'test' => 'testBool',
                     'type' => 'boolean'
@@ -6712,7 +6152,7 @@ class Server extends AppModel
                     'level' => 1,
                     'description' => __('Customize which header field contains the client\'s IP address. This is generally used when you have a reverse proxy in front of your MISP instance, and applies to every use of the client IP: auth key IP restrictions, brute-force protection and logs. Prepend the variable with "HTTP_", for example "HTTP_X_FORWARDED_FOR". MISP uses the right-most address that does not belong to a trusted proxy, so set MISP.trusted_proxies as well.'),
                     'value' => 'REMOTE_ADDR',
-                    'test' => 'testForEmpty',
+                    'test' => 'testClientIpHeader',
                     'type' => 'string',
                     'null' => true,
                 ),
@@ -6816,22 +6256,6 @@ class Server extends AppModel
                     'type' => 'boolean',
                     'null' => true
                 ],
-                'log_errors_ndjson' => [
-                    'level' =>  self::SETTING_RECOMMENDED,
-                    'description' => __('Log errors in ndjson format additionally to error.log.)'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean'
-                ],
-                'log_errors_ndjson_path' => [
-                    'level' =>  self::SETTING_RECOMMENDED,
-                    'description' => __('Path for the ndjson error log file - defaults to ' . APP . 'tmp/logs/error.log.ndjson.'),
-                    'value' => APP . 'tmp/logs/error.log.ndjson',
-                    'test' => 'testNDJSONLogPath',
-                    'type' => 'string',
-                    'cli_only' => true,
-                    'null' => true
-                ],
                 'disable_seen_ips_authkeys' => [
                     'level' => self::SETTING_RECOMMENDED,
                     'description' => __('Disable the storing of IP addresses used to make API calls with an AuthKey against this AuthKey in the database.'),
@@ -6899,14 +6323,6 @@ class Server extends AppModel
                 'enableEventReportImageParsingRule' => array(
                     'level' => 1,
                     'description' => __('When enabled, Image parsing rule will be enabled and picture will be displayed in the rendered markdown. Even though the Content Security Policy directive might block pictures from outside, be carefull with that setting.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true
-                ),
-                'collapse_attribute_in_object' => array(
-                    'level' => 1,
-                    'description' => __('When enabled, all Attributes contained inside an object will be automatically collapsed when viewing an Event.'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',
@@ -7239,22 +6655,6 @@ class Server extends AppModel
                     'null' => true,
                     'cli_only' => true,
                 ],
-                'menu_custom_right_link' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu URL.'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
-                'menu_custom_right_link_html' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Custom right menu text (it is possible to use HTML).'),
-                    'value' => null,
-                    'type' => 'string',
-                    'null' => true,
-                    'cli_only' => true,
-                ],
                 'enable_synchronisation_filtering_on_type' => [
                     'level' => self::SETTING_OPTIONAL,
                     'description' => __('Allows server synchronisation connections to be filtered on Attribute type or Object name. Warning: This feature can potentially cause your synchronisation partners to receive incomplete versions of the events you are propagating on behalf of others. This means that even if they would be receiving the unfiltered version through another instance, your filtered version might be the one they receive on a first-come-first-serve basis.'),
@@ -7313,14 +6713,6 @@ class Server extends AppModel
                     'type' => 'boolean',
                     'null' => true,
                     'cli_only' => true,
-                ],
-                'fetchAttributeLegacyStrategy' => [
-                    'level' => self::SETTING_OPTIONAL,
-                    'description' => __('Enabling this setting flip the attribute fetcher into using single joined queries rather than subqueries. This should be a performance downgrade for most, but could improve performance on older mysql versions.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true,
                 ],
                 'disable_baseurl_coercion' => [
                     'level' => self::SETTING_OPTIONAL,
@@ -7410,13 +6802,6 @@ class Server extends AppModel
                     'value' => '',
                     'test' => 'testBool',
                     'type' => 'boolean',
-                ),
-                'email' => array(
-                    'level' => 2,
-                    'description' => __('The e-mail address that the instance\'s S/MIME key is tied to.'),
-                    'value' => '',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
                 ),
                 'cert_public_sign' => array(
                     'level' => 2,
@@ -7536,13 +6921,6 @@ class Server extends AppModel
                     'test' => 'testBool',
                     'type' => 'boolean',
                 ],
-                'advanced_authkeys' => array(
-                    'level' => 0,
-                    'description' => __('Advanced authkeys will allow each user to create and manage a set of authkeys for themselves, each with individual expirations and comments. API keys are stored in a hashed state and can no longer be recovered from MISP. Users will be prompted to note down their key when creating a new authkey. You can generate a new set of API keys for all users on demand in the diagnostics page, or by triggering %s.', sprintf('<a href="%s/servers/serverSettings/diagnostics#advanced_authkey_update">%s</a>', $this->baseurl, __('the advanced upgrade'))),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                ),
                 'advanced_authkeys_validity' => [
                     'level' => self::SETTING_OPTIONAL,
                     'description' => __('Maximal key lifetime in days. Use can limit that validity even more. Just newly created keys will be affected. When not set, key validity is not limited.'),
@@ -7724,7 +7102,7 @@ class Server extends AppModel
                 ),
                 'email_otp_enabled' => array(
                     'level' => 2,
-                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. Warning: You cannot use it in combination with external authentication plugins.'),
+                    'description' => __('Enable two step authentication with a OTP sent by email. Requires e-mailing to be enabled. It also applies to logins through authentication plugins and to browser sessions opened by CustomAuth or the Apache login; API requests are not affected.'),
                     'value' => false,
                     'test' => 'testBool',
                     'beforeHook' => 'email_otpBeforeHook',
@@ -7829,7 +7207,7 @@ class Server extends AppModel
                 ),
                 'sanitise_attribute_on_delete' => array(
                     'level' => 1,
-                    'description' => __('Enabling this setting will sanitise the contents of an attribute on a soft delete'),
+                    'description' => __('Enabling this setting will sanitise the contents of an attribute on a soft delete. The original text stays in the value dictionary: once nothing refers to it any more, a site admin can remove it with /values/delete/[id] (look the id up with /values/view?value=…).'),
                     'value' => false,
                     'test' => 'testBool',
                     'type' => 'boolean',
@@ -7903,6 +7281,14 @@ class Server extends AppModel
                     'type' => 'boolean',
                     'null' => true
                 ),
+                'protected_event_require_exact_signature' => array(
+                    'level' => 1,
+                    'description' => __('Accept protected events (sync, feeds, signed uploads) only with a signature over their exact bytes. The older signature leaves whitespace inside values unsigned, so whoever relays an event can change it there; it stays accepted by default, and each use is logged as a notice in debug.log. Enable this once every instance you receive protected events from runs a MISP version that has this setting and every feed with protected events serves <uuid>.v2.asc signature files: protected events signed the older way are refused from then on.'),
+                    'value' => false,
+                    'test' => 'testBool',
+                    'type' => 'boolean',
+                    'null' => true
+                ),
                 'user_monitoring_enabled' => array(
                     'level' => 1,
                     'description' => __('Enables the functionality to monitor users - thereby enabling all logging functionalities for a single user. This functionality is intrusive and potentially heavy on the system - use it with care.'),
@@ -7950,6 +7336,7 @@ class Server extends AppModel
                         $cerebrate->reencryptAuthKeys($old, $new);
 
                         ClassRegistry::init('UserSetting')->reencryptOidcRefreshTokens($old, $new);
+                        ClassRegistry::init('UserSetting')->reencryptModuleApiKeys($old, $new);
                         return true;
                     },
                     'type' => 'string',
@@ -8032,11 +7419,18 @@ class Server extends AppModel
                 ),
                 'defaults' => array(
                     'level' => 0,
-                    'description' => __('The session type used by MISP. The default setting is php, which will use the session settings configured in php.ini for the session data (supported options: php, database). The recommended option is php and setting your PHP up to use redis sessions via your php.ini. Just add \'session.save_handler = redis\' and "session.save_path = \'tcp://localhost:6379\'" (replace the latter with your redis connection) to '),
+                    'description' => __('The session type used by MISP. The default setting is php, which will use the session settings configured in php.ini for the session data (supported options: php, cake, cache). The recommended option is php and setting your PHP up to use redis sessions via your php.ini. Just add \'session.save_handler = redis\' and "session.save_path = \'tcp://localhost:6379\'" (replace the latter with your redis connection) to '),
                     'value' => '',
                     'test' => 'testForSessionDefaults',
                     'type' => 'string',
-                    'options' => array('php' => 'php', 'database' => 'database', 'cake' => 'cake', 'cache' => 'cache'),
+                    'optionsSource' => function () {
+                        $options = ['php' => 'php', 'cake' => 'cake', 'cache' => 'cache'];
+                        // No longer offered, but instances already on it keep it
+                        if (Configure::read('Session.defaults') === 'database') {
+                            $options['database'] = 'database';
+                        }
+                        return $options;
+                    },
                 ),
                 'timeout' => array(
                     'level' => 0,
@@ -8522,13 +7916,6 @@ class Server extends AppModel
                     'test' => 'testForEmpty',
                     'type' => 'string'
                 ),
-                'S3_enable' => array(
-                    'level' => 2,
-                    'description' => __('Enables or disables uploading of malware samples to S3 rather than to disk (WARNING: Get permission from amazon first!)'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean'
-                ),
                 'S3_aws_compatible' => array(
                     'level' => 2,
                     'description' => __('Use external AWS compatible system such as MinIO'),
@@ -8733,6 +8120,14 @@ class Server extends AppModel
                     'test' => 'testForEmpty',
                     'type' => 'numeric'
                 ],
+                'Benchmarking_retention' => [
+                    'level' => 2,
+                    'description' => __('The number of days benchmark data is kept, today included. Default: 0 (kept forever)'),
+                    'value' => 0,
+                    'test' => 'testForNumeric',
+                    'type' => 'numeric',
+                    'null' => true
+                ],
                 'Enrichment_services_enable' => array(
                     'level' => 0,
                     'description' => __('Enable/disable the enrichment services'),
@@ -8746,6 +8141,70 @@ class Server extends AppModel
                     'value' => 10,
                     'test' => 'testForEmpty',
                     'type' => 'numeric'
+                ),
+                /*
+                 * The Value Intelligence page's auto-run gate
+                 * (prd/analyst-profile/13-auto-run.md §6, D24).
+                 *
+                 * An Analyst Profile declares which enrichment modules
+                 * matter for a type, and may mark one `auto`. This
+                 * decides whether an `auto` may actually cause a
+                 * query. It has to sit above the profile because
+                 * profiles resolve user -> org -> instance default, so
+                 * an analyst can be running under one they did not
+                 * author; without this, an org admin's declaration
+                 * would spend everyone's quota on their behalf.
+                 *
+                 * Off by default, so no instance changes behaviour by
+                 * taking the upgrade.
+                 */
+                'ValueIntelligence_enrichment_auto_run' => array(
+                    'level' => 1,
+                    'description' => __('Whether an Analyst Profile may run enrichment modules on the Value Intelligence page without a press. The profile decides which modules; this decides whether any of them may run here. Off by default: a module run spends the instance\'s quota and tells whoever operates the module that somebody is looking at this value.'),
+                    'value' => 'off',
+                    'test' => 'testForEmpty',
+                    'type' => 'string',
+                    'options' => array(
+                        'off' => __('Off - nothing runs without a press'),
+                        'site_admin' => __('Site administrators only'),
+                        'on' => __('On'),
+                    ),
+                ),
+                /*
+                 * Which Analyst Profile this instance runs
+                 * (prd/personas/03-profiles.md §4, D44).
+                 *
+                 * `resolveFor()`'s instance branch used to mean "any
+                 * enabled row with `default = 1`", which was well defined
+                 * only because exactly one such row existed. MISP now
+                 * ships six, so the instance says which one it means.
+                 *
+                 * It names a uuid rather than a name or an id, because a
+                 * uuid is what survives `updateDefaults()` re-reading the
+                 * shipped files and a re-import giving a profile a new id.
+                 * The default is `default-v1`'s, so an instance taking the
+                 * upgrade keeps scoring exactly as it did: none of the
+                 * five opinionated profiles comes into force unless a site
+                 * admin names it here.
+                 *
+                 * Only a shipped or a shared profile can be named. Any other
+                 * row belongs to a user or an organisation, and putting one
+                 * of those in force instance-wide would hand `scopeOf()` a
+                 * row whose owner is not the reader - which is the one
+                 * assumption that lets `verdictPanels()` describe the
+                 * profile in force without taking a `$user`. A shared row
+                 * is described as shared, never as its owner's.
+                 *
+                 * Disabling the named profile still switches assessment
+                 * scoring off for everyone who owns none, which is how
+                 * that is done today and stays unchanged.
+                 */
+                'ValueIntelligence_instance_profile' => array(
+                    'level' => 1,
+                    'description' => __('The uuid of the Analyst Profile this instance scores values with, for every reader whose organisation and account have selected none. Defaults to the shipped default profile. It must name a profile MISP ships or one a site admin has shared; a profile owned by a user or an organisation cannot be put in force here.'),
+                    'value' => '6e2679bc-ebb0-417f-90d8-16cb1d0144ba',
+                    'test' => 'testAnalystProfileUuid',
+                    'type' => 'string',
                 ),
                 'Import_services_enable' => array(
                     'level' => 0,
@@ -8802,6 +8261,13 @@ class Server extends AppModel
                     'value' => 10,
                     'test' => 'testForEmpty',
                     'type' => 'numeric'
+                ),
+                'Modules_allow_personal_credentials' => array(
+                    'level' => 2,
+                    'description' => __('Let users set their own credentials (API keys, account names, passwords) for the Enrichment, Import and Export modules they may use, in their module_api_keys user setting. Their module queries then use their own account instead of the instance one. When disabled, saved personal credentials are ignored.'),
+                    'value' => false,
+                    'test' => 'testBool',
+                    'type' => 'boolean'
                 ),
                 'Gathering_services_url' => array(
                     'level' => 1,
@@ -9143,32 +8609,9 @@ class Server extends AppModel
                     'type' => 'string',
                     'null' => true
                 ),
-                'CyCat_enable' => [
-                    'level' => 1,
-                    'description' => __('Enable lookups for additional relations via CyCat.'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean',
-                    'null' => true
-                ],
-                'CyCat_url' => [
-                    'level' => 2,
-                    'description' => __('URL to use for CyCat lookups, if enabled.'),
-                    'value' => 'https://api.cycat.org',
-                    'test' => 'testForEmpty',
-                    'type' => 'string',
-                    'null' => true
-                ],
             ),
             'SimpleBackgroundJobs' => [
                 'branch' => 1,
-                'enabled' => [
-                    'level' => self::SETTING_CRITICAL,
-                    'description' => __('Enables or disables background jobs with Supervisor backend. <span class="red bold">Please read %s before setting this to `true`.</span>', '<a href="https://github.com/MISP/MISP/blob/2.4/docs/background-jobs-migration-guide.md" target="_blank">' . __('this guide') . '</a>'),
-                    'value' => false,
-                    'test' => 'testBool',
-                    'type' => 'boolean'
-                ],
                 'redis_host' => [
                     'level' => self::SETTING_CRITICAL,
                     'description' => __('The host running the redis server to be used for background jobs.'),
@@ -9322,7 +8765,6 @@ class Server extends AppModel
                 'data' => array(
                     'Get setting' => 'MISP/app/Console/cake Admin getSetting [setting|all]',
                     'Set setting' => 'MISP/app/Console/cake Admin setSetting [setting] [value]',
-                    'Get authkey' => 'MISP/app/Console/cake Admin getAuthkey [user_email]',
                     'Change authkey' => 'MISP/app/Console/cake User change_authkey [user_id|email] [authkey]',
                     'Set baseurl' => 'MISP/app/Console/cake Admin setSetting MISP.baseurl [baseurl]',
                     'Change password' => 'MISP/app/Console/cake User change_pw [email] [new_password] [--no_password_change]',
@@ -9343,11 +8785,8 @@ class Server extends AppModel
                     'Truncate correlation table' => 'MISP/app/Console/cake Admin truncateTable [user_id] [correlation_engine_name] [job_id]',
                     'Generate over-correlation occurrences' => 'MISP/app/Console/cake Admin jobGenerateOccurrences [job_id]',
                     'Purge correlation' => 'MISP/app/Console/cake Admin jobPurgeCorrelation [job_id]',
-                    'Generate shadow attribute correlation' => 'MISP/app/Console/cake Admin jobGenerateShadowAttributeCorrelation [job_id]',
                     'Update MISP' => 'MISP/app/Console/cake Admin updateMISP',
                     'Update after pull' => 'MISP/app/Console/cake Admin updateAfterPull [submodule_name] [job_id] [user_id]',
-                    'Job upgrade' => 'MISP/app/Console/cake Admin jobUpgrade24 [job_id] [user_id]',
-                    'Prune update logs' => 'MISP/app/Console/cake Admin prune_update_logs [job_id] [user_id]',
                     'Recover since last successful update' => 'MISP/app/Console/cake Admin recoverSinceLastSuccessfulUpdate',
                     'Reset sync authkeys' => 'MISP/app/Console/cake Admin resetSyncAuthkeys [user_id]',
                     'Purge feed events' => 'MISP/app/Console/cake Admin purgeFeedEvents [user_id] [feed_id]',
@@ -9355,6 +8794,7 @@ class Server extends AppModel
                     'Scan attachment' => 'MISP/app/Console/cake Admin scanAttachment [input] [attribute_id] [job_id]',
                     'Clean excluded correlations' => 'MISP/app/Console/cake Admin cleanExcludedCorrelations [job_id]',
                     'Run DB Script' => 'MISP/app/Console/cake Admin runDBScript [script_name]',
+                    'Upgrade the log tables' => 'MISP/app/Console/cake LogTables [status|upgrade|finish]',
                 ),
                 'description' => __('Certain administrative tasks are exposed to the API, these help with maintaining and configuring MISP in an automated way / via external tools.'),
                 'header' => __('Administering MISP via the CLI')
@@ -9378,11 +8818,8 @@ class Server extends AppModel
                     'Run enrichment' => 'MISP/app/Console/cake Event enrichment [user_id] [event_id] [json_encoded_module_list]',
                     'Test' => 'MISP/app/Console/cake Server test [server_id]',
                     'List' => 'MISP/app/Console/cake Server list',
-                    'Enqueue pull' => 'MISP/app/Console/cake Server enqueuePull [timestamp] [user_id] [task_id]',
-                    'Enqueue push' => 'MISP/app/Console/cake Server enqueuePush [timestamp] [task_id] [user_id]',
-                    'Enqueue feed fetch' => 'MISP/app/Console/cake Server enqueueFeedFetch [timestamp] [user_id] [task_id]',
-                    'Enqueue feed cache' => 'MISP/app/Console/cake Server enqueueFeedCache [timestamp] [user_id] [task_id]',
-                    'Update sharing groups based on blueprints' => 'MISP/app/Console/cake Admin executeSGBlueprint [blueprint_id|all|attached|detached]'
+                    'Update sharing groups based on blueprints' => 'MISP/app/Console/cake Admin executeSGBlueprint [blueprint_id|all|attached|detached]',
+                    'Count values for the values index' =>'MISP/app/Console/cake Admin valueDictionaryStats [job_id] [--full]'
                 ),
                 'description' => __('If you would like to automate tasks such as caching feeds or pulling from server instances, you can do it using the following command line tools. Simply execute the given commands via the command line / create cron jobs easily out of them.'),
                 'header' => __('Automating certain console tasks')
@@ -9392,11 +8829,9 @@ class Server extends AppModel
                     'Publish event' => 'MISP/app/Console/cake Event publish [event_id] [pass_along] [job_id] [user_id]',
                     'Publish sightings' => 'MISP/app/Console/cake Event publish_sightings [event_id] [pass_along] [job_id] [user_id]',
                     'Publish Galaxy clusters' => 'MISP/app/Console/cake Event publish_galaxy_clusters [cluster_id] [job_id] [user_id] [pass_along]',
-                    'Cache event' => 'MISP/app/Console/cake Event cache [user_id] [event_id] [export_type]',
-                    'Cache bro' => 'MISP/app/Console/cake Event cachebro [user_id] [event_id]',
+                    'Publish collection' => 'MISP/app/Console/cake Event publish_collection [collection_id] [job_id] [user_id]',
                     'Alert email' => 'MISP/app/Console/cake Event alertemail [user_id] [job_id] [event_id] [old_publish]',
                     'Contact email' => 'MISP/app/Console/cake Event contactemail [event_id] [message] [all] [user_id] [process_id]',
-                    'Enqueue caching' => 'MISP/app/Console/cake Event enqueueCaching [timestamp]',
                     'Do publish' => 'MISP/app/Console/cake Event doPublish [event_id]',
                     'Run enrichment' => 'MISP/app/Console/cake Event enrichment [user_id] [event_id] [json_encoded_module_list]',
                     'Run attribute enrichment' => 'MISP/app/Console/cake Event attribute_enrichment [user_id] [attribute_id] [json_encoded_module_list] [job_id]',
@@ -9429,24 +8864,13 @@ class Server extends AppModel
      */
     private function getWorkers(): array
     {
-        if (!Configure::read('SimpleBackgroundJobs.enabled')) {
-            try {
-                $this->ResqueStatus = new ResqueStatus\ResqueStatus(Resque::redis());
-            } catch (Exception $e) {
-                // redis connection failed
-                $this->logException("Failed to get Resque workers status.", $e);
-                return [];
-            }
-            return $this->ResqueStatus->getWorkers();
-        }
-
         $worker_array = [];
         $workers = $this->getBackgroundJobsTool()->getWorkers();
 
         foreach ($workers as $worker) {
             $worker_array[$worker->pid()] = [
                 'queue' => $worker->queue(),
-                'type' => 'regular', // for compatibility with Resque response
+                'type' => 'regular',
                 'user' => $worker->user()
             ];
         }

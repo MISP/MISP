@@ -122,7 +122,8 @@ trait LegacyMigrationsTrait
                 $dbUpdateSuccess = $this->__generateCorrelations();
                 break;
             case 89:
-                $this->__retireOldCorrelationEngine();
+                // The 3.0 upgrade drops the old engine's table and queues the full
+                // recorrelation once every table is converted; doing it here is undone.
                 $dbUpdateSuccess = true;
                 break;
             case 90:
@@ -492,9 +493,6 @@ trait LegacyMigrationsTrait
                     'idx_attr_acl_type' => '(event_id, distribution, sharing_group_id, deleted, type(16))',
                     'idx_attr_type_ts' => '(type(16), timestamp)',
                     'idx_attr_type_event' => '(type(16), event_id)',
-                    'idx_attr_value_combo' => '(value1(64), value2(64))',
-                    'idx_attr_value1_only' => '(value1(64))',
-                    'idx_attr_value2_only' => '(value2(64))',
                     'idx_attr_obj_dist' => '(object_id, distribution)',
                     'idx_attr_evt_dist' => '(event_id, distribution)',
                     'idx_attr_objrel_acl' => '(object_relation(32), event_id, distribution, sharing_group_id, deleted)',
@@ -662,26 +660,6 @@ trait LegacyMigrationsTrait
                 ];
                 foreach ($indices as $index => $data) {
                     if (!$this->checkNamedIndexExists('logs', $index)) {
-                        $temp .= " ADD INDEX $index $data,";
-                        $notEmpty = true;
-                    }
-                }
-                if ($notEmpty) {
-                    $temp = rtrim($temp, ',') . " ;";
-                    $sqlArray[] = $temp;
-                }
-                break;
-            case 'OnDemandCorrelationTuning':
-                $temp = "ALTER TABLE attributes";
-                $notEmpty = false;
-                $indices = [
-                    'idx_val1_source' => '(event_id, value1(64), deleted, disable_correlation, type, id)',
-                    'idx_val1_target' => '(value1(64), event_id, deleted, disable_correlation, type, id)',
-                    'idx_val2_source' => '(event_id, value2(64), deleted, disable_correlation, type, id)',
-                    'idx_val2_target' => '(value2(64), event_id, deleted, disable_correlation, type, id)'
-                ];
-                foreach ($indices as $index => $data) {
-                    if (!$this->checkNamedIndexExists('attributes', $index)) {
                         $temp .= " ADD INDEX $index $data,";
                         $notEmpty = true;
                     }
@@ -3032,72 +3010,6 @@ trait LegacyMigrationsTrait
             if ($changed) {
                 $this->Server->save($server);
             }
-        }
-    }
-
-    /**
-     * Optimised version of CakePHP _findList method when just one or two fields are set from same model
-     * @param string $state
-     * @param array $query
-     * @param array $results
-     * @return array
-     */
-
-    private function __retireOldCorrelationEngine($user = null)
-    {
-        if ($user === null) {
-            $user = [
-                'id' => 0,
-                'email' => 'SYSTEM',
-                'Organisation' => [
-                    'name' => 'SYSTEM'
-                ]
-            ];
-        }
-        $this->Correlation = ClassRegistry::init('Correlation');
-        $this->Attribute = ClassRegistry::init('MispAttribute');
-        if (!Configure::read('MISP.background_jobs')) {
-            $this->Correlation->truncate($user, 'Legacy');
-            $this->Attribute->generateCorrelation();
-        } else {
-            $job = ClassRegistry::init('Job');
-            $jobId = $job->createJob(
-                'SYSTEM',
-                Job::WORKER_DEFAULT,
-                'truncate table',
-                $this->Correlation->validEngines['Legacy'],
-                'Job created.'
-            );
-            $this->getBackgroundJobsTool()->enqueue(
-                BackgroundJobsTool::DEFAULT_QUEUE,
-                BackgroundJobsTool::CMD_ADMIN,
-                [
-                    'truncateTable',
-                    0,
-                    'Legacy',
-                    $jobId
-                ],
-                true,
-                $jobId
-            );
-            $jobId = $job->createJob(
-                'SYSTEM',
-                Job::WORKER_DEFAULT,
-                'generate correlation',
-                'All attributes',
-                'Job created.'
-            );
-
-            $this->getBackgroundJobsTool()->enqueue(
-                BackgroundJobsTool::DEFAULT_QUEUE,
-                BackgroundJobsTool::CMD_ADMIN,
-                [
-                    'jobGenerateCorrelation',
-                    $jobId
-                ],
-                true,
-                $jobId
-            );
         }
     }
 

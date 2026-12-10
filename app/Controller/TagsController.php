@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('ComplexQueryTool', 'Tools');
 
 /**
  * @property Tag $Tag
@@ -27,6 +28,80 @@ class TagsController extends AppController
     {
         parent::beforeFilter();
         $this->Security->unlockedActions[] = 'search';
+    }
+
+    /**
+     * Visible, non-galaxy tags for an index filter picker: GET ?q=<term>.
+     * Narrowed with &scope=<namespace> (`-` for none) and &predicate=,
+     * where an empty term lists the scope; &limit= up to 200. &attach=1 for
+     * a picker attaching tags, which offers none of a taxonomy not enabled;
+     * &only=<ns>,<ns> for a field held to some namespaces.
+     */
+    public function pickerSearch()
+    {
+        $this->request->allowMethod(['get']);
+        App::uses('IndexPicker', 'Tools');
+        return $this->RestResponse->viewData(
+            IndexPicker::tags($this->Auth->user(), $this->request->query('q'), [
+                'scope' => $this->request->query('scope'),
+                'predicate' => $this->request->query('predicate'),
+                'limit' => $this->request->query('limit'),
+                'attach' => !empty($this->request->query('attach')),
+                'only' => $this->request->query('only'),
+            ]),
+            'json'
+        );
+    }
+
+    /**
+     * What an index's Tag picker can narrow to: taxonomies, namespaces
+     * without one, and the count of tags with no namespace. ?attach=1 for
+     * a picker attaching tags: enabled taxonomies only; ?only=<ns>,<ns> for
+     * a field held to some namespaces.
+     */
+    public function pickerScopes()
+    {
+        $this->request->allowMethod(['get']);
+        App::uses('IndexPicker', 'Tools');
+        return $this->RestResponse->viewData(
+            IndexPicker::tagScopes(
+                $this->Auth->user(),
+                !empty($this->request->query('attach')),
+                $this->request->query('only')
+            ),
+            'json'
+        );
+    }
+
+    /**
+     * One taxonomy's predicates and entries for the Tag picker:
+     * GET ?namespace=<namespace>, &attach=1 for an enabled taxonomy only.
+     */
+    public function pickerTree()
+    {
+        $this->request->allowMethod(['get']);
+        App::uses('IndexPicker', 'Tools');
+        $tree = IndexPicker::taxonomyTree(
+            $this->Auth->user(),
+            (string)$this->request->query('namespace'),
+            !empty($this->request->query('attach'))
+        );
+        if ($tree === null) {
+            throw new NotFoundException(__('Invalid taxonomy.'));
+        }
+        return $this->RestResponse->viewData($tree, 'json');
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        $tool = new ComplexQueryTool($this->Tag, ComplexQueryTool::limitsFromConfig(), Tag::QUERY_FIELDS);
+        return $this->RestResponse->viewData(
+            $tool->discovery('tags', '/tags/restSearch', Tag::REST_SEARCH_ORDER_FIELDS, 'Tag'),
+            'json'
+        );
     }
 
     public function index()
@@ -194,7 +269,7 @@ class TagsController extends AppController
             $this->set('users', $users);
         }
 
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
 
@@ -237,7 +312,7 @@ class TagsController extends AppController
             'fields' => ['id', 'email'],
             'order' => 'email',
         ]);
-        if ($this->theme === 'Overmind'){
+        if (!$this->_isRest()){
             $this->layout = false;
         }
         $users = [0 => 'Unrestricted'] + $users;
@@ -302,39 +377,6 @@ class TagsController extends AppController
         unset($tag['AttributeTag']);
 
         return $this->RestResponse->viewData($tag['Tag'], $this->response->type());
-    }
-
-    public function showEventTag($id)
-    {
-        $user = $this->_closeSession();
-        $this->loadModel('Taxonomy');
-
-        $event = $this->Tag->EventTag->Event->fetchSimpleEvent($user, $id, [
-            'fields' => ['Event.id', 'Event.orgc_id', 'Event.org_id', 'Event.user_id'],
-            'contain' => [
-                'EventTag' => array(
-                    'Tag' => array('order' => false),
-                    'order' => false
-                )
-            ],
-        ]);
-        if (!$event) {
-            throw new NotFoundException(__('Invalid event.'));
-        }
-        // Remove galaxy tags
-        $event = $this->Tag->removeGalaxyClusterTags($user, $event);
-
-        $highlightedTags = $this->Taxonomy->getHighlightedTags($this->Taxonomy->getHighlightedTaxonomies(), $event['EventTag']);
-        $this->set('highlightedTaxonomies', $highlightedTags);
-
-        $this->set('tags', $event['EventTag']);
-        $this->set('missingTaxonomies', $this->Tag->EventTag->Event->missingTaxonomies($event));
-        $tagConflicts = $this->Taxonomy->checkIfTagInconsistencies($event['EventTag']);
-        $this->set('tagConflicts', $tagConflicts);
-        $this->set('event', $event);
-        $this->set('mayModify', $this->__canModifyEvent($event, $user));
-        $this->layout = false;
-        $this->render('/Events/ajax/ajaxTags');
     }
 
     public function showAttributeTag($id)
@@ -652,7 +694,7 @@ class TagsController extends AppController
             $object['Event']['orgc_id'] != $this->Auth->user('org_id')
         ) {
             $message = __('Cannot alter the tags of this data, only the organisation that has created the data (orgc) can modify global tags.');
-            if ($this->Auth->user('org_id') === Configure::read('MISP.host_org_id')) {
+            if ((int)$this->Auth->user('org_id') === (int)Configure::read('MISP.host_org_id')) {
                 $message .= ' ' . __('Please consider using local tags if you are in the host organisation of the instance.');
             }
             throw new ForbiddenException($message);
@@ -883,21 +925,22 @@ class TagsController extends AppController
 
     public function viewGraph($id)
     {
-        $tag = $this->Tag->find('first', array(
-            'conditions' => array('Tag.id' => $id),
-            'recursive' => -1
-        ));
+        $user = $this->Auth->user();
+        $tag = $this->Tag->find('first', [
+            'conditions' => array_merge(
+                $this->Tag->createConditions($user),
+                ['Tag.id' => $id]
+            ),
+            'recursive' => -1,
+        ]);
         if (empty($tag)) {
-            throw new MethodNotAllowedException('Invalid Tag.');
+            throw new NotFoundException(__('Invalid tag.'));
         }
         $this->loadModel('Taxonomy');
         $taxonomy = $this->Taxonomy->getTaxonomyForTag($tag['Tag']['name']);
-        if (!empty($taxonomy)) {
-            $this->set('taxonomy', $taxonomy);
-        }
-        $this->set('scope', 'tag');
-        $this->set('id', $id);
-        $this->render('/Events/view_graph');
+        $this->set('tag', $tag['Tag']);
+        $this->set('taxonomy', $taxonomy ?: null);
+        $this->set('pivotLabels', ClassRegistry::init('AnalystProfile')->pivotLabels($user));
     }
 
     public function search($tag = false, $strictTagNameOnly = false, $searchIfTagExists = true)

@@ -1,4 +1,4 @@
-/* Overmind theme JS namespace — shared mutable handle for the event-view tabs. */
+/* Shared mutable handle for the event-view tabs. */
 window.mispView = window.mispView || {};
 
 /*******************************
@@ -8,6 +8,7 @@ function toggleDarkMode() {
     const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
     const next = !isDark;
     document.documentElement.setAttribute('data-bs-theme', next ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-misp-mode', next ? 'dark' : 'light');
     localStorage.setItem('darkMode', next);
     updateDarkModeUI(next);
 }
@@ -20,6 +21,9 @@ function updateDarkModeUI(isDark) {
         badge.textContent = isDark ? 'ON' : 'OFF';
         badge.className = 'badge ms-2 dark-mode-badge ' + (isDark ? 'bg-success' : 'bg-secondary');
     });
+    document.querySelectorAll('.toggle-dark-mode[role="switch"]').forEach(function(toggle) {
+        toggle.setAttribute('aria-checked', isDark ? 'true' : 'false');
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -29,23 +33,105 @@ document.addEventListener('DOMContentLoaded', function() {
 /*******************************
  * Toast notifications
  *******************************/
-function showToast(message, variant = 'success') {
-    const container = document.getElementById('mainToastContainer');
-    if (!container) return;
+// Elements/genericElementsBS5/toast.ctp draws the server's flashes the same way.
+const TOAST_KINDS = {
+    success: { icon: 'fa-circle-check', ttl: 5000 },
+    danger: { icon: 'fa-circle-xmark', ttl: 0 },
+    warning: { icon: 'fa-triangle-exclamation', ttl: 8000 },
+};
+const TOAST_DEFAULT = { icon: 'fa-circle-info', ttl: 5000 };
+const TOAST_MAX = 4;
 
-    const id = 'toast-' + Date.now();
-    container.insertAdjacentHTML('beforeend', `
-        <div id="${id}" class="toast align-items-center text-bg-${variant} border-0" role="alert" aria-atomic="true">
-            <div class="d-flex">
-                <div class="toast-body">${message}</div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-            </div>
-        </div>
-    `);
-    const el = document.getElementById(id);
-    const toast = new bootstrap.Toast(el, { delay: 3000 });
-    toast.show();
-    el.addEventListener('hidden.bs.toast', () => el.remove());
+function toastStack() {
+    return document.querySelector('#flashOverlay > .ov-toast-stack')
+        || document.getElementById('mainToastContainer');
+}
+
+function showToast(message, variant = 'success', delay = null) {
+    const stack = toastStack();
+    if (!stack) return;
+    const kind = TOAST_KINDS[variant] || TOAST_DEFAULT;
+    const ttl = delay ?? kind.ttl;
+
+    const el = document.createElement('div');
+    el.className = 'ov-toast';
+    el.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
+    el.style.setProperty('--ov-tone', `var(--bs-${variant})`);
+    el.dataset.ovToastTtl = String(ttl);
+    el.innerHTML = `<span class="ov-toast-icon"><i class="fas ${kind.icon}" aria-hidden="true"></i></span>`
+        + '<div class="ov-toast-body"></div>'
+        + '<button type="button" class="ov-toast-x" aria-label="Dismiss"><i class="fas fa-xmark" aria-hidden="true"></i></button>'
+        + (ttl ? '<span class="ov-toast-timer" aria-hidden="true"></span>' : '');
+    el.querySelector('.ov-toast-body').textContent = message;
+    stack.prepend(el);
+    armToast(el);
+    capToasts(stack);
+}
+
+// A fetch() that rejected got no answer at all: say so rather than do nothing
+function showNoAnswerToast(error, hint = '') {
+    showToast('No answer came back from the server (' + error.message + ').' + hint, 'danger');
+}
+
+/*
+ * A toast for the next page: a modal flow that ends by reloading or navigating
+ * would otherwise lose it along with the page.
+ */
+function showToastAfterReload(message, variant = 'success') {
+    try {
+        sessionStorage.setItem('ovPendingToast', JSON.stringify({ message: message, variant: variant }));
+    } catch (e) { /* storage off: the toast is lost, not the save */ }
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    let pending = null;
+    try {
+        pending = JSON.parse(sessionStorage.getItem('ovPendingToast') || 'null');
+        sessionStorage.removeItem('ovPendingToast');
+    } catch (e) { /* nothing to show */ }
+    if (pending && pending.message) {
+        showToast(pending.message, pending.variant || 'success');
+    }
+});
+
+function armToast(el) {
+    const ttl = parseInt(el.dataset.ovToastTtl, 10) || 0;
+    const timer = el.querySelector('.ov-toast-timer');
+    if (timer && ttl) {
+        timer.style.setProperty('--ov-toast-ttl', ttl + 'ms');
+        timer.addEventListener('animationend', () => dismissToast(el));
+    }
+    el.querySelector('.ov-toast-x').addEventListener('click', () => dismissToast(el));
+}
+
+function dismissToast(el) {
+    if (el.classList.contains('is-leaving')) return;
+    el.classList.add('is-leaving');
+    el.addEventListener('animationend', () => el.remove(), { once: true });
+    setTimeout(() => el.remove(), 400);
+}
+
+function capToasts(stack) {
+    const live = stack.querySelectorAll(':scope > .ov-toast:not(.is-leaving)');
+    for (let i = TOAST_MAX; i < live.length; i++) dismissToast(live[i]);
+}
+
+/*
+ * A modal URL that refuses to open answers with its toasts only: they go to
+ * the stack and the modal stays closed.
+ */
+function showToastsOnly(html) {
+    const stack = toastStack();
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const toasts = Array.from(tpl.content.children);
+    if (!stack || !toasts.length || !toasts.every(el => el.matches('.ov-toast'))) {
+        return false;
+    }
+    stack.prepend(...toasts);
+    toasts.forEach(armToast);
+    capToasts(stack);
+    return true;
 }
 
 /*******************************
@@ -69,6 +155,32 @@ function setModalSize(size, dialog) {
     if (size && size !== 'md') {
         dialog.classList.add('modal-' + size);
     }
+}
+
+/*
+ * Bootstrap ignores show() while a modal fades out, and a show() during the
+ * backdrop's fade-out loses the backdrop both share; wait for `hidden` instead.
+ */
+function isModalClosing(modal) {
+    return !!modal && !modal._isShown
+        && (!!modal._isTransitioning || !!(modal._backdrop && modal._backdrop._isAppended));
+}
+
+function afterModalClosed(el, fn) {
+    const modal = el && window.bootstrap ? bootstrap.Modal.getInstance(el) : null;
+    if (isModalClosing(modal)) {
+        el.addEventListener('hidden.bs.modal', function () { fn(); }, { once: true });
+    } else {
+        fn();
+    }
+}
+
+if (window.bootstrap && !bootstrap.Modal.prototype._showAfterClose) {
+    const bootstrapShow = bootstrap.Modal.prototype.show;
+    bootstrap.Modal.prototype.show = function (relatedTarget) {
+        afterModalClosed(this._element, () => bootstrapShow.call(this, relatedTarget));
+    };
+    bootstrap.Modal.prototype._showAfterClose = true;
 }
 
 /*******************************
@@ -128,34 +240,55 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+// Extension rows arrive in lazily loaded tables, after the pass above.
+document.addEventListener('mouseover', function (event) {
+    var band = event.target.closest && event.target.closest('[data-evt-origin]');
+    if (!band || band.hasAttribute('data-evt-origin-ready') || !window.bootstrap) { return; }
+    band.setAttribute('data-evt-origin-ready', '');
+    bootstrap.Tooltip.getOrCreateInstance(band, {
+        placement: 'top',
+        fallbackPlacements: ['bottom'],
+        boundary: document.body,
+        customClass: 'evt-origin-tip',
+    }).show();
+});
+
 /*******************************
  * Index Filtering Bar
  *******************************/
 function openModal(url, size = 'xl') {
-    setModalSize(size);
-
     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(response => response.text())
         .then(html => {
-            const container = document.getElementById('mainModalBody');
-            container.innerHTML = html;
-            container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
-                const newScript = document.createElement('script');
-                if (oldScript.src) {
-                    newScript.src = oldScript.src;
-                } else {
-                    // Wrap in IIFE so const/let declarations don't leak into the
-                    // global scope and cause redeclaration errors on repeated opens.
-                    newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
-                }
-                document.body.appendChild(newScript);
-                document.body.removeChild(newScript);
-            });
+            if (showToastsOnly(html)) {
+                return;
+            }
+            afterModalClosed(document.getElementById('mainModal'), () => renderModal(html, size));
+        }, error => showNoAnswerToast(error));
+}
+
+function renderModal(html, size) {
+    setModalSize(size);
+    const container = document.getElementById('mainModalBody');
+    container.innerHTML = html;
+    container.querySelectorAll('script:not([type="application/json"])').forEach(oldScript => {
+        const newScript = document.createElement('script');
+        if (oldScript.src) {
+            newScript.src = oldScript.src;
+        } else {
+            // Wrap in IIFE so const/let declarations don't leak into the
+            // global scope and cause redeclaration errors on repeated opens.
+            newScript.textContent = '(function(){\n' + oldScript.textContent + '\n})();';
+        }
+        document.body.appendChild(newScript);
+        document.body.removeChild(newScript);
+    });
 
             initTomSelect(container);
             initChoiceFields(container);
             initJsonFields(container);
             initDateFields(container);
+            requestAnimationFrame(function () { initModalAbout(container); });
             keepTabOnFormReturn(container);
             initPgpKeyLookup(container);
             initCollectionForm(container);
@@ -164,11 +297,10 @@ function openModal(url, size = 'xl') {
             initObjectForm(container);
             initDeleteConfirmations(container);
 
-            // Reuse the single instance for #mainModal — calling openModal again
-            // while a modal is already open must not spawn a second Bootstrap.Modal instance
-            let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
-            modal.show();
-        });
+    // Reuse the single instance for #mainModal — calling openModal again
+    // while a modal is already open must not spawn a second Bootstrap.Modal instance
+    let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
+    modal.show();
 }
 
 /**
@@ -194,6 +326,80 @@ function keepTabOnFormReturn(container) {
 }
 
 /**
+ * Send a modal form without leaving the page.
+ *
+ * It goes through the controller's REST branch (Accept: application/json),
+ * which answers with the outcome instead of a redirect; the form's own tokens
+ * go with it. On success the modal closes and a toast says so. On a refusal
+ * the modal stays up with the server's reason, and the form takes the tokens
+ * of a freshly rendered copy from `renewFrom`, since the ones it sent are spent.
+ *
+ * @param {HTMLFormElement} form
+ * @param {Object} [options]
+ * @param {string|function(Object): string|false} [options.success] the toast, or
+ *        how to word it from the answer; the answer's own message by default,
+ *        none when false
+ * @param {string} [options.failure] the toast when the answer gives no reason
+ * @param {string} [options.renewFrom] the URL the form was loaded from
+ * @param {function(Object)} [options.done] runs after a success
+ * @param {function(string)} [options.error] shows the reason itself, in place
+ *        of the toast
+ * @returns {Promise<Object|null>} the answer, or null when it was refused
+ */
+function submitFormInPlace(form, options) {
+    options = options || {};
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) { submit.disabled = true; }
+    return fetch(form.action, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+        body: new URLSearchParams(new FormData(form)),
+    }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+            if (!r.ok || data.saved === false) { throw data; }
+            return data;
+        });
+    }).then(function (data) {
+        const modal = bootstrap.Modal.getInstance(document.getElementById('mainModal'));
+        if (modal) { modal.hide(); }
+        const message = options.success === false ? '' : (typeof options.success === 'function'
+            ? options.success(data)
+            : (options.success || data.message));
+        if (message) { showToast(message, 'success'); }
+        if (options.done) { options.done(data); }
+        return data;
+    }).catch(function (data) {
+        if (submit) { submit.disabled = false; }
+        const reasons = [];
+        (function walk(v) {
+            if (Array.isArray(v)) { v.forEach(walk); }
+            else if (v && typeof v === 'object') { Object.keys(v).forEach(function (k) { walk(v[k]); }); }
+            else if (v) { reasons.push(String(v)); }
+        })(data && data.errors);
+        const reason = reasons.length ? reasons.join(' ') : ((data && data.message) || options.failure || 'It could not be saved.');
+        if (options.error) {
+            options.error(reason);
+        } else {
+            showToast(reason, 'danger');
+        }
+        if (options.renewFrom) {
+            fetch(options.renewFrom, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.text(); })
+                .then(function (out) {
+                    const fresh = new DOMParser().parseFromString(out, 'text/html');
+                    fresh.querySelectorAll('input[name^="data[_Token]"]').forEach(function (input) {
+                        const mine = form.querySelector('input[name="' + input.name + '"]');
+                        if (mine) { mine.value = input.value; }
+                    });
+                })
+                .catch(function () { /* the next try reports it */ });
+        }
+        return null;
+    });
+}
+
+/**
  * Go back to an event's view after a modal flow that changed its content.
  *
  * view_layout keeps location.hash in step with the active tab
@@ -209,7 +415,7 @@ function returnToEventView(eventId) {
     /* baseurl is absolute on most instances but empty on some, so the two sides
      * of the comparison are resolved against the current document rather than
      * compared as written. */
-    const target = new URL(baseurl + '/events/view2/' + eventId + hash, window.location.href);
+    const target = new URL(baseurl + '/events/view/' + eventId + hash, window.location.href);
     if (target.origin === window.location.origin && target.pathname === window.location.pathname) {
         if (hash && window.location.hash !== hash) {
             window.location.hash = hash;
@@ -233,7 +439,7 @@ function returnToEventView(eventId) {
  */
 function setTabCount(tabId, count) {
     const el = document.querySelector('.ov-tab-count[data-tab-count="' + tabId + '"]');
-    if (el) { el.textContent = '(' + count + ')'; }
+    if (el) { el.textContent = Number(count).toLocaleString('en-US'); }
 }
 
 /**
@@ -247,6 +453,25 @@ function getTabCount(tabId) {
     if (!el) { return null; }
     const n = parseInt(el.textContent.replace(/[^0-9-]/g, ''), 10);
     return isNaN(n) ? null : n;
+}
+
+/**
+ * Write a label into a view_layout tab's state pill, hiding the pill when the
+ * label is empty. The tab must have been rendered with a badge, a `deferred`
+ * one at least, or there is no pill to write into.
+ *
+ * @param {string} tabId
+ * @param {string} label
+ * @param {string} [title] tooltip
+ */
+function setTabBadge(tabId, label, title) {
+    const el = document.querySelector('.nav-view-badge[data-tab-badge="' + tabId + '"]');
+    if (!el) { return; }
+    const dot = el.querySelector('.nav-view-badge-dot');
+    el.textContent = label;
+    if (dot) { el.prepend(dot); }
+    el.title = label === '' ? '' : (title || '');
+    el.classList.toggle('d-none', label === '');
 }
 
 /**
@@ -470,7 +695,9 @@ window.notifyAttributesChanged = notifyAttributesChanged;
     modalEl._backdropReaperBound = true;
     modalEl.addEventListener('hidden.bs.modal', function () {
         window.setTimeout(function () {
-            if (document.querySelector('.modal.show')) {
+            // A modal reopened since is still fading its backdrop in, without .show yet.
+            const modal = bootstrap.Modal.getInstance(modalEl);
+            if (document.querySelector('.modal.show') || (modal && modal._isShown)) {
                 return;
             }
             document.querySelectorAll('.modal-backdrop').forEach(function (b) { b.remove(); });
@@ -668,6 +895,7 @@ function renderMainModalContent(html) {
 function openModalPostChained(url, body, size = 'xl') {
     const el = document.getElementById('mainModal');
     const inst = el ? bootstrap.Modal.getInstance(el) : null;
+    const chained = !!(inst && el.classList.contains('show'));
     const run = () => {
         setModalSize(size, el.querySelector('.modal-dialog'));
         fetch(url, { method: 'POST', body: body, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -675,9 +903,15 @@ function openModalPostChained(url, body, size = 'xl') {
             .then(html => {
                 renderMainModalContent(html);
                 bootstrap.Modal.getOrCreateInstance(el).show();
+            }, error => {
+                // Hiding kept the submitted form in the modal: show it again for a retry
+                if (chained) {
+                    bootstrap.Modal.getOrCreateInstance(el).show();
+                }
+                showNoAnswerToast(error, ' If the form included a file, select it again before retrying.');
             });
     };
-    if (inst && el.classList.contains('show')) {
+    if (chained) {
         el.addEventListener('hidden.bs.modal', function handler() {
             el.removeEventListener('hidden.bs.modal', handler);
             run();
@@ -689,6 +923,37 @@ function openModalPostChained(url, body, size = 'xl') {
     }
 }
 
+// POST the hidden form `formId` (its CSRF tokens included) for a POST-only
+// action and show the HTML answer in #mainModal. An answer that redirects means
+// the action is done: the page it names is loaded instead, flash included (the
+// ajax layout fetch() followed it with does not consume the flash).
+function openModalPostForm(formId, size = 'lg') {
+    const form = document.getElementById(formId);
+    if (!form) {
+        return;
+    }
+    fetch(form.action, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new FormData(form),
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    }).then(response => {
+        if (response.redirected) {
+            window.location.href = response.url;
+            return null;
+        }
+        return response.text();
+    }).then(html => {
+        if (html === null) {
+            return;
+        }
+        const el = document.getElementById('mainModal');
+        setModalSize(size, el.querySelector('.modal-dialog'));
+        renderMainModalContent(html);
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }, error => showNoAnswerToast(error));
+}
+
 function multiSelectItems(url, suffixe, size = 'md') {
     if (selectedItems.size === 0) {
         return;
@@ -696,6 +961,27 @@ function multiSelectItems(url, suffixe, size = 'md') {
     const ids = Array.from(selectedItems.keys());
     const fullUrl = url + '/' + JSON.stringify(ids) + suffixe;
     openModal(fullUrl, size);
+}
+
+// The selected rows that can go to an analyst graph, as IntelGraph.add() takes them
+function selectedGraphItems() {
+    const items = [];
+    selectedItems.forEach(item => {
+        if (!item.graphItem) return;
+        try {
+            items.push(JSON.parse(item.graphItem));
+        } catch (e) { /* a row without a usable item is left out */ }
+    });
+    return items;
+}
+
+// A bulk bar's add control (Elements/intel_graph_add): shown while the
+// selection holds records it can take, and acting on them.
+function syncGraphButton(group, items) {
+    if (!group) return;
+    group.classList.toggle('d-none', !window.IntelGraphActions || items.length === 0);
+    const main = group.querySelector('[data-intel-graph-add]');
+    if (main) main.setAttribute('data-intel-graph-add', JSON.stringify(items));
 }
 
 function redirectToExportResult() {
@@ -731,6 +1017,17 @@ function toggleAllAttributeCheckboxes(selectAllEl) {
     });
 }
 
+function clearMultiSelect(button) {
+    const scope = (button && button.closest('.tab-pane')) || document;
+    scope.querySelectorAll('.item-checkbox:checked').forEach(checkbox => {
+        checkbox.checked = false;
+        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    scope.querySelectorAll('.select_all, #select_all').forEach(selectAll => {
+        selectAll.checked = false;
+    });
+}
+
 function isMobile() {
     return window.innerWidth < 1000;
 }
@@ -757,6 +1054,8 @@ function setView(view, save = true, scope = document) {
     const cardView  = scope.querySelector('#cardView');
     const viewList  = scope.querySelector('#viewList');
     const viewCard  = scope.querySelector('#viewCard');
+    // An index built with `card_view => false` has no card view to switch to
+    if (view === 'card' && !cardView) view = 'table';
     // Only a deliberate toggle launches the animation
     if (save) animateIndexView(view === 'card' ? cardView : tableView);
     if (view === 'card') {
@@ -770,8 +1069,40 @@ function setView(view, save = true, scope = document) {
         viewCard?.classList.remove('active');
         viewList?.classList.add('active');
     }
+    viewList?.setAttribute('aria-pressed', String(view !== 'card'));
+    viewCard?.setAttribute('aria-pressed', String(view === 'card'));
 
     if (save) localStorage.setItem('indexViewMode', view);
+}
+
+// The bars float over the bottom of the page, stacked when more than one
+// shows; while any does, the page gets room for them so the last rows and the
+// pager stay reachable.
+function syncMultiSelectFloat() {
+    const shown = Array.from(document.querySelectorAll('.ms-float'))
+        .filter(bar => !bar.classList.contains('d-none') && bar.getClientRects().length > 0);
+    let bottom = 16;
+    shown.forEach(bar => {
+        bar.style.bottom = bottom + 'px';
+        bottom += bar.offsetHeight + 8;
+    });
+    document.body.classList.toggle('ms-float-open', shown.length > 0);
+    if (shown.length) {
+        document.body.style.setProperty('--ms-float-h', (bottom - 24) + 'px');
+    }
+}
+
+// "<b>3</b> selected", or the bar's own data-one / data-many wording
+function setMultiSelectCount(countEl, n) {
+    const template = countEl.dataset[n === 1 ? 'one' : 'many'];
+    if (!template) {
+        countEl.textContent = n;
+        return;
+    }
+    const parts = template.split('%s');
+    const b = document.createElement('b');
+    b.textContent = n;
+    countEl.replaceChildren(parts[0], b, parts.slice(1).join('%s'));
 }
 
 function updateMultiSelectToolbar() {
@@ -796,24 +1127,31 @@ function updateMultiSelectToolbar() {
     const fetchButton    = scope.querySelector('#mass-fetch-button');
     const enableButton   = scope.querySelector('#mass-enable-button');
     const disableButton  = scope.querySelector('#mass-disable-button');
+    const cacheEnableButton  = scope.querySelector('#mass-cache-enable-button');
+    const cacheDisableButton = scope.querySelector('#mass-cache-disable-button');
     const requireButton   = scope.querySelector('#mass-require-button');
     const optionalButton  = scope.querySelector('#mass-optional-button');
     const highlightButton   = scope.querySelector('#mass-highlight-button');
     const removehighlightButton  = scope.querySelector('#mass-removehighlight-button');
+    const graphButton    = scope.querySelector('#mass-graph-button');
 
     const count          = selectedItems.size;
 
     if (count === 0) {
         toolbar?.classList.add('d-none');
+        syncMultiSelectFloat();
         return;
     }
 
     toolbar?.classList.remove('d-none');
-    if (selectedCount) selectedCount.textContent = count;
+    if (selectedCount) setMultiSelectCount(selectedCount, count);
+    syncMultiSelectFloat();
 
     let canDeleteAll = true;
     let allEnabled = true;
     let allDisabled = true;
+    let anyCached = false;
+    let anyUncached = false;
     let allRequired = true;
     let allOptional = true;
     let allHighlighted = true;
@@ -823,6 +1161,8 @@ function updateMultiSelectToolbar() {
         if (!item.canDelete) canDeleteAll = false;
         if (item.enable === '1') allDisabled = false;
         if (item.enable === '0') allEnabled = false;
+        if (item.cache === '1') anyCached = true;
+        if (item.cache === '0') anyUncached = true;
         if (item.require === '1') allOptional = false;
         if (item.require === '0') allRequired = false;
         if (item.highlight === '1') allRemovehighlighted = false;
@@ -841,6 +1181,7 @@ function updateMultiSelectToolbar() {
     objectButton?.classList.toggle('d-none', isHidden);
     relationshipButton?.classList.toggle('d-none', isHidden);
     sightingButton?.classList.remove('d-none');
+    syncGraphButton(graphButton, selectedGraphItems());
 
     fetchButton?.classList.toggle('d-none', !allEnabled);
 
@@ -856,6 +1197,9 @@ function updateMultiSelectToolbar() {
             disableButton.classList.remove('d-none');
         }
     }
+
+    cacheEnableButton?.classList.toggle('d-none', !anyUncached);
+    cacheDisableButton?.classList.toggle('d-none', !anyCached);
 
     if (requireButton && optionalButton) {
         if (allOptional) {
@@ -980,11 +1324,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const canDelete = checkbox.dataset.canDelete == "1";
         const publish    = checkbox.dataset.publish;
         const enable    = checkbox.dataset.enable;
+        const cache     = checkbox.dataset.cache;
         const require    = checkbox.dataset.require;
         const highlight    = checkbox.dataset.highlight;
+        const graphItem    = checkbox.dataset.graphItem;
 
         if (checkbox.checked) {
-            selectedItems.set(id, { id, canDelete, publish, enable, require, highlight});
+            selectedItems.set(id, { id, canDelete, publish, enable, cache, require, highlight, graphItem });
         } else {
             selectedItems.delete(id);
         }
@@ -1016,7 +1362,7 @@ function toggleTags(badge) {
     const isHidden = hiddenTags[0].classList.contains('d-none');
     hiddenTags.forEach(g => g.classList.toggle('d-none'));
 
-    badge.textContent = isHidden ? '−' : '+' + hiddenTags.length;
+    badge.textContent = isHidden ? '−' : '+' + (badge.dataset.hidden || hiddenTags.length);
 }
 
 /**
@@ -1086,10 +1432,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     function tagLabel(starIcon) {
-        const badge = starIcon.parentElement
-            ? starIcon.parentElement.querySelector('.badge')
-            : null;
-        const name = badge ? badge.textContent.trim() : '';
+        const name = (starIcon.dataset.name || '').trim();
         return name === '' ? 'Tag' : escapeHtml(name);
     }
 
@@ -1649,11 +1992,11 @@ function toggleSecret(fieldId, btn) {
     if (input.type === 'password') {
         input.type = 'text';
         icon.classList.replace('fa-eye', 'fa-eye-slash');
-        btn.classList.add('text-primary');
+        btn.classList.add('text-accent');
     } else {
         input.type = 'password';
         icon.classList.replace('fa-eye-slash', 'fa-eye');
-        btn.classList.remove('text-primary');
+        btn.classList.remove('text-accent');
     }
 }
 
@@ -1666,7 +2009,7 @@ function toggleSecret(fieldId, btn) {
  *   [data-pgp-target]   the textarea the chosen key lands in
  *   [data-pgp-results]  the panel the result list is dropped into
  *
- * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the themed
+ * `users/searchGpgKey` answers with Users/ajax/fetchpgpkey (the
  * fragment), so the rows arrive ready to display and are only read back for
  * their `data-pgp-fingerprint`; `users/fetchGpgKey` then answers with the
  * armoured key itself. Both are gated server-side on
@@ -1895,7 +2238,7 @@ function copyToClipboard(btn, text) {
     const originalHtml = btn.innerHTML;
 
     const proceedCopy = () => {
-        btn.innerHTML = '<i class="fas fa-check text-primary"></i>';
+        btn.innerHTML = '<i class="fas fa-check text-accent"></i>';
 
         const tooltip = bootstrap.Tooltip.getInstance(btn);
         if (tooltip) {
@@ -1982,11 +2325,11 @@ function toggleFormats(button, containerId) {
     if (isExpanding) {
         button.innerHTML = '<i class="fas fa-minus small me-1"></i>';
         button.classList.replace('bg-dark', 'bg-primary');
-        button.classList.replace('text-primary', 'text-dark');
+        button.classList.replace('text-accent', 'text-dark');
     } else {
         button.innerHTML = '<i class="fas fa-plus small me-1"></i>' + extraFormats.length;
         button.classList.replace('bg-primary', 'bg-dark');
-        button.classList.replace('text-dark', 'text-primary');
+        button.classList.replace('text-dark', 'text-accent');
     }
 }
 
@@ -2098,7 +2441,6 @@ function initServerForm(container) {
      * Sync Rules
      **********************************/
 
-    const syncRuleStates = {}; // Map<string, string>  (value -> label)
     const typeFilterStates = {}; // direction -> { attributes: Map, objects: Map }
 
     function _renderPills(pillsEl, jsonInputEl, items, badgeClass, onUpdate) {
@@ -2123,171 +2465,7 @@ function initServerForm(container) {
         jsonInputEl.value = JSON.stringify([...items.keys()]);
     }
 
-    function _syncRuleRender(fieldKey) {
-        const pillsEl  = container.querySelector('#SyncRulePills_' + fieldKey);
-        const jsonEl   = container.querySelector('#SyncRuleJson_' + fieldKey);
-        if (!pillsEl || !jsonEl) return;
-        const items      = syncRuleStates[fieldKey] || new Map();
-        const badgeClass = fieldKey.includes('blockedlist') ? 'text-bg-danger' : 'text-bg-success';
-        const updateLabel = () => {
-            const contextLabel = pillsEl.closest('.sync-rule-box')?.querySelector('.sync-rule-label');
-            if (contextLabel) contextLabel.classList.toggle('d-none', items.size === 0);
-        };
-        _renderPills(pillsEl, jsonEl, items, badgeClass, updateLabel);
-        updateLabel();
-    }
-
-
-    function _syncRuleAdd(fieldKey, value, label) {
-        const trimmed = value.trim();
-        if (!trimmed) return;
-        if (!syncRuleStates[fieldKey]) syncRuleStates[fieldKey] = new Map();
-        syncRuleStates[fieldKey].set(trimmed, (label || trimmed).trim());
-        _syncRuleRender(fieldKey);
-    }
-
-
-    // Initializes the states using the existing JSON values (edit mode)
-    container.querySelectorAll('.sync-rule-box').forEach(box => {
-        const fieldKey = `${box.dataset.direction}_${box.dataset.type}_${box.dataset.list}`;
-        const jsonInput = container.querySelector('#SyncRuleJson_' + fieldKey);
-        syncRuleStates[fieldKey] = new Map();
-
-        if (jsonInput && jsonInput.value && jsonInput.value !== '[]') {
-            try {
-                // In edit mode, we only have the IDs, we display the ID while waiting for TomSelect to be ready to resolve the labels
-                const existing = JSON.parse(jsonInput.value);
-                existing.forEach(v => syncRuleStates[fieldKey].set(String(v), String(v)));
-                _syncRuleRender(fieldKey);
-            } catch(e) {}
-        }
-
-        // "+" button and free text
-        const addBtn   = box.querySelector('.sync-rule-add-btn');
-        const freetext = box.querySelector('.sync-rule-freetext');
-
-        if (addBtn && freetext) {
-            addBtn.addEventListener('click', () => {
-                _syncRuleAdd(fieldKey, freetext.value, freetext.value);
-                freetext.value = '';
-            });
-            freetext.addEventListener('keydown', e => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    _syncRuleAdd(fieldKey, freetext.value, freetext.value);
-                    freetext.value = '';
-                }
-            });
-        }
-
-        // TomSelect — retrieves the label from the selected option
-        const selectEl = container.querySelector('#SyncRule_' + fieldKey + '_select');
-        if (selectEl) {
-            const waitForTs = setInterval(() => {
-                if (!selectEl.tomselect) return;
-                clearInterval(waitForTs);
-
-                // Label resolution for preloaded values (edit mode)
-                syncRuleStates[fieldKey].forEach((lbl, val) => {
-                    const opt = selectEl.tomselect.options[val];
-                    if (opt) syncRuleStates[fieldKey].set(val, opt.text);
-                });
-                _syncRuleRender(fieldKey);
-
-                selectEl.tomselect.on('item_add', value => {
-                    const opt   = selectEl.tomselect.options[value];
-                    const label = opt ? opt.text : value;
-                    _syncRuleAdd(fieldKey, value, label);
-                    selectEl.tomselect.removeItem(value, true);
-                });
-            }, 50);
-        }
-    });
-
-    /**********************************
-     * Pull rules — fetch remote tags & orgs
-     **********************************/
-    const serverId = form.dataset.serverId || '';
-
-    if (serverId) {
-        fetch(baseurl + '/servers/queryAvailableSyncFilteringRules/' + serverId, {
-            method: 'POST',
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': getCsrfToken(),
-            },
-        })
-            .then(r => r.json())
-            .then(response => {
-                const alertFetching = container.querySelector('.sync-pull-fetching');
-                const alertSuccess  = container.querySelector('.sync-pull-success');
-                const alertError    = container.querySelector('.sync-pull-error');
-
-                if (response.error && response.error.length > 0) {
-                    // We display the error and enable freetext only
-                    if (alertFetching) alertFetching.classList.add('d-none');
-                    if (alertError) {
-                        alertError.classList.remove('d-none');
-                        alertError.querySelector('.sync-pull-error-msg').textContent = response.error;
-                    }
-
-                    container.querySelectorAll('[data-remote="true"]').forEach(sel => {
-                        sel.closest('div.mb-2')?.remove();
-                    });
-                    return;
-                }
-
-                const remoteTags  = response.data.tags          || [];
-                const remoteOrgs  = response.data.organisations || [];
-
-                container.querySelectorAll('[data-remote="true"]').forEach(selectEl => {
-                    const fieldKey  = selectEl.dataset.fieldKey;
-                    const isOrgSel  = fieldKey.includes('_orgs_');
-                    const dataset   = isOrgSel ? remoteOrgs : remoteTags;
-
-                    //  Wait until TomSelect is ready
-                    const waitTs = setInterval(() => {
-                        if (!selectEl.tomselect) return;
-                        clearInterval(waitTs);
-
-                        const ts = selectEl.tomselect;
-                        ts.enable();
-                        ts.clearOptions();
-
-                        dataset.forEach(entry => {
-                            if (entry.uuid !== undefined && entry.name !== undefined) {
-                                ts.addOption({ value: entry.uuid, text: entry.name });
-                            } else {
-                                ts.addOption({ value: entry, text: entry });
-                            }
-                        });
-                        ts.refreshOptions(false);
-
-                        ts.on('item_add', value => {
-                            const opt   = ts.options[value];
-                            const label = opt ? opt.text : value;
-                            _syncRuleAdd(fieldKey, value, label);
-                            ts.removeItem(value, true);
-                        });
-                    }, 50);
-                });
-
-                if (alertFetching) alertFetching.classList.add('d-none');
-                if (alertSuccess)  alertSuccess.classList.remove('d-none');
-            })
-            .catch(err => {
-                const alertFetching = container.querySelector('.sync-pull-fetching');
-                const alertError    = container.querySelector('.sync-pull-error');
-                if (alertFetching) alertFetching.classList.add('d-none');
-                if (alertError) {
-                    alertError.classList.remove('d-none');
-                    alertError.querySelector('.sync-pull-error-msg').textContent =
-                        'Connection error — ' + err.message;
-                }
-            });
-    }
+    // Tag and organisation rules are the rules builder's (pull-rules-builder.js).
 
     /**********************************
      * Type Filtering Rules
@@ -2381,42 +2559,20 @@ function initServerForm(container) {
 
 
     /**********************************
-     * url_params — JSON validation
-     **********************************/
-    const urlParamsEl  = container.querySelector('#SyncRulePullUrlParams');
-    const urlParamsErr = container.querySelector('#SyncRulePullUrlParamsError');
-
-    if (urlParamsEl) {
-        urlParamsEl.addEventListener('blur', function () {
-            const val = urlParamsEl.value.trim();
-            if (!val) {
-                urlParamsEl.classList.remove('is-invalid', 'is-valid');
-                return;
-            }
-            try {
-                JSON.parse(val);
-                urlParamsEl.classList.remove('is-invalid');
-                urlParamsEl.classList.add('is-valid');
-                if (urlParamsErr) urlParamsErr.textContent = '';
-            } catch (e) {
-                urlParamsEl.classList.remove('is-valid');
-                urlParamsEl.classList.add('is-invalid');
-                if (urlParamsErr) urlParamsErr.textContent = e.message;
-            }
-        });
-    }
-
-
-
-    /**********************************
      * Debug helper
      **********************************/
     //console.log('[initServerForm] initialized');
 }
 
+/*
+ * Always false: the Save button is a submit button and this posts the form
+ * itself once the fields are packed, or not at all when the pull rules
+ * builder refuses (it shows why).
+ */
 function serverSubmitForm(action) {
     const form = document.getElementById('Server' + action + 'Form');
-    if (!form) return;
+    if (!form) return false;
+    if (window.PullRulesBuilder && !window.PullRulesBuilder.beforeSave(form)) return false;
 
     // ── 1. JSON Setup ──────────────────────────────────────────────────
     let ajax = {};
@@ -2480,27 +2636,17 @@ function serverSubmitForm(action) {
         url_params: '',
     };
 
-    // Inject url_params from the textarea (without submitting it directly)
+    // The builder keeps url_params here; the server refuses one that is not a JSON object.
     const urlParamsEl = form.querySelector('#SyncRulePullUrlParams');
     if (urlParamsEl) {
-        const raw = urlParamsEl.value.trim();
-        if (raw) {
-            // Validate that it is valid JSON, but store the raw string
-            try {
-                JSON.parse(raw);
-                pullRules.url_params = raw;
-            } catch {
-                pullRules.url_params = raw;
-            }
-        } else {
-            pullRules.url_params = '';
-        }
+        pullRules.url_params = urlParamsEl.value.trim();
     }
 
     const pullRulesField = form.querySelector('[name="data[Server][pull_rules]"]');
     if (pullRulesField) pullRulesField.value = JSON.stringify(pullRules);
 
     form.submit();
+    return false;
 }
 
 
@@ -2918,9 +3064,17 @@ function initSharingGroupForm(container) {
  * overflow container (.table-responsive.table-scroll), which would clip them.
  *******************************/
 (function () {
-    var LAZY_POPOVERS = '.sighting-counts, .role-perm-counter';
+    var LAZY_POPOVERS = '.role-perm-counter, .om-lazy-popover';
 
     function lazyPopover(e) {
+        /*
+         * `mouseenter` fires on the document itself when the pointer
+         * enters the window, and `document` is not an Element — it has
+         * no `closest`. Registered in the capture phase on `document`,
+         * this handler therefore ran against a non-Element target and
+         * threw `e.target.closest is not a function` on every page
+         * load, twice, before a reader had touched anything.
+         */
         var el = e.target && e.target.closest ? e.target.closest(LAZY_POPOVERS) : null;
         if (!el || el._popoverReady) return;
         el._popoverReady = true;
@@ -2936,6 +3090,287 @@ function initSharingGroupForm(container) {
     document.addEventListener('mouseenter', lazyPopover, true);
     document.addEventListener('focusin', lazyPopover);
 })();
+
+/*******************************
+ * Event peeks (Events/peek_link.ctp)
+ * An event's peek, fetched from /events/peek/<id> on the first hover and
+ * kept for the page. It stays open while the pointer is on it, so its links
+ * and the UUID's copy button can be reached; moving to another event's id
+ * swaps it at once.
+ *******************************/
+(function () {
+    var REF = '.ev-ref[data-ev-peek]';
+    var POP = '.ev-peek-popover';
+    var OPEN_DELAY = 120;
+    var CLOSE_DELAY = 200;
+    var current = null;     // the ref whose peek is shown
+    var wanted = null;      // the ref whose peek is shown or on its way
+    var pending = null;     // the ref waiting out OPEN_DELAY
+    var openTimer = null;
+    var closeTimer = null;
+    var peeks = {};         // event id => promise of its <template>, or of null
+
+    function load(ref) {
+        var id = ref.dataset.evPeek;
+        if (!peeks[id]) {
+            peeks[id] = fetch(ref.dataset.evPeekUrl, {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            }).then(function (response) {
+                return response.ok ? response.text() : '';
+            }).then(function (html) {
+                var tpl = document.createElement('template');
+                tpl.innerHTML = html.trim();
+                // Anything else (a login page after a timeout, say) is not a peek.
+                var root = tpl.content.firstElementChild;
+                return root && root.classList.contains('ev-pop') ? tpl : null;
+            }, function () {
+                delete peeks[id];
+                return null;
+            });
+        }
+        return peeks[id];
+    }
+
+    function open(ref) {
+        clearTimeout(openTimer);
+        clearTimeout(closeTimer);
+        pending = null;
+        if (wanted === ref) return;
+        wanted = ref;
+        ref.classList.add('is-loading');
+        load(ref).then(function (tpl) {
+            ref.classList.remove('is-loading');
+            if (tpl && wanted === ref && ref.isConnected) show(ref, tpl);
+        });
+    }
+
+    function show(ref, tpl) {
+        hide();
+        var popover = bootstrap.Popover.getOrCreateInstance(ref, {
+            trigger: 'manual',
+            html: true,
+            // Shown and hidden at once: a fading peek racing the next one is what this avoids.
+            animation: false,
+            placement: 'right',
+            fallbackPlacements: ['top', 'bottom', 'left'],
+            container: 'body',
+            customClass: 'ev-peek-popover',
+            // An element is placed as is, past the sanitizer: it is the server's markup.
+            content: function () { return tpl.content.firstElementChild.cloneNode(true); },
+        });
+        current = ref;
+        ref.classList.add('is-open');
+        popover.show();
+    }
+
+    function hide() {
+        if (!current) return;
+        var ref = current;
+        current = null;
+        ref.classList.remove('is-open');
+        var popover = bootstrap.Popover.getInstance(ref);
+        if (popover) popover.hide();
+    }
+
+    function close() {
+        clearTimeout(closeTimer);
+        wanted = null;
+        hide();
+    }
+
+    function closeSoon() {
+        clearTimeout(openTimer);
+        clearTimeout(closeTimer);
+        pending = null;
+        if (wanted) closeTimer = setTimeout(close, CLOSE_DELAY);
+    }
+
+    document.addEventListener('mouseover', function (e) {
+        var target = e.target && e.target.closest ? e.target : null;
+        if (!target) return;
+        var ref = target.closest(REF);
+        if (ref) {
+            clearTimeout(closeTimer);
+            if (ref === wanted || ref === pending) return;
+            clearTimeout(openTimer);
+            if (current) {
+                open(ref);
+            } else {
+                pending = ref;
+                openTimer = setTimeout(function () { open(ref); }, OPEN_DELAY);
+            }
+            return;
+        }
+        if (current && target.closest(POP)) clearTimeout(closeTimer);
+    });
+
+    document.addEventListener('mouseout', function (e) {
+        var from = e.target && e.target.closest ? e.target.closest(REF + ', ' + POP) : null;
+        if (!from) return;
+        var to = e.relatedTarget;
+        if (to && from.contains(to)) return;
+        closeSoon();
+    });
+
+    document.addEventListener('focusin', function (e) {
+        var target = e.target && e.target.closest ? e.target : null;
+        if (!target) return;
+        var ref = target.closest(REF);
+        if (ref) {
+            open(ref);
+        } else if (current && target.closest(POP)) {
+            clearTimeout(closeTimer);
+        }
+    });
+
+    document.addEventListener('focusout', function (e) {
+        if (!wanted) return;
+        var to = e.relatedTarget;
+        if (to && to.closest && (to === wanted || to.closest(POP))) return;
+        if (e.target.closest && e.target.closest(REF + ', ' + POP)) closeSoon();
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || !wanted) return;
+        var ref = wanted;
+        var inside = document.activeElement && document.activeElement.closest
+            && document.activeElement.closest(POP);
+        close();
+        if (inside) ref.focus();
+    });
+
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest ? e.target.closest('.ev-pop-copy') : null;
+        if (!button) return;
+        copyValueToClipboard(button.dataset.copyValue, button.dataset.copyMsg);
+        var icon = button.querySelector('i');
+        button.classList.add('is-done');
+        if (icon) icon.className = 'fas fa-check';
+        setTimeout(function () {
+            button.classList.remove('is-done');
+            if (icon) icon.className = 'fas fa-copy';
+        }, 1500);
+    });
+})();
+
+/*******************************
+ * Attribute values (Attributes/value_display.ctp)
+ *******************************/
+(function () {
+    function hexToBinary(hex) {
+        return hex.replace(/[^0-9a-f]/gi, '').split('').map(function (digit) {
+            return parseInt(digit, 16).toString(2).padStart(4, '0');
+        }).join(' ');
+    }
+
+    document.addEventListener('click', function (e) {
+        var more = e.target.closest('.om-value-more');
+        if (more) {
+            e.preventDefault();
+            var wrap = more.closest('.om-value-long');
+            var expanded = wrap.classList.toggle('om-value-expanded');
+            wrap.querySelector('.om-value-short').hidden = expanded;
+            wrap.querySelector('.om-value-full').hidden = !expanded;
+            more.textContent = expanded ? more.dataset.labelLess : more.dataset.labelMore;
+            return;
+        }
+
+        var toggle = e.target.closest('.om-value-hex-toggle');
+        if (toggle) {
+            e.preventDefault();
+            var span = toggle.parentElement.querySelector('.om-value-hex');
+            var toBinary = !span.classList.contains('om-value-binary');
+            span.textContent = toBinary ? hexToBinary(span.dataset.hex) : span.dataset.hex;
+            span.classList.toggle('om-value-binary', toBinary);
+            var label = toBinary ? toggle.dataset.labelHex : toggle.dataset.labelBin;
+            toggle.title = label;
+            toggle.setAttribute('aria-label', label);
+            return;
+        }
+
+        var download = e.target.closest('a.om-value-download[data-om-confirm]');
+        if (download) {
+            e.preventDefault();
+            showConfirmModal({
+                title: download.textContent.trim(),
+                body: '<p class="mb-0">' + escapeHtml(download.dataset.omConfirm) + '</p>',
+                confirmLabel: download.title,
+                confirmClass: 'btn-danger',
+                onConfirm: function () { window.location.href = download.href; },
+            });
+        }
+    });
+})();
+
+/*******************************
+ * Object relationships (Objects/object_relationships.ctp)
+ *******************************/
+
+/**
+ * TomSelect remote-search options over /objectReferences/targets/<eventId>.
+ * Every query reads the event server-side, so it waits for three characters
+ * and a pause, and a query typed over cancels the one still running.
+ *
+ * @param {string} targetsUrl
+ * @param {function} [filter]      narrows the returned targets
+ * @param {function} [onResponse]  receives the whole answer (windowed, window)
+ * @return {object} options to merge into the TomSelect config
+ */
+function referenceTargetSearch(targetsUrl, filter, onResponse) {
+    var pending = null;
+    return {
+        loadThrottle: 500,
+        shouldLoad: function (query) { return query.trim().length >= 3; },
+        load: function (query, callback) {
+            if (pending) { pending.abort(); }
+            pending = new AbortController();
+            fetch(targetsUrl + '?searchTerm=' + encodeURIComponent(query.trim()), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: pending.signal
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    if (onResponse) { onResponse(res); }
+                    var targets = res.targets || [];
+                    callback(filter ? filter(targets) : targets);
+                })
+                .catch(function () { callback(); });
+        }
+    };
+}
+
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.ov-obj-rel-delete');
+    if (!btn) { return; }
+    e.preventDefault();
+    showConfirmModal({
+        title: 'Delete this relationship?',
+        body: '<p class="mb-0">' + escapeHtml(btn.dataset.referenceLabel) + '</p>',
+        confirmLabel: 'Delete',
+        confirmClass: 'btn-danger',
+        onConfirm: function () {
+            fetch(btn.dataset.deleteUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': getCsrfToken()
+                }
+            })
+                .then(function (r) { return r.ok ? r.json() : { saved: false }; })
+                .then(function (res) {
+                    if (!res || !res.saved) {
+                        showToast('The relationship could not be deleted.', 'danger');
+                        return;
+                    }
+                    showToast('Relationship deleted.', 'success');
+                    reloadEventViewIndexTab();
+                })
+                .catch(function () { showToast('The relationship could not be deleted.', 'danger'); });
+        }
+    });
+});
 
 /*******************************
  * Sightings
@@ -2975,29 +3410,11 @@ function openSelectedSightings() {
 
 (function installSightingActions() {
     document.addEventListener('click', function (e) {
-        var more = e.target.closest('.sighting-more');
-        if (more) {
-            e.preventDefault();
-            bootstrap.Dropdown.getOrCreateInstance(more, {
-                popperConfig: { strategy: 'fixed' }
-            }).toggle();
-            return;
-        }
-
+        if (!e.target.closest) return;
         var details = e.target.closest('[data-sighting-details]');
         if (details) {
             e.preventDefault();
-            var pop = bootstrap.Popover.getInstance(details);
-            if (pop) pop.hide();
             openSightingDetails(details.dataset.sightingDetails);
-            return;
-        }
-
-        var onValue = e.target.closest('[data-sighting-value]');
-        if (onValue) {
-            e.preventDefault();
-            openModal(baseurl + '/sightings/quickAdd/' + onValue.dataset.sightingValue
-                + '/' + onValue.dataset.type + '/1', 'md');
             return;
         }
 
@@ -3014,9 +3431,13 @@ function openSelectedSightings() {
                     showToast(data.errors || data.message || 'Could not add the sighting.', 'danger');
                     return;
                 }
-                var countEl = document.querySelector('#sightings_' + attrId
-                    + ' .sighting-' + (type === '0' ? 's' : 'f'));
-                if (countEl) countEl.textContent = (parseInt(countEl.textContent, 10) || 0) + 1;
+                // The attribute may be on the page twice, as a table row and as a card.
+                document.querySelectorAll('.sighting-add[data-attribute-id="' + attrId + '"][data-type="' + type + '"]')
+                    .forEach(function (add) {
+                        var countEl = add.querySelector('.sighting-' + (type === '0' ? 's' : 'f'));
+                        if (countEl) countEl.textContent = (parseInt(countEl.textContent, 10) || 0) + 1;
+                        add.classList.remove('is-zero');
+                    });
                 showToast(data.success || 'Sighting added.', 'success');
                 notifySightingChange({ attributeId: attrId, type: type });
             })
@@ -3026,14 +3447,6 @@ function openSelectedSightings() {
             .finally(function () {
                 btn.disabled = false;
             });
-    });
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        var details = e.target.closest && e.target.closest('.sighting-counts[data-sighting-details]');
-        if (!details) return;
-        e.preventDefault();
-        details.click();
     });
 })();
 
@@ -3052,14 +3465,26 @@ var DIST_MAP = {
     4: { icon: 'misp-icon misp-icon-sharing-group misp-simple', bg: '#6a96ee', color: '#0e146d' },
     5: { icon: 'fas fa-code-fork',                              bg: '#e6b7df', color: '#380f33' },
 };
+var DIST_UNKNOWN = { icon: 'fas fa-question', bg: '#f1f1f1', color: '#333' };
+
+/* A distribution colour as the theme's --misp-dist-* token over this value. */
+function distTone(level, role, value) {
+    var token = DIST_MAP[level] ? 'dist-' + level : 'dist-unknown';
+    return 'var(--misp-' + token + '-' + role + ', ' + value + ')';
+}
+
+function distBadgeStyle(level, cfg, alpha) {
+    return 'background:' + distTone(level, 'bg', cfg.bg) + ';'
+        + 'color:' + distTone(level, 'fg', cfg.color) + ';'
+        + 'border:1px solid ' + distTone(level, 'border', cfg.color + alpha) + ';';
+}
 
 function renderDistOption(data, escape) {
-    var cfg = DIST_MAP[parseInt(data.value, 10)]
-        || { icon: 'fas fa-question', bg: '#f1f1f1', color: '#333' };
+    var level = parseInt(data.value, 10);
+    var cfg = DIST_MAP[level] || DIST_UNKNOWN;
     return '<div class="d-flex align-items-center gap-2 py-1">'
         + '<span class="badge d-inline-flex align-items-center px-2 py-1" style="'
-            + 'background:' + cfg.bg + ';color:' + cfg.color + ';'
-            + 'border:1px solid ' + cfg.color + '33;">'
+            + distBadgeStyle(level, cfg, '33') + '">'
         + '<i class="' + cfg.icon + '"></i>'
         + '</span>'
         + '<span>' + escape(data.text) + '</span>'
@@ -3067,12 +3492,11 @@ function renderDistOption(data, escape) {
 }
 
 function renderDistSelected(data, escape) {
-    var cfg = DIST_MAP[parseInt(data.value, 10)]
-        || { icon: 'fas fa-question', bg: '#f1f1f1', color: '#333' };
+    var level = parseInt(data.value, 10);
+    var cfg = DIST_MAP[level] || DIST_UNKNOWN;
     return '<div class="d-flex align-items-center gap-1">'
         + '<span class="badge d-inline-flex align-items-center px-1" style="'
-            + 'background:' + cfg.bg + ';color:' + cfg.color + ';'
-            + 'border:1px solid ' + cfg.color + '33; font-size:.65rem;">'
+            + distBadgeStyle(level, cfg, '33') + ' font-size:.65rem;">'
         + '<i class="' + cfg.icon + '"></i>'
         + '</span>'
         + '<span>' + escape(data.text) + '</span>'
@@ -3087,47 +3511,21 @@ function renderDistSelected(data, escape) {
  * @param {object}  labels     Map of level → label string (e.g. distLevels from PHP)
  */
 function distBadgeHtml(level, withLabel, labels) {
-    var d   = DIST_MAP[level] || DIST_MAP[0];
+    var key = DIST_MAP[level] ? level : 0;
+    var d   = DIST_MAP[key];
     var lbl = (withLabel && labels && labels[level]) ? labels[level] : '';
     return '<span class="badge d-inline-flex align-items-center gap-1 px-2 py-1"'
-        + ' style="background:' + d.bg + ';color:' + d.color
-        + ';border:1px solid ' + d.color + '30;font-weight:500;">'
+        + ' style="' + distBadgeStyle(key, d, '30') + 'font-weight:500;">'
         + '<i class="' + d.icon + '"></i>'
         + (lbl ? '<span class="ms-1" style="font-size:.7rem;">' + escapeHtml(lbl) + '</span>' : '')
         + '</span>';
 }
 
 /*******************************
- * tagTextColour / tagBadgeStyle
- * The client-side mirror of TextColourHelper::getTextColour() and of the
- * badge styling in Elements/genericElementsBS5/Badges/tag.ctp — a tag drawn
- * by JavaScript has to come out looking exactly like one drawn by PHP.
- * @param {string} hex  Tag colour, '#rrggbb'
- *******************************/
-function tagTextColour(hex) {
-    hex = hex || '#0088cc';
-    var r = parseInt(hex.slice(1, 3), 16);
-    var g = parseInt(hex.slice(3, 5), 16);
-    var b = parseInt(hex.slice(5, 7), 16);
-    return ((2 * r) + b + (3 * g)) / 6 < 127 ? 'white' : 'black';
-}
-
-function tagBadgeStyle(colour) {
-    colour = colour || '#0088cc';
-    return 'background-color:' + colour + '; color:' + tagTextColour(colour) + ';'
-        + ' filter: drop-shadow(-1px 3px 2px rgba(50, 50, 0, 0.5));'
-        + ' background-image: linear-gradient(145deg, rgba(255,255,255,0.25) 0%,'
-        + ' rgba(255,255,255,0.05) 40%, rgba(0,0,0,0.05) 100%);'
-        + ' text-align:left; white-space:normal; word-wrap:break-word;';
-}
-
-/*******************************
  * initTagPickerSection
- * The tag picker used everywhere in the theme: category buttons, a TomSelect
- * search over the current category, and the picked tags drawn below as real
- * MISP badges with a remove cross. Drives both the standalone edit-tags modal
- * (Modals/tag_picker.ctp, one section per locality) and the in-form field
- * (Forms/tag_picker_field.ctp).
+ * The in-form tag picker (Forms/tag_picker_field.ctp): category buttons, a
+ * TomSelect search over the current category, and the picked tags drawn
+ * below as tag chips with a remove cross.
  *
  * `root` must contain .tag-cat-btn buttons (each with data-cat), a
  * select.tag-picker, .tag-selected and .tag-selected-empty.
@@ -3135,7 +3533,7 @@ function tagBadgeStyle(colour) {
  * @param {Element}  root      Section container
  * @param {object}   catData   {<cat>: [{id,name,colour}], collections: [{id,name,tags:[…]}]}
  * @param {Array}    initTags  Pre-selected [{id,name,colour}]
- * @param {object}   [options] localMarker: draw the local user glyph on badges;
+ * @param {object}   [options] localMarker: flag the chips as local tags;
  *                             onChange: called with the selected id array
  * @return {{ids: function}} the current selection
  *******************************/
@@ -3166,36 +3564,25 @@ function initTagPickerSection(root, catData, initTags, options) {
         keys.sort(function (a, b) {
             return selected[a].name.localeCompare(selected[b].name);
         });
-        keys.forEach(function (id) {
+        selEl.innerHTML = TagChips.collection(keys.map(function (id) {
             var t = selected[id];
-
-            var wrap = document.createElement('div');
-            wrap.className = 'd-inline-flex align-items-center';
-
-            var badge = document.createElement('span');
-            badge.className = 'badge me-1 mb-1 d-inline-flex align-items-center gap-1';
-            badge.style.cssText = tagBadgeStyle(t.colour);
-
-            var txt = document.createElement('span');
-            if (options.localMarker) {
-                txt.innerHTML = '<i class="fas fa-user me-1"></i>';
-            }
-            txt.appendChild(document.createTextNode(t.name));
-
-            var x = document.createElement('i');
-            x.className = 'fas fa-times';
-            x.style.cssText = 'cursor:pointer; opacity:.8;';
-            x.setAttribute('role', 'button');
+            return { id: t.id, name: t.name, colour: t.colour, local: !!options.localMarker };
+        }), { searchUrl: '' });
+        selEl.querySelectorAll('.hg-unit').forEach(function (unit) {
+            var chip = unit.querySelector('[data-tag-id]');
+            if (!chip) { return; }
+            var id = chip.getAttribute('data-tag-id');
+            var x = document.createElement('button');
+            x.type = 'button';
+            x.className = 'hg-act';
             x.setAttribute('aria-label', 'Remove');
+            x.title = 'Remove';
+            x.innerHTML = '&times;';
             x.addEventListener('click', function () {
                 delete selected[id];
                 render();
             });
-
-            badge.appendChild(txt);
-            badge.appendChild(x);
-            wrap.appendChild(badge);
-            selEl.appendChild(wrap);
+            unit.appendChild(x);
         });
         if (typeof options.onChange === 'function') { options.onChange(ids()); }
     }
@@ -3223,12 +3610,9 @@ function initTagPickerSection(root, catData, initTags, options) {
                 + '<span class="badge bg-light text-muted ms-auto">'
                 + (item.count || 0) + '</span></div>';
         }
-        var col = item.colour || '#0088cc';
-        return '<div class="d-flex align-items-center gap-2 py-1">'
-            + '<span style="display:inline-block;width:10px;height:10px;'
-            + 'border-radius:2px;flex-shrink:0;background:' + escape(col) + ';"></span>'
-            + '<span class="text-truncate">'
-            + escape(item.name) + '</span></div>';
+        return '<div class="py-1">'
+            + TagChips.chip({ name: item.name, colour: item.colour }, { searchUrl: '' })
+            + '</div>';
     }
 
     var ts = new TomSelect(pickerEl, {
@@ -3275,207 +3659,39 @@ function initTagPickerSection(root, catData, initTags, options) {
 
     (initTags || []).forEach(addTag);
     render();
-    var first = root.querySelector('.tag-cat-btn');
-    setCategory(first ? first.getAttribute('data-cat') : 'all');
+    var firstBtn = root.querySelector('.tag-cat-btn');
+    setCategory(firstBtn ? firstBtn.getAttribute('data-cat') : 'all');
 
     return { ids: ids };
 }
 
 /*******************************
- * galaxyBadgeStyle
- * The client-side mirror of GalaxyColour::palette()/badgeStyle() — a cluster
- * badge drawn by JavaScript has to come out looking exactly like one drawn by
- * PHP, so keep the numbers in sync with the lib.
- * @param {number} hue  GalaxyColour::hue() of the cluster's galaxy
- *******************************/
-function galaxyBadgeStyle(hue) {
-    hue = (hue == null) ? 270 : hue;
-    return 'background-color:hsla(' + hue + ',65%,55%,var(--galaxy-alpha,0.12));'
-        + 'color:hsl(' + hue + ',65%,28%);'
-        + 'border:1px solid hsl(' + hue + ',55%,65%);'
-        + 'background-image:linear-gradient(145deg,rgba(255,255,255,0.15) 0%,'
-        + 'rgba(255,255,255,0.04) 40%,rgba(0,0,0,0.04) 100%);'
-        + 'white-space:normal;word-wrap:break-word;text-align:left;max-width:260px;';
-}
-
-/*******************************
- * initGalaxyPickerSection
- * The galaxy cluster picker used everywhere in the theme: galaxy category
- * buttons, a TomSelect searching the cluster endpoint remotely (an empty query
- * lists the scoped galaxy's clusters, "All Galaxies" needs 2 characters), and
- * the picked clusters drawn below as galaxy badges with a remove cross. Drives
- * both the standalone edit-clusters modal (Modals/galaxy_picker.ctp, one
- * section per locality) and the in-form field (Forms/galaxy_picker_field.ctp).
+ * loadIndexFilterBrowser
+ * Brings the column browser of the index filters (index-filter-browser.js)
+ * into a page for a modal that embeds it - modals bring no assets.
  *
- * `root` must contain .galaxy-cat-btn buttons (the per-galaxy ones carrying
- * data-galaxy-id), a select.galaxy-picker, .galaxy-selected and
- * .galaxy-selected-empty.
- *
- * @param {Element} root          Section container
- * @param {Array}   initClusters  Pre-selected [{id,name,galaxy,hue}]
- * @param {object}  options       searchUrl: cluster search endpoint (required);
- *                                localMarker: draw the local user glyph on badges;
- *                                onChange: called with the selected id array
- * @return {{ids: function}} the current selection
+ * @param {object} assets {css: {path, url}, js: {path, url}}, from
+ *                        Modals/index_filter_browser_assets.ctp
+ * @return {Promise} resolves once IndexFilterBrowser.mount() can be called
  *******************************/
-function initGalaxyPickerSection(root, initClusters, options) {
-    options = options || {};
-    var selEl = root.querySelector('.galaxy-selected');
-    var emptyEl = root.querySelector('.galaxy-selected-empty');
-    var pickerEl = root.querySelector('.galaxy-picker');
-    var searchUrl = options.searchUrl;
-
-    var selected = {};          /* id(string) -> {id,name,galaxy,hue} */
-    var currentGalaxyId = null; /* null = "All" (search across galaxies) */
-
-    function ids() {
-        return Object.keys(selected).map(Number);
+function loadIndexFilterBrowser(assets) {
+    // A copy from before mount() existed, kept by a page opened before an upgrade, cannot host it.
+    if (window.IndexFilterBrowser) {
+        return window.IndexFilterBrowser.mount ? Promise.resolve() : Promise.reject();
     }
-
-    function addCluster(c) {
-        if (!c || c.id == null) { return; }
-        selected[String(c.id)] = {
-            id: c.id, name: c.name, galaxy: c.galaxy || '',
-            hue: (c.hue == null ? 270 : c.hue)
-        };
+    if (!document.querySelector('link[href^="' + assets.css.path + '"]')) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = assets.css.url;
+        document.head.appendChild(link);
     }
-
-    function render() {
-        var keys = Object.keys(selected);
-        emptyEl.classList.toggle('d-none', keys.length > 0);
-        selEl.innerHTML = '';
-        keys.sort(function (a, b) {
-            return selected[a].name.localeCompare(selected[b].name);
-        });
-        keys.forEach(function (id) {
-            var c = selected[id];
-
-            var badge = document.createElement('span');
-            badge.className = 'badge p-2 d-inline-flex align-items-center gap-2';
-            badge.style.cssText = galaxyBadgeStyle(c.hue);
-            if (c.galaxy) { badge.title = c.galaxy; }
-
-            var txt = document.createElement('span');
-            txt.style.cssText = 'overflow:hidden;text-overflow:ellipsis;'
-                + 'white-space:nowrap;min-width:0;';
-            if (options.localMarker) {
-                txt.innerHTML = '<i class="fas fa-user me-1"></i>';
-            }
-            txt.appendChild(document.createTextNode(c.name));
-
-            var x = document.createElement('i');
-            x.className = 'fas fa-times';
-            x.style.cssText = 'cursor:pointer; opacity:.8; flex-shrink:0;';
-            x.setAttribute('role', 'button');
-            x.setAttribute('aria-label', 'Remove');
-            x.addEventListener('click', function () {
-                delete selected[id];
-                render();
-            });
-
-            badge.appendChild(txt);
-            badge.appendChild(x);
-            selEl.appendChild(badge);
-        });
-        if (typeof options.onChange === 'function') { options.onChange(ids()); }
-    }
-
-    function renderOpt(item, escape) {
-        return '<div class="d-flex flex-column py-1">'
-            + '<span>' + escape(item.name) + '</span>'
-            + (item.galaxy
-                ? '<span class="text-muted" style="font-size:.72rem;">'
-                    + escape(item.galaxy) + '</span>'
-                : '')
-            + '</div>';
-    }
-
-    var ts = new TomSelect(pickerEl, {
-        valueField:   'id',
-        labelField:   'name',
-        searchField:  ['name', 'galaxy'],
-        maxItems:     1,
-        options:      [],
-        loadThrottle: 300,
-        /* Use a different class name for the loading state to avoid a CSS collision. */
-        loadingClass: 'ts-loading',
-        /* When a galaxy is selected, even an empty query lists its clusters */
-        shouldLoad:   function (q) {
-            return currentGalaxyId ? true : q.length >= 2;
-        },
-        /* The endpoint handles matching, so TomSelect's filter is disabled to keep all server-sorted results. */
-        score:        function () {
-            return function () { return 1; };
-        },
-        load: function (query, callback) {
-            var self = this;
-            var url = searchUrl + '?q=' + encodeURIComponent(query);
-            if (currentGalaxyId) {
-                url += '&galaxy_id=' + encodeURIComponent(currentGalaxyId);
-            }
-            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                .then(function (r) { return r.json(); })
-                .then(function (json) {
-                    /* clearOptions() clears stale results and forces the endpoint to reload when the query changes. */
-                    self.clearOptions();
-                    callback(json);
-                })
-                .catch(function () { callback(); });
-        },
-        render: {
-            option: renderOpt,
-            item: renderOpt,
-            option_create: false,
-            /* Use a custom loading spinner to avoid a CSS collision */
-            loading: function () {
-                return '<div class="text-center py-2">'
-                    + '<span class="spinner-border spinner-border-sm '
-                    + 'text-galaxy" role="status" aria-hidden="true">'
-                    + '</span></div>';
-            }
-        },
-        onItemAdd: function (value) {
-            var item = this.options[value];
-            if (item) { addCluster(item); render(); }
-            var self = this;
-            setTimeout(function () { self.clear(true); self.blur(); }, 0);
-        }
+    return new Promise(function (resolve, reject) {
+        var script = document.createElement('script');
+        script.src = assets.js.url;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
     });
-
-    /* Clear stale results when the query is too short to offer any valid options. */
-    ts.on('type', function (q) {
-        if (currentGalaxyId || q.length >= 2) { return; }
-        if (Object.keys(ts.options).length === 0) { return; }
-        ts.clearOptions();
-        ts.refreshOptions();
-    });
-
-    /* Category buttons: "All" (remote search) or one galaxy (scoped) */
-    root.querySelectorAll('.galaxy-cat-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            root.querySelectorAll('.galaxy-cat-btn').forEach(function (b) {
-                b.classList.toggle('active', b === btn);
-            });
-            var gid = btn.getAttribute('data-galaxy-id');
-            currentGalaxyId = gid ? gid : null;
-
-            /* reset cache + options so the new scope reloads cleanly */
-            ts.clearOptions();
-            ts.clearCache();
-
-            if (currentGalaxyId) {
-                /* preload this galaxy's clusters and show them */
-                ts.load('');
-                ts.focus();
-                ts.open();
-            }
-        });
-    });
-
-    (initClusters || []).forEach(addCluster);
-    render();
-
-    return { ids: ids };
 }
 
 /**
@@ -3699,7 +3915,8 @@ function choiceBadge(entry, small) {
     badge.style.color = entry.tone || 'inherit';
     /* `33` is 20% alpha on the tone — the border every distribution badge in
        the theme wears. */
-    badge.style.border = '1px solid ' + (entry.tone || 'transparent') + '33';
+    badge.style.border = '1px solid '
+        + (entry.toneBorder || (entry.tone || 'transparent') + '33');
     if (small) { badge.style.fontSize = '.65rem'; }
 
     var icon = document.createElement('i');
@@ -3759,7 +3976,8 @@ function initChoiceSelects(container) {
             glyphs[node.dataset.choiceIcon] = {
                 icon: node.dataset.icon,
                 tone: node.dataset.tone,
-                toneBg: node.dataset.toneBg
+                toneBg: node.dataset.toneBg,
+                toneBorder: node.dataset.toneBorder
             };
         });
 
@@ -4170,6 +4388,8 @@ function initJsonFields(container) {
             var count = state.raw.length ? state.raw.split('\n').length : 1;
             if (count !== lineCount) {
                 lineCount = count;
+                // The gutter is as wide as its longest number: line 100 must not wrap.
+                wrap.style.setProperty('--ov-json-digits', String(count).length);
                 var rows = '';
                 for (var i = 1; i <= count; i++) {
                     rows += '<div>' + i + '</div>';
@@ -4430,6 +4650,29 @@ document.addEventListener('DOMContentLoaded', function () {
  * @param {Element|Document} [container]  defaults to the whole document
  *******************************/
 var dateSubmitGuardInstalled = false;
+
+/* A modal header's block description (modal_header's descriptionHtml): clamped
+ * by CSS, with a Show more once the text runs past the clamp. Measured when the
+ * modal is shown, since a hidden one has no height. */
+function initModalAbout(container) {
+    (container || document).querySelectorAll('[data-modal-about]').forEach(function (about) {
+        var text = about.querySelector('[data-modal-about-text]');
+        var more = about.querySelector('[data-modal-about-more]');
+        if (!text || !more || about.classList.contains('is-open') || !text.clientHeight) { return; }
+        more.classList.toggle('d-none', text.scrollHeight <= text.clientHeight + 1);
+    });
+}
+window.initModalAbout = initModalAbout;
+
+document.addEventListener('shown.bs.modal', function (e) { initModalAbout(e.target); });
+document.addEventListener('click', function (e) {
+    var more = e.target.closest('[data-modal-about-more]');
+    if (!more) { return; }
+    var about = more.closest('[data-modal-about]');
+    if (!more.dataset.more) { more.dataset.more = more.textContent; }
+    var open = about.classList.toggle('is-open');
+    more.textContent = open ? more.dataset.less : more.dataset.more;
+});
 
 function initDateFields(container) {
     var scope = container || document;
@@ -5145,8 +5388,22 @@ function formTypeChanged(idPrefix) {
     if (!typeEl) { return; }
     var isNonCorr = (typeof non_correlating_types !== 'undefined')
         && non_correlating_types.indexOf(typeEl.value) !== -1;
-    var corrEl = document.getElementById(idPrefix + 'DisableCorrelation');
-    if (corrEl) { corrEl.disabled = isNonCorr; }
+    var corrEl = document.getElementById(idPrefix + 'Correlate');
+    if (!corrEl || corrEl.disabled === isNonCorr) { return; }
+    // Show such a type unticked, and give the user's choice back afterwards.
+    if (isNonCorr) {
+        corrEl.dataset.wasChecked = corrEl.checked ? '1' : '';
+        corrEl.checked = false;
+    } else {
+        corrEl.checked = corrEl.dataset.wasChecked === '1';
+    }
+    corrEl.disabled = isNonCorr;
+    // The unticked fallback would disable correlation: post 0 as before.
+    var fallback = document.getElementById(idPrefix + 'Correlate_');
+    if (fallback) { fallback.value = isNonCorr ? '0' : '1'; }
+    var card = corrEl.closest('label');
+    if (card) { card.title = isNonCorr ? corrEl.dataset.lockedTitle : ''; }
+    corrEl.dispatchEvent(new Event('change'));
 }
 
 function checkNoticeList(type) {
@@ -5176,29 +5433,34 @@ function checkNoticeList(type) {
 
             var wrap = document.createElement('div');
             wrap.className = 'd-flex align-items-start gap-2 rounded-2 p-2 mt-1';
-            wrap.style.cssText = 'background:rgba(13,110,253,.06);'
-                + 'border:1px solid rgba(13,110,253,.25);font-size:.8rem;';
+            var blue = 'var(--misp-tone-blue-solid, #0d6efd)';
+            var blueFg = 'var(--misp-tone-blue-fg, var(--primary))';
+            var muted = 'var(--misp-ink-muted, #666)';
+            wrap.style.cssText =
+                'background:color-mix(in srgb, ' + blue + ' 6%, transparent);'
+                + 'border:1px solid color-mix(in srgb, ' + blue
+                + ' 25%, transparent);font-size:.8rem;';
 
             /* innerHTML for static structure; textContent set below to avoid XSS */
             wrap.innerHTML =
                 '<i class="fas fa-circle-info flex-shrink-0"'
-                + ' style="color:var(--primary);margin-top:.15rem;"></i>'
+                + ' style="color:' + blueFg + ';margin-top:.15rem;"></i>'
                 + '<div class="flex-fill" style="min-width:0;overflow:hidden;">'
                     + '<div class="d-flex align-items-center gap-1"'
                     + ' style="min-width:0;overflow:hidden;">'
                         + '<a class="fw-semibold text-decoration-none flex-shrink-0"'
-                        + ' style="color:var(--primary);"></a>'
+                        + ' style="color:' + blueFg + ';"></a>'
                         + '<span class="notice-preview" style="flex:1;min-width:0;'
                         + 'overflow:hidden;white-space:nowrap;'
-                        + 'text-overflow:ellipsis;color:#666;"></span>'
+                        + 'text-overflow:ellipsis;color:' + muted + ';"></span>'
                         + '<button type="button" style="background:none;border:none;'
-                        + 'padding:0;color:var(--primary);cursor:pointer;'
+                        + 'padding:0;color:' + blueFg + ';cursor:pointer;'
                         + 'flex-shrink:0;">'
                         + '<i class="fas fa-chevron-down"'
                         + ' style="font-size:.7rem;"></i></button>'
                     + '</div>'
-                    + '<div class="notice-full"'
-                    + ' style="display:none;color:#666;margin-top:.2rem;"></div>'
+                    + '<div class="notice-full" style="display:none;color:'
+                    + muted + ';margin-top:.2rem;"></div>'
                 + '</div>';
 
             var link    = wrap.querySelector('a');
@@ -5322,21 +5584,27 @@ function initAttributeForm(currentDist, isEdit) {
     }
 
     /* Checkbox-card colours for Batch / IDS / Correlation */
+    var OFF_LINE = 'var(--misp-check-off-line, #dee2e6)';
+    var OFF_ICON = 'var(--misp-check-off-icon, #adb5bd)';
+    var ON_BLUE = 'var(--misp-tone-blue-solid, #0d6efd)';
+    var ON_YELLOW = 'var(--misp-tone-yellow-solid, #ffc107)';
+    var ON_GREEN = 'var(--misp-tone-green-solid, #198754)';
     var CARD_CFG = {
         AttributeBatchImport: {
             card: 'card-batch', icon: 'icon-batch',
-            on:  { border: '#0d6efd', color: '#0d6efd', iconClass: null },
-            off: { border: '#dee2e6', color: '#adb5bd', iconClass: null }
+            on:  { border: ON_BLUE, color: ON_BLUE, iconClass: null },
+            off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
         },
         AttributeToIds: {
             card: 'card-ids', icon: 'icon-ids',
-            on:  { border: '#ffc107', color: '#ffc107', iconClass: null },
-            off: { border: '#dee2e6', color: '#adb5bd', iconClass: null }
+            on:  { border: ON_YELLOW, color: ON_YELLOW, iconClass: null },
+            off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
         },
-        AttributeDisableCorrelation: {
+        AttributeCorrelate: {
             card: 'card-correl', icon: 'icon-correl',
-            on:  { border: '#dee2e6', color: '#adb5bd', iconClass: 'fas fa-link-slash' },
-            off: { border: '#198754', color: '#198754', iconClass: 'fas fa-link' }
+            on:  { border: ON_GREEN, color: ON_GREEN, iconClass: 'fas fa-link' },
+            off: { border: OFF_LINE, color: OFF_ICON,
+                   iconClass: 'fas fa-link-slash' }
         }
     };
 
@@ -5392,12 +5660,17 @@ function initAttributeForm(currentDist, isEdit) {
         var nextVal = (preserveValue && allowed.indexOf(previousType) !== -1)
             ? previousType : '';
 
+        /* The empty choice reads as a prompt, which depends on the category */
+        var prompt = (selectedCategory
+            ? typeEl.dataset.placeholderPick
+            : typeEl.dataset.placeholderFirst) || '';
+
         while (typeEl.options.length) { typeEl.remove(0); }
-        typeEl.add(new Option('', ''));
+        typeEl.add(new Option(prompt, ''));
         allowed.forEach(function (t) { typeEl.add(new Option(t, t)); });
         typeEl.value = nextVal;
-        /* An attribute inside an object has its type fixed by the template, so
-         * refilling the list must not hand it back. */
+        /* A type the server locked (object template, attachment) must stay
+         * disabled: the Security token leaves disabled fields out. */
         var locked = typeEl.dataset.locked === '1';
         typeEl.disabled = locked;
 
@@ -5405,14 +5678,17 @@ function initAttributeForm(currentDist, isEdit) {
             var ts = typeEl.tomselect;
             ts.clear(true);
             ts.clearOptions();
-            ts.addOption({ value: '', text: '' });
             ts.addOptions(allowed.map(function (t) { return { value: t, text: t }; }));
             ts.setValue(nextVal, true);
+            ts.settings.placeholder = prompt;
+            ts.control_input.placeholder = prompt;
             ts.refreshItems();
             if (locked) { ts.disable(); }
         }
 
         formTypeChanged('Attribute');
+        /* The type changed silently: no change event reaches the value strip */
+        if (refreshValueFoot) { refreshValueFoot(); }
     }
 
     /* TomSelect: Category */
@@ -5421,6 +5697,11 @@ function initAttributeForm(currentDist, isEdit) {
         if (!el || el.tomselect) { return; }
         new TomSelect(el, {
             create: false,
+            render: {
+                item: function (data, escape) {
+                    return '<div><span class="om-category">' + escape(data.text) + '</span></div>';
+                }
+            },
             onChange: function (val) {
                 applyTypeFilter(val);
                 if (val === 'Internal reference') {
@@ -5442,6 +5723,11 @@ function initAttributeForm(currentDist, isEdit) {
         if (!el || el.tomselect) { return; }
         new TomSelect(el, {
             create: false,
+            render: {
+                item: function (data, escape) {
+                    return '<div><span class="om-type">' + escape(data.text) + '</span></div>';
+                }
+            },
             onChange: function () {
                 formTypeChanged('Attribute');
                 checkNoticeList('attribute');
@@ -5464,28 +5750,29 @@ function initAttributeForm(currentDist, isEdit) {
         var lastValid = true;   // best-effort submit guard
         var seq = 0;            // ignore out-of-order responses
 
+        /* The box around the value, as Forms/input_field draws it */
+        var box = valueEl.closest('.ov-form-field') || valueEl;
+
         function showError(message) {
             lastValid = false;
-            valueEl.style.borderColor = '#dc3545';
+            box.classList.add('is-invalid-field');
             var msg = document.getElementById(errorId);
             if (!msg) {
                 msg = document.createElement('div');
-                msg.id        = errorId;
-                msg.className  = 'text-danger d-flex align-items-start gap-1 mt-1';
-                msg.style.fontSize = '.75rem';
+                msg.id = errorId;
+                msg.className = 'ov-field-error';
                 var icon = document.createElement('i');
                 icon.className = 'fas fa-circle-exclamation';
-                icon.style.marginTop = '.15rem';
                 msg.appendChild(icon);
                 msg.appendChild(document.createElement('span'));
-                valueEl.parentNode.appendChild(msg);
+                box.insertAdjacentElement('afterend', msg);
             }
             msg.querySelector('span').textContent = message;
         }
 
         function clearError() {
             lastValid = true;
-            valueEl.style.borderColor = '#d8dde3';
+            box.classList.remove('is-invalid-field');
             var msg = document.getElementById(errorId);
             if (msg) { msg.remove(); }
         }
@@ -5544,11 +5831,55 @@ function initAttributeForm(currentDist, isEdit) {
         }
     }
 
+    /* The strip under the value: the type it is checked against, and how
+     * much it holds — characters, or values when Batch import splits it. */
+    var refreshValueFoot = null;
+    function setupValueFoot() {
+        var valueEl = document.getElementById('AttributeValue');
+        var box = valueEl && valueEl.closest('.ov-form-field');
+        var labelsEl = box && box.querySelector('[data-value-labels]');
+        if (!labelsEl) { return; }
+        var labels = readJsonPayload(labelsEl) || {};
+        var checkEl = box.querySelector('[data-value-check]');
+        var countEl = box.querySelector('[data-value-count]');
+        var typeEl = document.getElementById('AttributeType');
+        var batchEl = document.getElementById('AttributeBatchImport');
+
+        function update() {
+            var type = typeEl ? typeEl.value : '';
+            checkEl.textContent = '';
+            if (type) {
+                var chip = document.createElement('span');
+                chip.className = 'om-type ms-1';
+                chip.textContent = type;
+                checkEl.append(labels.checked || '', chip);
+            } else {
+                checkEl.textContent = labels.pick || '';
+            }
+            var raw = valueEl.value;
+            if (batchEl && batchEl.checked) {
+                var n = raw.split(/\r?\n/).filter(function (l) { return l.trim() !== ''; }).length;
+                countEl.textContent = n === 0 ? (labels.batch || '')
+                    : n === 1 ? labels.value : (labels.values || '').replace('%s', n);
+            } else {
+                var c = raw.trim().length;
+                countEl.textContent = c === 0 ? (batchEl ? (labels.batch || '') : '')
+                    : c === 1 ? labels.char : (labels.chars || '').replace('%s', c);
+            }
+        }
+        valueEl.addEventListener('input', update);
+        if (typeEl) { typeEl.addEventListener('change', update); }
+        if (batchEl) { batchEl.addEventListener('change', update); }
+        refreshValueFoot = update;
+        update();
+    }
+
     initCategorySelect();
     initTypeSelect();
     initDistributionSelect('AttributeDistribution', function (val) { toggleSg(val); });
     setupCardListeners();
     setupValueValidation();
+    setupValueFoot();
     if (typeof initCollectionForm === 'function') { initCollectionForm(document); }
 
     toggleSg(currentDist);
@@ -5808,20 +6139,14 @@ function updateActiveFilterBadge(container, searchTerm, clearCb, labelActive, la
 
 
 /**
- * Auto-dismiss the flash messages after 5s.
- *
+ * Arm the server's flash toasts: each leaves after its own lifetime, an
+ * error only when closed.
  */
-function initFlashAutoDismiss() {
-    const flash = document.getElementById('flashContainer');
-    if (!flash || flash.children.length === 0) return;
-
-    setTimeout(function () {
-        flash.classList.add('fade-out');
-        setTimeout(function () {
-            flash.innerHTML = '';
-            flash.classList.remove('fade-out');
-        }, 600);
-    }, 5000);
+function initFlashToasts() {
+    const stack = toastStack();
+    if (!stack) return;
+    stack.querySelectorAll(':scope > .ov-toast').forEach(armToast);
+    capToasts(stack);
 }
 
 /* ==========================================================================
@@ -6259,6 +6584,46 @@ function initTopbarFilterSelects(scope) {
 }
 
 /**
+ * The two containers view_layout emits for a lazily-loaded panel: the
+ * full-width `.ajax-tab-content` in the left column, and the `.ajax-card`
+ * in the right rail. Both carry data-url and both are loaded the same way.
+ */
+const AJAX_CONTAINER_SELECTOR = '.ajax-tab-content, .ajax-card';
+
+/**
+ * Which fetch a container is currently waiting for.
+ *
+ * A container that is reloaded while a request is still out — three ticks
+ * on a facet bar, a pager clicked twice — would otherwise render whichever
+ * response happened to come back last rather than the one for the URL it
+ * now holds. Each request takes a token; only the newest one is allowed to
+ * write into the container.
+ */
+let ajaxLoadToken = 0;
+
+/**
+ * Responses of the containers marked data-share, by URL: a panel placed on
+ * several tabs is fetched once and drawn from the same answer everywhere.
+ */
+const sharedAjaxResponses = new Map();
+
+function fetchAjaxContainerHtml(url, shared) {
+    if (shared && sharedAjaxResponses.has(url)) {
+        return sharedAjaxResponses.get(url);
+    }
+    const response = fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(res => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.text();
+        });
+    if (shared) {
+        sharedAjaxResponses.set(url, response);
+        response.catch(() => sharedAjaxResponses.delete(url));
+    }
+    return response;
+}
+
+/**
  * Fetch an ajax container's URL into it, once, and run the scripts it brings.
  *
  * @param {Element} container carries data-url, gains data-loaded
@@ -6273,21 +6638,50 @@ function loadAjaxContainer(container) {
     const url = container.dataset.url;
     if (!url) return;
 
-    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-        .then(res => {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.text();
-        })
+    /*
+     * No `is-loading` here. On a container's first load what it holds is
+     * a placeholder that already says it is waiting — dimming that would
+     * only make the panel names harder to read, which is the one thing
+     * the placeholder is there for. The class is for a *re*-load, where
+     * what is on screen is the previous answer, and `reloadAjaxTabIndex`
+     * sets it; this function only clears it.
+     */
+    const token = String(++ajaxLoadToken);
+    container.dataset.loadToken = token;
+
+    fetchAjaxContainerHtml(url, !!container.dataset.share)
         .then(html => {
+            if (container.dataset.loadToken !== token) return;
+            container.classList.remove('is-loading');
             container.innerHTML = html;
             container.dataset.loaded = '1';
+            // A link to the tab the panel already sits on goes nowhere
+            const pane = container.closest('.tab-pane');
+            if (pane && pane.id) {
+                container.querySelectorAll('[data-hide-on-own-tab]').forEach(function (link) {
+                    if (link.getAttribute('href') === '#' + pane.id) link.remove();
+                });
+            }
 
             // innerHTML does not execute <script>, so re-create each one.
             container.querySelectorAll('script').forEach(function (oldScript) {
                 const newScript = document.createElement('script');
-                if (oldScript.src) {
-                    newScript.src = oldScript.src;
-                } else {
+                /*
+                 * **Every attribute, not just `src`.** `type` above all:
+                 * a panel's `<script type="application/json">` data
+                 * island — the Sightings chart, the Timeline and the
+                 * History diff all ship one — was re-created without it,
+                 * so the browser took a block of JSON for JavaScript and
+                 * threw `Unexpected token ':'` out of the appendChild
+                 * below. Carrying the attributes across also keeps
+                 * `defer`, `async` and any CSP `nonce` intact, and lets
+                 * the browser skip a non-JavaScript type by itself
+                 * rather than this loop having to know the list.
+                 */
+                for (const attr of oldScript.attributes) {
+                    newScript.setAttribute(attr.name, attr.value);
+                }
+                if (!oldScript.src) {
                     newScript.textContent = oldScript.textContent;
                 }
                 document.head.appendChild(newScript);
@@ -6301,8 +6695,22 @@ function loadAjaxContainer(container) {
             if (typeof initDateFields === 'function') {
                 initDateFields(container);
             }
+
+            /*
+             * Page-level scripts need to know when a lazily-loaded panel
+             * has arrived, so state the page holds — an active filter,
+             * attributes stamped on controls — can be re-applied to
+             * markup that was not there at load. The Value Intelligence's
+             * panels are what listen; other callers are unaffected.
+             */
+            container.dispatchEvent(new CustomEvent('misp:container-loaded', {
+                bubbles: true,
+                detail: { url: url }
+            }));
         })
         .catch(() => {
+            if (container.dataset.loadToken !== token) return;
+            container.classList.remove('is-loading');
             container.innerHTML =
                 '<div class="text-danger">Error loading content</div>';
         });
@@ -6414,6 +6822,20 @@ function bindAjaxTabIndexNav(container) {
  * of navigating the whole page. Called by bindAjaxTabIndexNav() above and by
  * IndexTable/filter_bar.
  *
+ * **The old markup stays until the new markup arrives.** This used to
+ * replace the container's contents with a centred spinner and then wait,
+ * which collapsed a panel of any height to about 60px for the length of
+ * the request and pushed everything below it up the page — then back down
+ * when the rows landed. Ticking a facet made the page jump twice, and on
+ * a debounced narrowing the reader was looking at a spinner where the
+ * table they were filtering had been.
+ *
+ * So nothing is thrown away here. `is-loading` dims what is there and
+ * makes it inert — it is the previous answer, and a pager clicked inside
+ * it would race the fetch already out — and `loadAjaxContainer` swaps in
+ * the response when it comes. The container never changes height except
+ * once, at the moment it has something new to be.
+ *
  * @param {Element} container
  * @param {string} url
  */
@@ -6421,8 +6843,7 @@ window.reloadAjaxTabIndex = function (container, url) {
     if (!container || !url) return;
     container.dataset.url = url;
     delete container.dataset.loaded;
-    container.innerHTML =
-        '<div class="text-center p-4"><div class="spinner-border"></div></div>';
+    container.classList.add('is-loading');
     loadAjaxContainer(container);
 };
 
@@ -6452,7 +6873,8 @@ document.addEventListener('shown.bs.tab', function (event) {
         updateMultiSelectToolbar();
     }
 
-    tabPane.querySelectorAll('.ajax-tab-content').forEach(loadAjaxContainer);
+    tabPane.querySelectorAll(AJAX_CONTAINER_SELECTOR)
+        .forEach(loadAjaxContainer);
 });
 
 /**
@@ -6510,13 +6932,15 @@ function initSessionWatchdog() {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    initFlashAutoDismiss();
+    initFlashToasts();
     initDebugStrip();
     initTopbarFilterSelects();
     initSessionWatchdog();
     // The tab that is already active gets no shown.bs.tab event.
-    document.querySelectorAll('.tab-pane.active .ajax-tab-content')
-        .forEach(loadAjaxContainer);
+    document.querySelectorAll('.tab-pane.active').forEach(function (pane) {
+        pane.querySelectorAll(AJAX_CONTAINER_SELECTOR)
+            .forEach(loadAjaxContainer);
+    });
 });
 
 
@@ -6589,13 +7013,11 @@ function formatIndexUrl(base, parts) {
  * The code snippets provided here create a *draft* using pills: \
  * his will be executed via a single button using Ajax, refreshing the container 
  *
- * Two bars share this engine — Elements/Logs/filter_card.ctp (the log
- * indexes) and genericElementsBS5/IndexTable/filter_bar.ctp (a scaffolded
- * index that declares a `more_filters` control). They agree on the
- * interaction and disagree on everything around it: where a filter lives in
- * the URL, what counts as a scope worth keeping, whether an ajax tab wraps
- * the whole thing. So every URL decision is the caller's, handed in as
- * `buildUrl` / `clearAll` / `reload`.
+ * Its one caller is genericElementsBS5/IndexTable/filter_bar.ctp, for a bar
+ * that opts out of pickers and declares a `more_filters` control; a picker
+ * bar defers its filters through index-filters.js instead (`apply` set to
+ * `deferred`, the log indexes). Every URL decision stays the caller's, handed
+ * in as `buildUrl` / `clearAll` / `reload`.
  */
 
 /**
@@ -6636,6 +7058,9 @@ function initIndexFilterDraft(root, opts) {
     let applied = Object.assign({}, opts.applied || {});
     let appliedQuick = opts.appliedQuick || '';
     let inFlight = null;
+    // The page URL the results belong to, so a popstate that leaves it
+    // unchanged is not taken for a filter change.
+    let shownUrl = window.location.pathname + window.location.search;
 
     /* ── draft state ─────────────────────────────────────────────────── */
 
@@ -6828,7 +7253,7 @@ function initIndexFilterDraft(root, opts) {
         if (busy && !overlay) {
             overlay = document.createElement('div');
             overlay.className = 'index-results-overlay';
-            overlay.innerHTML = '<div class="spinner-border text-primary" role="status"></div>';
+            overlay.innerHTML = '<div class="misp-loader" role="status"></div>';
             results.appendChild(overlay);
         } else if (!busy && overlay) {
             overlay.remove();
@@ -6866,7 +7291,10 @@ function initIndexFilterDraft(root, opts) {
                 results.innerHTML = fresh.innerHTML;
                 (opts.swap || []).forEach(function (selector) { swap(doc, selector); });
 
-                if (push) { history.pushState({ indexFilter: true }, '', url); }
+                if (push) {
+                    history.pushState({ indexFilter: true }, '', url);
+                    shownUrl = window.location.pathname + window.location.search;
+                }
                 if (opts.syncFromUrl) { opts.syncFromUrl(url); }
                 applied = draft();
                 appliedQuick = draftQuick();
@@ -6879,7 +7307,7 @@ function initIndexFilterDraft(root, opts) {
                 }
                 if (typeof initTomSelect === 'function') { initTomSelect(results); }
                 if (opts.onApplied) { opts.onApplied(); }
-                results.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                revealResultsTop();
             })
             .catch(function (error) {
                 if (error.name === 'AbortError') { return; }
@@ -6888,6 +7316,18 @@ function initIndexFilterDraft(root, opts) {
             .finally(function () {
                 if (inFlight === controller) { inFlight = null; setBusy(false); }
             });
+    }
+
+    // Only scroll when the results' top is out of sight, e.g. after a pager
+    // link at the foot of a long table; otherwise the filter bar stays put.
+    function revealResultsTop() {
+        const NAV_HEIGHT = 56;
+        const top = results.getBoundingClientRect().top;
+        if (top >= NAV_HEIGHT) { return; }
+        window.scrollTo({
+            top: Math.max(0, top + window.pageYOffset - NAV_HEIGHT - 8),
+            behavior: 'smooth'
+        });
     }
 
     function swap(doc, selector) {
@@ -6953,9 +7393,13 @@ function initIndexFilterDraft(root, opts) {
     // `base` is an absolute URL, `location.pathname` is not — compare paths.
     const basePath = opts.base ? opts.base.replace(/^[a-z]+:\/\/[^/]+/i, '') : null;
     window.addEventListener('popstate', function () {
-        // Another page's history entry is none of this bar's business.
+        // Another page's history entry is none of this bar's business, and
+        // neither is one that only moves the hash (a view_layout tab switch).
         if (basePath && window.location.pathname.indexOf(basePath) !== 0) { return; }
-        load(window.location.pathname + window.location.search, false);
+        const url = window.location.pathname + window.location.search;
+        if (url === shownUrl) { return; }
+        shownUrl = url;
+        load(url, false);
     });
 
     renderSummary();
@@ -6964,103 +7408,6 @@ function initIndexFilterDraft(root, opts) {
     return { refresh: renderSummary, apply: apply };
 }
 window.initIndexFilterDraft = initIndexFilterDraft;
-
-/* --------------------------------------------------------------------------
- * Adapter: the log indexes' filter card
- * --------------------------------------------------------------------------
- * Its configuration (base URL, applied filters, field labels) is rendered
- * next to it as a JSON <script>; see Elements/Logs/filter_card.ctp.
- */
-function initLogFilterCard(root) {
-    if (!root) { return; }
-    const configEl = root.querySelector('.log-filter-config');
-    if (!configEl) { return; }
-    const cfg = JSON.parse(configEl.textContent);
-    const quickEl = root.querySelector('.log-quick-filter');
-
-    // TomSelect copies the select's classes onto its wrapper, so
-    // `.filter-draft-input` alone matches two nodes per control.
-    function inputs() {
-        return Array.prototype.slice.call(
-            root.querySelectorAll('select.filter-draft-input, input.filter-draft-input'));
-    }
-
-    /*
-     * Filters go in the query string, paginator parameters stay named URL
-     * segments. A named segment cannot carry a '/' — `url:%2Fevents` reaches
-     * the access log controller with the value dropped — and the free-text
-     * search of a URL column is exactly where slashes turn up.
-     */
-    function buildUrl() {
-        const query = new URLSearchParams();
-        const quick = quickEl ? (quickEl.value || '').trim() : '';
-        if (quick !== '') { query.set(cfg.quickName, quick); }
-        inputs().forEach(function (el) {
-            const value = (el.value || '').trim();
-            if (value !== '') { query.set(el.getAttribute('name'), value); }
-        });
-        return formatIndexUrl(cfg.base, { named: cfg.preserved, query: query });
-    }
-
-    /**
-     * Read a URL back into the card. Applying round-trips to itself, but the
-     * back button and the pagination/sort links do not: they hand over a URL
-     * this card did not build, and its inputs, its chips and the paginator
-     * parameters it carries across all have to follow.
-     */
-    function syncFromUrl(url) {
-        const parts = parseIndexUrl(url, cfg.base);
-        // `page` is deliberately not carried across: a new filter starts over.
-        cfg.preserved = {};
-        ['sort', 'direction', 'limit'].forEach(function (key) {
-            if (parts.named[key] !== undefined) { cfg.preserved[key] = parts.named[key]; }
-        });
-
-        // A filter may still arrive as a named segment, from an older link.
-        inputs().forEach(function (el) {
-            const name = el.getAttribute('name');
-            const value = parts.query.get(name) || parts.named[name] || '';
-            if (el.tomselect) { el.tomselect.setValue(value, true); } else { el.value = value; }
-        });
-        if (quickEl) {
-            quickEl.value = parts.query.get(cfg.quickName) || parts.named[cfg.quickName] || '';
-        }
-    }
-
-    if (typeof initTomSelect === 'function') { initTomSelect(root); }
-
-    const draft = initIndexFilterDraft(root, {
-        base: cfg.base,
-        inputs: inputs,
-        nameOf: function (el) { return el.getAttribute('name'); },
-        labelOf: function (name) {
-            return (cfg.fields[name] && cfg.fields[name].label) || name;
-        },
-        displayOf: function (name, value) {
-            const options = cfg.fields[name] && cfg.fields[name].options;
-            return (options && options[value]) || value;
-        },
-        quickEl: quickEl,
-        quickLabel: cfg.strings.searchLabel,
-        applied: cfg.applied,
-        appliedQuick: cfg.appliedQuick,
-        countEl: root.querySelector('.filter-draft-count'),
-        summaryEl: root.querySelector('.filter-draft-summary'),
-        results: cfg.results,
-        swap: ['#headerCountBadge', '.log-filter-pager'],
-        rootLinks: ['.log-filter-pager a[href]'],
-        resultLinks: ['.pagination a[href]', 'thead a[href]'],
-        buildUrl: buildUrl,
-        syncFromUrl: syncFromUrl,
-        strings: cfg.strings,
-    });
-
-    // The magnifier next to the search box applies too — it is the only
-    // control left in reach when the advanced panel is folded away.
-    const quickBtn = root.querySelector('.log-quick-btn');
-    if (quickBtn && draft) { quickBtn.addEventListener('click', draft.apply); }
-}
-window.initLogFilterCard = initLogFilterCard;
 
 /* --------------------------------------------------------------------------
  * Adapter: the scaffold's index filter bar
@@ -7250,6 +7597,7 @@ function initScaffoldFilterDraft(bar, cfg) {
         extraChips: extraChips,
         results: cfg.results,
         swap: cfg.swap,
+        onApplied: cfg.onApplied,
         rootLinks: ['.index-filter-pager a[href]'],
         resultLinks: ['.pagination a[href]', 'thead a[href]'],
         // A tab that drives its own URLs — the attribute list inside an event
@@ -7285,10 +7633,6 @@ function initScaffoldFilterDraft(bar, cfg) {
     });
 }
 window.initScaffoldFilterDraft = initScaffoldFilterDraft;
-
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('[data-log-filter-card]').forEach(initLogFilterCard);
-});
 
 /*******************************
  *  Collapsed report preview   *
@@ -7411,6 +7755,10 @@ document.addEventListener('DOMContentLoaded', function () {
  *
  *   <div id="…-body" data-collapse-tall="400">
  *
+ * `data-collapse-peek="<selector>"` also names, under the fade, what the clip
+ * hides: matches carry `data-collapse-peek-label` (optionally -class and
+ * -icon), and the hidden ones are counted per label.
+ *
  * The fade is inserted AFTER the box, never inside it: inside a clipped box it
  * is laid out against the scrollport, so it drifts into the middle of the
  * content (which is exactly what the event report preview had to be fixed for).
@@ -7439,6 +7787,14 @@ function initCollapsibleSection(box) {
     const gradient = overlay.querySelector('.er-preview-gradient');
     box.insertAdjacentElement('afterend', overlay);
 
+    const peekSelector = box.dataset.collapsePeek || '';
+    let peek = null;
+    if (peekSelector) {
+        peek = document.createElement('div');
+        peek.className = 'collapse-peek d-none';
+        overlay.appendChild(peek);
+    }
+
     let expanded = false;
     let applying = false;
     let scheduled = null;
@@ -7460,7 +7816,44 @@ function initCollapsibleSection(box) {
         /* Only a clipped body has something to give on a click, and it is the
            only state that should offer a cursor saying so. */
         box.classList.toggle('is-clipped', !expanded && tall);
+        if (peek) { updatePeek(!expanded && tall); }
         applying = false;
+    }
+
+    /* A match counts as hidden once its top sits under the fade. Emptied
+       only when rebuilt: the click that expands the box must still find its
+       target inside the overlay, or the close-on-outside-click shuts it. */
+    function updatePeek(clipped) {
+        if (clipped) {
+            peek.replaceChildren();
+            const boxTop = box.getBoundingClientRect().top;
+            const cut = threshold - gradient.offsetHeight;
+            const groups = new Map();
+            box.querySelectorAll(peekSelector).forEach(function (match) {
+                const label = match.dataset.collapsePeekLabel;
+                if (!label || !match.getClientRects().length) { return; }
+                if (match.getBoundingClientRect().top - boxTop < cut) { return; }
+                if (!groups.has(label)) { groups.set(label, { first: match, count: 0 }); }
+                groups.get(label).count++;
+            });
+            groups.forEach(function (group, label) {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'collapse-peek-item ' + (group.first.dataset.collapsePeekClass || '');
+                if (group.first.dataset.collapsePeekIcon) {
+                    const icon = document.createElement('i');
+                    icon.className = group.first.dataset.collapsePeekIcon + ' me-1';
+                    item.appendChild(icon);
+                }
+                item.appendChild(document.createTextNode(label + ' (' + group.count + ')'));
+                item.addEventListener('click', function () {
+                    setExpanded(true);
+                    group.first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                });
+                peek.appendChild(item);
+            });
+        }
+        peek.classList.toggle('d-none', !clipped || peek.childElementCount === 0);
     }
 
     function setExpanded(next) {
@@ -8275,8 +8668,16 @@ function initObjectAddForm(container, payloadEl) {
 
     /* ---- review --------------------------------------------------------- */
 
-    /* Deliberately a compact digest, not a copy of the object index's markup -
-     * the two used to be kept in step by hand and drifted. */
+    /* A piece of the review as the object index draws it: Objects/add.ctp
+     * renders the shared elements into #objReviewPieces, so the markup is
+     * theirs rather than a copy kept in step by hand. */
+    function reviewPiece(name, value) {
+        var pieces = container.querySelector('#objReviewPieces');
+        var el = pieces && pieces.content.querySelector('[data-piece="' + name + '"]');
+        if (!el) { return ''; }
+        return el.innerHTML.split('__V__').join(escapeHtml(value == null ? '' : String(value)));
+    }
+
     function buildReview() {
         var rows = savedRows().map(describeRow);
         var distEl = container.querySelector('#ObjectDistribution');
@@ -8304,40 +8705,35 @@ function initObjectAddForm(container, payloadEl) {
             + '<i class="' + distCfg.icon + '"></i></span>'
             + '<span class="ov-obj-title">'
             + '<span class="ov-obj-name">'
+            + reviewPiece('family')
             + '<span class="text-truncate">' + escapeHtml(data.template.name) + '</span>'
-            + '<span class="ov-obj-meta">' + escapeHtml(data.template.meta)
-            + '<span class="ov-obj-meta-version">v' + escapeHtml(data.template.version)
-            + '</span></span>'
-            + '</span></span>'
-            + '<span class="ov-obj-aside">'
             + '<span class="ov-obj-count">'
             + '<span class="misp-icon misp-icon-attribute misp-simple"></span> '
             + rows.length + '</span>'
-            + '</span>'
+            + '</span></span>'
             + '</div>';
 
-        html += '<div class="table-responsive"><table class="table table-sm align-middle mb-3">'
-            + '<thead class="table-light"><tr>'
-            + '<th>Value</th><th>Type</th><th>Category</th>'
-            + '<th class="text-center">IDS</th><th class="text-center">Correlate</th>'
+        /* The columns of the object index's attribute table (Objects/object_attribute_table). */
+        html += '<div class="table-responsive"><table class="table table-hover align-middle mb-3 ix-table">'
+            + '<thead><tr>'
+            + '<th>Value</th><th>Category</th><th>Type</th><th>IDS</th><th>Correlate</th>'
             + '</tr></thead><tbody>';
 
         rows.forEach(function (a) {
-            var value = distBadgeHtml(a.distribution, false)
-                + ' ' + escapeHtml(a.value || '—')
-                + (a.comment
-                    ? '<div class="text-muted fst-italic small"><i class="fa fa-comment me-1"></i>'
-                        + escapeHtml(a.comment) + '</div>'
-                    : '');
-
             html += '<tr>'
-                + '<td class="text-break">' + value + '</td>'
-                + '<td class="text-nowrap">' + escapeHtml(a.type) + '</td>'
-                + '<td class="text-nowrap">' + escapeHtml(a.category) + '</td>'
-                + '<td class="text-center"><i class="fas fa-shield-halved '
-                + (a.to_ids ? 'text-warning' : 'text-secondary opacity-50') + '"></i></td>'
-                + '<td class="text-center"><i class="fas '
-                + (a.correlate ? 'fa-link text-success' : 'fa-link-slash text-secondary opacity-50')
+                + '<td class="text-break"><div class="attr-value"><div class="attr-value-line">'
+                + reviewPiece('dist-' + a.distribution)
+                + '<p class="fw-semibold mb-0">' + escapeHtml(a.value || '—') + '</p>'
+                + '</div>' + (a.comment ? reviewPiece('comment', a.comment) : '') + '</div></td>'
+                + '<td><div class="d-flex align-items-center gap-1">'
+                + reviewPiece('category', a.category)
+                + (a.relation ? reviewPiece('relation', a.relation) : '')
+                + '</div></td>'
+                + '<td>' + reviewPiece('type', a.type) + '</td>'
+                + '<td><i class="fas fa-shield-halved om-flag '
+                + (a.to_ids ? 'text-warning' : 'text-secondary') + '"></i></td>'
+                + '<td><i class="fas om-flag '
+                + (a.correlate ? 'fa-link text-success' : 'fa-link-slash text-secondary')
                 + '"></i></td>'
                 + '</tr>';
         });
@@ -8596,21 +8992,14 @@ function initObjectAddForm(container, payloadEl) {
     /* Typing searches the event server-side — the list is capped, so a big event
      * is found by searching rather than by scrolling. */
     function initRelationshipTargetSelect(initial) {
-        var ts = new TomSelect(relTargetEl, {
+        var ts = new TomSelect(relTargetEl, Object.assign({
             valueField: 'uuid',
             labelField: 'label',
             searchField: ['label', 'context', 'uuid'],
             options: initial,
             create: false,
             placeholder: 'Search the event by name, value or uuid',
-            load: function (query, callback) {
-                fetch(data.relationshipTargetsUrl + '?searchTerm=' + encodeURIComponent(query), {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                })
-                    .then(function (r) { return r.json(); })
-                    .then(function (res) { callback(res.targets || []); })
-                    .catch(function () { callback(); });
-            },
+        }, referenceTargetSearch(data.relationshipTargetsUrl), {
             render: {
                 /* Objects often share a name: the uuid is what tells them apart. */
                 option: function (item, escape) {
@@ -8629,7 +9018,7 @@ function initObjectAddForm(container, payloadEl) {
                 }
             },
             onChange: syncRelAddBtn
-        });
+        }));
         relTargetEl.tomselect = ts;
     }
 
@@ -8869,7 +9258,7 @@ function initObjectAddForm(container, payloadEl) {
                             'danger');
                     }
                     if (!showObjectsTab()) {
-                        window.location.href = baseurl + '/events/view2/'
+                        window.location.href = baseurl + '/events/view/'
                             + encodeURIComponent(data.eventId) + '#tab-objects';
                     }
                 });
@@ -8972,207 +9361,4 @@ window.initCardActionOverflow = initCardActionOverflow;
 
 document.addEventListener('DOMContentLoaded', function () {
     initCardActionOverflow(document);
-});
-
-/**
- * "Show on map" for geolocation / gpx / uav / geojson objects — the vanilla
- * twin of the default theme's openMapPopover() in misp.js, which a BS5 page
- * cannot load. A [data-geo-map] button (Elements/Objects/object_map_button)
- * opens the shared modal; Leaflet (webroot/js/leaflet.js) is fetched on the
- * first map only.
- */
-var leafletLoading = null;
-function loadLeaflet() {
-    if (window.L && window.L.map) {
-        return Promise.resolve(window.L);
-    }
-    if (leafletLoading) {
-        return leafletLoading;
-    }
-    var root = (typeof baseurl !== 'undefined' ? baseurl : '');
-    /* Both, before the first map: Leaflet sizes its panes and finds its marker
-       images (css/images/) from the stylesheet. */
-    function inject(tag, attrs) {
-        return new Promise(function (resolve, reject) {
-            var el = document.createElement(tag);
-            Object.keys(attrs).forEach(function (key) { el[key] = attrs[key]; });
-            el.onload = resolve;
-            el.onerror = reject;
-            document.head.appendChild(el);
-        });
-    }
-    leafletLoading = Promise.all([
-        inject('link', { rel: 'stylesheet', href: root + '/css/leaflet.css' }),
-        inject('script', { src: root + '/js/leaflet.js' })
-    ]).then(function () {
-        return window.L;
-    }, function (error) {
-        leafletLoading = null;
-        throw error;
-    });
-    return leafletLoading;
-}
-
-function drawGpx(L, map, xmlString) {
-    var gpx = new DOMParser().parseFromString(xmlString, 'application/xml');
-    var bounds = L.latLngBounds();
-    var counts = { waypoints: 0, tracks: 0, routes: 0 };
-    function point(el) {
-        var lat = parseFloat(el.getAttribute('lat'));
-        var lon = parseFloat(el.getAttribute('lon'));
-        return (isNaN(lat) || isNaN(lon)) ? null : L.latLng(lat, lon);
-    }
-    gpx.querySelectorAll('wpt').forEach(function (wpt) {
-        var ll = point(wpt);
-        if (!ll) { return; }
-        var marker = L.marker(ll).addTo(map);
-        var name = wpt.querySelector('name');
-        if (name && name.textContent) { marker.bindPopup(escapeHtml(name.textContent)); }
-        bounds.extend(ll);
-        counts.waypoints++;
-    });
-    function line(points, colour) {
-        var latlngs = [];
-        points.forEach(function (pt) {
-            var ll = point(pt);
-            if (ll) { latlngs.push(ll); bounds.extend(ll); }
-        });
-        if (latlngs.length) { L.polyline(latlngs, { color: colour, weight: 3 }).addTo(map); }
-        return latlngs.length > 0;
-    }
-    gpx.querySelectorAll('trk').forEach(function (trk) {
-        var drawn = false;
-        trk.querySelectorAll('trkseg').forEach(function (seg) {
-            drawn = line(seg.querySelectorAll('trkpt'), '#3388ff') || drawn;
-        });
-        if (drawn) { counts.tracks++; }
-    });
-    gpx.querySelectorAll('rte').forEach(function (rte) {
-        if (line(rte.querySelectorAll('rtept'), '#ff3333')) { counts.routes++; }
-    });
-    if (bounds.isValid()) { map.fitBounds(bounds, { padding: [20, 20] }); }
-    return counts;
-}
-
-function openGeoMap(button) {
-    var modalEl = document.getElementById('mainModal');
-    var modalBody = document.getElementById('mainModalBody');
-    if (!modalEl || !modalBody) { return; }
-    var kind = button.dataset.geoMap;
-    var title = button.dataset.title || 'map';
-
-    modalBody.innerHTML =
-        '<div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom">'
-        + '<i class="fas fa-map-location-dot text-primary"></i>'
-        + '<span class="fw-semibold me-auto">' + escapeHtml(title) + '</span>'
-        + '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>'
-        + '</div>'
-        + '<div data-geo-canvas style="height:60vh;min-height:320px;"></div>'
-        + '<div class="small text-body-secondary px-3 py-2 border-top" data-geo-info>…</div>';
-    var canvas = modalBody.querySelector('[data-geo-canvas]');
-    var info = modalBody.querySelector('[data-geo-info]');
-    setModalSize('lg', modalEl.querySelector('.modal-dialog'));
-
-    var map = null;
-    modalEl.addEventListener('hidden.bs.modal', function () {
-        if (map) { map.remove(); map = null; }
-    }, { once: true });
-    modalEl.addEventListener('shown.bs.modal', function () {
-        loadLeaflet().then(function (L) {
-            map = L.map(canvas);
-            L.tileLayer(button.dataset.tileUrl + '/hot/{z}/{x}/{y}.png', {
-                maxZoom: 21,
-                maxNativeZoom: 20,
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
-            map.setView([0, 0], 2);
-
-            if (kind === 'point') {
-                var lat = parseFloat(button.dataset.lat);
-                var lon = parseFloat(button.dataset.lon);
-                var radiusKm = parseFloat(button.dataset.radius);
-                if (isNaN(lat) || isNaN(lon)) { info.textContent = 'Invalid coordinates'; return; }
-                map.setView([lat, lon], 14);
-                L.marker([lat, lon]).addTo(map);
-                var text = lat.toFixed(6) + ', ' + lon.toFixed(6);
-                if (!isNaN(radiusKm) && radiusKm > 0) {
-                    var circle = L.circle([lat, lon], {
-                        radius: radiusKm * 1000, color: '#3388ff', fillColor: '#3388ff', fillOpacity: 0.15, weight: 2
-                    }).addTo(map);
-                    map.fitBounds(L.latLng(lat, lon).toBounds(radiusKm * 2000), { padding: [20, 20] });
-                    text += ' · radius ' + radiusKm + ' km';
-                    var RadiusToggle = L.Control.extend({
-                        options: { position: 'topleft' },
-                        onAdd: function () {
-                            var box = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
-                            var link = L.DomUtil.create('a', '', box);
-                            link.href = '#';
-                            link.title = 'Toggle radius';
-                            link.innerHTML = '<i class="fas fa-circle-dot"></i>';
-                            L.DomEvent.disableClickPropagation(box);
-                            L.DomEvent.on(link, 'click', function (e) {
-                                L.DomEvent.preventDefault(e);
-                                if (map.hasLayer(circle)) { map.removeLayer(circle); link.style.opacity = '.5'; }
-                                else { map.addLayer(circle); link.style.opacity = '1'; }
-                            });
-                            return box;
-                        }
-                    });
-                    map.addControl(new RadiusToggle());
-                }
-                info.textContent = text;
-                return;
-            }
-
-            var root = (typeof baseurl !== 'undefined' ? baseurl : '');
-            info.textContent = 'Loading…';
-            fetch(root + '/attributes/download/' + encodeURIComponent(button.dataset.attachmentId), { credentials: 'same-origin' })
-                .then(function (response) {
-                    if (!response.ok) { throw new Error(response.status); }
-                    return response.text();
-                })
-                .then(function (body) {
-                    if (!map) { return; }
-                    if (kind === 'gpx') {
-                        var counts = drawGpx(L, map, body);
-                        var parts = [];
-                        if (counts.tracks) { parts.push(counts.tracks + ' track(s)'); }
-                        if (counts.routes) { parts.push(counts.routes + ' route(s)'); }
-                        if (counts.waypoints) { parts.push(counts.waypoints + ' waypoint(s)'); }
-                        info.textContent = parts.length ? parts.join(', ') : 'No geographic data found';
-                        return;
-                    }
-                    var geojson = JSON.parse(body);
-                    var features = 0;
-                    var layer = L.geoJSON(geojson, {
-                        onEachFeature: function (feature, featureLayer) {
-                            features++;
-                            var props = feature.properties || {};
-                            var lines = Object.keys(props).filter(function (key) { return props[key] !== null; })
-                                .map(function (key) { return '<strong>' + escapeHtml(key) + '</strong>: ' + escapeHtml(String(props[key])); });
-                            if (lines.length) { featureLayer.bindPopup(lines.join('<br>')); }
-                        }
-                    }).addTo(map);
-                    if (layer.getBounds().isValid()) { map.fitBounds(layer.getBounds(), { padding: [20, 20] }); }
-                    info.textContent = features + ' feature(s)';
-                })
-                .catch(function () {
-                    info.textContent = 'Could not load the attachment.';
-                });
-        }).catch(function () {
-            info.textContent = 'Could not load the map library.';
-        });
-    }, { once: true });
-
-    bootstrap.Modal.getOrCreateInstance(modalEl).show();
-}
-window.openGeoMap = openGeoMap;
-
-document.addEventListener('click', function (event) {
-    var button = event.target.closest('[data-geo-map]');
-    if (button) {
-        event.preventDefault();
-        event.stopPropagation();
-        openGeoMap(button);
-    }
 });

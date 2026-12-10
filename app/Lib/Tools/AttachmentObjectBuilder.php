@@ -283,7 +283,7 @@ class AttachmentObjectBuilder
 
     // ------------------------------------------------------- default paths
 
-    private function buildMaliciousFileDefault($eventId, array $attributeSettings, $filename, $tmpfile, array $entry = null)
+    private function buildMaliciousFileDefault($eventId, array $attributeSettings, $filename, $tmpfile, ?array $entry = null)
     {
         $advanced = !empty($attributeSettings['advanced']);
         $result = $advanced
@@ -371,6 +371,9 @@ class AttachmentObjectBuilder
             $payload = $this->MispAttribute->encryptForMalwareSample(
                 $filename, $ctx['content'], ['md5', 'sha1', 'sha256']
             );
+            if (!$payload['success']) {
+                throw new RuntimeException('Could not create the encrypted malware sample.');
+            }
             return $this->makeAttr(
                 $eventId, 'malware-sample', $spec['payload_relation'],
                 $filename . '|' . $payload['md5'], $category,

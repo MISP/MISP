@@ -62,6 +62,9 @@ class AttributesController extends AppController
         $this->Security->unlockedActions[] = 'search';
         $this->Security->unlockedActions[] = 'index';
         $this->Security->unlockedActions[] = 'validateValue';
+        // The event pivot explorer's sidebar reads another event's attribute
+        // with hand-built JSON, sending the CSRF token as a header.
+        $this->_csrfTokenHeaderOnly(['restSearch']);
 
         if ($this->request->action === 'add_attachment') {
             $this->Security->unlockedFields = array('values');
@@ -118,7 +121,7 @@ class AttributesController extends AppController
         }
         $params['conditions']['AND'][] = $this->MispAttribute->buildConditions($user);
         $paramArray = [
-            'value' , 'type', 'category', 'org', 'tags', 'to_ids', 'first_seen', 'last_seen', 'search_token', 'uuid', 'page', 'limit', 'sort', 'direction', 'object_relation', 'email', 'galaxy'
+            'value' , 'value_search', 'type', 'category', 'org', 'tags', 'to_ids', 'first_seen', 'last_seen', 'search_token', 'uuid', 'page', 'limit', 'sort', 'direction', 'object_relation', 'email', 'galaxy'
         ];
         $filterData = array(
             'request' => $this->request,
@@ -132,7 +135,7 @@ class AttributesController extends AppController
         // Kept out of $filters: they are not restSearch parameters, and the
         // search token and the export links are built from $filters.
         $yesNoFilters = [];
-        foreach (['toIDS', 'analystData'] as $yesNoKey) {
+        foreach (['toIDS', 'analystData', 'inObject'] as $yesNoKey) {
             $yesNoValue = (int)($this->request->params['named'][$yesNoKey]
                 ?? ($this->request->query[$yesNoKey] ?? 0));
             if ($yesNoValue === 1 || $yesNoValue === 2) {
@@ -141,8 +144,8 @@ class AttributesController extends AppController
         }
         $excludeWarninglistHits = (int)($this->request->params['named']['warning']
             ?? ($this->request->query['warning'] ?? 0)) === 2;
-        // A galaxy is not a filter of its own, it stands for the tags its clusters carry.
-        $filters = $this->__massageGalaxyFilter($filters);
+        $galaxyFilter = $filters['galaxy'] ?? null;
+        unset($filters['galaxy']);
         // The index filter bar searches for a substring.
         // Only a value that came in through the URL gets the implicit wildcards -
         // the search form (POST) and the API keep matching the value they were handed.
@@ -189,7 +192,7 @@ class AttributesController extends AppController
         $conditions = $this->paginate['conditions'];
         $subqueryElements = $this->MispAttribute->Event->harvestSubqueryElements($filters);
         $filters = $this->MispAttribute->Event->addFiltersFromSubqueryElements($filters, $subqueryElements, $user);
-        $roleLimit = $this->User->getUserRestLimit($this->Auth->user(), $this);
+        $roleLimit = $this->User->getUserRestLimit($this->Auth->user(), $this->name);
         if (empty($filters['limit']) || ($roleLimit != 0 && $filters['limit'] >= $roleLimit)) {
             $filters['limit'] = $roleLimit;
         }
@@ -202,7 +205,11 @@ class AttributesController extends AppController
             $params['deleted'] = 1;
         }
         $this->set('params', $params);
+        $galaxyParams = empty($galaxyFilter) ? null : ['tags' => $galaxyFilter] + $filters;
         $conditions = $this->MispAttribute->buildFilterConditions($user, $filters, false);
+        if ($galaxyParams !== null) {
+            $conditions = $this->__addGalaxyConditions($conditions, $galaxyParams);
+        }
         if (!empty($filters['email'])) {
             $conditions = $this->__addCreatorConditions($conditions, $filters['email']);
         }
@@ -211,6 +218,11 @@ class AttributesController extends AppController
         }
         if (isset($yesNoFilters['analystData'])) {
             $conditions['AND'][] = $this->MispAttribute->analystDataCondition($user, $yesNoFilters['analystData']);
+        }
+        if (isset($yesNoFilters['inObject'])) {
+            $conditions['AND'][] = $yesNoFilters['inObject']
+                ? ['Attribute.object_id !=' => 0]
+                : ['Attribute.object_id' => 0];
         }
         $params = !empty($params['enforceWarninglist']) ? ['enforceWarninglist' => 1] : [];
         if (!empty($filters['direction'])) {
@@ -237,6 +249,8 @@ class AttributesController extends AppController
             }
             $attributes = $this->MispAttribute->fetchAttributes($user, $params);
         } else {
+            // An object attribute's value is led by the name of its object.
+            $params['fields'] = ['Object.name', 'Object.meta-category'];
             $params['page'] = !empty($filters['page']) ? $filters['page'] : 1;
             $params['limit'] = !empty($filters['limit']) ? $filters['limit'] : 60;
             $this->paginate['conditions'] = $conditions;
@@ -273,17 +287,15 @@ class AttributesController extends AppController
         ]);
         $orgTable = Hash::combine($orgTable, '{n}.Orgc.id', '{n}.Orgc');
         $sgids = $this->MispAttribute->SharingGroup->authorizedIds($user);
+        $related = $this->MispAttribute->relatedAttributesOf($user, $sgids, $attributes, []);
         foreach ($attributes as &$attribute) {
             if (isset($orgTable[$attribute['Event']['orgc_id']])) {
                 $attribute['Event']['Orgc'] = $orgTable[$attribute['Event']['orgc_id']];
             }
-            $temp = $this->MispAttribute->Correlation->getRelatedAttributes(
-                $user,
-                $sgids,
-                $attribute['Attribute'],
-                [],
-                true
-            );
+            if (isset($orgTable[$attribute['Event']['org_id']])) {
+                $attribute['Event']['Org'] = $orgTable[$attribute['Event']['org_id']];
+            }
+            $temp = $related[$attribute['Attribute']['id']];
             foreach ($temp as &$t) {
                 $t['info'] = $t['Event']['info'];
                 $t['org_id'] = $t['Event']['org_id'];
@@ -291,6 +303,7 @@ class AttributesController extends AppController
             }
             $attribute['Event']['RelatedAttribute'][$attribute['Attribute']['id']] = $temp;
         }
+        unset($attribute);
 
         list($attributes, $sightingsData) = $this->__searchUI($attributes, $user);
         if (!empty($attributes)) {
@@ -328,39 +341,40 @@ class AttributesController extends AppController
         $this->set('export_filters', $export_filters);
         $this->set('sightingsData', $sightingsData);
         $this->set('orgTable', array_column($orgTable, 'name', 'id'));
+        App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+        $this->set('labelPlan', ValueLabelPriority::planFor(
+            ClassRegistry::init('AnalystProfile')->resolveFor($user)
+        ));
         $this->set('shortDist', $this->MispAttribute->shortDist);
         $this->set('attributes', $attributes);
         $this->set('attrDescriptions', $this->MispAttribute->fieldDescriptions);
         $this->set('typeDefinitions', $this->MispAttribute->typeDefinitions);
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('distributionLevels', $this->MispAttribute->distributionLevels);
-        $this->__setIndexFilterOptions($orgTable);
+        $this->__setIndexFilterOptions();
         $this->set('menuData',  ['menuList' => 'event-collection', 'menuItem' => 'listAttributes']);
     }
 
     /**
-     * A galaxy has no filter of its own: narrowing down to one means asking for
-     * the tags its clusters carry (`misp-galaxy:<type>="<uuid>"`).
+     * Clusters, named by their tag, as a filter of their own: an attribute must
+     * match it and the tag filter both, as on the events index.
      *
-     * @param array $filters
+     * @param array $conditions
+     * @param array $params the filters, with the clusters as `tags`
      * @return array
      */
-    private function __massageGalaxyFilter(array $filters): array
+    private function __addGalaxyConditions(array $conditions, array $params): array
     {
-        if (empty($filters['galaxy'])) {
-            unset($filters['galaxy']);
-            return $filters;
+        foreach (['Attribute' => true, 'Event' => false] as $scope => $pop) {
+            $conditions = $this->MispAttribute->Event->set_filter_tags($params, $conditions, [
+                'filter' => 'tags',
+                'scope' => $scope,
+                'pop' => $pop,
+                'context' => 'Attribute',
+                'user' => $this->Auth->user(),
+            ]);
         }
-        $tags = [];
-        foreach ((array)$filters['galaxy'] as $galaxyType) {
-            $tags[] = 'misp-galaxy:' . $galaxyType . '="%"';
-        }
-        if (!empty($filters['tags'])) {
-            $tags = array_merge((array)$filters['tags'], $tags);
-        }
-        $filters['tags'] = $tags;
-        unset($filters['galaxy']);
-        return $filters;
+        return $conditions;
     }
 
     /**
@@ -391,19 +405,28 @@ class AttributesController extends AppController
     }
 
     /**
-     * Option lists for the index filter bar. Galaxy tags are left out of the
-     * tag list, the galaxy dropdown covers them and there are thousands.
+     * Option lists for the index filter bar, and the labels of the
+     * organisations, tags and clusters the URL asks for (they are searched as
+     * you type).
      *
-     * @param array $orgTable Orgc rows keyed by id, as fetched by index()
      * @return void
      */
-    private function __setIndexFilterOptions(array $orgTable)
+    private function __setIndexFilterOptions()
     {
         $this->set($this->MispAttribute->indexFilterOptions());
 
-        $orgNames = array_column($orgTable, 'name');
-        sort($orgNames);
-        $this->set('orgOptions', ['' => ''] + array_combine($orgNames, $orgNames));
+        $values = [];
+        foreach (['org' => 'org', 'tags' => 'tag', 'galaxy' => 'galaxy'] as $param => $kind) {
+            $raw = $this->request->query[$param] ?? ($this->request->params['named'][$param] ?? null);
+            foreach (is_string($raw) ? explode('||', $raw) : [] as $piece) {
+                $piece = ltrim(trim($piece), '!');
+                if ($piece !== '') {
+                    $values[$kind][] = $piece;
+                }
+            }
+        }
+        App::uses('IndexPicker', 'Tools');
+        $this->set('filterLabels', IndexPicker::resolve($this->Auth->user(), $values));
     }
 
     /**
@@ -595,25 +618,17 @@ class AttributesController extends AppController
                 }
                 if (empty($fails)) {
                     $this->Flash->success($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view2', $event['Event']['id'], '#' => 'tab-attributes'));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 } else {
                     $this->Flash->error($message);
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view2', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
                 }
                 if ($successes > 0) {
-                    if($this->theme === 'Overmind') {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view2', $event['Event']['id'], '#' => 'tab-attributes'));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id'], '#' => 'tab-attributes'));
                 }
             }
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         // combobox for types
@@ -733,6 +748,9 @@ class AttributesController extends AppController
                     // Invalid or not-yet-implemented template — the same choice applies to every
                     // file in the batch, so fail the whole request with a 400 rather than looping.
                     throw new BadRequestException($e->getMessage());
+                } catch (RuntimeException $e) {
+                    $fails[] = $filename;
+                    continue;
                 }
 
                 $fileSucceeded = false;
@@ -789,11 +807,7 @@ class AttributesController extends AppController
             if (!$this->_isRest()) {
                 $this->MispAttribute->Event->insertLock($this->Auth->user(), $event['Event']['id']);
             }
-            if ($this->theme === "Overmind") {
-                $this->redirect(array('controller' => 'events', 'action' => 'view2', $event['Event']['id']));
-            } else {
-                $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
-            }
+            $this->redirect(array('controller' => 'events', 'action' => 'view', $event['Event']['id']));
         } else {
             // set the event_id in the form
             $this->request->data['Attribute']['event_id'] = $event['Event']['id'];
@@ -832,7 +846,10 @@ class AttributesController extends AppController
 
         $this->set('categoryDefinitions', $this->MispAttribute->categoryDefinitions);
         $this->set('isMalwareSampleCategory', $isMalwareSampleCategory);
-        $this->set('advancedExtractionAvailable', $this->MispAttribute->isAdvancedExtractionAvailable());
+        // Seconds of Python: Overmind's form asks advancedExtractionStatus later.
+        if ($this->_isRest()) {
+            $this->set('advancedExtractionAvailable', $this->MispAttribute->isAdvancedExtractionAvailable());
+        }
         $this->set('attachmentObjectTemplates', MispAttribute::ATTACHMENT_OBJECT_TEMPLATES);
         $this->__common();
         $this->set('title_for_layout', __('Add attachment'));
@@ -871,202 +888,6 @@ class AttributesController extends AppController
         return $fieldDesc;
     }
 
-    // Imports the CSV threatConnect file to multiple attributes
-    public function add_threatconnect($eventId = null)
-    {
-        if ($this->request->is('post')) {
-            $this->loadModel('Event');
-            $this->Event->id = $eventId;
-            $this->Event->recursive = -1;
-            $this->Event->read();
-            if (!$this->__canModifyEvent($this->Event->data)) {
-                throw new ForbiddenException(__('You do not have permission to do that.'));
-            }
-            //
-            // File upload
-            //
-            // Check if there were problems with the file upload
-            $tmpfile = new File($this->request->data['Attribute']['value']['tmp_name']);
-            if ((isset($this->request->data['Attribute']['value']['error']) && $this->request->data['Attribute']['value']['error'] == 0) ||
-                    (!empty($this->request->data['Attribute']['value']['tmp_name']) && $this->request->data['Attribute']['value']['tmp_name'] != 'none')
-            ) {
-                if (!is_uploaded_file($tmpfile->path)) {
-                    throw new InternalErrorException(__('PHP says file was not uploaded. Are you attacking me?'));
-                }
-            } else {
-                $this->Flash->error(__('There was a problem to upload the file.', true), 'default', array(), 'error');
-                $this->redirect(array('controller' => 'attributes', 'action' => 'add_threatconnect', $this->request->data['Attribute']['event_id']));
-            }
-            // verify mime type
-            $file_info = $tmpfile->info();
-            if ($file_info['mime'] != 'text/plain') {
-                $this->Flash->error('File not in CSV format.', 'default', array(), 'error');
-                $this->redirect(array('controller' => 'attributes', 'action' => 'add_threatconnect', $this->request->data['Attribute']['event_id']));
-            }
-
-            // parse uploaded csv file
-            $filename = $tmpfile->path;
-            $header = null;
-            $entries = array();
-            if (($handle = fopen($filename, 'r')) !== false) {
-                while (($row = fgetcsv($handle, 0, ',', '"')) !== false) {
-                    if (!$header) {
-                        $header = $row;
-                    } else {
-                        $entries[] = array_combine($header, $row);
-                    }
-                }
-                fclose($handle);
-            }
-            // verify header of the file (first row)
-            $required_headers = array('Type', 'Value', 'Confidence', 'Description', 'Source');
-
-            // TODO i18n
-            if (count(array_intersect($header, $required_headers)) != count($required_headers)) {
-                $this->Flash->error('Incorrect ThreatConnect headers. The minimum required headers are: '.implode(',', $required_headers), 'default', array(), 'error');
-                $this->redirect(array('controller' => 'attributes', 'action' => 'add_threatconnect', $this->request->data['Attribute']['event_id']));
-            }
-
-            //
-            // import attributes
-            //
-            $attributes = array();  // array with all the attributes we're going to save
-            foreach ($entries as $entry) {
-                $attribute = array();
-                // Pin to the route event that __canModifyEvent() authorised above; the
-                // body's event_id is attacker-controlled and would otherwise redirect the
-                // imported attributes into an event the user cannot modify. (Jeroen Pinoy)
-                $attribute['event_id'] = $eventId;
-                $attribute['value'] = $entry['Value'];
-                $attribute['to_ids'] = ($entry['Confidence'] > 51) ? 1 : 0; // To IDS if high confidence
-                $attribute['comment'] = $entry['Description'];
-                $attribute['distribution'] = '3'; // 'All communities'
-                if (Configure::read('MISP.default_attribute_distribution') != null) {
-                    if (Configure::read('MISP.default_attribute_distribution') === 'event') {
-                        $attribute['distribution'] = $this->Event->data['Event']['distribution'];
-                    } else {
-                        $attribute['distribution'] = Configure::read('MISP.default_attribute_distribution');
-                    }
-                }
-                switch ($entry['Type']) {
-                    case 'Address':
-                        $attribute['category'] = 'Network activity';
-                        $attribute['type'] = 'ip-dst';
-                        break;
-                    case 'Host':
-                        $attribute['category'] = 'Network activity';
-                        $attribute['type'] = 'domain';
-                        break;
-                    case 'EmailAddress':
-                        $attribute['category'] = 'Payload delivery';
-                        $attribute['type'] = 'email-src';
-                        break;
-                    case 'File':
-                        $attribute['category'] = 'Artifacts dropped';
-                        $attribute['value'] = strtolower($attribute['value']);
-                        if (preg_match("#^[0-9a-f]{32}$#", $attribute['value'])) {
-                            $attribute['type'] = 'md5';
-                        } elseif (preg_match("#^[0-9a-f]{40}$#", $attribute['value'])) {
-                            $attribute['type'] = 'sha1';
-                        } elseif (preg_match("#^[0-9a-f]{64}$#", $attribute['value'])) {
-                            $attribute['type'] = 'sha256';
-                        } else {
-                            // do not keep attributes that do not have a match
-                            $attribute=null;
-                        }
-                        break;
-                    case 'URL':
-                        $attribute['category'] = 'Network activity';
-                        $attribute['type'] = 'url';
-                        break;
-                    default:
-                        // do not keep attributes that do not have a match
-                        $attribute=null;
-                }
-                // add attribute to the array that will be saved
-                if ($attribute) {
-                    $attributes[] = $attribute;
-                }
-            }
-
-            //
-            // import source info:
-            //
-            // 1/ iterate over all the sources, unique
-            // 2/ add uniques as 'Internal reference'
-            // 3/ if url format -> 'link'
-            //    else 'comment'
-            $references = array();
-            foreach ($entries as $entry) {
-                if (empty($entry['Source'])) {
-                    continue;
-                }
-                $references[$entry['Source']] = true;
-            }
-            $references = array_keys($references);
-            // generate the Attributes
-            foreach ($references as $reference) {
-                $attribute = array();
-                // route-pinned event_id (see attribute loop above) — never trust the body
-                $attribute['event_id'] = $eventId;
-                $attribute['category'] = 'Internal reference';
-                if (preg_match('#^(http|ftp)(s)?\:\/\/((([a-z|0-9|\-]{1,25})(\.)?){2,7})($|/.*$)#i', $reference)) {
-                    $attribute['type'] = 'link';
-                } else {
-                    $attribute['type'] = 'comment';
-                }
-                $attribute['value'] = $reference;
-                $attribute['distribution'] = 3; // 'All communities'
-                // add attribute to the array that will be saved
-                $attributes[] = $attribute;
-            }
-
-            //
-            // finally save all the attributes at once, and continue if there are validation errors
-            //
-
-            $results = array('successes' => 0, 'fails' => 0);
-            foreach ($attributes as $attribute) {
-                $this->MispAttribute->create();
-                $result = $this->MispAttribute->save($attribute);
-                if (!$result) {
-                    $results['fails']++;
-                } else {
-                    $results['successes']++;
-                }
-            }
-            // data imported (with or without errors)
-            // remove the published flag from the event
-            $this->loadModel('Event');
-            // unpublish the route event we imported into, not a body-supplied id — the
-            // latter let a user unpublish an arbitrary event they cannot modify.
-            $this->Event->id = $eventId;
-            $this->Event->saveField('published', 0);
-
-            // everything is done, now redirect to event view
-            $message = __('The ThreatConnect data has been imported.');
-            if ($results['successes'] != 0) {
-                $flashType = 'success';
-                $temp = sprintf(__('%s entries imported.'), $results['successes']);
-                $message .= ' ' . $temp;
-            }
-            if ($results['fails'] != 0) {
-                $temp = sprintf(__('%s entries could not be imported.'), $results['fails']);
-                $message .= ' ' . $temp;
-            }
-            $this->Flash->{empty($flashType) ? 'error' : $flashType}($message);
-            $this->redirect(array('controller' => 'events', 'action' => 'view', $this->request->data['Attribute']['event_id']));
-        } else {
-            // set the event_id in the form
-            $this->request->data['Attribute']['event_id'] = $eventId;
-        }
-
-        // form not submitted, show page
-        $this->loadModel('Event');
-        $events = $this->Event->findById($eventId);
-        $this->set('published', $events['Event']['published']);
-    }
-
     public function edit($id = null)
     {
         if ($this->request->is('get') && $this->_isRest()) {
@@ -1081,6 +902,7 @@ class AttributesController extends AppController
             throw new NotFoundException(__('Invalid attribute'));
         }
         $this->MispAttribute->id = $attribute['Attribute']['id'];
+        $id = $attribute['Attribute']['id'];
         if (!$this->__canModifyEvent($attribute)) {
             $message = __('You do not have permission to do that.');
             if ($this->_isRest()) {
@@ -1190,11 +1012,7 @@ class AttributesController extends AppController
                   $saved_attribute = $converter->convertAttribute($saved_attribute, true);
                   return $this->RestResponse->viewData($saved_attribute, $type);
                 } else {
-                    if($this->theme === "Overmind") {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view2', $eventId));
-                    } else {
-                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
-                    }
+                    $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
                 }
             } else {
                 if ($this->_isRest()) {
@@ -1202,9 +1020,7 @@ class AttributesController extends AppController
                 } else {
                     if (!CakeSession::read('Message.flash')) {
                         $this->Flash->error(__('The attribute could not be saved. Please, try again.'));
-                        if($this->theme === "Overmind") {
-                            $this->redirect(array('controller' => 'events', 'action' => 'view2', $eventId));
-                        }
+                        $this->redirect(array('controller' => 'events', 'action' => 'view', $eventId));
                     } else {
                         $this->request->data = $this->MispAttribute->read(null, $id);
                     }
@@ -1257,7 +1073,7 @@ class AttributesController extends AppController
         $this->set('categories', $categories);
         $this->set('categoryDefinitions', $categoryDefinitions);
         $this->set('action', $this->action);
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('add');
@@ -1339,17 +1155,8 @@ class AttributesController extends AppController
             $this->set('Attribute', $attribute['Attribute']);
             $this->set('_serialize', array('Attribute'));
         } else {
-            if ($this->theme === 'Overmind') {
-                $inObject = !empty($attribute['Attribute']['object_id']);
-                $this->redirect([
-                    'controller' => 'events',
-                    'action' => 'view2',
-                    $attribute['Attribute']['event_id'],
-                    'searchFor' => $attribute['Attribute']['uuid'],
-                    '#' => $inObject ? 'tab-objects' : 'tab-attributes',
-                ]);
-            }
-            $this->redirect('/events/view/' . $attribute['Attribute']['event_id']);
+            $tab = empty($attribute['Attribute']['object_id']) ? 'attributes' : 'objects';
+            $this->redirect('/events/view/' . $attribute['Attribute']['event_id'] . '#tab-' . $tab);
         }
     }
 
@@ -1432,7 +1239,7 @@ class AttributesController extends AppController
         }
         $this->__assertCanModifyEvents([$attribute['Attribute']['event_id']]);
         $this->set('id', $attribute['Attribute']['id']);
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 if ($this->MispAttribute->deleteAttribute($attribute['Attribute']['id'], $this->Auth->user(), $hard)) {
                     return new CakeResponse(array('body'=> json_encode(array('saved' => true, 'success' => 'Attribute deleted.')), 'status'=>200, 'type' => 'json'));
@@ -1446,7 +1253,7 @@ class AttributesController extends AppController
                 $counted = empty($attribute['Attribute']['deleted'])
                     && empty($attribute['Attribute']['object_id']);
                 $this->set('countedIds', $counted ? [(int)$attribute['Attribute']['id']] : []);
-                if ($this->theme === 'Overmind') {
+                if (!$this->_isRest()) {
                     $this->layout = false;
                     $this->render('ajax/attributeDeleteConfirmationForm');
                 } else {
@@ -1584,7 +1391,7 @@ class AttributesController extends AppController
         $attribute = $this->MispAttribute->find('first', array(
                 'conditions' => array('Attribute.id' => $id),
                 'recursive' => -1,
-                'fields' => array('Attribute.id', 'Attribute.event_id'),
+                'fields' => array('Attribute.id', 'Attribute.event_id', 'Attribute.object_id', 'Attribute.deleted'),
                 'contain' => array(
                     'Event' => array(
                         'fields' => array('Event.orgc_id', 'Event.user_id')
@@ -1601,7 +1408,7 @@ class AttributesController extends AppController
         if (!$this->_isRest()) {
             $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);
         }
-        if ($this->request->is('ajax') || $this->theme === 'Overmind') {
+        if ($this->request->is('ajax') || !$this->_isRest()) {
             if ($this->request->is('post')) {
                 $result = $this->MispAttribute->restore($id, $this->Auth->user());
                 if ($result === true) {
@@ -1613,6 +1420,9 @@ class AttributesController extends AppController
                 $this->layout = false;
                 $this->set('id', $id);
                 $this->set('event_id', $attribute['Attribute']['event_id']);
+                // The event view's Attributes tab counts live standalone rows.
+                $this->set('counted', !empty($attribute['Attribute']['deleted'])
+                    && empty($attribute['Attribute']['object_id']));
                 $this->render('ajax/attributeRestorationForm');
             }
         } else {
@@ -1701,7 +1511,7 @@ class AttributesController extends AppController
 
     public function getMassEditForm($eventId, $selectedIds = '[]')
     {
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')
+        if (!$this->_isRest() && $this->request->is('ajax')
             && $this->request->is('get')) {
             return $this->__overmindMassEditForm($eventId, $selectedIds);
         }
@@ -1901,14 +1711,12 @@ class AttributesController extends AppController
             'recursive' => -1,
         ));
 
-        $tags_ids_remove = json_decode($requestData['tags_ids_remove']);
-        $tags_ids_add = json_decode($requestData['tags_ids_add']);
-        $clusters_ids_remove = json_decode($requestData['clusters_ids_remove']);
-        $clusters_ids_add = json_decode($requestData['clusters_ids_add']);
-        $changeInTagOrCluster = ($tags_ids_remove !== null && count($tags_ids_remove) > 0)
-            || ($tags_ids_add !== null && count($tags_ids_add) > 0)
-            || ($clusters_ids_remove !== null && count($clusters_ids_remove) > 0)
-            || ($clusters_ids_add !== null && count($clusters_ids_add) > 0);
+        $tags_ids_remove = $this->_jsonIdList($requestData['tags_ids_remove'] ?? null, true);
+        $tags_ids_add = $this->_jsonIdList($requestData['tags_ids_add'] ?? null, true);
+        $clusters_ids_remove = $this->_jsonIdList($requestData['clusters_ids_remove'] ?? null, true);
+        $clusters_ids_add = $this->_jsonIdList($requestData['clusters_ids_add'] ?? null, true);
+        $changeInTagOrCluster = !empty($tags_ids_remove) || !empty($tags_ids_add)
+            || !empty($clusters_ids_remove) || !empty($clusters_ids_add);
 
         $changeInAttribute = ($requestData['to_ids'] != 2) || ($requestData['distribution'] != 6) || ($requestData['comment'] != null) || ($requestData['disable_correlation'] != 2);
 
@@ -1974,9 +1782,19 @@ class AttributesController extends AppController
                     $shadowAttribute['ShadowAttribute']['old_id'] = $attribute['Attribute']['id'];
                     $shadowAttributes[] = $shadowAttribute;
                 }
-                $saveSuccess = $this->MispAttribute->Event->ShadowAttribute->saveMany($shadowAttributes);
+                $primed = $this->MispAttribute->Event->ShadowAttribute->primeValues(array_column($shadowAttributes, 'ShadowAttribute'));
+                try {
+                    $saveSuccess = $this->MispAttribute->Event->ShadowAttribute->saveMany($shadowAttributes);
+                } finally {
+                    $this->MispAttribute->releaseValues($primed);
+                }
             } else {
-                $saveSuccess = $this->MispAttribute->saveMany($attributes);
+                $primed = $this->MispAttribute->primeValues(array_column($attributes, 'Attribute'));
+                try {
+                    $saveSuccess = $this->MispAttribute->saveMany($attributes);
+                } finally {
+                    $this->MispAttribute->releaseValues($primed);
+                }
             }
             if ($saveSuccess) {
                 if (!$this->_isRest()) {
@@ -2001,7 +1819,7 @@ class AttributesController extends AppController
                 $this->Galaxy->detachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
             }
             foreach ($clusters_ids_add as $cluster_id) {
-                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute['Attribute']['id'], $cluster_id);
+                $this->Galaxy->attachCluster($this->Auth->user(), 'attribute', $attribute + ['Event' => $event['Event']], $cluster_id);
             }
         }
 
@@ -2176,14 +1994,6 @@ class AttributesController extends AppController
         }
         $sightingsData = $this->Sighting->attributesStatistics($attributes, $user);
         return [$attributes, $sightingsData];
-    }
-
-    public function checkComposites()
-    {
-        if (!self::_isAdmin()) {
-            throw new NotFoundException();
-        }
-        $this->set('fails', $this->MispAttribute->checkComposites());
     }
 
     /**
@@ -2429,12 +2239,6 @@ class AttributesController extends AppController
         return $this->response;
     }
 
-    public function reportValidationIssuesAttributes($eventId = false)
-    {
-        // search for validation problems in the attributes
-        $this->set('result', iterator_to_array($this->MispAttribute->reportValidationIssuesAttributes($eventId)));
-    }
-
     public function generateCorrelation()
     {
         if ($this->request->is('post')) {
@@ -2446,7 +2250,7 @@ class AttributesController extends AppController
                 }
 
                 $this->Flash->success($message);
-                $this->redirect(array('controller' => 'pages', 'action' => 'display', 'administration'));
+                $this->redirect(Router::url($this->referer(), true));
             } else {
                 /** @var Job $job */
                 $job = ClassRegistry::init('Job');
@@ -2789,10 +2593,10 @@ class AttributesController extends AppController
                         'conditions' => array(
                             'OR' => array(
                                 'AND' => array(
-                                    'LOWER(Attribute.value1) LIKE' => strtolower($hash),
+                                    'Attribute.value1 LIKE' => strtolower($hash),
                                     'Attribute.value2' => '',
                                 ),
-                                'LOWER(Attribute.value2) LIKE' => strtolower($hash)
+                                'Attribute.value2 LIKE' => strtolower($hash)
                             )
                         ),
                     ));
@@ -2808,7 +2612,7 @@ class AttributesController extends AppController
                     $error = 'Only MD5 hashes can be used to fetch malware samples at this point in time.';
                 }
                 if (empty($error)) {
-                    $searchConditions = array('AND' => array('LOWER(Attribute.value2) LIKE' => strtolower($hash)));
+                    $searchConditions = array('AND' => array('Attribute.value2 LIKE' => strtolower($hash)));
                 }
             }
         }
@@ -2821,7 +2625,7 @@ class AttributesController extends AppController
             $attributes = $this->MispAttribute->fetchAttributes(
                 $this->Auth->user(),
                 array(
-                    'fields' => array('Attribute.event_id', 'Attribute.id', 'Attribute.value1', 'Attribute.value2', 'Event.info'),
+                    'fields' => array('Attribute.event_id', 'Attribute.id', 'Event.info'),
                     'conditions' => array(
                         'AND' => array(
                             $searchConditions,
@@ -2868,79 +2672,6 @@ class AttributesController extends AppController
         }
     }
 
-    public function pruneOrphanedAttributes()
-    {
-        if (!$this->_isSiteAdmin() || !$this->request->is('post')) {
-            throw new MethodNotAllowedException(__('You are not authorised to do that.'));
-        }
-        $events = array_keys($this->MispAttribute->Event->find('list'));
-        $orphans = $this->MispAttribute->find('list', array('conditions' => array('Attribute.event_id !=' => $events)));
-        if (count($orphans) > 0) {
-            $this->MispAttribute->deleteAll(array('Attribute.event_id !=' => $events), false, true);
-        }
-        $this->Flash->success('Removed ' . count($orphans) . ' attribute(s).');
-        $this->redirect(Router::url($this->referer(), true));
-    }
-
-    public function checkOrphanedAttributes()
-    {
-        if (!$this->_isSiteAdmin()) {
-            throw new MethodNotAllowedException(__('You are not authorised to do that.'));
-        }
-        $this->loadModel('MispAttribute');
-        $events = array_keys($this->MispAttribute->Event->find('list'));
-        $orphans = $this->MispAttribute->find('list', array('conditions' => array('Attribute.event_id !=' => $events)));
-        return new CakeResponse(array('body'=> count($orphans), 'status'=>200, 'type' => 'json'));
-    }
-
-    public function updateAttributeValues($script)
-    {
-        if (!$this->_isSiteAdmin() || !$this->request->is('post')) {
-            throw new MethodNotAllowedException(__('You are not authorised to do that.'));
-        }
-        switch ($script) {
-            case 'urlSanitisation':
-                $replaceConditions = array(
-                    array('search' => 'UPPER(Attribute.value1) LIKE', 'from' => 'HXXP', 'to' => 'http', 'ci' => true, 'condition' => 'startsWith'),
-                    array('search' => 'Attribute.value1 LIKE', 'from' => '[.]', 'to' => '.', 'ci' => false, 'condition' => 'contains'),
-                );
-                break;
-            default:
-                throw new Exception(__('Invalid script.'));
-        }
-        $counter = 0;
-        foreach ($replaceConditions as $rC) {
-            $searchPattern = '';
-            if (in_array($rC['condition'], array('endsWith', 'contains'))) {
-                $searchPattern .= '%';
-            }
-            $searchPattern .= $rC['from'];
-            if (in_array($rC['condition'], array('startsWith', 'contains'))) {
-                $searchPattern .= '%';
-            }
-            $attributes = $this->MispAttribute->find('all', array('conditions' => array($rC['search'] => $searchPattern), 'recursive' => -1));
-            foreach ($attributes as $attribute) {
-                $regex = '/';
-                if (!in_array($rC['condition'], array('startsWith', 'contains'))) {
-                    $regex .= '^';
-                }
-                $regex .= $rC['from'];
-                if (!in_array($rC['condition'], array('endsWith', 'contains'))) {
-                    $regex .= '$';
-                }
-                $regex .= '/';
-                if ($rC['ci']) {
-                    $regex .= 'i';
-                }
-                $attribute['Attribute']['value'] = preg_replace($regex, $rC['to'], $attribute['Attribute']['value']);
-                $this->MispAttribute->save($attribute);
-                $counter++;
-            }
-        }
-        $this->Flash->success('Updated ' . $counter . ' attribute(s).');
-        $this->redirect('/pages/display/administration');
-    }
-
     public function hoverEnrichment($id, $persistent = false)
     {
         $attribute = $this->MispAttribute->fetchAttributes($this->Auth->user(), array('conditions' => array('Attribute.id' => $id), 'flatten' => 1, 'includeEventTags' => 1));
@@ -2961,11 +2692,7 @@ class AttributesController extends AppController
                 if ($temp['name'] === $type) {
                     $found = true;
                     $format = isset($temp['mispattributes']['format']) ? $temp['mispattributes']['format'] : 'simplified';
-                    if (isset($temp['meta']['config'])) {
-                        foreach ($temp['meta']['config'] as $conf) {
-                            $options[$conf] = Configure::read('Plugin.Enrichment_' . $type . '_' . $conf);
-                        }
-                    }
+                    $options = $this->Module->getModuleConfig($temp, 'Enrichment', $this->Auth->user());
                     break;
                 }
             }
@@ -3052,9 +2779,36 @@ class AttributesController extends AppController
         $this->render('ajax/hover_enrichment');
     }
 
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        App::uses('ComplexQueryTool', 'Tools');
+        $tool = new ComplexQueryTool($this->MispAttribute, ComplexQueryTool::limitsFromConfig());
+        return $this->RestResponse->viewData(
+            $tool->discovery('attributes', '/attributes/restSearch', MispAttribute::REST_SEARCH_ORDER_FIELDS, 'Attribute'),
+            'json'
+        );
+    }
+
     public function describeTypes()
     {
         return $this->RestResponse->viewData(['result' => $this->MispAttribute->describeTypes()], 'json');
+    }
+
+    /**
+     * Whether an uploaded malware sample can go through advanced extraction.
+     */
+    public function advancedExtractionStatus()
+    {
+        $this->request->allowMethod(['get']);
+        // The Python check takes seconds: don't hold the session lock meanwhile.
+        $this->_closeSession();
+        return $this->RestResponse->viewData(
+            ['available' => $this->MispAttribute->isAdvancedExtractionAvailable()],
+            'json'
+        );
     }
 
     public function attributeStatistics($type = 'type', $percentage = false)
@@ -3085,8 +2839,8 @@ class AttributesController extends AppController
     /**
      * Overmind modal for editing the tags attached to a single attribute.
      *
-     * GET  → renders the Bootstrap 5 modal with two TomSelect inputs
-     *        (global tags + local tags) pre-selected with the current state.
+     * GET  → renders the Bootstrap 5 modal: the tag browser of the index
+     *        filters, over the global and local tags currently attached.
      * POST → accepts { global_ids: int[], local_ids: int[] } as JSON,
      *        diffs against the current state and calls attach/detach.
      *
@@ -3193,9 +2947,9 @@ class AttributesController extends AppController
             ]);
         }
 
-        /* ── GET: build the category-keyed option lists for the modal ── */
-        list($allTags, $customTags, $tagCollections, $taxonomies)
-            = $this->__tagPickerOptions($user);
+        /* ── GET: the modal browses the tags itself; only the collections come from here ── */
+        $this->loadModel('TagCollection');
+        $tagCollections = $this->TagCollection->pickerList($user);
 
         /* Currently attached non-galaxy tags, split by locality (pre-selected) */
         $currentGlobalTags = [];
@@ -3206,9 +2960,10 @@ class AttributesController extends AppController
             }
             $tag   = $at['Tag'];
             $entry = [
-                'id'     => (int)$tag['id'],
-                'name'   => $tag['name'],
-                'colour' => !empty($tag['colour']) ? $tag['colour'] : '#0088cc',
+                'id'         => (int)$tag['id'],
+                'name'       => $tag['name'],
+                'colour'     => !empty($tag['colour']) ? $tag['colour'] : '#0088cc',
+                'local_only' => !empty($tag['local_only']),
             ];
             if (!empty($at['local'])) {
                 $currentLocalTags[] = $entry;
@@ -3217,10 +2972,7 @@ class AttributesController extends AppController
             }
         }
 
-        $this->set('allTags',           $allTags);
-        $this->set('customTags',        $customTags);
         $this->set('tagCollections',    $tagCollections);
-        $this->set('taxonomies',        $taxonomies);
         $this->set('currentGlobalTags', $currentGlobalTags);
         $this->set('currentLocalTags',  $currentLocalTags);
         $this->set('attributeId',       $attributeId);
@@ -3283,10 +3035,11 @@ class AttributesController extends AppController
             $cid        = (int)$gc['id'];
             $galaxyName = $gc['Galaxy']['name'] ?? '';
             $entry = [
-                'id'     => $cid,
-                'name'   => $gc['value'],
-                'galaxy' => $galaxyName,
-                'hue'    => GalaxyColour::hue($galaxyName),
+                'id'       => $cid,
+                'name'     => $gc['value'],
+                'galaxy'   => $galaxyName,
+                'hue'      => GalaxyColour::hue($galaxyName),
+                'tag_name' => $gc['tag_name'],
             ];
             if (!empty($at['local'])) {
                 $currentLocalClusters[] = $entry;
@@ -3370,12 +3123,8 @@ class AttributesController extends AppController
         }
 
         /* ── GET: build the modal ── */
-        /* Galaxy list for the per-galaxy category buttons */
-        $galaxyList = $this->__galaxyPickerList();
-
         $this->set('currentGlobalClusters', $currentGlobalClusters);
         $this->set('currentLocalClusters',  $currentLocalClusters);
-        $this->set('galaxyList',            $galaxyList);
         $this->set('attributeId',           $attributeId);
         $this->set('mayModify',             $mayModify);
         $this->layout = false;
@@ -3400,11 +3149,8 @@ class AttributesController extends AppController
         $carried = $this->__carriedTags($attributes);
 
         if (!$this->request->is('post')) {
-            list($allTags, $customTags, $tagCollections, $taxonomies)
-                = $this->__tagPickerOptions($user);
-            $this->set(compact(
-                'allTags', 'customTags', 'tagCollections', 'taxonomies'
-            ));
+            $this->loadModel('TagCollection');
+            $this->set('tagCollections', $this->TagCollection->pickerList($user));
             $total = count($attributes);
             $this->set('currentGlobalTags', $this->__carriedEntries($carried[0], $total));
             $this->set('currentLocalTags', $this->__carriedEntries($carried[1], $total));
@@ -3504,7 +3250,6 @@ class AttributesController extends AppController
 
         if (!$this->request->is('post')) {
             $total = count($attributes);
-            $this->set('galaxyList', $this->__galaxyPickerList());
             $this->set('currentGlobalClusters', $this->__carriedEntries($carried[0], $total));
             $this->set('currentLocalClusters', $this->__carriedEntries($carried[1], $total));
             $this->set('selectionIds', array_keys($attributes));
@@ -3622,6 +3367,8 @@ class AttributesController extends AppController
                     'id' => (int)$tag['id'],
                     'name' => $tag['name'],
                     'colour' => $tag['colour'] ?: '#0088cc',
+                    'local_only' => !empty($tag['local_only']),
+                    'tag_name' => $tag['name'],
                 ];
                 $carried[$local][(int)$tag['id']][1]
                     = ($carried[$local][(int)$tag['id']][1] ?? 0) + 1;
@@ -3662,6 +3409,7 @@ class AttributesController extends AppController
                     'name' => $cluster['value'],
                     'galaxy' => $galaxyName,
                     'hue' => GalaxyColour::hue($galaxyName),
+                    'tag_name' => $cluster['tag_name'],
                 ];
                 $carried[$local][$clusterId][1] = ($carried[$local][$clusterId][1] ?? 0) + 1;
                 $carried['byAttribute'][$attributeId][$clusterId] = $local;
@@ -3772,122 +3520,13 @@ class AttributesController extends AppController
     }
 
     /**
-     * The option lists the tag-picker modal offers.
-     *
-     * @param array $user
-     * @return array [allTags, customTags, tagCollections, taxonomies]
-     */
-    private function __tagPickerOptions(array $user)
-    {
-        $tagModel = $this->MispAttribute->AttributeTag->Tag;
-
-        /* All Tags: non-galaxy, visible, globally attachable */
-        $allConditions                   = $tagModel->createConditions($user);
-        $allConditions['Tag.is_galaxy']  = 0;
-        $allConditions['Tag.hide_tag']   = 0;
-        $allConditions['Tag.local_only'] = 0;
-        $allRaw = $tagModel->find('all', [
-            'conditions' => $allConditions,
-            'recursive'  => -1,
-            'fields'     => ['Tag.id', 'Tag.name', 'Tag.colour'],
-            'order'      => ['Tag.name asc'],
-        ]);
-        $allTags = [];
-        foreach ($allRaw as $t) {
-            $allTags[] = [
-                'id'     => (int)$t['Tag']['id'],
-                'name'   => $t['Tag']['name'],
-                'colour' => $t['Tag']['colour'] ?: '#0088cc',
-            ];
-        }
-
-        /* Custom Tags: tags that do not belong to any taxonomy */
-        $this->loadModel('Taxonomy');
-        $customRaw  = $this->Taxonomy->getAllTaxonomyTags(
-            true, $user, true, true, false
-        );
-        $customTags = [];
-        foreach ($customRaw as $t) {
-            $tag = $t['Tag'];
-            if (!empty($tag['hide_tag']) || !empty($tag['is_galaxy'])) {
-                continue;
-            }
-            $customTags[] = [
-                'id'     => (int)$tag['id'],
-                'name'   => $tag['name'],
-                'colour' => !empty($tag['colour']) ? $tag['colour'] : '#0088cc',
-            ];
-        }
-
-        /* One category per enabled taxonomy, with its enabled tags */
-        $taxonomies = $tagModel->getTaxonomiesForPicker($allTags);
-
-        /* Tag Collections: each expands to its member tags */
-        $this->loadModel('TagCollection');
-        $collRaw = $this->TagCollection->fetchTagCollection($user, [
-            'contain' => [
-                'TagCollectionTag' => [
-                    'Tag' => ['fields' => ['id', 'name', 'colour', 'hide_tag']],
-                ],
-            ],
-        ]);
-        $tagCollections = [];
-        foreach ($collRaw as $c) {
-            $members = [];
-            foreach ($c['TagCollectionTag'] ?? [] as $cct) {
-                $tg = $cct['Tag'] ?? null;
-                if (empty($tg) || !empty($tg['hide_tag'])) {
-                    continue;
-                }
-                $members[] = [
-                    'id'     => (int)$tg['id'],
-                    'name'   => $tg['name'],
-                    'colour' => !empty($tg['colour']) ? $tg['colour'] : '#0088cc',
-                ];
-            }
-            $tagCollections[] = [
-                'id'   => (int)$c['TagCollection']['id'],
-                'name' => $c['TagCollection']['name'],
-                'tags' => $members,
-            ];
-        }
-
-        return [$allTags, $customTags, $tagCollections, $taxonomies];
-    }
-
-    /**
-     * The per-galaxy category buttons of the galaxy-picker modal.
-     *
-     * @return array
-     */
-    private function __galaxyPickerList()
-    {
-        $this->loadModel('Galaxy');
-        $galaxyRows = $this->Galaxy->find('all', [
-            'recursive' => -1,
-            'fields'    => ['Galaxy.id', 'Galaxy.name', 'Galaxy.icon'],
-            'order'     => ['Galaxy.name asc'],
-        ]);
-        $galaxyList = [];
-        foreach ($galaxyRows as $g) {
-            $galaxyList[] = [
-                'id'   => (int)$g['Galaxy']['id'],
-                'name' => $g['Galaxy']['name'],
-                'icon' => !empty($g['Galaxy']['icon']) ? $g['Galaxy']['icon'] : 'meteor',
-            ];
-        }
-
-        return $galaxyList;
-    }
-
-    /**
      * Overmind modal that puts one relationship type on a selection of an
      * attribute's tags - the "+"-sibling button in the tag column of the
      * attribute and object indexes.
      *
      * Mirrors EventsController::editEventTagRelationships(), scoped to one
      * attribute: AttributeTag.relationship_type is the same column, and the
-     * stock theme reaches it through the same
+     * chip pencil reaches it through the same
      * /tags/modifyTagRelationship/attribute/<attributeTagId>.
      *
      * @param int|string $id Attribute ID or UUID
@@ -3930,6 +3569,7 @@ class AttributesController extends AppController
             'conditions' => $this->__idToConditions($id),
             'contain' => [
                 'Event',
+                'Object',
                 'AttributeTag' => [
                     'Tag'   => ['order' => false],
                     'order' => false,
@@ -4069,10 +3709,13 @@ class AttributesController extends AppController
                     $tag_id_list = array_column($tagCollection[0]['TagCollectionTag'], 'tag_id');
                 } else {
                     // try to parse json array
-                    $tag_ids = json_decode($tag_id);
-                    if ($tag_ids !== null) { // can decode json
+                    $tag_ids = json_decode($tag_id, true);
+                    if (is_array($tag_ids) && !empty($tag_ids)) { // can decode json
                         $tag_id_list = array();
                         foreach ($tag_ids as $tag_id) {
+                            if (!is_string($tag_id) && !is_int($tag_id)) {
+                                return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status'=>200, 'type' => 'json'));
+                            }
                             if (preg_match('/^collection_[0-9]+$/i', $tag_id)) {
                                 $tagChoice = explode('_', $tag_id)[1];
                                 $this->loadModel('TagCollection');
@@ -4262,12 +3905,14 @@ class AttributesController extends AppController
                 $tag_id = $this->request->data['tag'];
             }
             $attribute = $this->MispAttribute->fetchAttributeSimple($this->Auth->user(), [
-                'conditions' => ['Attribute.id' => $id],
+                'conditions' => $this->__idToConditions($id),
                 'fields' => ['Attribute.deleted', 'Attribute.event_id', 'Attribute.id', 'Attribute.object_id', 'Attribute.type', 'Attribute.disable_correlation', 'Attribute.value', 'Event.orgc_id', 'Event.user_id'],
             ]);
             if (empty($attribute) || $attribute['Attribute']['deleted']) {
                 throw new NotFoundException(__('Invalid attribute'));
             }
+            // Every later step acts on the authorised attribute, never on a value from the request.
+            $id = (int)$attribute['Attribute']['id'];
             if (empty($tag_id)) {
                 return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
             }
@@ -4277,9 +3922,6 @@ class AttributesController extends AppController
                     return new CakeResponse(array('body'=> json_encode(array('saved' => false, 'errors' => 'Invalid Tag.')), 'status' => 200, 'type' => 'json'));
                 }
                 $tag_id = $tag['Tag']['id'];
-            }
-            if (!is_numeric($id)) {
-                $id = $this->request->data['Attribute']['id'];
             }
             if (!$this->_isRest()) {
                 $this->MispAttribute->Event->insertLock($this->Auth->user(), $attribute['Attribute']['event_id']);
@@ -4398,25 +4040,6 @@ class AttributesController extends AppController
         }
         file_put_contents(APP . '/tmp/logs/missing_attachments.log', json_encode($results, JSON_PRETTY_PRINT));
         return new CakeResponse(array('body' => $counter, 'status' => 200));
-    }
-
-    public function exportSearch($type = false)
-    {
-        $filters = $this->Session->read('search_attributes_filters');
-        if ($filters === null) {
-            throw new NotFoundException('No search to export.');
-        }
-
-        if (empty($type)) {
-            $exports = array_keys($this->MispAttribute->validFormats);
-            $this->set('exports', $exports);
-            $this->render('ajax/exportSearch');
-        } else {
-            $filters = $this->_jsonDecode($filters);
-            $final = $this->MispAttribute->restSearch($this->Auth->user(), $type, $filters);
-            $responseType = $this->MispAttribute->validFormats[$type][0];
-            return $this->RestResponse->viewData($final, $responseType, false, true, 'search.' . $type . '.' . $responseType);
-        }
     }
 
     /**
@@ -4608,13 +4231,32 @@ class AttributesController extends AppController
         }
         $conditions['AND'][] = $this->MispAttribute->buildConditions($this->Auth->user());
 
-        $this->MispAttribute->virtualFields['md5_value1'] = 'MD5(Attribute.value1)';
-        $this->MispAttribute->virtualFields['md5_value2'] = "MD5(NULLIF(Attribute.value2, ''))";
+        $db = $this->MispAttribute->getDataSource();
+        $value1 = $db->name('Value1.value');
+        $value2 = $db->name('Value2.value');
+        $this->MispAttribute->virtualFields['md5_value1'] = "MD5($value1)";
+        // A value2 of spaces is empty, as 2.x compared it to ''
+        $this->MispAttribute->virtualFields['md5_value2'] = "CASE WHEN LENGTH(TRIM(TRAILING ' ' FROM $value2)) = 0 THEN NULL ELSE MD5($value2) END";
+        $valueTable = $this->MispAttribute->loadAttributeValue()->useTable;
 
         $rows = $this->MispAttribute->find('all', [
             'conditions' => $conditions,
             'recursive'  => -1,
             'contain'    => ['Event', 'Object.distribution', 'Object.sharing_group_id'],
+            'joins'      => [
+                [
+                    'table' => $valueTable,
+                    'alias' => 'Value1',
+                    'type' => 'LEFT',
+                    'conditions' => ['Value1.id = Attribute.value1_id'],
+                ],
+                [
+                    'table' => $valueTable,
+                    'alias' => 'Value2',
+                    'type' => 'LEFT',
+                    'conditions' => ['Value2.id = Attribute.value2_id'],
+                ],
+            ],
             'fields'     => [
                 'Attribute.id',
                 'Attribute.md5_value1',
@@ -4675,16 +4317,24 @@ class AttributesController extends AppController
         
         // Build efficient query conditions - search directly on indexed value1 column
         // Also check value2 for composite attributes (e.g., ip|port)
+        $valueConditions = [
+            "Attribute.value1" => $decodedValue,
+            "Attribute.value2" => $decodedValue,
+        ];
+        // value1|value2 as one string, split at each of its pipes
+        $offset = 0;
+        while (($pipe = strpos($decodedValue, '|', $offset)) !== false) {
+            $valueConditions[] = [
+                "Attribute.value1" => substr($decodedValue, 0, $pipe),
+                "Attribute.value2" => substr($decodedValue, $pipe + 1),
+            ];
+            $offset = $pipe + 1;
+        }
         $conditions = [
             "AND" => [
                 $this->MispAttribute->buildConditions($user),
                 "Attribute.deleted" => 0,
-                "OR" => [
-                    "Attribute.value1" => $decodedValue,
-                    "Attribute.value2" => $decodedValue,
-                    // For composite values like "ip|port", also search on the virtual value field
-                    "CONCAT(Attribute.value1, '|', Attribute.value2)" => $decodedValue
-                ]
+                "OR" => $valueConditions
             ]
         ];
         

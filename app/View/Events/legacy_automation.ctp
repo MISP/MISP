@@ -4,12 +4,11 @@
     Note that not all attribute types are applicable for signature generation, currently we only support NIDS signature generation for IP, domains, host names, user agents etc., and hash list generation for MD5/SHA1 values of file artefacts. Support for more attribute types is planned.
     To to make this functionality available for automated tools an authentication key is used. This makes it easier for your tools to access the data without further form-based-authentication.');?><br/>
     <strong><?php echo __('Make sure you keep that key secret as it gives access to the entire database !');?></strong></p>
-    <p><?php echo __('Your current key is: <code>%s</code>.
-    You can %s this key.', $me['authkey'], $this->Html->link(__('reset'), array('controller' => 'users', 'action' => 'resetauthkey', 'me')));?>
+    <p><?php echo __('You can view and manage your API keys under your profile, found %s', sprintf('<a href="%s/users/view/me">%s</a>', $baseurl, __('here')));?>
     </p>
     <p style="color:red;"><?php echo __('Since version 2.2 the usage of the authentication key in the URL is deprecated. Instead, pass the auth key in an Authorization header in the request. The legacy option of having the auth key in the URL is temporarily still supported but not recommended.');?></p>
     <p><?php echo __('Please use the following header');?>:<br />
-    <code><?php echo __('Authorization');?>: <?php echo $me['authkey']; ?></code></p>
+    <code><?php echo __('Authorization');?>: YOUR_API_KEY</code></p>
     <h3><?php echo __('XML Export');?></h3>
     <p><?php echo __('An automatic export of all events and attributes <small>(except file attachments)</small> is available under a custom XML format.');?></p>
     <p><?php echo __('You can configure your tools to automatically download the following file');?>:</p>
@@ -224,7 +223,7 @@
     <p>JSON:</p>
     <pre><?php
         echo 'Headers' . PHP_EOL;
-        echo 'Authorization: ' . h($me['authkey']) . PHP_EOL;
+        echo 'Authorization: YOUR_API_KEY' . PHP_EOL;
         echo 'Accept: application/json' . PHP_EOL;
         echo 'Content-type: application/json';
     ?></pre>
@@ -232,7 +231,7 @@
     <p>XML:</p>
     <pre><?php
         echo 'Headers' . PHP_EOL;
-        echo 'Authorization: ' . h($me['authkey']) . PHP_EOL;
+        echo 'Authorization: YOUR_API_KEY' . PHP_EOL;
         echo 'Accept: application/json' . PHP_EOL;
         echo 'Content-type: application/json';
     ?></pre>
@@ -260,11 +259,11 @@
     <p><?php echo __('For example, to retrieve all attributes for event #5, including non IDS marked attributes too, use the following line');?>:</p>
     <pre><?php echo $baseurl.'/attributes/text/download/all/null/5/true'; ?></pre>
 
-    <h3><?php echo __('Searches with JSON/XML/OpenIOC results');?></h3>
+    <h3><?php echo __('Searches with JSON/XML results');?></h3>
     <p><?php echo __('It is possible to search the database for attributes based on a list of criteria.');?></p>
     <p><?php echo __('To return an event or a list of events in a desired format, use the following syntax');?>:</p>
     <pre><?php echo $baseurl.'/events/restSearch/[format]/[value]/[type]/[category]/[org]/[tag]/[quickfilter]/[from]/[to]/[last]/[event_id]/[withAttachments]/[metadata]/[uuid]/[publish_timestamp]/[timestamp]/[published]/[enforceWarninglist]'; ?></pre>
-    <b>format</b>: <?php echo __('Set the return format of the search (Currently supported: json, xml, openioc - more formats coming soon).');?><br />
+    <b>format</b>: <?php echo __('Set the return format of the search (Currently supported: json, xml - more formats coming soon).');?><br />
     <b>value</b>: <?php echo __('Search for the given value in the attributes\' value field.');?><br />
     <b>type</b>: <?php echo __('The attribute type, any valid MISP attribute type is accepted.');?><br />
     <b>category</b>: <?php echo __('The attribute category, any valid MISP attribute category is accepted.');?><br />
@@ -325,7 +324,7 @@
     For example, in order to search for all attributes created by your organisation that contain 192.168 or 127.0 but not 0.1 and are of the type ip-src, excluding the events that were tagged tag1 use the following syntax');?>:</p>
     <pre><?php echo $baseurl.'/attributes/restSearch/download/192.168&&127.0&&!0.1/ip-src/false/' . $me['Organisation']['name'] . '/!tag1';?></pre>
     <p><?php echo __('You can also use search for IP addresses using CIDR. Make sure that you use \'|\' (pipe) instead of \'/\' (slashes). Please be aware the colons (:) cannot be used in the tag search. Use semicolons instead (the search will automatically search for colons instead). See below for an example');?>: </p>
-    <pre><?php  echo $baseurl.'/attributes/restSearch/openioc/192.168.1.1|16/ip-src/null/' . $me['Organisation']['name']; ?></pre>
+    <pre><?php  echo $baseurl.'/attributes/restSearch/json/192.168.1.1|16/ip-src/null/' . $me['Organisation']['name']; ?></pre>
     <h3><?php echo __('Export attributes of event with specified type as XML');?></h3>
     <p><?php echo __('If you want to export all attributes of a pre-defined type that belong to an event, use the following syntax');?>:</p>
     <pre><?php echo $baseurl.'/attributes/returnAttributes/json/[id]/[type]/[sigOnly]'; ?></pre>
@@ -463,7 +462,7 @@
     <b>URL</b>: <?php echo $baseurl.'/events/index'; ?><br />
     <b>Headers</b>:<br />
     <pre><?php
-        echo 'Authorization: ' . $me['authkey'] . PHP_EOL;
+        echo 'Authorization: YOUR_API_KEY' . PHP_EOL;
         echo 'Accept: application/json' . PHP_EOL;
         echo 'Content-type: application/json';
     ?></pre>

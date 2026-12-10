@@ -41,12 +41,10 @@ if (!class_exists('NotFoundException', false)) {
 if (!class_exists('Validation', false)) {
     class Validation
     {
-        public static function uuid($value) { return preg_match('/^[0-9a-f-]{36}$/i', $value); }
+        public static function uuid($value) { return (bool)preg_match('/^[0-9a-f-]{36}$/i', $value); }
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args) { return $args ? vsprintf($text, $args) : $text; }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('JsonTool', false)) {
     require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
 }
@@ -87,6 +85,7 @@ class GatheringTestEvents
     {
         return $this->rows[$options['conditions']['Event.uuid']] ?? [];
     }
+    public function hasAny($conditions = null) { return false; }
     private function remember($event)
     {
         $this->rows[$event['Event']['uuid']] = ['Event' => array_intersect_key($event['Event'], array_flip(['uuid', 'timestamp']))];
@@ -275,15 +274,26 @@ class GatheringFeedTest extends TestCase
     }
     public function invalidEntries()
     {
-        return [[['../outside.json' => '{}']], [['/absolute.json' => '{}']], [['nested/event.json' => '{}']],
-            [['manifest.json' => '{}', 'unexpected.exe' => 'payload']], [[self::UUID . '.json' => '{}']]];
+        // Every unsafe archive is complete otherwise, so only the name check can refuse it
+        $complete = ['manifest.json' => '{}', self::UUID . '.json' => '{}'];
+        $unsupported = 'Unsupported file or path in gathering ZIP.';
+        return [[$complete + ['../outside.json' => '{}'], $unsupported],
+            [$complete + ['../' . self::UUID . '.json' => '{}'], $unsupported],
+            [$complete + ['/absolute.json' => '{}'], $unsupported], [$complete + ['nested/event.json' => '{}'], $unsupported],
+            [$complete + ['unexpected.exe' => 'payload'], $unsupported],
+            [[self::UUID . '.json' => '{}'], 'Gathering ZIP has no manifest.json.']];
     }
     /** @dataProvider invalidEntries */
-    public function testUnsafeOrIncompleteArchivesAreRejected($entries)
+    public function testUnsafeOrIncompleteArchivesAreRejected($entries, $message)
     {
         $archive = $this->archive('1790856000', $entries);
-        $this->expectException(UnexpectedValueException::class);
-        GatheringFeedTool::extractArchive($archive, $this->temporary . '/feed');
+        try {
+            GatheringFeedTool::extractArchive($archive, $this->temporary . '/feed');
+            $this->fail('Accepted: ' . implode(', ', array_keys($entries)));
+        } catch (UnexpectedValueException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+        $this->assertSame([], glob($this->temporary . '/*.json'), 'A file was written outside the feed directory.');
     }
     public function testSymlinksAreRejected()
     {

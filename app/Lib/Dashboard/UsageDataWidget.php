@@ -161,11 +161,9 @@ class UsageDataWidget
                 'title' => 'Average users / org', 'icon' => 'users', 'value' => (!empty($localOrgsCount) ? round($usersCount / $localOrgsCount, 1) : 'N/A')
             ]
         ];
-        if(!empty(Configure::read('Security.advanced_authkeys'))){
-            $this->AuthKey = ClassRegistry::init('AuthKey');
-            $authkeysCount = $this->AuthKey->find('count', array('recursive' => -1));
-            $statistics[] = array('title' => 'Advanced authkeys', 'icon' => 'shield', 'value' => $authkeysCount);
-        }
+        $this->AuthKey = ClassRegistry::init('AuthKey');
+        $authkeysCount = $this->AuthKey->find('count', array('recursive' => -1));
+        $statistics[] = array('title' => 'Advanced authkeys', 'icon' => 'shield', 'value' => $authkeysCount);
         return $statistics;
     }
 
@@ -245,7 +243,6 @@ class UsageDataWidget
                 'conditions' => $conditions,
                 'contain' => ['Event'],
                 'recursive' => -1,
-                'ignoreIndexHint' => 'deleted'
             ]);
             $this->redis->setEx('misp:dashboard:attribute_count:' . $hash, 3600, $count);
         }

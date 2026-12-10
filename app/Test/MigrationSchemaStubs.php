@@ -134,6 +134,7 @@ if (!class_exists('ConnectionManager', false)) {
 
 require_once CAKE . 'Core/CakeObject.php';
 require_once CAKE . 'Model/Datasource/DataSource.php';
+require_once CAKE . 'Model/Datasource/DboSqlFragment.php';
 require_once CAKE . 'Model/Datasource/DboSource.php';
 require_once CAKE . 'Model/Datasource/Database/Mysql.php';
 require_once CAKE . 'Model/Datasource/Database/Postgres.php';
@@ -147,6 +148,8 @@ require_once __DIR__ . '/../Model/Datasource/Database/MysqlExtended.php';
 
 // -------- the classes under test --------
 
+require_once APPLIBS . 'Migration/MigrationDeferredException.php';
+require_once APPLIBS . 'Migration/Collation.php';
 require_once APPLIBS . 'Migration/Grammar/AbstractGrammar.php';
 require_once APPLIBS . 'Migration/Grammar/MysqlGrammar.php';
 require_once APPLIBS . 'Migration/Grammar/PostgresGrammar.php';
@@ -198,5 +201,169 @@ if (!class_exists('MigrationTestMysqlExtended', false)) {
 if (!class_exists('MigrationTestPostgres', false)) {
     class MigrationTestPostgres extends OfflinePostgres
     {
+    }
+}
+
+if (!class_exists('MigrationTestInspector', false)) {
+    /**
+     * A live schema with scripted contents and no connection behind it:
+     * table => array('columns' => names, 'indexes' => name => columns,
+     * 'options' => tableOptions()), the primary key being the index named
+     * PRIMARY, as both drivers report it. A table scripted as
+     * array('definition' => tableDefinition()) answers all four from that.
+     * probeRows() answers with the rows of the first pattern in $probes that
+     * matches the query, and keeps every query in $asked.
+     */
+    class MigrationTestInspector extends SchemaInspector
+    {
+        /** @var array */
+        public $schema;
+
+        /** @var string What serverVersion() reports. */
+        public $version = '10.11.14-MariaDB';
+
+        /** @var array regex => rows */
+        public $probes = array();
+
+        /** @var array Every query probeRows() was given. */
+        public $asked = array();
+
+        /** @var array What serverVariables() reports. */
+        public $variables = array('innodb_page_size' => '16384', 'sql_mode' => 'STRICT_TRANS_TABLES');
+
+        /** @var array What tableSizes() reports. */
+        public $sizes = array();
+
+        /** @var array|null What storage() reports. */
+        public $storage;
+
+        /** @var array|null What databaseDefaults() reports. */
+        public $database;
+
+        /** @var string */
+        private $readsFlavour;
+
+        public function __construct($flavour = self::FLAVOUR_MYSQL, array $schema = array())
+        {
+            $this->readsFlavour = $flavour;
+            $this->schema = $schema;
+        }
+
+        public function flavour()
+        {
+            return $this->readsFlavour;
+        }
+
+        public function serverVersion()
+        {
+            return $this->version;
+        }
+
+        public function isMariaDb()
+        {
+            return stripos($this->version, 'mariadb') !== false;
+        }
+
+        /** @var array What otherActiveSessions() reports. */
+        public $sessions = array();
+
+        public function otherActiveSessions()
+        {
+            return $this->sessions;
+        }
+
+        /** @var array table => what ddlOnTable() reports. */
+        public $ddl = array();
+
+        public function ddlOnTable($table)
+        {
+            return isset($this->ddl[$table]) ? $this->ddl[$table] : array();
+        }
+
+        public function tables()
+        {
+            return array_keys($this->schema);
+        }
+
+        public function tableDefinition($table)
+        {
+            return isset($this->schema[$table]['definition']) ? $this->schema[$table]['definition'] : null;
+        }
+
+        public function columns($table)
+        {
+            if (isset($this->schema[$table]['definition'])) {
+                return $this->schema[$table]['definition']['columns'];
+            }
+            if (!isset($this->schema[$table]['columns'])) {
+                return array();
+            }
+            return array_fill_keys($this->schema[$table]['columns'], array('type' => 'integer'));
+        }
+
+        public function indexes($table)
+        {
+            $indexes = array();
+            if (isset($this->schema[$table]['definition'])) {
+                foreach ($this->schema[$table]['definition']['indexes'] as $key => $index) {
+                    $indexes[$key === 'PRIMARY' ? $key : $index['name']] = array(
+                        'column' => $index['column'],
+                        'unique' => (int)$index['unique'],
+                    );
+                }
+            } elseif (isset($this->schema[$table]['indexes'])) {
+                foreach ($this->schema[$table]['indexes'] as $name => $columns) {
+                    $indexes[$name] = array('column' => $columns, 'unique' => (int)($name === 'PRIMARY'));
+                }
+            }
+            return $indexes;
+        }
+
+        public function probeRows($sql)
+        {
+            $this->asked[] = $sql;
+            foreach ($this->probes as $pattern => $rows) {
+                if (preg_match($pattern, $sql)) {
+                    return $rows;
+                }
+            }
+            return array();
+        }
+
+        public function serverVariables()
+        {
+            return $this->variables;
+        }
+
+        public function tableSizes()
+        {
+            return $this->sizes;
+        }
+
+        public function storage()
+        {
+            return $this->storage;
+        }
+
+        public function databaseDefaults()
+        {
+            return $this->database;
+        }
+
+        public function disableSchemaCache()
+        {
+        }
+
+        public function tableOptions($table)
+        {
+            if (!isset($this->schema[$table])) {
+                return null;
+            }
+            if (isset($this->schema[$table]['definition'])) {
+                return $this->schema[$table]['definition']['options'];
+            }
+            $options = isset($this->schema[$table]['options']) ? $this->schema[$table]['options'] : array();
+            return $options + array('engine' => null, 'row_format' => null, 'collation' => null, 'charset' => null);
+        }
     }
 }

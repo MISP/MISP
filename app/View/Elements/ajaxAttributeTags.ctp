@@ -1,38 +1,24 @@
 <div style="width:100%;display:inline-block;">
     <?php
-        if (empty($context)) {
-            $context = 'event';
-        }
         $full = $isAclTagger && $tagAccess;
-        foreach ($attributeTags as $tag):
-            if (!isset($tag['Tag'])) $tag = array('Tag' => $tag);
-            $colour = $this->TextColour->validColour($tag['Tag']['colour'] ?? '');
-            $tagClass = $full ? 'tagFirstHalf' : 'tag';
-    ?>
-            <div style="padding:1px; overflow:hidden; white-space:nowrap; display:flex; float:left; margin-right:2px;">
-                <?php
-                    if (!empty($server)):
-                ?>
-                        <a href="<?php echo $baseurl;?>/servers/previewIndex/<?php echo h($server['Server']['id']); ?>/searchtag:<?php echo h($tag['Tag']['id']); ?>" class="<?php echo $tagClass; ?>" style="display:inline-block; background-color:<?php echo $colour;?>;color:<?php echo $this->TextColour->getTextColour($colour);?>"><?php echo h($tag['Tag']['name']); ?></a>
-                <?php
-                    elseif (!empty($feed)):
-                ?>
-                        <div class="<?php echo $tagClass; ?>" style="display:inline-block; background-color:<?php echo $colour;?>;color:<?php echo $this->TextColour->getTextColour($colour);?>"><?php echo h($tag['Tag']['name']); ?></div>
-                <?php
-                    else:
-                ?>
-                        <a href="<?php echo $baseurl;?>/attributes/search/tags:<?php echo h($tag['Tag']['id']); ?>" class="<?php echo $tagClass; ?>" style="display:inline-block; background-color:<?php echo $colour;?>;color:<?php echo $this->TextColour->getTextColour($colour);?>"><?php echo h($tag['Tag']['name']); ?></a>
-                <?php
-                    endif;
-                    if ($full):
-                ?>
-                        <div class="tagSecondHalf useCursorPointer noPrint" title="<?php echo __('Remove tag');?>" role="button" tabindex="0" aria-label="<?php echo __('Remove tag');?>" onClick="removeObjectTagPopup(this, 'attribute', '<?php echo h($attributeId); ?>', '<?php echo h($tag['Tag']['id']); ?>');">x</div>
-                <?php
-                    endif;
-                ?>
-            </div>
-    <?php
-        endforeach;
+        $rows = [];
+        foreach ($attributeTags as $tag) {
+            $rows[] = ['Tag' => isset($tag['Tag']) ? $tag['Tag'] : $tag];
+        }
+        if (!empty($server)) {
+            $searchUrl = '/servers/previewIndex/' . (int)$server['Server']['id'] . '/searchtag:';
+        } elseif (!empty($feed)) {
+            $searchUrl = '';
+        } else {
+            $searchUrl = '/attributes/search/tags:';
+        }
+        echo $this->TagChip->collection($rows, [
+            'scope' => 'attribute',
+            'id' => $attributeId,
+            'searchUrl' => $searchUrl,
+            'canModifyAll' => $full,
+            'class' => 'pull-left',
+        ]);
     ?>
         <div style="float:left">
             <?php

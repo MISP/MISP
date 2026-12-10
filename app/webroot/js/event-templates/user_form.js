@@ -14,6 +14,14 @@
 
     var cfg = window.ET_USER_FORM_CONFIG || null;
     if (!cfg) { return; }
+    // A modal runs this again each time it opens. The document-level
+    // listeners of the first run read whichever form is on the page, so a
+    // later run only hands over its config and starts the new form afresh;
+    // binding them again would answer every click twice.
+    if (window.ETUserForm && window.ETUserForm.reopen) {
+        window.ETUserForm.reopen(cfg);
+        return;
+    }
 
     function qsa(root, sel) {
         return Array.prototype.slice.call(root.querySelectorAll(sel));
@@ -65,7 +73,19 @@
         if (!$entries) { return; }
         var $first = $entries.querySelector('.et-entry');
         if (!$first) { return; }
-        var $clone = $first.cloneNode(true);
+        // A field may ship a pristine copy to clone, so controls a script
+        // has dressed (date pickers, selects) are never copied half-wired.
+        var $blank = $field.querySelector('template.et-entry-blank');
+        var $clone;
+        if ($blank && $blank.content.firstElementChild) {
+            entrySeq++;
+            var html = $blank.innerHTML.replace(/__N__/g, 'n' + entrySeq);
+            var $holder = document.createElement('div');
+            $holder.innerHTML = html;
+            $clone = $holder.firstElementChild;
+        } else {
+            $clone = $first.cloneNode(true);
+        }
         qsa($clone, 'input.et-value, textarea.et-value, select.et-value').forEach(function ($i) {
             if ($i.type === 'checkbox' || $i.type === 'radio') {
                 $i.checked = false;
@@ -90,7 +110,10 @@
         $entries.appendChild($clone);
         refreshObjectEntryIndicators($clone);
         refreshRemoveButtons($field);
+        $clone.dispatchEvent(new CustomEvent('et:entry-added', {bubbles: true}));
     }
+
+    var entrySeq = 0;
 
     function removeEntry($entry) {
         if (!$entry) { return; }
@@ -107,10 +130,14 @@
                 }
             });
             refreshRemoveButtons($field);
+            $entry.dispatchEvent(new CustomEvent('et:entry-cleared', {bubbles: true}));
+            updateSubmitEnabled();
             return;
         }
         $entries.removeChild($entry);
         refreshRemoveButtons($field);
+        $field.dispatchEvent(new CustomEvent('et:entry-removed', {bubbles: true}));
+        updateSubmitEnabled();
     }
 
     function refreshRemoveButtons($field) {
@@ -206,32 +233,34 @@
             var $name = document.createElement('span');
             $name.textContent = f.filename;
             var $status = document.createElement('span');
-            $status.style.cssText = 'font-size:11px;color:#666;flex-shrink:0;';
+            $status.style.cssText = 'font-size:11px;' +
+                'color:var(--misp-ink-muted, #666);flex-shrink:0;';
             var pct = Math.round((f.progress || 0) * 100);
             if (f.error) {
                 $status.textContent = '⚠ ' + f.error;
-                $status.style.color = '#c33';
+                $status.style.color = 'var(--misp-tone-red-fg, #c33)';
             } else if (f.data === null) {
                 $status.textContent = pct + '% · ' + humanSize(f.size);
             } else {
                 $status.textContent = '✓ ' + humanSize(f.size);
-                $status.style.color = '#2e7d32';
+                $status.style.color = 'var(--misp-tone-green-fg, #2e7d32)';
             }
             $top.appendChild($name);
             $top.appendChild($status);
             $row.appendChild($top);
 
-            // Inline-styled progress bar — works on both themes without
-            // depending on Bootstrap version's progress class. Hidden
-            // once the read completes (✓ status alone reads cleaner).
+            // Inline-styled progress bar, independent of Bootstrap's
+            // progress class. Hidden once the read completes (✓ status
+            // alone reads cleaner).
             if (!f.error && f.data === null) {
                 var $bar = document.createElement('div');
                 $bar.style.cssText =
-                    'height:4px;background:#e9ecef;border-radius:2px;' +
-                    'overflow:hidden;margin-top:3px;';
+                    'height:4px;background:var(--misp-line, #e9ecef);' +
+                    'border-radius:2px;overflow:hidden;margin-top:3px;';
                 var $fill = document.createElement('div');
                 $fill.style.cssText =
-                    'height:100%;background:#0d6efd;' +
+                    'height:100%;' +
+                    'background:var(--misp-tone-blue-solid, #0d6efd);' +
                     'transition:width 0.15s linear;width:' + pct + '%;';
                 $bar.appendChild($fill);
                 $row.appendChild($bar);
@@ -337,6 +366,11 @@
             var path = $i.getAttribute('data-et-path');
             // path is "<id>.<relation>"
             var rel = path.split('.').slice(1).join('.');
+            // A file relation: the files read for it, {filename, data}.
+            if ($i._etFiles && $i._etFiles.length) {
+                obj[rel] = $i._etFiles.length === 1 ? $i._etFiles[0] : $i._etFiles.slice();
+                return;
+            }
             var v = ($i.value || '').trim();
             if (v !== '') { obj[rel] = v; }
         });
@@ -350,7 +384,8 @@
             qsa($field, '.et-value').forEach(function ($i) { $i.classList.remove('et-invalid'); });
             var id = $field.getAttribute('data-et-element-id');
             var type = $field.getAttribute('data-et-element-type');
-            var label = ($field.querySelector('label') || {}).textContent || id;
+            var label = $field.getAttribute('data-et-label')
+                || ($field.querySelector('label') || {}).textContent || id;
             label = label.replace(/\s*\*\s*$/, '').trim();
 
             var filled = false;
@@ -491,6 +526,17 @@
 
     var submitting = false;
 
+    function reopen(next) {
+        cfg = next;
+        fileStaging = {};
+        submitting = false;
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', start);
+        } else {
+            start();
+        }
+    }
+
     function wireSubmit() {
         var $btn = document.getElementById('et-user-form-submit');
         if (!$btn) { return; }
@@ -591,7 +637,7 @@
         $panel.innerHTML = '';
         if (!errors || !errors.length) { return; }
         var $alert = document.createElement('div');
-        $alert.className = 'alert alert-error';
+        $alert.className = 'alert alert-error alert-danger';
         var $h = document.createElement('strong');
         $h.textContent = 'Could not create event:';
         $alert.appendChild($h);
@@ -610,6 +656,7 @@
     // Expose collection helpers + the mandatory check so other page
     // JS (e.g. future preview extensions) can reuse them.
     window.ETUserForm = {
+        reopen: reopen,
         collectValues: collectValues,
         validateMandatory: validateMandatory,
         submit: submit
@@ -767,7 +814,8 @@
         $list.innerHTML = '';
         if (!filtered.length) {
             $list.innerHTML =
-                '<div style="padding:20px; text-align:center; color:#888;">' +
+                '<div style="padding:20px; text-align:center; ' +
+                'color:var(--misp-ink-muted, #888);">' +
                 '<em>No tags match this restriction.</em></div>';
             return;
         }
@@ -1179,11 +1227,16 @@
     function init() {
         wireRepeatable();
         wireMandatoryGuard();
-        wireSubmit();
         wireTagPicker();
         wireGalaxyPicker();
         wireFileInputs();
         wireObjectCollapsing();
+        start();
+    }
+
+    // What belongs to one form: its own buttons, and its first state.
+    function start() {
+        wireSubmit();
         wireWizardMode();
         // Initial state — disable submit if any mandatory field is empty.
         qsa(document, '#et-user-form .et-field[data-et-repeatable="1"]').forEach(refreshRemoveButtons);

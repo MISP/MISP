@@ -34,7 +34,8 @@ class MispAttribute extends AppModel
         'SysLogLogable.SysLogLogable' => array( // TODO Audit, logable
             'userModel' => 'User',
             'userKey' => 'user_id',
-            'change' => 'full'),
+            'change' => 'full',
+            'ignore' => ['value1_id', 'value2_id']),
         'Trim',
         'Containable',
         'Regexp' => array('fields' => array('value')),
@@ -46,15 +47,11 @@ class MispAttribute extends AppModel
 
     private $orgs_cache = [];
 
-    /** @var bool|null Cached result of checking if 'deleted' index exists on attributes table */
-    private static $hasDeletedIndex = null;
+    /** @var bool|null Cached result of checking if 'idx_event_deleted_object' exists on attributes table */
+    private static $hasLooseAttributeIndex = null;
 
     /** @var array Cached ACL conditions keyed by "{perm_site_admin}-{org_id}" */
     private $aclConditionsCache = [];
-
-    public $virtualFields = array(
-            'value' => "CASE WHEN Attribute.value2 = '' THEN Attribute.value1 ELSE CONCAT(Attribute.value1, '|', Attribute.value2) END",
-    );
 
     // explanations of certain fields to be used in various views
     public $fieldDescriptions = array(
@@ -116,6 +113,11 @@ class MispAttribute extends AppModel
     // e.g. if the attribute should be correlated with others or not
 
     // if these then a category may have upload to be zipped
+    const REST_SEARCH_ORDER_FIELDS = [
+        'Attribute' => ['id', 'event_id', 'object_id', 'type', 'category', 'value', 'distribution', 'timestamp', 'object_relation'],
+        'Event' => ['publish_timestamp'],
+    ];
+
     const ZIPPED_DEFINITION = ['malware-sample'];
 
     // if these then a category may have upload
@@ -308,6 +310,9 @@ class MispAttribute extends AppModel
     // An attachment whose file name carries one of these is shown as a picture
     const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 
+    // Most attributes a tag-only filter inlines as id lists
+    const TAG_FILTER_ID_LIST_LIMIT = 10000;
+
     const NON_CORRELATING_TYPES = [
         'comment',
         'http-method',
@@ -328,6 +333,11 @@ class MispAttribute extends AppModel
         'ip-dst|port',
         'hostname|port',
     );
+
+    // Rows per pre-pass of a bulk save, see primeValues()
+    const PRIME_CHUNK = 1000;
+
+    const RELATED_FIELDS = ['id','event_id','object_id','object_relation','category','type','value','uuid','timestamp','distribution','sharing_group_id','to_ids','comment'];
 
     const CAPTURE_FIELDS = array(
         'event_id',
@@ -361,11 +371,9 @@ class MispAttribute extends AppModel
         'kunai' => ['json', 'KunaiExport', 'json'],
         'netfilter' => array('txt', 'NetfilterExport', 'sh'),
         'opendata' => array('txt', 'OpendataExport', 'txt'),
-        'openioc' => array('xml', 'OpeniocExport', 'ioc'),
         'rpz' => array('txt', 'RPZExport', 'rpz'),
         'snort' => array('txt', 'NidsSnortExport', 'rules'),
         'stix' => array('xml', 'Stix1Export', 'xml'),
-        'stix-json' => array('json', 'Stix1Export', 'json'),
         'stix2' => array('json', 'Stix2Export', 'json'),
         'suricata' => array('txt', 'NidsSuricataExport', 'rules'),
         'text' => array('txt', 'TextExport', 'txt'),
@@ -532,18 +540,178 @@ class MispAttribute extends AppModel
 
     public $fast_update = false;
 
+    // The paginator sorts only by fields and virtual fields; beforeFind sorts by the value
+    public function hasField($name, $checkVirtual = false)
+    {
+        if ($checkVirtual && in_array($name, ['value', $this->alias . '.value'], true)) {
+            return true;
+        }
+        return parent::hasField($name, $checkVirtual);
+    }
+
+    public function beforeFind($query)
+    {
+        if (!empty($query['conditions'])) {
+            $query['conditions'] = $this->loadAttributeValue()->rewriteConditions($query['conditions'], $this->alias);
+        }
+        return $this->loadAttributeValue()->prepareFind($query, $this->alias);
+    }
+
+    public function subQueryConditions($conditions, $alias)
+    {
+        return $this->loadAttributeValue()->rewriteConditions($conditions, $alias);
+    }
+
     public function afterFind($results, $primary = false)
     {
         foreach ($results as &$v) {
-            $attribute = &$v['Attribute'];
+            if (!isset($v[$this->alias]) || !is_array($v[$this->alias])) {
+                continue;
+            }
+            $attribute = &$v[$this->alias];
             if (!empty($attribute['first_seen'])) {
                 $attribute['first_seen'] = $this->microTimestampToIso($attribute['first_seen']);
             }
             if (!empty($attribute['last_seen'])) {
                 $attribute['last_seen'] = $this->microTimestampToIso($attribute['last_seen']);
             }
+            unset($attribute);
         }
+        unset($v);
+        $this->loadAttributeValue()->attachFound($results, $this->alias, $primary);
         return $results;
+    }
+
+    /**
+     * The value as beforeValidate shapes it, before the import regexps run.
+     *
+     * @param string $type
+     * @param string|null $value
+     * @return string
+     */
+    public function massageValue($type, $value)
+    {
+        $value = ComplexTypeTool::refangValue(trim($value), $type);
+        return AttributeValidationTool::modifyBeforeValidation($type, $value);
+    }
+
+    /**
+     * The value1 and non-empty value2 that beforeSave splits a value into,
+     * none when a composite value does not split in two.
+     *
+     * @param string $type
+     * @param string $value
+     * @return string[]
+     */
+    public function valueParts($type, $value)
+    {
+        if (!in_array($type, $this->getCompositeTypes(), true)) {
+            return [$value];
+        }
+        $pieces = explode('|', $value);
+        if (count($pieces) !== 2) {
+            return [];
+        }
+        return $pieces[1] === '' ? [$pieces[0]] : $pieces;
+    }
+
+    /**
+     * Interns the values that saving $rows will write, ahead of the saves and
+     * of any transaction around them. Hand the result to releaseValues() once
+     * they are done.
+     *
+     * @param array $rows Flat attribute rows
+     * @param bool $massaged True when beforeValidate already ran on the rows
+     *   and their saves skip validation
+     * @return array
+     */
+    public function primeValues(array $rows, $massaged = false)
+    {
+        $values = [];
+        foreach ($rows as $row) {
+            if (empty($row['type']) || !isset($this->typeDefinitions[$row['type']])) {
+                continue;
+            }
+            $value = $this->shapedValue($row, $massaged);
+            if ($value !== null) {
+                array_push($values, ...$this->valueParts($row['type'], $value));
+            }
+        }
+        return $this->loadAttributeValue()->prime($values);
+    }
+
+    /**
+     * The value beforeValidate will leave in $row, or null when there is
+     * none or an import regexp blocks it.
+     *
+     * @param array $row A flat attribute row with a known type
+     * @param bool $massaged True when beforeValidate already ran on the row
+     * @return string|null
+     */
+    private function shapedValue(array $row, $massaged = false)
+    {
+        $type = $row['type'];
+        $value = $row['value'] ?? null;
+        if (empty($value)) {
+            if (!empty($row['value1']) && !empty($row['value2'])) {
+                $value = "{$row['value1']}|{$row['value2']}";
+            } else if (!empty($row['value1'])) {
+                $value = $row['value1'];
+            }
+        }
+        if (!is_scalar($value)) {
+            return null;
+        }
+        $value = (string)$value;
+        if (!$massaged) {
+            $value = $this->massageValue($type, $value);
+            if (!$this->fast_update) {
+                $value = $this->runRegexp($type, $value);
+                if ($value === false) {
+                    return null;
+                }
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * @param array $previous What primeValues() returned
+     * @return void
+     */
+    public function releaseValues(array $previous)
+    {
+        $this->loadAttributeValue()->release($previous);
+    }
+
+    /**
+     * $rows in chunks, each primed while the caller saves it.
+     *
+     * @param array $rows Flat attribute rows
+     * @param int $size
+     * @return Generator
+     */
+    public function primedChunks(array $rows, $size = self::PRIME_CHUNK)
+    {
+        foreach (array_chunk($rows, $size) as $key => $chunk) {
+            $previous = $this->primeValues($chunk);
+            try {
+                yield $key => $chunk;
+            } finally {
+                $this->releaseValues($previous);
+            }
+        }
+    }
+
+    /**
+     * @return AttributeValue
+     */
+    public function loadAttributeValue()
+    {
+        if (!isset($this->AttributeValue)) {
+            $this->AttributeValue = ClassRegistry::init('AttributeValue');
+        }
+        return $this->AttributeValue;
     }
 
     public function beforeSave($options = array())
@@ -552,14 +720,23 @@ class MispAttribute extends AppModel
         if (empty($attribute['uuid'])) {
             $attribute['uuid'] = CakeText::uuid();
         }
+        $insert = empty($attribute['id']) && empty($this->id);
         if (!$this->fast_update && !empty($attribute['id'])) {
             $this->old = $this->find('first', array(
                 'recursive' => -1,
                 'conditions' => array('Attribute.id' => $attribute['id']),
-                'fields' => ['value', 'disable_correlation', 'type', 'distribution', 'sharing_group_id'],
+                'fields' => ['value', 'disable_correlation', 'type', 'distribution', 'sharing_group_id', 'deleted'],
             ));
+            // An id with no row behind it is an insert, as a log recovery does.
+            $insert = empty($this->old);
         } else {
             $this->old = null;
+        }
+        // Cake fills `created` on insert but keeps a sent value, on edits too.
+        if ($insert) {
+            $attribute['created'] = time();
+        } else {
+            unset($attribute['created']);
         }
         // explode value of composite type in value1 and value2
         // or copy value to value1 if not composite type
@@ -577,6 +754,9 @@ class MispAttribute extends AppModel
                 $attribute['value2'] = '';
             }
         }
+        $attributeValue = $this->loadAttributeValue();
+        $attributeValue->assignIds($attribute, $this->whitelist);
+        $this->whitelist = $attributeValue->withIdFields($this->whitelist);
 
         $this->data = $this->ISODatetimeToUTC($this->data, $this->alias);
         // always return true after a beforeSave()
@@ -638,12 +818,6 @@ class MispAttribute extends AppModel
 
         $attribute = $this->data['Attribute'];
 
-        // add attributeTags via the shorthand ID list
-        if (!empty($attribute['tag_ids'])) {
-            foreach ($attribute['tag_ids'] as $tagId) {
-                $this->AttributeTag->attachTagToAttribute($this->id, $attribute['event_id'], $tagId);
-            }
-        }
         // Let's store all the uuid -> ID lookups so we can extract the IDs after a SaveMany() easily
         $this->updateLookupTable[$attribute['uuid']] = $attribute['id'];
         if (!$this->fast_update) {
@@ -651,9 +825,11 @@ class MispAttribute extends AppModel
             if (isset($attribute['deleted']) && $attribute['deleted']) {
                 if ($this->Correlation->getCorrelationModelName() !== 'OnDemand') {
                     $this->Correlation->beforeSaveCorrelation($attribute);
-                    $this->Correlation->advancedCorrelationsUpdate($attribute);
                 }
-                if (isset($attribute['event_id'])) {
+                // Only when it turns deleted: re-saving a deleted attribute
+                // (deleteObject() does, after its own cascade) must not count again.
+                $wasLive = $created || empty($this->old) || empty($this->old['Attribute']['deleted']);
+                if (isset($attribute['event_id']) && $wasLive) {
                     $this->__alterAttributeCount($attribute['event_id'], false);
                 }
             } else if (empty($attribute['skip_correlation']) && $this->Correlation->getCorrelationModelName() !== 'OnDemand') {
@@ -678,11 +854,9 @@ class MispAttribute extends AppModel
                     ) {
                         $this->Correlation->beforeSaveCorrelation($attribute);
                         $this->Correlation->afterSaveCorrelation($attribute, false, $passedEvent);
-                        $this->Correlation->advancedCorrelationsUpdate($attribute);
                     }
                 } else {
                     $this->Correlation->afterSaveCorrelation($attribute, false, $passedEvent);
-                    $this->Correlation->advancedCorrelationsUpdate($attribute);
                 }
             }
         }
@@ -800,9 +974,6 @@ class MispAttribute extends AppModel
 
     public function afterDelete()
     {
-        if (Configure::read('MISP.enable_advanced_correlations') && in_array($this->data['Attribute']['type'], ['ip-src', 'ip-dst'], true) && str_contains($this->data['Attribute']['value'], '/')) {
-            $this->Correlation->updateCidrList();
-        }
         if (isset($this->data['Attribute']['event_id'])) {
             if (empty($this->data['Attribute']['deleted'])) {
                 $this->__alterAttributeCount($this->data['Attribute']['event_id'], false);
@@ -847,6 +1018,11 @@ class MispAttribute extends AppModel
             return false;
         }
 
+        if (!empty($attribute['_encryptionFailed'])) {
+            $this->validationErrors['data'] = ['Could not create the encrypted malware sample.'];
+            return false;
+        }
+
         $attribute = $this->beforeValidateMassage($attribute);
         // return true, otherwise the object cannot be saved
         return true;
@@ -864,10 +1040,7 @@ class MispAttribute extends AppModel
             }
         }
 
-        // remove leading and trailing blanks and refang value and
-        $attribute['value'] = ComplexTypeTool::refangValue(trim($attribute['value']), $type);
-        // make some changes to the inserted value
-        $attribute['value'] = AttributeValidationTool::modifyBeforeValidation($type, $attribute['value']);
+        $attribute['value'] = $this->massageValue($type, $attribute['value']);
         // Run user defined regexp to attribute value
         if (!$this->fast_update) {
             $result = $this->runRegexp($type, $attribute['value']);
@@ -929,8 +1102,18 @@ class MispAttribute extends AppModel
 
     public function validComposite($fields)
     {
-        if (in_array($this->data['Attribute']['type'], $this->getCompositeTypes(), true)) {
-            if (substr_count($fields['value'], '|') !== 1) {
+        return $this->compositeValueIsValid($this->data['Attribute']['type'], $fields['value']);
+    }
+
+    /**
+     * @param string $type
+     * @param string $value
+     * @return bool
+     */
+    public function compositeValueIsValid($type, $value)
+    {
+        if (in_array($type, $this->getCompositeTypes(), true)) {
+            if (substr_count($value, '|') !== 1) {
                 return false;
             }
         }
@@ -939,11 +1122,21 @@ class MispAttribute extends AppModel
 
     public function stringNotControlCharacters($fields)
     {
-        if (ctype_cntrl($this->data['Attribute']['value'])) {
+        return $this->notOnlyControlCharacters($this->data['Attribute']['type'], $this->data['Attribute']['value']);
+    }
+
+    /**
+     * @param string $type
+     * @param string $value
+     * @return bool False when the value, or a part of a composite, is only control characters
+     */
+    public function notOnlyControlCharacters($type, $value)
+    {
+        if (ctype_cntrl($value)) {
             return false;
         }
-        if (in_array($this->data['Attribute']['type'], $this->getCompositeTypes(), true)) {
-            $values = explode('|', $this->data['Attribute']['value']);
+        if (in_array($type, $this->getCompositeTypes(), true)) {
+            $values = explode('|', $value);
             if (ctype_cntrl($values[0])) {
                 return false;
             }
@@ -1219,6 +1412,8 @@ class MispAttribute extends AppModel
         }
 
         $composeTypes = $this->getCompositeTypes();
+        $ors = [];
+        $terms = [];
         foreach ($resultArray as $key => $result) {
             if (in_array($result['default_type'], $composeTypes, true)) {
                 $pieces = explode('|', $result['value']);
@@ -1230,36 +1425,35 @@ class MispAttribute extends AppModel
             } else {
                 $or = ['Attribute.value1' => $result['value'], 'Attribute.value2' => $result['value']];
             }
+            $ors[$key] = $or;
+            array_push($terms, ...(array)$or['Attribute.value1']);
+        }
+        // One dictionary read for the terms of every row, one for the values found
+        $attributeValue = $this->loadAttributeValue();
+        $rewriter = $attributeValue->batchRewriter($this->alias, $terms);
+        $related = [];
+        foreach ($ors as $key => $or) {
             $options = array(
-                'conditions' => [
+                'conditions' => $rewriter->rewrite([
                     'OR' => $or,
                     'NOT' => [
                         'Attribute.type' => MispAttribute::NON_CORRELATING_TYPES,
                     ],
                     'Attribute.disable_correlation' => 0,
-                ],
+                ]),
                 'fields' => ['Attribute.uuid', 'Attribute.type', 'Attribute.category', 'Attribute.value', 'Attribute.comment'],
                 'order' => false,
                 'limit' => 11,
                 'flatten' => 1,
                 'contain' => ['AttributeTag' => false],
+                'valueText' => false,
             );
-            $resultArray[$key]['related'] = $this->fetchAttributes($user, $options);
+            $related[$key] = $this->fetchAttributes($user, $options);
         }
-    }
-
-    public function checkComposites()
-    {
-        $compositeTypes = $this->getCompositeTypes();
-        $fails = array();
-        $attributes = $this->find('all', array('recursive' => 0));
-
-        foreach ($attributes as $attribute) {
-            if ((in_array($attribute['Attribute']['type'], $compositeTypes)) && (!strlen($attribute['Attribute']['value1']) || !strlen($attribute['Attribute']['value2']))) {
-                $fails[] = $attribute['Attribute']['event_id'] . ':' . $attribute['Attribute']['id'];
-            }
+        $attributeValue->attachNested($related);
+        foreach ($related as $key => $rows) {
+            $resultArray[$key]['related'] = $rows;
         }
-        return $fails;
     }
 
     public function ISODatetimeToUTC($data, $alias)
@@ -1291,6 +1485,72 @@ class MispAttribute extends AppModel
             $data[$alias]['last_seen'] = $this->microTimestampToIso($data[$alias]['last_seen']);
         }
         return $data;
+    }
+
+    /**
+     * Tag-only positive filter. OR-ed IN subqueries can't be semi-joined, so
+     * a rare tag made the database probe every attribute. When the tags match
+     * few attributes, their ids go in as literal lists instead (an index
+     * merge); the lists are complete or not used, so both forms match the
+     * same rows.
+     *
+     * @param int[] $tagIds
+     * @return array|string
+     */
+    private function __tagOnlyCondition(array $tagIds)
+    {
+        $inList = implode(',', $tagIds);
+        $subqueries = "(Attribute.id IN (
+                SELECT at.attribute_id FROM attribute_tags at WHERE at.tag_id IN ({$inList})
+            )
+            OR Attribute.event_id IN (
+                SELECT et.event_id FROM event_tags et WHERE et.tag_id IN ({$inList})
+            ))";
+
+        $budget = self::TAG_FILTER_ID_LIST_LIMIT;
+        $events = $this->Event->EventTag->find('all', [
+            'recursive' => -1,
+            'conditions' => ['EventTag.tag_id' => $tagIds],
+            'fields' => ['EventTag.event_id', 'Event.attribute_count'],
+            'joins' => [[
+                'table' => 'events',
+                'alias' => 'Event',
+                'type' => 'INNER',
+                'conditions' => ['Event.id = EventTag.event_id'],
+            ]],
+            'limit' => $budget + 1,
+        ]);
+        $eventIds = [];
+        foreach ($events as $event) {
+            $eventIds[(int)$event['EventTag']['event_id']] = true;
+            // attribute_count only picks the form; at least 1 per row, so a
+            // list cut off by the limit always falls back
+            $budget -= max(1, (int)$event['Event']['attribute_count']);
+            if ($budget < 0) {
+                return $subqueries;
+            }
+        }
+        $capped = $this->AttributeTag->query(sprintf(
+            'SELECT COUNT(*) AS c FROM (SELECT 1 FROM attribute_tags WHERE tag_id IN (%s) LIMIT %d) AS capped',
+            $inList,
+            $budget + 1
+        ));
+        if ((int)$capped[0][0]['c'] > $budget) {
+            return $subqueries;
+        }
+        $attributeIds = $this->AttributeTag->find('column', [
+            'conditions' => ['AttributeTag.tag_id' => $tagIds],
+            'fields' => ['AttributeTag.attribute_id'],
+        ]);
+
+        $or = [];
+        if (!empty($attributeIds)) {
+            $or[] = ['Attribute.id' => array_values(array_unique(array_map('intval', $attributeIds)))];
+        }
+        if (!empty($eventIds)) {
+            $or[] = ['Attribute.event_id' => array_keys($eventIds)];
+        }
+        return empty($or) ? ['Attribute.id' => -1] : ['OR' => $or];
     }
 
     public function set_filter_tags(
@@ -1329,14 +1589,14 @@ class MispAttribute extends AppModel
     // Detect whether the query has selective attribute-
     // level filters. When it does, MySQL narrows the
     // outer scan first and correlated EXISTS probes are
-    // cheap. When tags are the sole driver, uncorrelated
-    // IN lets MySQL materialise + semi-join once.
+    // cheap. When tags are the sole driver, see
+    // __tagOnlyCondition().
     //
     $attributeSelective = false;
     $selectiveFields = [
         'value', 'value1', 'value2', 'type',
         'category', 'object_relation', 'uuid',
-        'timestamp', 'attribute_timestamp',
+        'timestamp', 'attribute_timestamp', 'attribute_created',
         'first_seen', 'last_seen', 'to_ids',
     ];
     foreach ($selectiveFields as $f) {
@@ -1397,23 +1657,7 @@ class MispAttribute extends AppModel
                             IN ({$inPosList})
                     ))";
             } else {
-                // Tag-only mode: uncorrelated IN lets
-                // MySQL materialise each set once and
-                // semi-join, avoiding per-row probes
-                // across the full table.
-                $conditions['AND'][] =
-                    "(Attribute.id IN (
-                        SELECT at.attribute_id
-                        FROM attribute_tags at
-                        WHERE at.tag_id
-                            IN ({$inPosList})
-                    )
-                    OR Attribute.event_id IN (
-                        SELECT et.event_id
-                        FROM event_tags et
-                        WHERE et.tag_id
-                            IN ({$inPosList})
-                    ))";
+                $conditions['AND'][] = $this->__tagOnlyCondition($posIds);
             }
         }
     }
@@ -1670,21 +1914,51 @@ class MispAttribute extends AppModel
 
     /**
      * @param bool $dryRun If true, no changes will be made to
+     * @param int $chunkSize Changed attributes primed and saved together
      * @return Generator
      * @throws Exception
      */
-    public function normalizeIpAddress($dryRun = false)
+    public function normalizeIpAddress($dryRun = false, $chunkSize = self::PRIME_CHUNK)
     {
         $attributes = $this->fetchAttributesInChunks([
             'Attribute.type' => ['ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'domain|ip'],
         ]);
 
+        $changed = [];
         foreach ($attributes as $attribute) {
             $value = $attribute['Attribute']['value'];
             $normalizedValue = AttributeValidationTool::modifyBeforeValidation($attribute['Attribute']['type'], $value);
             if ($value !== $normalizedValue) {
+                $attribute['Attribute']['value'] = $normalizedValue;
+                $changed[] = ['attribute' => $attribute, 'value' => $value];
+                if (count($changed) >= $chunkSize) {
+                    foreach ($this->saveNormalizedIps($changed, $dryRun) as $result) {
+                        yield $result;
+                    }
+                    $changed = [];
+                }
+            }
+        }
+        foreach ($this->saveNormalizedIps($changed, $dryRun) as $result) {
+            yield $result;
+        }
+    }
+
+    /**
+     * @param array $changed ['attribute' => normalized attribute, 'value' => original value]
+     * @param bool $dryRun
+     * @return Generator
+     */
+    private function saveNormalizedIps(array $changed, $dryRun)
+    {
+        $primed = null;
+        if (!$dryRun && !empty($changed)) {
+            $primed = $this->primeValues(array_column(array_column($changed, 'attribute'), 'Attribute'));
+        }
+        try {
+            foreach ($changed as $item) {
+                $attribute = $item['attribute'];
                 if (!$dryRun) {
-                    $attribute['Attribute']['value'] = $normalizedValue;
                     $this->save($attribute, true, ['value1', 'value2']);
                 }
 
@@ -1692,9 +1966,13 @@ class MispAttribute extends AppModel
                     'id' => (int) $attribute['Attribute']['id'],
                     'event_id' => (int) $attribute['Attribute']['event_id'],
                     'type' => $attribute['Attribute']['type'],
-                    'value' => $value,
-                    'normalized_value' => $normalizedValue,
+                    'value' => $item['value'],
+                    'normalized_value' => $attribute['Attribute']['value'],
                 ];
+            }
+        } finally {
+            if ($primed !== null) {
+                $this->releaseValues($primed);
             }
         }
     }
@@ -1821,8 +2099,9 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * Option lists of the attribute indexes' "More filters" panel, shared by
-     * the global index and the event view so both offer the same choices.
+     * Option lists of the attribute indexes' filter pickers, shared by the
+     * global index and the event view so both offer the same choices. Tags are
+     * searched as you type (tags/pickerSearch), so no list of them is sent.
      *
      * @return array view var name => [value => label], each led by ''
      */
@@ -1835,11 +2114,6 @@ class MispAttribute extends AppModel
             'categoryOptions' => ['' => '']
                 + array_combine($categoryKeys, $categoryKeys),
             'typeOptions' => ['' => ''] + array_combine($typeKeys, $typeKeys),
-            'tagOptions' => ['' => ''] + $this->AttributeTag->Tag->find('list', [
-                'fields' => ['Tag.name', 'Tag.name'],
-                'conditions' => ['Tag.is_galaxy' => 0],
-                'order' => ['Tag.name' => 'ASC'],
-            ]),
             'galaxyOptions' => ['' => ''] + ClassRegistry::init('Galaxy')->find('list', [
                 'fields' => ['Galaxy.type', 'Galaxy.name'],
                 'order' => ['Galaxy.name' => 'ASC'],
@@ -1916,6 +2190,88 @@ class MispAttribute extends AppModel
 
         $this->aclConditionsCache[$cacheKey] = $conditions;
         return $conditions;
+    }
+
+    /**
+     * The values that at least one attribute the user can see holds, as
+     * value1 or value2, by the rules of fetchAttributes().
+     *
+     * @param array $user
+     * @param array $valueIds
+     * @param int $limit Stop once this many are found.
+     * @param array|null $reach Only attributes shared at one of these levels,
+     *      by their event, their object and themselves (inherit passes)
+     * @return int[] in ascending order
+     */
+    public function visibleValueIds(array $user, array $valueIds, $limit, array $reach = null)
+    {
+        $valueIds = array_values(array_unique(array_map('intval', $valueIds)));
+        sort($valueIds);
+        $db = $this->getDataSource();
+        $values = $this->loadAttributeValue();
+        $conditions = ['Attribute.deleted' => 0];
+        $joins = [[
+            'table' => 'events',
+            'alias' => 'Event',
+            'type' => 'INNER',
+            'conditions' => ['Event.id = Attribute.event_id'],
+        ]];
+        if ($reach !== null) {
+            $reach = array_values(array_map('intval', $reach));
+            $inherit = array_merge($reach, [5]);
+            $conditions['AND'][] = [
+                'Event.distribution' => $reach,
+                'Attribute.distribution' => $inherit,
+                'OR' => ['Attribute.object_id' => 0, 'Object.distribution' => $inherit],
+            ];
+        }
+        $acl = $this->buildConditions($user);
+        if (!empty($acl) || $reach !== null) {
+            if (!empty($acl)) {
+                $conditions['AND'][] = $acl;
+            }
+            $joins[] = [
+                'table' => 'objects',
+                'alias' => 'Object',
+                'type' => 'LEFT',
+                'conditions' => ['Object.id = Attribute.object_id'],
+            ];
+        }
+        $exists = [];
+        foreach (['value1_id', 'value2_id'] as $column) {
+            $exists[] = 'EXISTS (' . $db->buildStatement([
+                'fields' => ['1'],
+                'table' => $db->fullTableName($this),
+                'alias' => 'Attribute',
+                'joins' => $joins,
+                'conditions' => array_merge($conditions, ["Attribute.$column = AttributeValue.id"]),
+                'limit' => null,
+                'offset' => null,
+                'order' => null,
+                'group' => null,
+            ], $this) . ')';
+        }
+        $visible = [];
+        // Under 1000: MariaDB turns a longer IN list into a join, and the
+        // EXISTS checks into a scan of every attribute
+        foreach (array_chunk($valueIds, 500) as $chunk) {
+            $sql = sprintf(
+                'SELECT %1$s FROM %2$s AS %3$s WHERE %1$s IN (%4$s) AND (%5$s) ORDER BY %1$s',
+                $db->name('AttributeValue.id'),
+                $db->fullTableName($values, true, false),
+                $db->name('AttributeValue'),
+                implode(', ', $chunk),
+                implode(' OR ', $exists)
+            );
+            foreach ($db->fetchAll($sql, [], ['cache' => false]) as $row) {
+                // Under the table alias on MySQL, under 0 on PostgreSQL
+                $visible[] = (int)array_merge(...array_values($row))['id'];
+            }
+            if (count($visible) >= $limit) {
+                break;
+            }
+        }
+        return array_slice($visible, 0, $limit);
     }
 
     /**
@@ -2039,13 +2395,71 @@ class MispAttribute extends AppModel
         if (isset($options['contain'])) {
             $params['contain'] = $options['contain'];
         }
-        return $this->find('all', array(
+        $query = array(
             'conditions' => $params['conditions'],
             'recursive' => -1,
             'fields' => $params['fields'],
             'contain' => $params['contain'],
             'order' => false,
-        ));
+        );
+        // Optional and guarded: a caller that passes none of these
+        // reaches the same unordered, unbounded query it always did.
+        foreach (array('order', 'limit', 'page') as $key) {
+            if (isset($options[$key])) {
+                $query[$key] = $options[$key];
+            }
+        }
+        return $this->find('all', $query);
+    }
+
+    /**
+     * Live attributes the user may read, shaped as
+     * MispObject::fetchGraphObjects() shapes an object's.
+     *
+     * @param array $user
+     * @param array $conditions
+     * @return array
+     */
+    public function fetchGraphAttributes(array $user, array $conditions)
+    {
+        $conditions['Attribute.deleted'] = 0;
+        $rows = $this->fetchAttributesSimple($user, [
+            'conditions' => $conditions,
+            'contain' => [
+                'Event' => ['fields' => ['Event.id', 'Event.org_id']],
+                'Object' => ['fields' => ['Object.id']],
+                'AttributeTag' => ['Tag'],
+            ],
+        ]);
+        $objectModel = ClassRegistry::init('MispObject');
+        $out = [];
+        foreach ($rows as $row) {
+            $attribute = $row['Attribute'];
+            $attribute['AttributeTag'] = $row['AttributeTag'] ?? [];
+            $shaped = $objectModel->graphAttributes($user, [$attribute], $row['Event']['org_id'] ?? null);
+            $out[] = $shaped[0];
+        }
+        return $out;
+    }
+
+    /**
+     * The index to pin a read of some events' live loose attributes to:
+     * (event_id, deleted, object_id) once its migration has run, event_id
+     * before; null on a driver without index hints. Left alone, the optimiser
+     * intersects event_id with object_id, whose 0 range holds every loose
+     * attribute of the instance.
+     *
+     * @return string|null
+     */
+    public function looseAttributeIndex()
+    {
+        if (!$this->checkDbSupport('indexHints')) {
+            return null;
+        }
+        if (self::$hasLooseAttributeIndex === null) {
+            self::$hasLooseAttributeIndex = $this->getSchemaInspector()->hasNamedIndex('attributes', 'idx_event_deleted_object');
+        }
+        return self::$hasLooseAttributeIndex ? 'idx_event_deleted_object' : 'event_id';
     }
 
     /**
@@ -2057,15 +2471,19 @@ class MispAttribute extends AppModel
      *  - conditions
      *  - order
      *  - group
+     *  - count: return the number of matching attributes instead, counted before any
+     *    filter that drops rows after the fetch (warninglists, decay, proposals)
      *
      * @param array $user
      * @param array $options
      * @param int|false $result_count If false, count is not fetched
      * @param bool $real_count
-     * @return array
+     * @param int|false $skipped_item_count Rows read but not returned (warninglists, decay, proposals)
+     * @param int $last_read_id Id of the last row read, returned or not
+     * @return array|int
      * @throws Exception
      */
-        public function fetchAttributes(array $user, array $options = [], &$result_count = false, $real_count = false, &$skipped_item_count = false)
+        public function fetchAttributes(array $user, array $options = [], &$result_count = false, $real_count = false, &$skipped_item_count = false, &$last_read_id = 0)
         {
             if (!empty($options['list'])) {
                 $conditions = $this->buildConditions($user);
@@ -2232,9 +2650,9 @@ class MispAttribute extends AppModel
                             'foreignKey' => 'old_id',
                             'conditions' => ['ShadowAttribute.deleted' => 0],
                             'fields'     => [
-                                'id','old_id','event_id','type','category','value1','value2',
+                                'id','old_id','event_id','type','category','value1_id','value2_id',
                                 'to_ids','uuid','org_id','event_org_id','comment','timestamp',
-                                'proposal_to_delete','disable_correlation','value'
+                                'proposal_to_delete','disable_correlation'
                             ]
                         ]
                     ]
@@ -2246,6 +2664,8 @@ class MispAttribute extends AppModel
             if (isset($options['page']))   $params['page']   = $options['page'];
             if (isset($options['limit']))  $params['limit']  = $options['limit'];
             if (isset($options['offset'])) $params['offset'] = $options['offset'];
+            // False leaves the value ids for the caller to fill in, with those of other fetches
+            if (isset($options['valueText'])) $params['valueText'] = $options['valueText'];
         
             if (!empty($options['order'])) {
                 $params['order'] = $this->findOrder(
@@ -2260,19 +2680,18 @@ class MispAttribute extends AppModel
                 $params['order'] = [];
             }
 
-            if (self::$hasDeletedIndex === null) {
-                self::$hasDeletedIndex = $this->getSchemaInspector()->hasNamedIndex('attributes', 'deleted');
-            }
-            if (self::$hasDeletedIndex) {
-                $params['ignoreIndexHint'] = 'deleted';
-            }
-        
             $loop = empty($params['limit']);
             if ($loop) {
                 $params['limit'] = 50000;
                 $params['page']  = 1;
             }
-        
+            // Resolved once for the count and every page
+            $params['conditions'] = $this->loadAttributeValue()->rewriteConditions($params['conditions'], $this->alias);
+
+            if (!empty($options['count'])) {
+                unset($params['limit'], $params['page'], $params['offset']);
+                return $this->find('count', $params);
+            }
             if ($result_count !== false && $real_count) {
                 $cnt = $params;
                 unset($cnt['limit'], $cnt['page']);
@@ -2308,6 +2727,7 @@ class MispAttribute extends AppModel
                 if (empty($batch)) {
                     break;
                 }
+                $last_read_id = $batch[count($batch) - 1]['Attribute']['id'];
                 if ($real_count !== true) {
                     $result_count += count($batch);
                 }
@@ -2332,7 +2752,10 @@ class MispAttribute extends AppModel
                     // Conditions are built from the raw joined Event fields, before the context substitution below.
                     $sightingsByAttributeId = $this->Sighting->attachToAttributes($batch, $user);
                 }
-        
+                if (!empty($options['includeCorrelations'])) {
+                    $relatedByAttributeId = $this->relatedAttributesOf($user, $sgids, $batch);
+                }
+
                 // per-attribute pipeline
                 foreach ($batch as $attr) {
                     if (!empty($options['includeContext'])) {
@@ -2354,9 +2777,8 @@ class MispAttribute extends AppModel
                             $sightingsByAttributeId[$attr['Attribute']['id']] ?? [];
                     }
                     if (!empty($options['includeCorrelations'])) {
-                        $fields = ['id','event_id','object_id','object_relation','category','type','value','uuid','timestamp','distribution','sharing_group_id','to_ids','comment'];
                         $attr['Attribute']['RelatedAttribute'] =
-                            $this->Correlation->getRelatedAttributes($user, $sgids, $attr['Attribute'], $fields, true);
+                            $relatedByAttributeId[$attr['Attribute']['id']];
                     }
                     if (!empty($options['enforceWarninglist'])
                         && !$this->Warninglist->filterWarninglistAttribute($attr['Attribute'])
@@ -2434,7 +2856,30 @@ class MispAttribute extends AppModel
             return $all;
         }
 
-    
+    /**
+     * The correlations of each attribute in a batch, by attribute id, with
+     * the related values read from the dictionary at once rather than per
+     * attribute.
+     *
+     * @param array $user
+     * @param array $sgids
+     * @param array $batch Rows as find('all') returns them.
+     * @param array $fields The related attributes' fields, [] for every column.
+     * @return array
+     */
+    public function relatedAttributesOf(array $user, array $sgids, array $batch, array $fields = self::RELATED_FIELDS)
+    {
+        $related = [];
+        foreach ($batch as $row) {
+            $related[$row['Attribute']['id']] =
+                $this->Correlation->getRelatedAttributes($user, $sgids, $row['Attribute'], $fields, true, false);
+        }
+        // The value keys a find with these fields fills: every column brings all three
+        $keys = empty($fields) ? null : array_values(array_intersect(['value1', 'value2', 'value'], $fields));
+        $this->loadAttributeValue()->attachNested($related, $keys);
+        return $related;
+    }
+
     /**
      * @param array $user
      * @param array $eventIds
@@ -2854,21 +3299,26 @@ class MispAttribute extends AppModel
     {
         $defaultDistribution = $this->defaultDistribution();
         $saveResult = true;
-        foreach ($attributes as $attribute) {
-            if (!empty($attribute['encrypt']) && $attribute['encrypt']) {
-                $attribute = $this->onDemandEncrypt($attribute);
+        $primed = $this->primeValues($attributes);
+        try {
+            foreach ($attributes as $attribute) {
+                if (!empty($attribute['encrypt']) && $attribute['encrypt']) {
+                    $attribute = $this->onDemandEncrypt($attribute);
+                }
+                if (!isset($attribute['distribution'])) {
+                    $attribute['distribution'] = $defaultDistribution;
+                }
+                unset($attribute['Attachment'], $attribute[$this->alias]);
+                $this->create();
+                $currentSave = $this->save($attribute);
+                $saveResult = $saveResult && $currentSave;
+                if ($currentSave) {
+                    $attribute['id'] = $this->id;
+                    $this->AttributeTag->handleAttributeTags($user, $attribute, $attribute['event_id'], $capture=true);
+                }
             }
-            if (!isset($attribute['distribution'])) {
-                $attribute['distribution'] = $defaultDistribution;
-            }
-            unset($attribute['Attachment'], $attribute[$this->alias]);
-            $this->create();
-            $currentSave = $this->save($attribute);
-            $saveResult = $saveResult && $currentSave;
-            if ($currentSave) {
-                $attribute['id'] = $this->id;
-                $this->AttributeTag->handleAttributeTags($user, $attribute, $attribute['event_id'], $capture=true);
-            }
+        } finally {
+            $this->releaseValues($primed);
         }
         return $saveResult;
     }
@@ -2891,8 +3341,12 @@ class MispAttribute extends AppModel
         }
 
         $result = $this->handleMaliciousRaw($attribute['value'], $content, array('md5'));
-        $attribute['data_raw'] = $result['data_raw'];
         unset($attribute['data']);
+        if (!$result['success']) {
+            $attribute['_encryptionFailed'] = true;
+            return $attribute;
+        }
+        $attribute['data_raw'] = $result['data_raw'];
         $attribute['value'] = $attribute['value'] . '|' . $result['md5'];
         return $attribute;
     }
@@ -3033,6 +3487,9 @@ class MispAttribute extends AppModel
             'comment' => !empty($attribute_settings['comment']) ? $attribute_settings['comment'] : ''
         );
         $result = $this->handleMaliciousRaw($filename, $tmpfile->read(), $hashes);
+        if (!$result['success']) {
+            return false;
+        }
         foreach ($attributes as $k => $v) {
             $attribute = array(
                 'distribution' => 5,
@@ -3136,24 +3593,19 @@ class MispAttribute extends AppModel
         if (!empty($attribute['SharingGroup'])) {
             $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
         } elseif (!empty($attribute['sharing_group_id'])) {
-            if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+            $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+            if ($sharingGroupId === false) {
                 unset($attribute['sharing_group_id']);
+            } else {
+                $attribute['sharing_group_id'] = $sharingGroupId;
             }
         }
         // if breakOnDuplicate=false, try to find the existing attribute by value and set the id and uuid
         if ($breakOnDuplicate === false) {
             unset($this->validate['value']['uniqueValue']);
-            // Look the value up as beforeValidate will store it
-            $lookup = $attribute;
-            if (isset($lookup['value']) && is_scalar($lookup['value'])) {
-                $lookup['value'] = ComplexTypeTool::refangValue(trim($lookup['value']), $lookup['type']);
-                $lookup['value'] = AttributeValidationTool::modifyBeforeValidation($lookup['type'], $lookup['value']);
-                if (!$this->fast_update) {
-                    $regexp = $this->runRegexp($lookup['type'], $lookup['value']);
-                    $lookup['value'] = $regexp === false ? $lookup['value'] : $regexp;
-                }
-            }
-            $existingAttribute = $this->findAttributeByValue($lookup);
+            // Look the value up as the save will store it
+            $lookup = ['value' => $this->shapedValue($attribute)] + $attribute;
+            $existingAttribute = $lookup['value'] === null ? [] : $this->findAttributeByValue($lookup);
             if (!empty($existingAttribute)) {
                 $attribute['id'] = $existingAttribute['Attribute']['id'];
                 $attribute['uuid'] = $existingAttribute['Attribute']['uuid'];
@@ -3164,18 +3616,29 @@ class MispAttribute extends AppModel
         if (!$savedAttribute) {
             $this->logDropped($user, $attribute);
         } else {
-            if (!empty($attribute['AttributeTag'])) {
+            if (!empty($attribute['AttributeTag']) && is_array($attribute['AttributeTag'])) {
                 $toSave = [];
                 foreach ($attribute['AttributeTag'] as $at) {
+                    $tagId = isset($at['tag_id']) ? $this->AttributeTag->tagIdFromInput($at['tag_id']) : false;
+                    if ($tagId === false) {
+                        continue;
+                    }
                     unset($at['id'], $at[$this->AttributeTag->alias]);
+                    $at['tag_id'] = $tagId;
                     $at['attribute_id'] = $this->id;
                     $at['event_id'] = $eventId;
                     $toSave[] = $at;
                 }
-                if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
-                    $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
-                } else if (!empty($this->AttributeTag->validationErrors)) {
-                    $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                $attachable = $this->AttributeTag->Tag->attachableTagIdsForUser($user, array_column($toSave, 'tag_id'));
+                $toSave = array_values(array_filter($toSave, function ($at) use ($attachable) {
+                    return isset($attachable[$at['tag_id']]);
+                }));
+                if (!empty($toSave)) {
+                    if (!$this->AttributeTag->saveMany($toSave, ['validate' => true])) {
+                        $this->log("Could not save tags when capturing attribute with ID {$this->id}.", LOG_WARNING);
+                    } else if (!empty($this->AttributeTag->validationErrors)) {
+                        $this->log("Could not save some tags when capturing attribute with ID {$this->id}: " . json_encode($this->AttributeTag->validationErrors), LOG_WARNING);
+                    }
                 }
             }
             if (isset($attribute['Tag'])) {
@@ -3281,8 +3744,11 @@ class MispAttribute extends AppModel
             if (!empty($attribute['SharingGroup'])) {
                 $attribute['sharing_group_id'] = $this->SharingGroup->captureSG($attribute['SharingGroup'], $user);
             } elseif (!empty($attribute['sharing_group_id'])) {
-                if (!$this->SharingGroup->checkIfAuthorised($user, $attribute['sharing_group_id'])) {
+                $sharingGroupId = $this->SharingGroup->authorisedIdFromInput($user, $attribute['sharing_group_id']);
+                if ($sharingGroupId === false) {
                     unset($attribute['sharing_group_id']);
+                } else {
+                    $attribute['sharing_group_id'] = $sharingGroupId;
                 }
             }
             if (empty($attribute['sharing_group_id'])) {
@@ -3336,7 +3802,12 @@ class MispAttribute extends AppModel
         $saveOptions['validate'] = false;
         // actual save, though we still need to validate in order for the beforeValidate massaging scripts to fire.
         if (!empty($attributes)) {
-            $this->saveMany($attributes, $saveOptions);
+            $primed = $this->primeValues($attributes, true);
+            try {
+                $this->saveMany($attributes, $saveOptions);
+            } finally {
+                $this->releaseValues($primed);
+            }
         }
         return $this->editAttributePostProcessing($attributes, $event, $user, $server);
     }
@@ -3570,6 +4041,8 @@ class MispAttribute extends AppModel
                 'Attribute' => array(
                     'sharinggroup' => array('function' => 'set_filter_sharing_group'),
                     'value' => array('function' => 'set_filter_value'),
+                    'value_cidr' => array('function' => 'set_filter_value_cidr'),
+                    'value_search' => array('function' => 'set_filter_value_search'),
                     'value1' => array('function' => 'set_filter_simple_attribute'),
                     'value2' => array('function' => 'set_filter_simple_attribute'),
                     'category' => array('function' => 'set_filter_simple_attribute'),
@@ -3580,6 +4053,7 @@ class MispAttribute extends AppModel
                     'deleted' => array('function' => 'set_filter_deleted'),
                     'timestamp' => array('function' => 'set_filter_timestamp', 'pop' => true),
                     'attribute_timestamp' => array('function' => 'set_filter_timestamp'),
+                    'attribute_created' => array('function' => 'set_filter_timestamp'),
                     'first_seen' => array('function' => 'set_filter_seen'),
                     'last_seen' => array('function' => 'set_filter_seen'),
                     'to_ids' => array('function' => 'set_filter_to_ids'),
@@ -3607,6 +4081,8 @@ class MispAttribute extends AppModel
                     'object_name' => array('function' => 'set_filter_object_name')
                 )
             );
+            // Read ahead, the filters below consume them
+            $valueFiltered = !empty($params['value']) || !empty($params['value1']) || !empty($params['value2']) || !empty($params['value_search']);
             foreach ($params as $param => $paramData) {
                 foreach ($simple_params as $scope => $simple_param_scoped) {
                     if (isset($simple_param_scoped[$param]) && isset($params[$param]) && $params[$param] !== false) {
@@ -3621,6 +4097,11 @@ class MispAttribute extends AppModel
                     }
                 }
             }
+            $eventIds = $valueFiltered ? $this->Event->eventIdBound($params) : null;
+            if ($eventIds !== null) {
+                // Repeats the eventid condition on the attribute itself, where it bounds a value pattern
+                $conditions['AND'][] = ['Attribute.event_id' => $eventIds];
+            }
         }
         return $conditions;
     }
@@ -3633,11 +4114,16 @@ class MispAttribute extends AppModel
      * @param int $jobId Not used
      * @param int $elementCounter
      * @param bool $renderView
+     * @param array|null $complexQuery the `query` tree, checked and passed only by AppController::restSearch()
      * @return array|TmpFileTool Array when $paramsOnly is true
      * @throws Exception
      */
-    public function restSearch(array $user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0)
+    public function restSearch(array $user, $returnFormat, $filters, $paramsOnly = false, $jobId = false, &$elementCounter = 0, &$renderView = false, &$skippedElementsCounter = 0, $complexQuery = null)
     {
+        // other callers (sightings/add, ...) pass filters straight from the request
+        if (isset($filters['query'])) {
+            throw new BadRequestException(__('The query parameter is only accepted by the restSearch endpoints.'));
+        }
         if (!isset($this->validFormats[$returnFormat][1])) {
             throw new NotFoundException('Invalid output format.');
         }
@@ -3677,6 +4163,14 @@ class MispAttribute extends AppModel
         $filters = $this->Event->addFiltersFromSubqueryElements($filters, $subqueryElements, $user);
         $filters = $this->Event->addFiltersFromUserSettings($user, $filters);
         $conditions = $this->buildFilterConditions($user, $filters, !$paramsOnly);
+        if ($complexQuery !== null) {
+            App::uses('ComplexQueryTool', 'Tools');
+            $complexQueryTool = new ComplexQueryTool($this, ComplexQueryTool::limitsFromConfig());
+            if (!empty($filters['order'])) {
+                $complexQueryTool->validateOrder($filters['order'], self::REST_SEARCH_ORDER_FIELDS);
+            }
+            $conditions['AND'][] = $complexQueryTool->conditions($complexQuery);
+        }
         $params = array(
             'conditions' => $conditions,
             'fields' => array('Attribute.*', 'Event.org_id', 'Event.distribution', 'Event.publish_timestamp'),
@@ -3706,7 +4200,12 @@ class MispAttribute extends AppModel
         if (isset($filters['limit'])) {
             $params['limit'] = $filters['limit'];
             if (!isset($filters['page'])) {
-                $filters['page'] = 1;
+                // only with a limit: without one, fetchAttributes (paramsOnly callers) loops by page
+                if ((int)$filters['limit'] > 0 && isset($filters['offset'])) {
+                    $params['offset'] = $this->restSearchOffset($filters, (int)$filters['limit']);
+                } else {
+                    $filters['page'] = 1;
+                }
             }
         }
         if (isset($filters['page'])) {
@@ -3732,14 +4231,29 @@ class MispAttribute extends AppModel
             $params['order'] = $this->findOrder(
                 $filters['order'],
                 'Attribute',
-                array(
-                    'Attribute' => array('id', 'event_id', 'object_id', 'type', 'category', 'value', 'distribution', 'timestamp', 'object_relation'),
-                    'Event' => array('publish_timestamp'),
-                )
+                self::REST_SEARCH_ORDER_FIELDS
             );
+            // id breaks ties, in the last key's direction so an index ending in id
+            // still serves the order. No default order: sorting every page is too slow
+            if (!empty($params['order']) && !preg_grep('/^Attribute\.id /', $params['order'])) {
+                $params['order'][] = 'Attribute.id ' . explode(' ', end($params['order']))[1];
+            }
         }
         if ($paramsOnly) {
             return $params;
+        }
+        if ($complexQuery !== null && $returnFormat === 'count') {
+            // A complex count covers all matches, independent of page and role limit.
+            unset($params['limit'], $params['page']);
+            // Rows dropped after the fetch can only be counted by walking them
+            $dropsRows = !empty($params['enforceWarninglist']) || !empty($params['excludeDecayed'])
+                || (!empty($params['allow_proposal_blocking']) && Configure::read('MISP.proposals_block_attributes'));
+            if (!$dropsRows) {
+                $elementCounter = $this->fetchAttributes($user, ['count' => true] + $params);
+                $tmpfile = new TmpFileTool();
+                $tmpfile->write((string)$elementCounter);
+                return $tmpfile;
+            }
         }
         if (method_exists($exportTool, 'modify_params')) {
             $params = $exportTool->modify_params($user, $params);
@@ -3798,17 +4312,20 @@ class MispAttribute extends AppModel
     private function __iteratedFetch(array $user, array $params, $loop, TmpFileTool $tmpfile, $exportTool, array $exportToolParams, $maxLimit = null, &$skippedElementsCounter = 0)
     {
         $separator = $exportTool->separator($exportToolParams);
-        $elementCounter = 0;
+        $skippedElementsCounter = 0;
         $offset = ($params['limit'] * ($params['page'] - 1));
+        // on page 1, $params['offset'] is the offset filter restSearch took, if any
         if ($params['page'] > 1) {
             $params['offset'] = $offset;
         }
-        $requestedLimit = $params['limit'];
+        $requestedLimit = $loop ? null : $params['limit'];
         if ($maxLimit < $params['limit']) {
             $params['limit'] = $maxLimit;
             $loop = true;
         }
         unset($params['page']);
+        // Resolved once for every page
+        $params['conditions'] = $this->loadAttributeValue()->rewriteConditions($params['conditions'], $this->alias);
         // Use cursor-based (ID sliding window) pagination
         // when looping internally and no explicit sort order
         // was requested.  Instead of OFFSET N (which must scan
@@ -3820,42 +4337,47 @@ class MispAttribute extends AppModel
         $useCursor = $loop && empty($params['order']);
         if ($useCursor) {
             $params['order'] = 'Attribute.id ASC';
-            unset($params['offset']);
         }
         $lastId = 0;
         $totalCount = 0;
         do {
-            if (($totalCount + $params['limit']) > $requestedLimit) {
+            if ($requestedLimit !== null && ($totalCount + $params['limit']) > $requestedLimit) {
                 $params['limit'] = $requestedLimit - $totalCount;
                 $loop = false;
             }
             if ($useCursor && $lastId > 0) {
                 $params['conditions']['Attribute.id >'] = $lastId;
+                unset($params['offset']);
             }
             $incrementTotalBy = $loop ? 0 : 1;
-            $results = $this->fetchAttributes($user, $params, $elementCounter, false, $skippedElementsCounter);
-            $resultCount = count($results);
-            $totalCount = $totalCount + $elementCounter;
-            $elementCounter = false; // do not call `count` again
-            if (empty($results)) {
+            // Paging decides on the rows read, filtered or not: a batch the
+            // filters thinned is not the end, and the cursor skips what they dropped
+            $readCount = 0;
+            $skippedCount = 0;
+            $results = $this->fetchAttributes($user, $params, $readCount, false, $skippedCount, $lastId);
+            $totalCount += $readCount;
+            $skippedElementsCounter += $skippedCount;
+            if ($readCount === 0) {
                 break; // nothing found, skip rest
             }
-            if ($params['includeSightingdb']) {
+            if ($params['includeSightingdb'] && !empty($results)) {
                 $this->Sightingdb = ClassRegistry::init('Sightingdb');
                 $results = $this->Sightingdb->attachToAttributes($results, $user);
             }
             foreach ($results as $attribute) {
-                $lastId = $attribute['Attribute']['id'];
                 $handlerResult = $exportTool->handler($attribute, $exportToolParams);
                 if ($handlerResult !== '') {
                     $tmpfile->writeWithSeparator($handlerResult, $separator);
                 }
             }
-            if ($resultCount < $params['limit']) {
+            if ($readCount < $params['limit']) {
                 $incrementTotalBy = 0;
                 if ($loop) {
                     break; // do not continue if we received fewer results than limit
                 }
+            }
+            if ($requestedLimit !== null && $totalCount >= $requestedLimit) {
+                break;
             }
             if (!$useCursor) {
                 $params['offset'] = (empty($params['offset']) ? 0 : $params['offset']) + $params['limit'];
@@ -3941,9 +4463,8 @@ class MispAttribute extends AppModel
             $user,
             array(
                 'conditions' => $conditions, // array of conditions
-                'order' => 'Attribute.value' . $valueField . ' ASC',
                 'recursive' => -1, // int
-                'fields' => array('Attribute.id', 'Attribute.event_id', 'Attribute.type', 'Attribute.category', 'Attribute.comment', 'Attribute.to_ids', 'Attribute.value', 'Attribute.value' . $valueField),
+                'fields' => array('Attribute.id', 'Attribute.event_id', 'Attribute.type', 'Attribute.category', 'Attribute.comment', 'Attribute.to_ids'),
                 'contain' => array('Event' => array('fields' => array('Event.id', 'Event.threat_level_id', 'Event.orgc_id', 'Event.uuid', 'Event.info'))),
                 'enforceWarninglist' => $enforceWarninglist,
                 'allow_proposal_blocking' => true,
@@ -4193,7 +4714,7 @@ class MispAttribute extends AppModel
             'Payload delivery' => array(
                 'desc' => __('Information about how the malware is delivered'),
                 'formdesc' => __('Information about how the malware payload is initially delivered, for example information about the email or web-site, vulnerability used, originating IP etc. Malware sample itself should be attached here.'),
-                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash','filename|impfuzzy', 'filename|pehash', 'mac-address', 'mac-eui-64', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'hostname', 'domain', 'email', 'email-src', 'email-dst', 'email-subject', 'email-attachment', 'email-body', 'url', 'user-agent', 'AS', 'pattern-in-file', 'pattern-in-traffic', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'mime-type', 'attachment', 'malware-sample', 'link', 'malware-type', 'comment', 'text', 'hex', 'vulnerability', 'cpe', 'weakness', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'other', 'hostname|port', 'email-dst-display-name', 'email-src-display-name', 'email-header', 'email-reply-to', 'email-x-mailer', 'email-mime-boundary', 'email-thread-index', 'email-message-id', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'whois-registrant-email', 'anonymised', 'onion-address')
+                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash','filename|impfuzzy', 'filename|pehash', 'mac-address', 'mac-eui-64', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'hostname', 'domain', 'email', 'email-src', 'email-dst', 'email-subject', 'email-attachment', 'email-body', 'url', 'user-agent', 'AS', 'pattern-in-file', 'pattern-in-traffic', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'mime-type', 'attachment', 'malware-sample', 'link', 'malware-type', 'comment', 'text', 'hex', 'vulnerability', 'cpe', 'purl', 'weakness', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'other', 'hostname|port', 'email-dst-display-name', 'email-src-display-name', 'email-header', 'email-reply-to', 'email-x-mailer', 'email-mime-boundary', 'email-thread-index', 'email-message-id', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'whois-registrant-email', 'anonymised', 'onion-address')
             ),
             'Artifacts dropped' => array(
                 'desc' => __('Any artifact (files, registry keys etc.) dropped by the malware or other modifications to the system'),
@@ -4202,7 +4723,7 @@ class MispAttribute extends AppModel
             'Payload installation' => array(
                 'desc' => __('Info on where the malware gets installed in the system'),
                 'formdesc' => __('Location where the payload was placed in the system and the way it was installed. For example, a filename|md5 type attribute can be added here like this: c:\\windows\\system32\\malicious.exe|41d8cd98f00b204e9800998ecf8427e.'),
-                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash', 'filename|impfuzzy', 'filename|pehash', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'vulnerability', 'cpe','weakness', 'attachment', 'malware-sample', 'malware-type', 'comment', 'text', 'hex', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'other', 'mime-type', 'anonymised')
+                'types' => array('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha512/224', 'sha512/256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'ssdeep', 'imphash', 'telfhash', 'impfuzzy', 'authentihash', 'vhash', 'pehash', 'tlsh', 'cdhash', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha224', 'filename|sha256', 'filename|sha384', 'filename|sha512', 'filename|sha512/224', 'filename|sha512/256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'filename|authentihash', 'filename|vhash', 'filename|ssdeep', 'filename|tlsh', 'filename|imphash', 'filename|impfuzzy', 'filename|pehash', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern', 'stix2-pattern', 'yara', 'sigma', 'vulnerability', 'cpe', 'purl','weakness', 'attachment', 'malware-sample', 'malware-type', 'comment', 'text', 'hex', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'azure-application-id', 'mobile-application-id', 'chrome-extension-id', 'edge-extension-id', 'other', 'mime-type', 'anonymised')
             ),
             'Persistence mechanism' => array(
                 'desc' => __('Mechanisms used by the malware to start at boot'),
@@ -4225,7 +4746,7 @@ class MispAttribute extends AppModel
             'External analysis' => array(
                 'desc' => __('Any other result from additional analysis of the malware like tools output'),
                 'formdesc' => __('Any other result from additional analysis of the malware like tools output Examples: pdf-parser output, automated sandbox analysis, reverse engineering report.'),
-                'types' => array('md5', 'sha1', 'sha256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'mac-address', 'mac-eui-64', 'hostname', 'domain', 'domain|ip', 'url', 'user-agent', 'regkey', 'regkey|value', 'AS', 'snort', 'suricata', 'bro', 'zeek', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern','vulnerability', 'cpe', 'weakness', 'attachment', 'malware-sample', 'link', 'comment', 'text', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'github-repository', 'other', 'cortex', 'anonymised', 'community-id', 'dom-hash', 'onion-address')
+                'types' => array('md5', 'sha1', 'sha256', 'sha3-224', 'sha3-256', 'sha3-384', 'sha3-512', 'filename', 'filename|md5', 'filename|sha1', 'filename|sha256', 'filename|sha3-224', 'filename|sha3-256', 'filename|sha3-384', 'filename|sha3-512', 'ip-src', 'ip-dst', 'ip-dst|port', 'ip-src|port', 'mac-address', 'mac-eui-64', 'hostname', 'domain', 'domain|ip', 'url', 'user-agent', 'regkey', 'regkey|value', 'AS', 'snort', 'suricata', 'bro', 'zeek', 'pattern-in-file', 'pattern-in-traffic', 'pattern-in-memory', 'filename-pattern','vulnerability', 'cpe', 'purl', 'weakness', 'attachment', 'malware-sample', 'link', 'comment', 'text', 'x509-fingerprint-sha1', 'x509-fingerprint-md5', 'x509-fingerprint-sha256', 'ja3-fingerprint-md5', 'jarm-fingerprint', 'hassh-md5', 'hasshserver-md5', 'github-repository', 'other', 'cortex', 'anonymised', 'community-id', 'dom-hash', 'onion-address')
             ),
             'Financial fraud' => array(
                 'desc' => __('Financial Fraud indicators'),
@@ -4247,7 +4768,7 @@ class MispAttribute extends AppModel
             ),
             'Other' => array(
                 'desc' => __('Attributes that are not part of any other category or are meant to be used as a component in MISP objects'),
-                'types' => array('comment', 'text', 'other', 'size-in-bytes', 'counter', 'integer', 'datetime', 'cpe', 'port', 'float', 'hex', 'phone-number', 'boolean', 'anonymised', 'pgp-public-key', 'pgp-private-key', 'uuid')
+                'types' => array('comment', 'text', 'other', 'size-in-bytes', 'counter', 'integer', 'datetime', 'cpe', 'purl', 'port', 'float', 'hex', 'phone-number', 'boolean', 'anonymised', 'pgp-public-key', 'pgp-private-key', 'uuid')
             )
         );
     }
@@ -4316,6 +4837,7 @@ class MispAttribute extends AppModel
             'cookie' => array('desc' => __('HTTP cookie as often stored on the user web client. This can include authentication cookie or session cookie.'), 'default_category' => 'Network activity', 'to_ids' => 0),
             'vulnerability' => array('desc' => __('A reference to the vulnerability (examples: GCVE id, CVE id, GHSA id, etc)'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'cpe' => array('desc' => __('Common Platform Enumeration - structured naming scheme for information technology systems, software, and packages.'), 'default_category' => 'External analysis', 'to_ids' => 0),
+            'purl' => array('desc' => __('Package URL identifying a software package, optionally at a specific version.'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'weakness' => array('desc'=> __('A reference to the weakness (CWE) used in the exploit'), 'default_category' => 'External analysis', 'to_ids' => 0),
             'attachment' => array('desc' => __('Attachment with external information'), 'formdesc' => __("Please upload files using the <em>Upload Attachment</em> button."), 'default_category' => 'External analysis', 'to_ids' => 0),
             'malware-sample' => array('desc' => __('Attachment containing encrypted malware sample'), 'formdesc' => __("Please upload files using the <em>Upload Attachment</em> button."), 'default_category' => 'Payload delivery', 'to_ids' => 1),
@@ -4468,12 +4990,25 @@ class MispAttribute extends AppModel
 
     private function findAttributeByValue(array $attribute)
     {
+        if (!isset($attribute['value']) || !is_scalar($attribute['value'])) {
+            return [];
+        }
         $type = $attribute['type'];
+        $parts = $this->valueParts($type, (string)$attribute['value']);
+        if (empty($parts)) {
+            return [];
+        }
+        $ids = $this->loadAttributeValue()->idsOf($parts);
+        // A value the dictionary does not hold is stored on no attribute
+        if (count($ids) < count(array_unique($parts))) {
+            return [];
+        }
         $conditions = [
             'Attribute.event_id' => $attribute['event_id'],
             'Attribute.type' => $type,
             'Attribute.deleted' => 0,
             'Attribute.object_id' => 0,
+            'Attribute.value1_id' => $ids[$parts[0]],
         ];
 
         if (isset($attribute['category'])) {
@@ -4481,11 +5016,7 @@ class MispAttribute extends AppModel
         }
 
         if (in_array($type, $this->getCompositeTypes(), true)) {
-            $value = explode('|', $attribute['value']);
-            $conditions['Attribute.value1'] = $value[0];
-            $conditions['Attribute.value2'] = $value[1];
-        } else {
-            $conditions['Attribute.value1'] = $attribute['value'];
+            $conditions['Attribute.value2_id'] = isset($parts[1]) ? $ids[$parts[1]] : null;
         }
 
         if (isset($attribute['id'])) {
@@ -4564,13 +5095,7 @@ class MispAttribute extends AppModel
         }
         $options = array();
         foreach ($enabledModules['modules'] as $k => $temp) {
-            if (isset($temp['meta']['config'])) {
-                $settings = array();
-                foreach ($temp['meta']['config'] as $conf) {
-                    $settings[$conf] = Configure::read('Plugin.Enrichment_' . $temp['name'] . '_' . $conf);
-                }
-                $enabledModules['modules'][$k]['config'] = $settings;
-            }
+            $enabledModules['modules'][$k]['config'] = $this->Module->getModuleConfig($temp, 'Enrichment', $params['user']);
         }
         $attributes_added = 0;
         $tagsRemoved = 0;
@@ -4604,7 +5129,8 @@ class MispAttribute extends AppModel
                     $result = $this->Module->queryModuleServer($data, false, 'Enrichment', false, $triggerData);
                     if ($result === false) {
                         throw new MethodNotAllowedException(h($module['name']) . ' service not reachable.');
-                    } else if (!is_array($result)) {
+                    } else if (!is_array($result) || !isset($result['results'])) {
+                        // A module error only applies to this lookup.
                         continue;
                     }
                     if (!empty($module['mispattributes']['format']) && $module['mispattributes']['format'] == 'misp_standard') {

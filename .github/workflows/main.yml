@@ -6,9 +6,9 @@ name: misp
 # events but only for the 2.4 and develop branches
 on:
   push:
-    branches: [ '2.5', '2.4', develop, '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
+    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix, taxii, ondemandcorr, attribute_filter_pipeline, crud_refactor, templating, mps-ldapauth-revamp]
   pull_request:
-    branches: [ '2.5', '2.4', develop, '2.4-develop', misp-stix]
+    branches: [ '2.5', '3.0_wip', '2.4', develop, '2.4-develop', misp-stix]
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -32,6 +32,12 @@ jobs:
     services:
       mariadb:
         image: mariadb:10.11
+        # Throwaway database: give up crash safety for bulk-load speed
+        command: >-
+          --innodb-buffer-pool-size=2G
+          --innodb-flush-log-at-trx-commit=0
+          --innodb-doublewrite=0
+          --innodb-log-file-size=512M
         env:
           MARIADB_ROOT_PASSWORD: bar
           MARIADB_DATABASE: misp
@@ -209,9 +215,10 @@ jobs:
 
           # Fill database with basic MISP schema
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SET GLOBAL sql_mode = 'STRICT_ALL_TABLES';"
+          mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "SELECT @@innodb_buffer_pool_size, @@innodb_flush_log_at_trx_commit, @@innodb_doublewrite, @@innodb_log_file_size;"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant usage on *.* to misp@'%' identified by 'blah';"
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "grant all privileges on misp.* to misp@'%';"
-          mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp < INSTALL/MYSQL.sql
+          mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp < INSTALL/MARIADB.sql
 
           # configure apache virtual hosts
           sudo mkdir -p /etc/apache2/sites-available
@@ -261,10 +268,23 @@ jobs:
           sudo chmod +x /home
           sudo chmod +x /
 
+      # PyMISP 3 needs Python 3.11+, jammy ships 3.10
+      - name: Python 3.12 for jammy
+        if: matrix.os == 'ubuntu-22.04'
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
       - name: Python setup
         run: |
           # Dirty install python stuff
-          python3 -m virtualenv -p python3 ./venv
+          if [ "${{ matrix.os }}" = "ubuntu-22.04" ]; then
+            python -m venv ./venv
+            # MISP runs this venv as www-data: fail here if it cannot
+            sudo -u www-data ./venv/bin/python -c 'import ssl, sqlite3'
+          else
+            python3 -m virtualenv -p python3 ./venv
+          fi
           app/Console/cake Admin setSetting "MISP.python_bin" "$GITHUB_WORKSPACE/venv/bin/python"
           . ./venv/bin/activate
           export PYTHONPATH=$PYTHONPATH:./app/files/scripts
@@ -275,7 +295,7 @@ jobs:
       - name: DB Update
         run: |
           app/Console/cake Admin setSetting "MISP.osuser" $USER
-          app/Console/cake Admin runUpdates
+          app/Console/cake Admin runUpgrade
           app/Console/cake Admin schemaDiagnostics
           # A fresh install starts at the current schema: the legacy corpus had nothing
           # to do, and no migration is pending.
@@ -283,18 +303,20 @@ jobs:
           app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
 
       - name: Legacy upgrade path
-        # INSTALL/MYSQL.sql no longer exercises the legacy corpus, so this does: the
+        # INSTALL/MARIADB.sql no longer exercises the legacy corpus, so this does: the
         # previous release's baseline, carried through every legacy update and then
         # every migration - the path every existing instance takes - has to end up as
-        # the schema a fresh install starts with. Bump the tag when a release moves
-        # the baseline.
+        # the schema a fresh install starts with, once the optional log table upgrade
+        # has run too. Bump the tag when a release moves the baseline.
         run: |
           git fetch --depth 1 origin tag v2.5.45
           mysql -h 127.0.0.1 --port 3306 -u root -pbar -e "create database misp_legacy; grant all privileges on misp_legacy.* to misp@'%';"
           git show v2.5.45:INSTALL/MYSQL.sql | mysql -h 127.0.0.1 --port 3306 -u misp -pblah misp_legacy
-          MISP_DB_NAME=misp_legacy app/Console/cake Admin runUpdates
+          MISP_DB_NAME=misp_legacy app/Console/cake Admin runUpgrade
           MISP_DB_NAME=misp_legacy app/Console/cake Admin schemaDiagnostics
           MISP_DB_NAME=misp_legacy app/Console/cake Admin migrationStatus | grep -q "Everything on disk has been applied."
+          MISP_DB_NAME=misp_legacy app/Console/cake LogTables upgrade
+          MISP_DB_NAME=misp_legacy app/Console/cake LogTables finish
           app/Console/cake Admin verifyInstallBaseline --connection legacy --database misp
 
       - name: Configure MISP
@@ -307,7 +329,6 @@ jobs:
           app/Console/cake Admin setSetting "MISP.host_org_id" 1
           app/Console/cake Admin setSetting "MISP.email" "info@admin.test"
           app/Console/cake Admin setSetting "MISP.disable_emailing" false
-          app/Console/cake Admin setSetting "MISP.enable_themes" 1
           app/Console/cake Admin setSetting --force "debug" true
           app/Console/cake Admin setSetting "Plugin.CustomAuth_disable_logout" false
           app/Console/cake Admin setSetting "MISP.redis_host" "127.0.0.1"
@@ -324,7 +345,6 @@ jobs:
           app/Console/cake Admin setSetting "Plugin.ZeroMQ_redis_password" ""
           app/Console/cake Admin setSetting "Plugin.ZeroMQ_enable" 1
           app/Console/cake Admin setSetting "Plugin.ZeroMQ_audit_notifications_enable" 1
-          app/Console/cake Admin setSetting "SimpleBackgroundJobs.enabled" 1
           app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_host" "127.0.0.1"
           app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_port" 6379
           app/Console/cake Admin setSetting "SimpleBackgroundJobs.redis_password" ""
@@ -348,6 +368,14 @@ jobs:
           sudo python3 -m supervisor.supervisord -c /etc/supervisord.conf
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf start all
           sudo python3 -m supervisor.supervisorctl -c /etc/supervisord.conf status
+
+      # ~7M of the 7.5M warninglist entries; no test uses these lists
+      - name: Drop the largest warninglists
+        run: |
+          cd app/files/warninglists/lists
+          rm -rf cisco_top1m cloudflare-top100k cloudflare-top1m cloudflare-top200k \
+            cloudflare-top500k google-chrome-crux-1million hetzner netapi-top1m \
+            nioc-filehash tranco windows-binary-hashes
 
       - name: Update JSON
         run: app/Console/cake Admin updateJSON
@@ -378,7 +406,38 @@ jobs:
       - name: Run PHP tests
         run: |
           ./app/Vendor/bin/parallel-lint --exclude app/Lib/cakephp/ --exclude app/Vendor/ -e php,ctp app/
-          sudo -u www-data ./app/Vendor/bin/phpunit app/Test/
+          python3 tests/value_oracle/lint_value_columns.py --strict
+          sudo -u www-data ./app/Vendor/bin/phpunit --verbose app/Test/
+
+      - name: Run DB tests
+        # Each file boots the application, so it gets a process of its own. A
+        # skipped test exits 0 but never ran here, so it fails the step too.
+        run: |
+          files=$(grep -l "getenv('ATTRIBUTE_VALUE_DB_TESTS')" app/Test/*.php)
+          test -n "$files" || { echo "::error::No DB tests found"; exit 1; }
+          failed=
+          for f in $files; do
+            echo "::group::$f"
+            junit=/tmp/$(basename "$f" .php).xml
+            if ! sudo -u www-data env CI="$CI" ATTRIBUTE_VALUE_DB_TESTS=1 \
+                ./app/Vendor/bin/phpunit --verbose --log-junit "$junit" "$f" \
+                || grep -q '<skipped' "$junit"; then
+              failed="$failed $f"
+            fi
+            echo "::endgroup::"
+          done
+          test -z "$failed" || { echo "::error::Failed or skipped:$failed"; exit 1; }
+
+      - name: Run offline unit tests
+        run: |
+          node --version
+          node --test app/Test/js/*.test.mjs
+          for f in tests/js/*.test.js; do PHP_BIN=php node "$f"; done
+          php tests/translation_smoke.php
+          . ./venv/bin/activate
+          python -m pytest -v -rs tests/test_yara_comment_out.py tests/test_yara_permissive_plyara.py
+          python -m pytest -v -rs tests/value_oracle tests/test_translation_validation.py
+          deactivate
 
       - name: Clone test files
         uses: actions/checkout@v5
@@ -395,17 +454,21 @@ jobs:
           sudo chmod -R g+ws `pwd`/app/tmp/logs
 
           . ./venv/bin/activate
-          python -m pytest -v tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
+          python -m pytest -v -rs tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
           pushd PyMISP
           cp tests/keys.py .
-          python -m pytest -v --durations=0 tests/test_mispevent.py
-          python -m pytest -v --durations=0 tests/testlive_comprehensive.py
+          python -m pytest -v -rs --durations=0 tests/test_mispevent.py
+          # 3.0 has no STIX 1 JSON export
+          python -m pytest -v -rs --durations=0 tests/testlive_comprehensive.py --deselect tests/testlive_comprehensive.py::TestComprehensive::test_search_stix1
           popd
           python tests/testlive_comprehensive_local.py -v
           python tests/testlive_sync.py -v
           python tests/testlive_security.py -v
           python tests/testlive_ai_ux.py -v
           python tests/testregressions.py -v
+          python tests/testlive_event_addtag.py -v
+          python tests/testlive_event_mass_actions.py -v
+          DB_HOST=127.0.0.1 DB_PASS=blah python tests/testlive_event_templates.py -v
           cp PyMISP/tests/keys.py PyMISP/examples/events/
           pushd PyMISP/examples/events/
           python ./create_massive_dummy_events.py -l 5 -a 30
@@ -446,7 +509,7 @@ jobs:
           }' > /dev/null
 
           . ./venv/bin/activate
-          python -m pytest tests/ldapauth -v --durations=0
+          python -m pytest tests/ldapauth -v -rs --durations=0
           deactivate
         env:
           MISP_URL: http://localhost
@@ -456,6 +519,7 @@ jobs:
           # defaults" that the local misp-docker setup relies on.
           MISP_CONTAINER: ""
           MISP_PHP_USER: ""
+          MISP_APP_DIR: ${{ github.workspace }}
           MISP_CONFIG_SCRIPT: tests/modify_config.php
           MISP_CONFIG_FILE: app/Config/config.php
           # opcache.revalidate_freq is 0 here, so no settle time is needed.
@@ -474,6 +538,14 @@ jobs:
 
       - name: Check requirements.txt
         run: python tests/check_requirements.py
+
+      - name: Audit PHP dependencies
+        if: ${{ !cancelled() }}
+        working-directory: app
+        env:
+          # Two dependencies are abandoned upstream: list them, don't fail
+          COMPOSER_AUDIT_ABANDONED: report
+        run: composer audit --no-dev
 
       - name: System logs
         if: ${{ always() }}

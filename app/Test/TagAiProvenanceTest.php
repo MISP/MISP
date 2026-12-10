@@ -34,12 +34,7 @@ if (!class_exists('AppModel', false)) {
     {
     }
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('Configure', false)) {
     // captureTag() reads MISP.incoming_tags_disabled_by_default when it creates a tag.
     class Configure
@@ -88,6 +83,7 @@ if (!class_exists('ClassRegistry', false)) {
 }
 
 require_once __DIR__ . '/../Model/Module.php';
+require_once __DIR__ . '/../Lib/Tools/ComplexQueryTool.php';
 require_once __DIR__ . '/../Model/Tag.php';
 
 /**

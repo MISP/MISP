@@ -1,8 +1,8 @@
 <?php
 /**
- * CIDR correlation floor tests: very broad prefixes are not correlated.
- *
- * The attribute lookup and the CIDR list are replaced by test doubles.
+ * CIDR correlation floor: Correlation::cidrCorrelation() collects nothing for
+ * a CIDR broader than IPv4 /8 or IPv6 /16, and asks the facet for an address's
+ * CIDRs with the floor applied. The facet is replaced by a test double.
  */
 
 use PHPUnit\Framework\TestCase;
@@ -22,120 +22,118 @@ class CidrCorrelationFloorModelStub
 {
 }
 
-class CidrCorrelationFloorAttributeStub
+class CidrCorrelationFloorDb
 {
-    public $queries = 0;
-    public $ips = [];
-
-    public function find($type, $options = [])
+    public function name($name)
     {
-        $this->queries++;
-        return $this->ips;
+        return '`' . str_replace('.', '`.`', $name) . '`';
+    }
+}
+
+class CidrCorrelationFloorFacets
+{
+    public $hits = [];
+
+    public $floorRequested = [];
+
+    public function membersQuery(array $range)
+    {
+        return 'SELECT 1';
+    }
+
+    public function containing(array $addresses, $correlating = false)
+    {
+        $this->floorRequested[] = $correlating;
+        return array_map(function () {
+            return $this->hits;
+        }, $addresses);
     }
 }
 
 class CidrCorrelationFloorTest extends TestCase
 {
-    private static function correlation(array $cidrList, array $ips)
+    private $registry = false;
+
+    protected function setUp(): void
     {
-        // Loaded at run time: an AppModel stub declared while the suite loads
-        // its files would shadow the fuller ones other test files need.
+        // Declared here and not at load: the other test files' stubs must win
+        if (!class_exists('ClassRegistry', false)) {
+            eval('class ClassRegistry { public static $instances = []; public static function init($name) { return self::$instances[$name]; } public static function reset() { self::$instances = []; } }');
+        }
         if (!class_exists('AppModel', false)) {
             class_alias('CidrCorrelationFloorModelStub', 'AppModel');
         }
+        require_once __DIR__ . '/../Lib/Tools/ValueFacetTool.php';
         require_once __DIR__ . '/../Model/Correlation.php';
-        $attributes = new CidrCorrelationFloorAttributeStub();
-        $attributes->ips = $ips;
-        $model = new class extends Correlation {
-            public $cidrs = [];
+        $this->registry = ClassRegistry::$instances['AttributeValue'] ?? false;
+    }
 
+    protected function tearDown(): void
+    {
+        if ($this->registry === false) {
+            unset(ClassRegistry::$instances['AttributeValue']);
+        } else {
+            ClassRegistry::$instances['AttributeValue'] = $this->registry;
+        }
+    }
+
+    private function cidr($type, $value, array $hits = [], &$facets = null)
+    {
+        $facets = new CidrCorrelationFloorFacets();
+        $facets->hits = $hits;
+        $attributeValue = new class($facets) {
+            private $facets;
+
+            public function __construct($facets)
+            {
+                $this->facets = $facets;
+            }
+
+            public function facets()
+            {
+                return $this->facets;
+            }
+        };
+        ClassRegistry::$instances['AttributeValue'] = $attributeValue;
+        $model = new class extends Correlation {
             public function __construct()
             {
             }
 
-            protected function isMysql()
+            public function getDataSource($id = null)
             {
-                return false;
-            }
-
-            public function getCidrList()
-            {
-                return $this->cidrs;
+                return new CidrCorrelationFloorDb();
             }
         };
-        $model->cidrs = $cidrList;
-        $model->Attribute = $attributes;
-        return [$model, $attributes];
-    }
-
-    private static function cidr($model, $value)
-    {
         $method = new ReflectionMethod(Correlation::class, 'cidrCorrelation');
         $method->setAccessible(true);
-        return $method->invoke($model, ['Attribute' => ['value1' => $value]]);
+        return $method->invoke($model, ['Attribute' => ['type' => $type, 'value1' => $value]], []);
     }
 
-    public function broadCidrProvider()
+    public function testBroadCidrAttributesCollectNothing()
     {
-        return [
-            'ipv4 /7' => ['10.0.0.0/7', '10.1.2.3'],
-            'ipv4 /1' => ['0.0.0.0/1', '10.1.2.3'],
-            'ipv6 /15' => ['2000::/15', '2000::1'],
-        ];
+        foreach (['10.0.0.0/7', '0.0.0.0/0', '2000::/15', '::/0'] as $value) {
+            $this->assertNull($this->cidr('ip-src', $value), $value);
+        }
     }
 
-    public function floorCidrProvider()
+    public function testCidrAttributesAtTheFloorStillCorrelate()
     {
-        return [
-            'ipv4 /8' => ['10.0.0.0/8', '10.1.2.3'],
-            'ipv6 /16' => ['2001::/16', '2001::1'],
-        ];
+        foreach (['10.0.0.0/8', '10.0.0.0/24', '2000::/16', '2000::/64'] as $value) {
+            $conditions = $this->cidr('ip-dst', $value);
+            $this->assertSame(Correlation::IP_TYPES, $conditions['Attribute.type'], $value);
+        }
     }
 
-    /**
-     * @dataProvider broadCidrProvider
-     */
-    public function testBroadCidrAttributeCollectsNothing($cidr, $ip)
+    public function testAnAddressIsMatchedByTheCidrsTheFloorLetsThrough()
     {
-        list($model, $attributes) = self::correlation([], [$ip]);
-        $this->assertSame([], self::cidr($model, $cidr));
-        $this->assertSame(0, $attributes->queries);
-    }
-
-    /**
-     * @dataProvider floorCidrProvider
-     */
-    public function testFloorCidrAttributeStillCollectsIps($cidr, $ip)
-    {
-        list($model, $attributes) = self::correlation([], [$ip]);
-        $result = self::cidr($model, $cidr);
-        $this->assertSame(1, $attributes->queries);
-        $this->assertSame([$ip], $result['OR']['Attribute.value1']);
-    }
-
-    /**
-     * @dataProvider broadCidrProvider
-     */
-    public function testIpIsNotMatchedByBroadCidr($cidr, $ip)
-    {
-        list($model) = self::correlation([$cidr], []);
-        $this->assertSame([], self::cidr($model, $ip));
-    }
-
-    /**
-     * @dataProvider floorCidrProvider
-     */
-    public function testIpIsStillMatchedByFloorCidr($cidr, $ip)
-    {
-        list($model) = self::correlation([$cidr], []);
-        $result = self::cidr($model, $ip);
-        $this->assertSame([$cidr], $result['OR']['Attribute.value1']);
-    }
-
-    public function testBroadCidrIsSkippedAmongOthers()
-    {
-        list($model) = self::correlation(['10.0.0.0/7', '10.0.0.0/8'], []);
-        $result = self::cidr($model, '10.1.2.3');
-        $this->assertSame(['10.0.0.0/8'], $result['OR']['Attribute.value1']);
+        foreach (['10.1.2.3', '2000::1'] as $value) {
+            $conditions = $this->cidr('ip-src', $value, [5 => true, 6 => false], $facets);
+            $this->assertSame([true], $facets->floorRequested, $value);
+            $this->assertSame([
+                ['Attribute.value1_id' => [5], 'Attribute.type' => Correlation::CIDR_TYPES],
+                ['Attribute.value1_id' => [6], 'Attribute.type' => Correlation::IP_TYPES],
+            ], $conditions['OR'], $value);
+        }
     }
 }

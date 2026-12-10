@@ -17,7 +17,12 @@ class ServerSyncTool
         PERM_ANALYST_DATA = 'perm_analyst_data',
         FEATURE_SIGHTING_REST_SEARCH = 'sighting_rest',
         FEATURE_FAST_CACHING = 'fast_caching',
-        FEATURE_COLLECTION_SYNC = 'collection_sync';
+        FEATURE_COLLECTION_SYNC = 'collection_sync',
+        FEATURE_ANALYST_GRAPH = 'analyst_graph',
+        FEATURE_ANALYST_DATA_BATCH = 'analyst_data_batch_push',
+        FEATURE_VALUE_TARGETS = 'value_targets',
+        FEATURE_STANDALONE_OBJECTS = 'standalone_objects',
+        FEATURE_SIGNATURE_V2 = 'signature_v2';
 
     /** @var array */
     private $server;
@@ -287,6 +292,18 @@ class ServerSyncTool
     }
 
     /**
+     * @param array $records A list of {Type: record}
+     * @return HttpSocketResponseExtended
+     * @throws HttpSocketHttpException
+     * @throws HttpSocketJsonException
+     */
+    public function pushAnalystDataBatch(array $records)
+    {
+        $logMessage = "Pushing a batch of " . count($records) . " Analyst Data to Server #{$this->serverId()}";
+        return $this->post('/analyst_data/pushAnalystDataBatch', array_values($records), $logMessage);
+    }
+
+    /**
      * @param array $rules
      * @return HttpSocketResponseExtended
      * @throws HttpSocketHttpException
@@ -448,6 +465,28 @@ class ServerSyncTool
     }
 
     /**
+     * The remote's index picker search (MISP 3.0+).
+     *
+     * @param string $controller galaxy_clusters, sharing_groups, tags or organisations
+     * @param array $query
+     * @return HttpSocketResponseExtended
+     * @throws HttpSocketHttpException
+     */
+    public function pickerSearch($controller, array $query)
+    {
+        return $this->get('/' . $controller . '/pickerSearch?' . http_build_query($query));
+    }
+
+    /**
+     * @return HttpSocketResponseExtended
+     * @throws HttpSocketHttpException
+     */
+    public function sharingGroupIndex()
+    {
+        return $this->get('/sharing_groups/index');
+    }
+
+    /**
      * @return array
      * @throws HttpSocketJsonException
      * @throws HttpSocketHttpException
@@ -589,6 +628,18 @@ class ServerSyncTool
     }
 
     /**
+     * @return bool Whether the remote is a MISP older than 3.0; false when its version cannot be read
+     */
+    private function remoteBelow30()
+    {
+        try {
+            return version_compare($this->info()['version'], '3.0.0', '<');
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+
+    /**
      * @param string $flag
      * @return bool
      * @throws HttpSocketJsonException
@@ -628,6 +679,16 @@ class ServerSyncTool
                 return $version[0] > 2 || ($version[0] == 2 && $version[1] == 5 && $version[2] >= 33);
             case self::FEATURE_COLLECTION_SYNC:
                 return isset($info['collection_sync']) && $info['collection_sync'];
+            case self::FEATURE_ANALYST_GRAPH:
+                return isset($info['analyst_graph']) && $info['analyst_graph'];
+            case self::FEATURE_ANALYST_DATA_BATCH:
+                return isset($info['analyst_data_batch_push']) && $info['analyst_data_batch_push'];
+            case self::FEATURE_VALUE_TARGETS:
+                return version_compare($info['version'], '3.0.0', '>=');
+            case self::FEATURE_STANDALONE_OBJECTS:
+                return isset($info['standalone_objects']) && $info['standalone_objects'];
+            case self::FEATURE_SIGNATURE_V2:
+                return !empty($info['signature_v2']);
             default:
                 throw new InvalidArgumentException("Invalid flag `$flag` provided");
         }
@@ -682,7 +743,15 @@ class ServerSyncTool
     private function post($url, $data, $logMessage = null, $etag = null)
     {
         $protectedMode = !empty($data['Event']['protected']);
+        if ($protectedMode) {
+            // Signed along: a receiver that knows it then refuses this body
+            // without its exact-byte signature
+            $data['Event']['signature_version'] = 2;
+        }
         $data = JsonTool::encode($data);
+        if ($this->remoteBelow30()) {
+            $data = SyncTool::withoutFourByteChars($data);
+        }
 
         if ($logMessage && !empty(Configure::read('Security.sync_audit'))) {
             $pushLogEntry = sprintf(
@@ -697,7 +766,7 @@ class ServerSyncTool
         $request = $this->request;
 
         if ($protectedMode) {
-            $request['header']['x-pgp-signature'] = $this->signEvent($data);
+            $request['header'] = array_merge($request['header'], $this->signEvent($data));
         }
 
         if ($etag) {
@@ -735,7 +804,7 @@ class ServerSyncTool
 
     /**
      * @param string $data Data to sign
-     * @return string base64 encoded signature
+     * @return array Signature headers the remote verifies, base64 encoded
      * @throws Exception
      */
     private function signEvent($data)
@@ -747,11 +816,14 @@ class ServerSyncTool
         if (!$this->cryptographicKey) {
             $this->cryptographicKey = ClassRegistry::init('CryptographicKey');
         }
-        $signature = $this->cryptographicKey->signWithInstanceKey($data);
-        if (empty($signature)) {
+        $headers = $this->cryptographicKey->signatureHeaders(
+            $data,
+            $this->isSupported(self::FEATURE_SIGNATURE_V2)
+        );
+        if (empty($headers)) {
             throw new Exception(__("Invalid signing key. This should never happen."));
         }
-        return base64_encode($signature);
+        return $headers;
     }
 
     /**

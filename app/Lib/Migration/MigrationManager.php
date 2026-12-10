@@ -1,6 +1,7 @@
 <?php
 
 App::uses('AbstractMigration', 'Migration');
+App::uses('MigrationDeferredException', 'Migration');
 App::uses('MigrationRunner', 'Migration');
 App::uses('SchemaBuilder', 'Migration');
 App::uses('SchemaInspector', 'Migration');
@@ -23,8 +24,8 @@ App::uses('Folder', 'Utility');
  * It does not decide when to run. runUpdates() owns the lock, the worker
  * dispatch and the ordering of legacy updates against migrations; this class
  * answers pending() and applies one id at a time. It does not execute SQL
- * either - MigrationRunner does, so a migration is logged, progress-reported
- * and error-tolerated exactly the way a legacy update is.
+ * either - MigrationRunner does, so a migration is logged and
+ * progress-reported exactly the way a legacy update is.
  *
  * ## Ordering and halting
  *
@@ -36,6 +37,11 @@ App::uses('Folder', 'Utility');
  * not have: a three-step change - add a column, backfill it, drop the old one -
  * must not run its third step when its first one failed. The failed migration
  * is retried first on the next run.
+ *
+ * A migration whose beforeUp() defers halts the run the same way but is not a
+ * failure: it is recorded as 'deferred', with its reason, and stays pending.
+ * Automatic runs leave it alone for DEFERRAL_RETRY_SECONDS (waiting()); an
+ * explicit run tries it again at once.
  *
  * ## The ledger is written without a model
  *
@@ -63,6 +69,13 @@ class MigrationManager
 
     const STATUS_APPLIED = 'applied';
     const STATUS_FAILED = 'failed';
+    const STATUS_DEFERRED = 'deferred';
+
+    /**
+     * How long automatic runs leave a deferred migration alone. Its check may
+     * be costly, and admin requests start a run each.
+     */
+    const DEFERRAL_RETRY_SECONDS = 3600;
 
     /**
      * App::uses() package the migration classes are resolved from.
@@ -84,7 +97,7 @@ class MigrationManager
      * @var array
      */
     private static $ledgerColumns = array(
-        'id' => array('type' => 'primary_key'),
+        'id' => array('type' => 'biginteger', 'null' => false, 'key' => 'primary'),
         self::LEDGER_KEY => array('type' => 'string', 'length' => 191, 'null' => false),
         'applied_at' => array('type' => 'datetime', 'null' => false),
         'duration_ms' => array('type' => 'integer', 'null' => false, 'default' => 0),
@@ -137,6 +150,21 @@ class MigrationManager
      * @var string|null Why the most recent apply() failed. Set by execute().
      */
     protected $lastError;
+
+    /** @var string|null Why the most recent apply() was deferred. */
+    protected $deferredReason;
+
+    /** @var string|null The status the most recent apply() recorded. */
+    private $lastStatus;
+
+    /** @var array What the most recent toSql() left out as already there. */
+    private $lastSkipped = array();
+
+    /** @var array id => what the migration's most recent rendering noted. */
+    private $notes = array();
+
+    /** @var callable|null see setReporter() */
+    private $reporter;
 
     /**
      * @param Model $model Supplies the datasource and carries the statements.
@@ -277,7 +305,7 @@ class MigrationManager
         ));
         $table->addIndex(self::LEDGER_KEY, array('unique' => true));
         $table->dropPrimaryKey();
-        $table->addColumn('id', 'primary_key', array('first' => true));
+        $table->addColumn('id', self::$ledgerColumns['id']['type'], array('null' => false, 'key' => 'primary', 'first' => true));
         return $schema;
     }
 
@@ -323,6 +351,33 @@ class MigrationManager
     }
 
     /**
+     * @return array Ids the ledger records as deferred. Still pending.
+     */
+    public function deferred()
+    {
+        return array_keys($this->ledgerByStatus(self::STATUS_DEFERRED));
+    }
+
+    /**
+     * Whether an automatic run should leave this migration alone: it was
+     * deferred less than DEFERRAL_RETRY_SECONDS ago.
+     *
+     * @param string $id
+     * @param int|null $now
+     * @return bool
+     */
+    public function waiting($id, $now = null)
+    {
+        $rows = $this->ledgerByStatus(self::STATUS_DEFERRED);
+        if (!isset($rows[$id]['applied_at'])) {
+            return false;
+        }
+        $deferredAt = strtotime($rows[$id]['applied_at']);
+        return $deferredAt !== false
+            && $deferredAt + self::DEFERRAL_RETRY_SECONDS > ($now === null ? time() : $now);
+    }
+
+    /**
      * Migrations that have not successfully run, in id order.
      *
      * The shape is deliberately the one findUpgrades() already produces -
@@ -346,6 +401,51 @@ class MigrationManager
     // --------------------------------------------------------------- running
 
     /**
+     * Have a run announce itself while it goes, for a shell to print.
+     *
+     * @param callable|null $reporter function ($event, $id, array $lines);
+     *   events: 'start' (the description), 'forecast' (what the migration
+     *   expects to do), then 'applied', 'deferred' or 'failed' (the duration
+     *   in ms, then the reason's lines).
+     * @return void
+     */
+    public function setReporter($reporter)
+    {
+        $this->reporter = $reporter;
+    }
+
+    /**
+     * Why a run of these migrations must not start now, if it must not.
+     *
+     * A migration that can run for hours (AbstractMigration::$offline) is not
+     * started from a web request, nor while the instance serves users.
+     *
+     * @param array|null $ids Defaults to everything pending.
+     * @return string|null
+     */
+    public function refusal(?array $ids = null)
+    {
+        $ids = $ids === null ? array_keys($this->pending()) : $ids;
+        $offline = array();
+        foreach ($ids as $id) {
+            if ($this->has($id) && $this->migration($id)->offline) {
+                $offline[] = $id;
+            }
+        }
+        if (empty($offline)) {
+            return null;
+        }
+        $how = 'Run the upgrade from the command line: Console/cake Admin runUpgrade';
+        if (PHP_SAPI !== 'cli') {
+            return sprintf('%s can run for hours and does not start from a web request. %s', $offline[0], $how);
+        }
+        if (Configure::read('MISP.live')) {
+            return sprintf('%s can run for hours and does not start while the instance is live. %s', $offline[0], $how);
+        }
+        return null;
+    }
+
+    /**
      * Apply one migration and record the outcome.
      *
      * @param string $id
@@ -356,7 +456,9 @@ class MigrationManager
         $migration = $this->migration($id);
         $this->ensureLedger();
         $this->lastError = null;
+        $this->deferredReason = null;
 
+        $this->report('start', $id, array($migration->description));
         $startedAt = microtime(true);
         try {
             $success = $this->execute($id, $migration);
@@ -366,17 +468,34 @@ class MigrationManager
         }
         $durationMs = (int)round((microtime(true) - $startedAt) * 1000);
 
-        $this->writeLedger(
+        if ($success) {
+            $this->lastStatus = self::STATUS_APPLIED;
+        } elseif ($this->deferredReason !== null) {
+            $this->lastStatus = self::STATUS_DEFERRED;
+            $this->lastError = $this->deferredReason;
+        } else {
+            $this->lastStatus = self::STATUS_FAILED;
+        }
+        $this->writeLedger($id, $this->lastStatus, $durationMs, $success ? null : $this->lastError);
+        $this->report(
+            $this->lastStatus === self::STATUS_APPLIED ? 'applied' : $this->lastStatus,
             $id,
-            $success ? self::STATUS_APPLIED : self::STATUS_FAILED,
-            $durationMs,
-            $success ? null : $this->lastError
+            array_merge(array($durationMs), $success || $this->lastError === null ? array() : explode(PHP_EOL, $this->lastError))
         );
         return $success;
     }
 
     /**
-     * Apply every pending migration in order, stopping at the first failure.
+     * @return string|null The status the most recent apply() recorded.
+     */
+    public function lastStatus()
+    {
+        return $this->lastStatus;
+    }
+
+    /**
+     * Apply every pending migration in order, stopping at the first failure or
+     * deferral.
      *
      * The halt is the contract, not an optimisation. A migration that depends on
      * its predecessor - and migrations authored together in one branch routinely
@@ -405,19 +524,43 @@ class MigrationManager
      *   connected one - what a two-flavour dry run needs.
      * @return array
      */
-    public function toSql($id, AbstractGrammar $grammar = null)
+    public function toSql($id, ?AbstractGrammar $grammar = null)
     {
+        $this->lastSkipped = array();
         $schema = SchemaBuilder::forDataSource($this->dataSource());
         $migration = $this->migration($id);
         // The same live schema an apply would consult, so a guarded
         // declaration renders what would actually run now.
         $migration->setSchemaInspector($this->inspector());
         $migration->up($schema);
+        $this->notes[$id] = $schema->notes();
+        $this->lastSkipped = $schema->skipSatisfied($this->inspector());
         return $schema->toSql($grammar);
     }
 
     /**
-     * @return string|null Why the most recent apply() failed.
+     * @return array One line per operation the most recent toSql() left out
+     *   because the database already has it.
+     */
+    public function lastSkipped()
+    {
+        return $this->lastSkipped;
+    }
+
+    /**
+     * What a migration's up() noted for the administrator, such as what a
+     * converging migration keeps, the last time it was rendered or applied.
+     *
+     * @param string $id
+     * @return array
+     */
+    public function notes($id)
+    {
+        return isset($this->notes[$id]) ? $this->notes[$id] : array();
+    }
+
+    /**
+     * @return string|null Why the most recent apply() failed or was deferred.
      */
     public function lastError()
     {
@@ -509,19 +652,42 @@ class MigrationManager
         // The data work the DDL depends on comes first, and a failure there
         // stops everything: no statement runs against rows the migration could
         // not put right.
-        if ($migration->beforeUp() === false) {
+        try {
+            $ready = $migration->beforeUp();
+        } catch (MigrationDeferredException $e) {
+            $this->deferredReason = $e->getMessage();
+            return false;
+        }
+        if ($ready === false) {
             $this->lastError = __('beforeUp() reported failure.');
             return false;
         }
         $migration->up($schema);
-        $statements = $schema->toSql();
+        $this->notes[$id] = $schema->notes();
+        $this->report('forecast', $id, $migration->forecast());
+        // Checking and rendering defer too, before anything is sent: a
+        // collation token refuses a server older than the oldest one it
+        // resolves for.
+        try {
+            $schema->skipSatisfied($this->inspector());
+            $statements = $schema->toSql();
+        } catch (MigrationDeferredException $e) {
+            $this->deferredReason = $e->getMessage();
+            return false;
+        }
         $this->reportDroppedHints($id, $schema->getGrammar()->takeDroppedHints());
+        if (!empty($this->notes[$id])) {
+            $this->logUpdate(__('Notes on the migration %s', $id), $this->notes[$id]);
+        }
 
         if (!empty($statements)) {
             // exitOnError, unlike the legacy path: the statements of one
             // migration are a unit, and continuing past a broken one produces a
-            // half-applied schema recorded as applied.
-            if (!$this->runner()->run($id, $statements, array(), false, true, true)) {
+            // half-applied schema recorded as applied. No error is tolerated
+            // either: a statement can carry several changes to one table, and
+            // when one of them fails, none of them was made. What is already
+            // there was left out above, so a re-run does not hit one.
+            if (!$this->runner()->run($id, $statements, array(), false, true, true, false)) {
                 $errors = $this->runner()->lastErrors();
                 $this->lastError = empty($errors)
                     ? __('The migration stopped on an error.')
@@ -669,6 +835,31 @@ class MigrationManager
         if (empty($hints)) {
             return;
         }
+        $this->logUpdate(__('Schema hints dropped while rendering the migration %s', $id), $hints);
+    }
+
+    /**
+     * @param string $event
+     * @param string $id
+     * @param array $lines
+     * @return void
+     */
+    protected function report($event, $id, array $lines)
+    {
+        if ($this->reporter !== null) {
+            call_user_func($this->reporter, $event, $id, $lines);
+        }
+    }
+
+    /**
+     * One entry in the update log.
+     *
+     * @param string $title
+     * @param array $lines
+     * @return void
+     */
+    protected function logUpdate($title, array $lines)
+    {
         if ($this->Log === null) {
             $this->Log = ClassRegistry::init('Log');
         }
@@ -680,8 +871,8 @@ class MigrationManager
             'email' => 'SYSTEM',
             'action' => 'update_database',
             'user_id' => 0,
-            'title' => __('Schema hints dropped while rendering the migration %s', $id),
-            'change' => implode(PHP_EOL, $hints),
+            'title' => $title,
+            'change' => implode(PHP_EOL, $lines),
         ));
     }
 

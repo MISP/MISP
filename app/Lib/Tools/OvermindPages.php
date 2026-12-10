@@ -10,39 +10,44 @@ class OvermindPages
     private static $pages = array(
         // Events and their content
         'events' => array(
-            'index', 'add', 'edit', 'delete', 'view', 'view2',
-            'importChoice', 'automation', 'export', 'downloadExport', 'getEventInfoById',
-            'freeTextImport', 'proposalEventIndex',
+            'index', 'add', 'edit', 'delete', 'view', 'view1', 'view2',
+            'automation', 'getEventInfoById',
+            'freeTextImport', 'importModule', 'proposalEventIndex',
             'merge'
         ),
         'attributes' => array(
             'index', 'add', 'edit', 'delete', 'add_attachment'
         ),
+        'values' => array('index', 'resolve', 'view'),
         'shadow_attributes' => array('index'),
         'event_delegations' => array('index'),
-        'objects' => array('add', 'edit', 'delete'),
+        'objects' => array('index', 'add', 'edit', 'delete'),
         'sightings' => array('advanced'),
-        'event_reports' => array('index', 'view', 'add', 'edit'),
+        'event_reports' => array(
+            'index', 'view', 'add', 'edit', 'managedImportedPictures'
+        ),
         'EventReportTemplateVariables' => array('index', 'add', 'edit'),
         'collections' => array('index', 'view', 'add', 'edit'),
         'CollectionElements' => array('add', 'index', 'addElementToCollection'),
         'analystData' => array(
             'index', 'add', 'edit', 'view', 'delete', 'deleteSelection'
         ),
+        'analystGraphs' => array('view'),
 
         // Taxonomy, galaxies and templates
         'tags' => array('index', 'add', 'edit', 'viewGraph'),
-        'tagCollections' => array('index', 'addWithTags', 'editWithTags'),
+        'tagCollections' => array(
+            'index', 'addWithTags', 'editWithTags', 'import'
+        ),
         'taxonomies' => array(
             'index', 'delete', 'view', 'addTag', 'disableTag'
         ),
         'galaxies' => array(
-            'index', 'view', 'add', 'edit', 'delete', 'viewGraph', 'export',
-            'import'
+            'index', 'view', 'add', 'edit', 'delete', 'export', 'import'
         ),
         'galaxy_clusters' => array(
             'index', 'view', 'add', 'edit', 'delete',
-            'export_for_misp_galaxy'
+            'export_for_misp_galaxy', 'updateCluster'
         ),
         'galaxy_cluster_relations' => array('index'),
         'objectTemplates' => array('index', 'delete', 'view'),
@@ -52,10 +57,13 @@ class OvermindPages
             'preview', 'update', 'library_status'
         ),
         'decayingModel' => array('index', 'view', 'add', 'edit', 'import'),
+        'analystProfiles' => array(
+            'index', 'view', 'edit', 'simulate', 'import', 'fork'
+        ),
 
         // Lists and correlation
         'warninglists' => array('index', 'view', 'add', 'edit'),
-        'noticelists' => array('index', 'view'),
+        'noticelists' => array('index', 'view', 'preview_entries'),
         'regexp' => array('admin_index', 'index', 'admin_add'),
         'correlations' => array('top', 'overCorrelations'),
         'correlation_exclusions' => array('index', 'add'),
@@ -77,11 +85,12 @@ class OvermindPages
 
         // Users, roles and organisations
         'users' => array(
-            // The first four are the chrome-less pages, see $authActions.
-            'login', 'register', 'forgot', 'change_pw',
+            // The first five are the chrome-less pages, see $authActions.
+            'login', 'register', 'forgot', 'change_pw', 'password_reset',
             'view', 'admin_view', 'admin_index', 'edit', 'admin_edit',
             'admin_add', 'admin_quickEmail', 'admin_email', 'totp_new',
-            'view_login_history', 'registrations'
+            'view_login_history', 'registrations', 'statistics', 'hotp',
+            'verifyGPG', 'verifyCertificate'
         ),
         'auth_keys' => array('index', 'add', 'edit', 'view'),
         'user_settings' => array('index', 'setSetting', 'deleteSelection'),
@@ -108,12 +117,13 @@ class OvermindPages
         'servers' => array(
             'index', 'add', 'edit', 'delete', 'previewIndex',
             'previewEvent', 'pullSelectedEvents', 'idTranslator',
-            'serverSettings'
+            'serverSettings', 'eventBlockRule', 'ondemandAction',
+            'updateProgress'
         ),
         'feeds' => array(
-            'index', 'add', 'edit', 'view', 'importFeeds',
+            'index', 'add', 'edit', 'view', 'importFeeds', 'searchCaches',
             'deleteSelection', 'previewIndex', 'previewEvent',
-            'getSelectedEvents', 'fetchSelectedFeeds'
+            'getSelectedEvents', 'fetchSelectedFeeds', 'compareFeeds'
         ),
         'taxiiServers' => array(
             'index', 'add', 'edit', 'delete', 'view', 'collectionsIndex',
@@ -139,12 +149,13 @@ class OvermindPages
         'jobs' => array('index'),
         'tasks' => array('index', 'add', 'edit'),
         'news' => array(
-            'admin_index', 'add', 'edit', 'delete', 'deleteSelection'
+            'index', 'admin_index', 'add', 'edit', 'delete', 'deleteSelection'
         ),
         'bookmarks' => array(
             'index', 'add', 'edit', 'view', 'delete', 'deleteSelection'
         ),
         'api' => array('openapi', 'rest'),
+        'mispql' => array('index'),
         // One entry covers every documentation page, including the
         // administration ones — they all route through Pages::display().
         'pages' => array('display'),
@@ -160,7 +171,7 @@ class OvermindPages
      * @var array
      */
     private static $authActions = array(
-        'login', 'register', 'forgot', 'change_pw'
+        'login', 'register', 'forgot', 'change_pw', 'password_reset'
     );
 
     /**

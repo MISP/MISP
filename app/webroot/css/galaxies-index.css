@@ -1,0 +1,100 @@
+/* Galaxies index (Overmind), card view (Elements/Galaxies/index_card): the
+   events index's card (events-index-cards.css) and grid, as tall as what the
+   galaxy carries. */
+
+.dk-index.gxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }
+
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.gxk-card { height: 100%; }
+.gxk-card .dk-lead > .misp-icon { color: var(--dk-gx); }
+
+/* kicker: Enabled, and Local only when it is */
+.gxk-state { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; }
+.gxk-state .badge { padding: 1px 6px !important; font-size: .68rem; line-height: 16px; }
+
+/* head: the galaxy's glyph, its name, the tag its clusters are attached as */
+.gxk-head { display: flex; align-items: center; gap: 10px; margin-top: 7px; min-width: 0; }
+.gxk-tile {
+    flex: none; width: 38px; height: 38px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 1rem;
+    background: var(--gt-bg); color: var(--gt-fg);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gt-fg) 18%, transparent);
+}
+.gxk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gxk-card .dk-title { margin: 0; height: auto; }
+.gxk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gxk-type {
+    display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden;
+    font-family: var(--bs-font-monospace); font-size: .7rem; line-height: 16px;
+    color: var(--dk-ink3); white-space: nowrap; text-overflow: ellipsis;
+}
+.gxk-type i { flex: none; font-size: .62rem; }
+.gxk-type span { opacity: .6; }
+.gxk-desc {
+    margin: 6px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* org line: the library or the creator, namespace and version on the right */
+.gxk-lib-mark {
+    width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center;
+    font-size: .72rem; color: var(--dk-gx-ink); background: var(--dk-gx-wash);
+    border: 1px solid var(--dk-gx-hair);
+}
+.gxk-lib .org-id-name { color: var(--dk-ink); font-weight: 600; }
+.gxk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
+.gxk-card .dk-marks > * { position: relative; z-index: 2; }
+.gxk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }
+.dk-mk.gxk-ns { gap: 4px; align-items: center; min-width: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
+.dk-mk.gxk-ns i { flex: none; font-size: .64rem; font-style: normal; color: var(--dk-ink3); }
+
+/* rows: what it is about, its first clusters, its kill chain */
+.dk-rows.gxk-rows { grid-template-columns: 6.1rem minmax(0, 1fr); margin: 8px 0 10px; }
+.gxk-rows dd { margin: 0; }
+.gxk-cat { font-weight: 600; }
+.gxk-sub { flex: none; font-size: .72rem; color: var(--dk-ink2); white-space: nowrap; }
+.gxk-cat + .gxk-sub::before { content: "›"; margin-right: 4px; color: var(--dk-ink3); }
+.gxk-lane {
+    display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.gxk-lane .dk-chip { max-width: 11rem; text-decoration: none; cursor: pointer; }
+.gxk-lane .dk-chip .misp-icon { width: 11px; height: 11px; }
+.gxk-lane .dk-chip:hover { border-color: var(--dk-gx); color: var(--dk-gx-ink); }
+
+.gxk-kc {
+    position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; min-width: 0;
+    color: var(--dk-ink2); text-decoration: none;
+}
+.gxk-kc ol {
+    display: flex; gap: 2px; flex: none; margin: 0; padding: 0; list-style: none;
+    width: clamp(2.4rem, calc(var(--n) * 6px), 6rem);
+}
+.gxk-kc li {
+    flex: 1 1 0; height: 10px; min-width: 2px; background: var(--kc);
+    clip-path: polygon(0 0, calc(100% - 3px) 0, 100% 50%, calc(100% - 3px) 100%, 0 100%, 3px 50%);
+}
+.gxk-kc li:first-child { clip-path: polygon(0 0, calc(100% - 3px) 0, 100% 50%, calc(100% - 3px) 100%, 0 100%); }
+.gxk-kc-ends {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden;
+    font-size: .73rem; white-space: nowrap; text-overflow: ellipsis;
+}
+.gxk-kc-ends i { flex: none; font-size: .58rem; color: var(--dk-ink3); }
+.gxk-kc:hover .gxk-kc-ends { color: var(--dk-accent); }
+.gxk-more {
+    position: relative; z-index: 2; flex: none; margin-left: auto; padding: 0 5px; border-radius: 4px;
+    font-size: .68rem; font-weight: 650; line-height: 16px; font-variant-numeric: tabular-nums; cursor: default;
+    color: var(--dk-ink2); border: 1px solid var(--dk-line);
+}
+
+/* foot: the scope mark after the counts */
+.gxk-card .dk-foot .dk-n > .misp-icon { width: 14px; height: 14px; }
+.gxk-card .dk-xtra i { font-size: .68rem; color: var(--dk-ink3); }
+.gxk-card .dk-xtra .gxk-local i { color: var(--bs-warning-text-emphasis); }
+
+/* a disabled galaxy's clusters cannot be attached */
+.gxk-card.is-off .gxk-tile { filter: grayscale(1); opacity: .6; }
+.gxk-card.is-off .dk-title a { color: var(--dk-ink2); }

@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LogRedactionTool', 'Tools');
 
 class Log extends AppModel
 {
@@ -106,9 +107,10 @@ class Log extends AppModel
         )
     );
 
+    public $truncatedColumns = ['title', 'change', 'description'];
+
     public $searchModelList = [
         'Attribute',
-        'Allowedlist',
         'AuthKey',
         'Event',
         'EventBlocklist',
@@ -119,7 +121,6 @@ class Log extends AppModel
         'EventReport',
         'MispObject',
         'Organisation',
-        'Post',
         'Regexp',
         'Role',
         'Server',
@@ -128,8 +129,6 @@ class Log extends AppModel
         'Tag',
         'Task',
         'Taxonomy',
-        'Template',
-        'Thread',
         'User',
         'Galaxy',
         'GalaxyCluster',
@@ -169,16 +168,51 @@ class Log extends AppModel
      */
     private $syslog;
 
+    /** @var LogTargetAccess|null */
+    private $targetAccess = null;
+
+    /**
+     * Rows read from now on keep their title, change and description only
+     * where $access lets the reader see the record they are about.
+     *
+     * @param LogTargetAccess|null $access Null reads every row in full
+     * @return void
+     */
+    public function restrictValuesTo(?LogTargetAccess $access = null)
+    {
+        $this->targetAccess = $access;
+    }
+
+    public function afterFind($results, $primary = false)
+    {
+        if ($this->targetAccess === null) {
+            return $results;
+        }
+        $alias = $this->alias;
+        foreach ($this->targetAccess->hiddenRows($results, $alias) as $key) {
+            $row = $results[$key][$alias];
+            $title = (string)($row['model'] ?? '');
+            if (!empty($row['model_id'])) {
+                $title .= ' (' . $row['model_id'] . ')';
+            }
+            $results[$key][$alias] = array_merge($row, [
+                'title' => $title,
+                'change' => '',
+                'description' => '',
+                'redacted' => true,
+            ]);
+        }
+        return $results;
+    }
+
     public function beforeValidate($options = [])
     {
         if (!empty($this->data['Log']['change'])) {
             if (is_array($this->data['Log']['change'])) {
                 $output = [];
                 foreach ($this->data['Log']['change'] as $field => $values) {
-                    $sanitiseFields = ['password', 'api_key', 'authkey', 'headers', 'api_token', 'token', 'key'];
-                    $isSecret = in_array($field, $sanitiseFields) || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                    if ($isSecret) {
-                        $oldValue = $newValue = "*****";
+                    if (LogRedactionTool::isSecret($this->data['Log']['model'] ?? '', $field)) {
+                        $oldValue = $newValue = LogRedactionTool::MASK;
                     } else {
                         list($oldValue, $newValue) = $values;
                     }
@@ -212,13 +246,13 @@ class Log extends AppModel
         if (empty($this->data['Log']['org'])) {
             $this->data['Log']['org'] = 'SYSTEM';
         }
-        // The `logs` table is utf8mb3, so 4-byte UTF-8 characters (e.g. emoji) and invalid UTF-8 bytes
-        // would cause "Incorrect string value" errors on insert. Sanitize before length checks so the
-        // substituted/stripped bytes are accounted for in truncation.
-        $truncate_fields = array('title', 'change', 'description');
-        foreach ($truncate_fields as $tf) {
+        // Sanitize before the length check, so that the replaced bytes count towards truncation.
+        $utf8mb3 = $this->isUtf8mb3();
+        foreach ($this->truncatedColumns as $tf) {
             if (!empty($this->data['Log'][$tf]) && is_string($this->data['Log'][$tf])) {
-                $this->data['Log'][$tf] = JsonTool::sanitizeForUtf8mb3($this->data['Log'][$tf]);
+                $this->data['Log'][$tf] = $utf8mb3
+                    ? JsonTool::sanitizeForUtf8mb3($this->data['Log'][$tf])
+                    : JsonTool::escapeNonUnicode($this->data['Log'][$tf]);
             }
             if (strlen($this->data['Log'][$tf]) >= 65535) {
                 $this->data['Log'][$tf] = mb_strcut($this->data['Log'][$tf], 0, 65532, 'UTF-8') . '...';
@@ -229,6 +263,19 @@ class Log extends AppModel
             return false;
         }
         return true;
+    }
+
+    /**
+     * Whether `logs` still has its pre-3.0 utf8mb3 layout, which refuses
+     * 4-byte characters. `Console/cake LogTables upgrade` moves it on; fresh
+     * installs start at utf8mb4.
+     *
+     * @return bool
+     */
+    private function isUtf8mb3()
+    {
+        $title = $this->schema('title');
+        return isset($title['charset']) && $title['charset'] !== 'utf8mb4';
     }
 
     public function afterSave($created, $options = array())
@@ -302,9 +349,8 @@ class Log extends AppModel
         if (is_array($change)) {
             $output = [];
             foreach ($change as $field => $values) {
-                $isSecret = str_contains($field, 'password') || $field === 'api_key' || $field === 'headers' || ($field === 'authkey' && Configure::read('Security.do_not_log_authkeys'));
-                if ($isSecret) {
-                    $oldValue = $newValue = "*****";
+                if (str_contains($field, 'password') || LogRedactionTool::isSecret($model, $field)) {
+                    $oldValue = $newValue = LogRedactionTool::MASK;
                 } else {
                     list($oldValue, $newValue) = $values;
                 }
@@ -358,81 +404,6 @@ class Log extends AppModel
         $this->log($title, LOG_WARNING);
         $change = 'Validation errors: ' . JsonTool::encode($validationErrors) . ' Full ' . $model  . ': ' . JsonTool::encode($fullObject);
         $this->createLogEntry($user, $action, $model, 0, $title, $change);
-    }
-
-    // to combat a certain bug that causes the upgrade scripts to loop without being able to set the correct version
-    // this function remedies a fixed upgrade bug instance by eliminating the massive number of erroneous upgrade log entries
-    public function pruneUpdateLogs($jobId = false, $user)
-    {
-        $max = $this->find('first', array('fields' => array('MAX(id) AS lastid')));
-        if (!empty($max)) {
-            $max = $max[0]['lastid'];
-        }
-        if ($jobId) {
-            $this->Job = ClassRegistry::init('Job');
-            $this->Job->id = $jobId;
-            if (!$this->Job->exists()) {
-                $jobId = false;
-            }
-        }
-        $iterations = ($max / 1000);
-        for ($i = 0; $i < $iterations; $i++) {
-            $this->deleteAll(array(
-                'OR' => array(
-                        'action' => 'update_database',
-                        'AND' => array(
-                            'action' => 'edit',
-                            'model' => 'AdminSetting'
-                        )
-                ),
-                'id >' => $i * 1000,
-                'id <' => ($i+1) * 1000));
-            if ($jobId) {
-                $this->Job->saveField('progress', $i * 100 / $iterations);
-            }
-        }
-        $this->create();
-        $this->save(array(
-                'org' => $user['Organisation']['name'],
-                'email' =>$user['email'],
-                'user_id' => $user['id'],
-                'action' => 'pruneUpdateLogs',
-                'title' => 'Pruning updates',
-                'change' => 'Pruning completed in ' . $i . ' iteration(s).',
-                'model' => 'Log',
-                'model_id' => 0
-        ));
-    }
-
-    public function pruneUpdateLogsRouter($user)
-    {
-        if (Configure::read('MISP.background_jobs')) {
-
-            /** @var Job $job */
-            $job = ClassRegistry::init('Job');
-            $jobId = $job->createJob(
-                $user,
-                Job::WORKER_DEFAULT,
-                'prune_update_logs',
-                'All update entries',
-                'Purging the heretic.'
-            );
-
-            return $this->getBackgroundJobsTool()->enqueue(
-                BackgroundJobsTool::DEFAULT_QUEUE,
-                BackgroundJobsTool::CMD_ADMIN,
-                [
-                    'prune_update_logs',
-                    $jobId,
-                    $user['id']
-                ],
-                true,
-                $jobId
-            );
-        } else {
-            $result = $this->pruneUpdateLogs(false, $user);
-            return $result;
-        }
     }
 
     private function logData(array $data)

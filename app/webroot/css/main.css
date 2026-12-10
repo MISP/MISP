@@ -1957,10 +1957,6 @@ a.discrete {
     height: 100%;
 }
 
-.dashboard_container {
-    margin-right:15px;
-}
-
 .warning_container {
     border-radius: 7px;
     padding: 0 10px 10px 10px;
@@ -2581,33 +2577,6 @@ ul.correlations li .popover span {
     max-width: 400px;
 }
 
-/* GridStack widget structure fix */
-.widget-wrapper {
-    height: calc(100% - 2px) !important;
-    display: flex !important;
-    flex-direction: column !important;
-}
-
-.widgetTitle {
-    font-weight: bold;
-    color: #0088cc;
-    width: 100%;
-    font-size: 125%;
-    margin:5px;
-}
-
-.widgetContent {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-}
-
-.widgetContentInner {
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-}
-
 /* Threat levels */
 .threat-level-high::before, .threat-level-medium::before, .threat-level-low::before, .threat-level-undefined::before {
     font-family: 'Font Awesome 5 Free';
@@ -2734,23 +2703,6 @@ td.rotate + td:not(.rotate) {
 
 #RoleAdminEditForm .role-permissions div.input {
    width: 160px;
-}
-
-/*
-Query builder
- */
-.query-builder .rule-value-container label {
-    margin-right: 5px;
-}
-
-.query-builder .rule-value-container label input {
-    margin-top: 0;
-}
-
-/* Fix text input for query builder */
-.query-builder .rule-value-container input[type="text"], .query-builder .rule-value-container input[type="number"] {
-    padding: 4px !important;
-    height: 30px;
 }
 
 .input-big-chungus {

@@ -1,5 +1,6 @@
 <?php
 App::uses('FileAccessTool', 'Tools');
+App::uses('AfterCommitTool', 'Tools');
 App::uses('JsonTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
 
@@ -34,11 +35,8 @@ class PubSubTool
     public function checkIfRunning($pidFilePath = null)
     {
         $pidFile = $pidFilePath ?: self::SCRIPTS_TMP . 'mispzmq.pid';
-        clearstatcache(false, $pidFile);
-        if (!file_exists($pidFile)) {
-            return false;
-        }
-        $pid = file_get_contents($pidFile);
+        // mispzmq.py deletes a stale pid file, so it can go between any check and the read
+        $pid = @file_get_contents($pidFile);
         if ($pid === false || $pid === '') {
             return false;
         }
@@ -268,7 +266,12 @@ class PubSubTool
     private function pushToRedis($ns, $data)
     {
         $data = JsonTool::encode($data);
-        $this->redis->rPush($ns, $data);
+        $publish = function () use ($ns, $data) {
+            $this->redis->rPush($ns, $data);
+        };
+        if (!AfterCommitTool::defer($publish)) {
+            $publish();
+        }
         return true;
     }
 

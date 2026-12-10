@@ -14,12 +14,7 @@ use PHPUnit\Framework\TestCase;
 if (!defined('APP')) {
     define('APP', __DIR__ . '/../');
 }
-if (!function_exists('__')) {
-    function __($text, ...$args)
-    {
-        return $args ? vsprintf($text, $args) : $text;
-    }
-}
+require_once __DIR__ . '/TranslationStubs.php';
 if (!class_exists('App', false)) {
     class App
     {

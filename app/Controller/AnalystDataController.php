@@ -1,6 +1,9 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('AnalystDataRailCards', 'Tools/RailCards');
 App::uses('AnalystData', 'Model');
+App::uses('SyncTool', 'Tools');
+App::uses('ComplexQueryTool', 'Tools');
 
 class AnalystDataController extends AppController
 {
@@ -15,16 +18,27 @@ class AnalystDataController extends AppController
     public $uses = [
         'Opinion',
         'Note',
-        'Relationship'
+        'Relationship',
+        'Graph'
     ];
 
     private $__valid_types = [
         'Opinion',
         'Note',
-        'Relationship'
+        'Relationship',
+        'Graph'
     ];
 
     // public $modelSelection = 'Note';
+
+    public function beforeFilter()
+    {
+        parent::beforeFilter();
+        // The event pivot explorer posts hand-built JSON to add() and delete(),
+        // and the graph page's settings to edit(), so they send the CSRF token
+        // as the X-CSRF-Token header.
+        $this->_csrfTokenHeaderOnly(['add', 'edit', 'delete']);
+    }
 
     private function _setViewElements()
     {
@@ -41,18 +55,33 @@ class AnalystDataController extends AppController
         $this->set('languageRFC5646', ['' => __('- No language -'), LanguageRFC5646Tool::getLanguages()]);
     }
 
-    public function add($type = 'Note', $object_uuid = null, $object_type = null)
+    public function add($type = 'Note', $object_address = null, $object_type = null)
     {
         $this->__typeSelector($type);
-        if (!empty($object_uuid)) {
-            $this->request->data[$this->modelSelection]['object_uuid'] = $object_uuid;
-        }
+        $model = $this->modelSelection;
         if (!empty($object_type)) {
-            $this->request->data[$this->modelSelection]['object_type'] = $object_type;
+            $this->request->data[$model]['object_type'] = $object_type;
+        }
+        if (empty($this->request->data[$model]['object_type'])) {
+            // A SHA-256 only ever addresses a value; deduceType() knows uuids only
+            $hash = $object_address ?? $this->request->data[$model]['object_sha256'] ?? null;
+            if (is_string($hash) && preg_match('/^[0-9a-f]{64}$/i', trim($hash))) {
+                $this->request->data[$model]['object_type'] = 'AttributeValue';
+            }
+        }
+        if (!empty($object_address)) {
+            $objectType = $this->request->data[$model]['object_type'] ?? null;
+            $this->request->data[$model][AnalystData::addressColumn($objectType, 'object')] = $object_address;
+            if (in_array($objectType, AnalystData::SHA256_TARGETS, true) && !$this->request->is('post')) {
+                $this->set('analystTargets', $this->AnalystData->describeTargets(
+                    $this->Auth->user(),
+                    [['type' => $objectType, 'address' => $object_address]]
+                ));
+            }
         }
 
-        if (empty($this->request->data[$this->modelSelection]['object_type']) && !empty($this->request->data[$this->modelSelection]['object_uuid'])) {
-            $this->request->data[$this->modelSelection]['object_type'] = $this->AnalystData->deduceType($object_uuid);
+        if (empty($this->request->data[$model]['object_type']) && !empty($this->request->data[$model]['object_uuid'])) {
+            throw new BadRequestException(__('object_type is required.'));
         }
         $this->loadModel('Event');
         $currentUser = $this->Auth->user();
@@ -65,19 +94,34 @@ class AnalystDataController extends AppController
                     if ($canSGBeUsed !== true) {
                         throw new MethodNotAllowedException($canSGBeUsed);
                     }
+                    // A sync account's check accepts a SharingGroup uuid next to any id
+                    $analystData[$this->modelSelection] = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                        $currentUser,
+                        $analystData[$this->modelSelection]
+                    );
+                }
+                if ($this->modelSelection === 'Graph') {
+                    // Only a fork records what it was forked from
+                    unset($analystData['Graph']['forked_from_uuid']);
+                    if (isset($analystData['Graph']['content'])) {
+                        $analystData['Graph']['content'] = $this->AnalystData->contentForWrite($currentUser, $analystData['Graph']['content']);
+                    }
                 }
                 return $analystData;
             },
             'afterSave' => function (array $analystData) use ($currentUser) {
                 $this->Event->captureAnalystData($currentUser, $this->request->data[$this->modelSelection], $this->modelSelection, $analystData[$this->modelSelection]['uuid']);
-            }
+            },
+            'afterFind' => function (array $analystData) {
+                return $this->__decodeGraphContent($analystData);
+            },
         ];
         $this->CRUD->add($params);
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('post')) {
+        if ($this->request->is('post')) {
             return $this->redirect(['action' => 'index', $this->modelSelection]);
         }
         $this->_setViewElements();
@@ -85,7 +129,7 @@ class AnalystDataController extends AppController
             $this->set('existingRelations', $this->AnalystData->getExistingRelationships());
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')) {
+        if (!$this->_isRest() && $this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'add_' . strtolower($type)));
@@ -96,7 +140,7 @@ class AnalystDataController extends AppController
     {
         if ($type === 'all' && Validation::uuid($id)) {
             $this->loadModel('AnalystData');
-            $type = $this->AnalystData->deduceType($id);
+            $type = $this->AnalystData->deduceType($this->Auth->user(), $id);
         }
         $this->__typeSelector($type);
         if (!is_numeric($id) && Validation::uuid($id)) {
@@ -124,8 +168,18 @@ class AnalystDataController extends AppController
                     if ($canSGBeUsed !== true) {
                         throw new MethodNotAllowedException($canSGBeUsed);
                     }
+                    // A sync account's check accepts a SharingGroup uuid next to any id
+                    $analystData[$this->modelSelection] = $this->Event->SharingGroup->restrictElementToUsableGroup(
+                        $currentUser,
+                        $analystData[$this->modelSelection]
+                    );
                 }
                 $analystData[$this->modelSelection]['modified'] = date('Y-m-d H:i:s');
+                if ($this->modelSelection === 'Graph') {
+                    // The document is written by a revision-checked save only:
+                    // writing back the copy loaded here would undo one made since
+                    unset($analystData['Graph']['content'], $analystData['Graph']['content_size'], $analystData['Graph']['node_count']);
+                }
                 return $analystData;
             },
             'afterSave' => function (array $analystData) use ($currentUser) {
@@ -134,10 +188,12 @@ class AnalystDataController extends AppController
         ];
         $this->CRUD->edit($id, $params);
         if ($this->IndexFilter->isRest()) {
-            return $this->restResponsePayload;
+            // A GET answers with the record it would edit
+            return $this->restResponsePayload
+                ?? $this->RestResponse->viewData($this->__decodeGraphContent($this->viewVars['entity']), 'json');
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('post')) {
+        if ($this->request->is('post')) {
             return $this->redirect(['action' => 'index', $this->modelSelection]);
         }
         $this->_setViewElements();
@@ -145,7 +201,7 @@ class AnalystDataController extends AppController
             $this->set('existingRelations', $this->AnalystData->getExistingRelationships());
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'edit'));
@@ -156,14 +212,14 @@ class AnalystDataController extends AppController
     {
         if ($type === 'all' && Validation::uuid($id)) {
             $this->loadModel('AnalystData');
-            $type = $this->AnalystData->deduceType($id);
+            $type = $this->AnalystData->deduceType($this->Auth->user(), $id);
         }
         $this->__typeSelector($type);
         if (!is_numeric($id) && Validation::uuid($id)) {
             $id = $this->AnalystData->getIDFromUUID($type, $id);
         }
 
-        if (($this->theme ?? null) === 'Overmind' && $this->request->is('ajax')
+        if (!$this->_isRest() && $this->request->is('ajax')
             && !($this->request->is('post') || $this->request->is('delete'))) {
             $this->layout = false;
             $this->set('adType', $this->modelSelection);
@@ -269,6 +325,8 @@ class AnalystDataController extends AppController
             $info = sprintf('%s/100 :: %s', $deletedAnalystData[$type]['opinion'], $deletedAnalystData[$type]['comment']);
         } else if ($type === 'Relationship') {
             $info = sprintf('-- %s --> %s :: %s', $deletedAnalystData[$type]['relationship_type'] ?? '[undefined]', $deletedAnalystData[$type]['related_object_type'], $deletedAnalystData[$type]['related_object_uuid']);
+        } else if ($type === 'Graph') {
+            $info = $deletedAnalystData[$type]['name'];
         }
         $blocklist = ClassRegistry::init('AnalystDataBlocklist');
         $blocklist->create();
@@ -292,11 +350,24 @@ class AnalystDataController extends AppController
     {
         if ($type === 'all' && Validation::uuid($id)) {
             $this->loadModel('AnalystData');
-            $type = $this->AnalystData->getAnalystDataTypeFromUUID($id);
+            $type = $this->AnalystData->deduceType($this->Auth->user(), $id);
         }
         $this->__typeSelector($type);
         if (!is_numeric($id) && Validation::uuid($id)) {
             $id = $this->AnalystData->getIDFromUUID($type, $id);
+        }
+
+        if ($this->modelSelection === 'Graph' && !$this->_isRest() && !$this->request->is('ajax')) {
+            $graph = $this->AnalystData->find('first', [
+                'conditions' => ['AND' => [[$this->AnalystData->alias . '.id' => $id], $this->AnalystData->buildConditions($this->Auth->user())]],
+                'fields' => [$this->AnalystData->alias . '.uuid'],
+                'recursive' => -1,
+                'callbacks' => false,
+            ]);
+            if (empty($graph)) {
+                throw new NotFoundException(__('Invalid graph.'));
+            }
+            return $this->redirect('/analyst_graphs/view/' . $graph[$this->AnalystData->alias]['uuid']);
         }
 
         $this->AnalystData->fetchRecursive = false;
@@ -309,6 +380,7 @@ class AnalystDataController extends AppController
                     unset($analystData[$this->modelSelection]['_canEdit']);
                 }
                 if ($this->_isRest()) {
+                    $analystData = $this->__decodeGraphContent($analystData);
                     $children = $this->AnalystData->fetchChildNotesAndOpinions($this->Auth->user(), $analystData[$this->modelSelection], true, 5);
                     if (!empty($children)) {
                         foreach ($children as $child) {
@@ -328,12 +400,23 @@ class AnalystDataController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $user = $this->Auth->user();
+        $record = $this->viewVars['data'][$this->modelSelection];
+        $railCards = new AnalystDataRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->target($user, $record),
+            $railCards->thread($record),
+        ]));
+        $this->set('mayModify', $this->ACL->canUserAccess($user, 'analystData', 'edit')
+            && $this->AnalystData->canEditAnalystData($user, $this->viewVars['data'], $this->modelSelection));
         $this->set('id', $id);
         $record = $this->viewVars['data'][$this->modelSelection] ?? [];
         $targets = [];
-        foreach ([['object_type', 'object_uuid'], ['related_object_type', 'related_object_uuid']] as list($typeKey, $uuidKey)) {
-            if (!empty($record[$uuidKey])) {
-                $targets[] = ['type' => $record[$typeKey] ?? '', 'uuid' => $record[$uuidKey]];
+        foreach (['object', 'related_object'] as $end) {
+            $type = $record[$end . '_type'] ?? '';
+            $address = $record[AnalystData::addressColumn($type, $end)] ?? '';
+            if (!empty($address)) {
+                $targets[] = ['type' => $type, 'address' => $address];
             }
         }
         $this->set('analystTargets', $this->AnalystData->describeTargets($this->Auth->user(), $targets));
@@ -347,22 +430,32 @@ class AnalystDataController extends AppController
 
     public function index($type = null)
     {
-        $overmind = ($this->theme ?? null) === 'Overmind';
         $isAjax = $this->request->is('ajax');
-        if ($overmind && !$isAjax && !$this->_isRest()) {
+        if (!$isAjax && !$this->_isRest()) {
             $selectedType = in_array($type, $this->__valid_types, true) ? $type : null;
             return $this->__hub($selectedType);
         }
         if (empty($type)) {
-            $type = 'Note'; // preserve the historical default (REST + non-Overmind themes)
+            $type = 'Note'; // preserve the historical default
         }
         $this->__typeSelector($type);
         if (isset($this->request->data[$type])) {
             $this->request->data = $this->request->data[$type];
         }
+        // PostgreSQL compares the SHA-256 columns case-sensitively
+        $lower = function ($hex) {
+            return is_string($hex) ? strtolower($hex) : $hex;
+        };
+        if (isset($this->request->data['object_sha256'])) {
+            $hexes = $this->request->data['object_sha256'];
+            $this->request->data['object_sha256'] = is_array($hexes) ? array_map($lower, $hexes) : $lower($hexes);
+        }
+        if (isset($this->request->params['named']['object_sha256'])) {
+            $this->request->params['named']['object_sha256'] = $lower($this->request->params['named']['object_sha256']);
+        }
         $conditions = $this->AnalystData->buildConditions($this->Auth->user());
         $params = [
-            'filters' => array_merge(['uuid', 'target_object'], $this->AnalystData::SEARCHABLE_FIELDS),
+            'filters' => array_merge(['uuid', 'target_object', 'object_sha256'], $this->AnalystData::SEARCHABLE_FIELDS),
             'quickFilters' => $this->AnalystData::SEARCHABLE_FIELDS,
             'conditions' => $conditions,
             'afterFind' => function(array $data) {
@@ -370,6 +463,19 @@ class AnalystDataController extends AppController
                     if (!$this->request->is('ajax')) {
                         unset($analystData[$this->modelSelection]['_canEdit']);
                     }
+                    if ($this->_isRest()) {
+                        $data[$i] = $analystData;
+                    }
+                }
+                if ($this->_isRest() && SyncTool::requesterIsMisp()) {
+                    $type = $this->modelSelection;
+                    $data = ClassRegistry::init('Collection')->withoutHeldBack([$type => $data])[$type];
+                }
+                if ($this->_isRest()) {
+                    $data = $this->__decodeGraphContents($data);
+                }
+                if ($this->modelSelection === 'Graph' && !$this->_isRest()) {
+                    $data = $this->__countGraphNodes($data);
                 }
                 return $data;
             }
@@ -379,45 +485,74 @@ class AnalystDataController extends AppController
             return $this->restResponsePayload;
         }
 
-        if ($overmind && $isAjax) {
+        if ($isAjax) {
             $this->layout = false;
         }
-        if ($overmind) {
-            $this->__setTargetExistence($this->viewVars['data'] ?? []);
+        $rows = $this->viewVars['data'] ?? [];
+        $user = $this->Auth->user();
+        $this->__describeTargets($rows);
+        $this->set('orgGrading', ClassRegistry::init('AnalystProfile')->gradingFor($user));
+        // The cards' foot: what hangs off each record
+        $uuids = Hash::extract($rows, '{n}.' . $this->modelSelection . '.uuid');
+        $this->set('analystCounts', $this->AnalystData->attachedCounts($user, $uuids));
+        if ($this->modelSelection === 'Graph') {
+            App::uses('ActiveWorkspaceTool', 'Tools');
+            $active = ActiveWorkspaceTool::stored($user);
+            $this->set('workspaceGraphUuid', $active['graph_uuid'] ?? null);
         }
         $this->_setViewElements();
         $this->set('menuData', array('menuList' => 'analyst_data', 'menuItem' => 'index'));
     }
 
     /**
-     * Tell the index which of the rendered targets still resolve, so a UUID
-     * pointing at something this instance no longer holds is rendered as text
-     * instead of a link into a "not found" page.
+     * Each graph's node count as the user sees it, in place of the stored one
+     * its original when it is a fork, and no document.
+     *
+     * @param array $data Graph rows
+     * @return array
+     */
+    private function __countGraphNodes(array $data)
+    {
+        $contents = $graphs = [];
+        foreach ($data as $i => $row) {
+            $contents[$i] = $row['Graph']['content'] ?? null;
+            $graphs[$i] = $row['Graph'];
+        }
+        $user = $this->Auth->user();
+        $counts = ClassRegistry::init('AnalystGraphData')->visibleCounts($user, $contents);
+        $parents = $this->AnalystData->withParents($user, $graphs);
+        foreach ($data as $i => $row) {
+            $data[$i]['Graph']['node_count'] = $counts[$i];
+            $data[$i]['Graph']['forked_from'] = $parents[$i]['forked_from'];
+            unset($data[$i]['Graph']['content'], $data[$i]['Graph']['content_size']);
+        }
+        return $data;
+    }
+
+    /**
+     * Describe the targets of the rendered rows, so the index draws each one
+     * by what it is, and a UUID pointing at something this instance does not
+     * hold, or the user may not see, as text instead of a link.
      *
      * @param array $rows the page of analyst data about to be rendered
      */
-    private function __setTargetExistence(array $rows)
+    private function __describeTargets(array $rows)
     {
         $model = $this->modelSelection;
-        $pairs = [
-            ['object_type', 'object_uuid'],
-            ['related_object_type', 'related_object_uuid'],
-        ];
         $targets = [];
         foreach ($rows as $row) {
-            foreach ($pairs as list($typeKey, $uuidKey)) {
-                if (!empty($row[$model][$uuidKey])) {
-                    $targets[] = [
-                        'type' => $row[$model][$typeKey] ?? '',
-                        'uuid' => $row[$model][$uuidKey],
-                    ];
+            foreach (['object', 'related_object'] as $end) {
+                $type = $row[$model][$end . '_type'] ?? '';
+                $address = $row[$model][AnalystData::addressColumn($type, $end)] ?? '';
+                if (!empty($address)) {
+                    $targets[] = ['type' => $type, 'address' => $address];
                 }
             }
         }
-        $this->set(
-            'analystTargetExists',
-            $this->AnalystData->existingTargets($this->Auth->user(), $targets)
-        );
+        $described = empty($targets)
+            ? []
+            : $this->AnalystData->describeTargets($this->Auth->user(), $targets);
+        $this->set('analystTargets', $described);
     }
 
     /**
@@ -446,10 +581,10 @@ class AnalystDataController extends AppController
 
     /**
      * Read-only summary of the analyst data attached to a given object.
-     * Rendered as a body-only modal fragment for the Overmind theme,
+     * Rendered as a body-only modal fragment,
      * opened via openModal from the analyst-data count badges in the index tables.
      */
-    public function viewForObject($object_type, $object_uuid)
+    public function viewForObject($object_type, $object_address)
     {
         // The type never selects a model here, it is only matched and rendered,
         // so anything outside the parent types analyst data can hang off is a
@@ -457,33 +592,19 @@ class AnalystDataController extends AppController
         if (!in_array($object_type, AnalystData::valid_targets, true)) {
             throw new NotFoundException(__('Invalid object type.'));
         }
-        $user = $this->Auth->user();
-        $analystData = ['Note' => [], 'Opinion' => [], 'Relationship' => [], 'RelationshipInbound' => []];
-        foreach (['Note', 'Opinion', 'Relationship'] as $type) {
-            $this->loadModel($type);
-            $this->{$type}->current_user = $user;
-            $this->{$type}->fetchRecursive = false;
+        // Only the analyst data's own ACL applies, not the target's: a value
+        // the user cannot see is deliberately not checked for, as with uuids
+        if (in_array($object_type, AnalystData::SHA256_TARGETS, true)) {
+            $object_address = strtolower(trim($object_address));
         }
-        // afterFind's own recursion stops two levels down; walk the thread
-        // explicitly so replies to replies are shown too.
-        foreach (['Note', 'Opinion', 'Relationship'] as $type) {
-            $fetched = $this->{$type}->fetchForUuids([$object_uuid], $user);
-            foreach ($fetched[$object_uuid][$type] ?? [] as $item) {
-                $analystData[$type][] = $this->{$type}->fetchChildNotesAndOpinions($user, $item, false, 4);
-            }
-        }
-        $this->loadModel('Relationship');
-        $this->Relationship->current_user = $user;
-        $analystData['RelationshipInbound'] = Hash::extract(
-            $this->Relationship->getInboundRelationships($user, $object_type, $object_uuid),
-            '{n}.Relationship'
-        );
+        $this->loadModel('Note');
+        $analystData = $this->Note->fetchThreadForObject($this->Auth->user(), $object_type, $object_address);
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($analystData, 'json');
         }
         $this->set('analystData', $analystData);
         $this->set('objectType', $object_type);
-        $this->set('objectUuid', $object_uuid);
+        $this->set('objectUuid', $object_address);
         $this->layout = false;
         $this->render('ajax/object_thread');
     }
@@ -559,7 +680,8 @@ class AnalystDataController extends AppController
                 return $this->RestResponse->viewData([], $this->response->type());
             }
         }
-        $allData = $this->AnalystData->indexMinimal($this->Auth->user(), $options);
+        $types = AnalystData::syncTypes($filters['types'] ?? null);
+        $allData = $this->AnalystData->indexMinimal($this->Auth->user(), $options, $types);
 
         return $this->RestResponse->viewData($allData, $this->response->type());
     }
@@ -585,6 +707,102 @@ class AnalystDataController extends AppController
                 return $this->RestResponse->saveFailResponse('AnalystData', 'pushAnalystData', false, $message);
             }
         }
+    }
+
+    /**
+     * A batched push: a list of {Type: record}, each captured on its own and
+     * reported in order (AnalystData::captureBatch).
+     */
+    public function pushAnalystDataBatch()
+    {
+        if (!$this->Auth->user()['Role']['perm_sync'] || !$this->Auth->user()['Role']['perm_analyst_data']) {
+            throw new MethodNotAllowedException(__('You do not have the permission to do that.'));
+        }
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only accessible via a REST request.'));
+        }
+        if (!$this->request->is('post')) {
+            throw new MethodNotAllowedException(__('This action expects a POST request.'));
+        }
+        $records = $this->request->data;
+        if (!is_array($records) || empty($records) || !array_is_list($records)) {
+            throw new BadRequestException(__('Expected a non-empty list of analyst data records.'));
+        }
+        if (count($records) > AnalystData::PUSH_BATCH_COUNT) {
+            throw new BadRequestException(__('At most %s records per request.', AnalystData::PUSH_BATCH_COUNT));
+        }
+        $this->loadModel('AnalystData');
+        $report = $this->AnalystData->captureBatch($this->Auth->user(), $records);
+        return $this->RestResponse->viewData($report, 'json');
+    }
+
+    /**
+     * A graph's document is stored as JSON text; REST returns it as an object.
+     */
+    private function __decodeGraphContent(array $analystData): array
+    {
+        return $this->__decodeGraphContents([$analystData])[0];
+    }
+
+    /**
+     * Graph documents as REST returns them: records as stored, module answers
+     * only as the requester may see them.
+     *
+     * @param array $rows
+     * @return array
+     */
+    private function __decodeGraphContents(array $rows): array
+    {
+        if ($this->modelSelection !== 'Graph') {
+            return $rows;
+        }
+        App::uses('AnalystGraphDocumentTool', 'Tools');
+        $documents = [];
+        foreach ($rows as $i => $row) {
+            if (isset($row['Graph']['content'])) {
+                $documents[$i] = AnalystGraphDocumentTool::decode($row['Graph']['content']);
+            }
+        }
+        $documents = ClassRegistry::init('AnalystGraphData')->documentsFor($this->Auth->user(), array_filter($documents), true);
+        foreach ($rows as $i => $row) {
+            if (isset($row['Graph']['content'])) {
+                $rows[$i]['Graph']['content'] = $documents[$i] ?? null;
+            }
+        }
+        return $rows;
+    }
+
+    public function restSearch($type = null)
+    {
+        $this->__queryType($type);
+        return parent::restSearch();
+    }
+
+    public function queryDescribe($type = null)
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        $model = $this->__queryType($type);
+        $tool = new ComplexQueryTool($model, ComplexQueryTool::limitsFromConfig(), $model->queryFields());
+        return $this->RestResponse->viewData(
+            $tool->discovery(Inflector::tableize($type), '/analyst_data/restSearch/' . $type, $model::REST_SEARCH_ORDER_FIELDS, $type),
+            'json'
+        );
+    }
+
+    /**
+     * Unlike __typeSelector(), leaves the request body as sent, for restSearch
+     * to harvest. Workspaces are not searchable.
+     */
+    private function __queryType($type)
+    {
+        if (!in_array($type, AnalystData::ANALYST_DATA_TYPES, true)) {
+            throw new NotFoundException(__('Invalid type.'));
+        }
+        $this->loadModel($type);
+        $this->modelClass = $type;
+        return $this->{$type};
     }
 
     private function __typeSelector($type) {

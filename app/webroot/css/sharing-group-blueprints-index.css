@@ -1,0 +1,53 @@
+/* Sharing group blueprints index (Overmind): its table cells
+   (IndexTable/Fields/blueprint_*) and its card view
+   (Elements/sharingGroupBlueprints/index_card), on the events index's card,
+   grid and sharing group chip (events-index-cards.css). */
+
+/* Name over its rules in words */
+.sgbi-name { display: flex; flex-direction: column; gap: 3px; min-width: 14rem; }
+.sgbi-name-link { font-size: 1.05em; font-weight: 600; text-decoration: none; }
+.sgbi-name-link:hover { text-decoration: underline; }
+.sgbi-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; font-size: .78rem; color: var(--bs-secondary-color); }
+.sgbi-rules i { margin-right: 4px; font-size: .9em; color: var(--bs-tertiary-color); }
+.sgbi-rules .misp-icon { width: 12px; height: 12px; vertical-align: -1px; }
+.sgbi-rules-count { font-weight: 600; color: var(--bs-body-color); }
+.sgbi-rules-none { font-style: italic; }
+
+/* Two-line cells: a figure or a chip, then what it means */
+.sgbi-two { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; max-width: 100%; line-height: 1.3; }
+.sgbi-strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; color: var(--bs-emphasis-color); }
+.sgbi-strong i { font-size: .85rem; color: var(--bs-secondary-color); }
+.sgbi-strong .misp-icon { width: 14px; height: 14px; }
+.sgbi-sub { font-size: .76rem; color: var(--bs-secondary-color); white-space: nowrap; }
+.sgbi-two.is-none .sgbi-strong { font-weight: 500; color: var(--bs-secondary-color); }
+.sgbi-two.is-warn .sgbi-strong,
+.sgbi-two.is-warn .sgbi-strong i { color: var(--bs-warning-text-emphasis); }
+.sgbi-two.is-error .sgbi-strong,
+.sgbi-two.is-error .sgbi-strong i { color: var(--bs-danger-text-emphasis); }
+
+/* The events index's sharing group chip, in a cell rather than a card foot */
+.sgbi-index .sgbi-sg .dk-dist { margin-left: 0; max-width: 22rem; height: 22px; }
+.sgbi-index .sgbi-sg .dk-dist-name { text-overflow: ellipsis; }
+.sgbi-run { font-size: .74rem; padding: .3em .65em; white-space: nowrap; }
+
+/* Card view */
+.dk-index.sgbi-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+.dk-card.sgbi-card { height: 100%; }
+.sgbi-card .dk-lead > .fas { font-size: 11px; color: var(--dk-accent); }
+.sgbi-card-run { display: inline-flex; min-width: 0; font-weight: 500; }
+.sgbi-card-run .sgbi-run { padding: 1px 7px; font-size: .68rem; line-height: 16px; }
+.sgbi-card .dk-title { height: auto; max-height: 2.6em; }
+.sgbi-name.is-card { min-width: 0; margin-top: 4px; min-height: 2.6em; }
+.sgbi-name.is-card .sgbi-rules { font-size: .74rem; gap: 2px 8px; }
+.sgbi-card-when { align-items: center; gap: 5px; font-size: .74rem; color: var(--dk-ink2); }
+.sgbi-card-when i { font-size: .7rem; }
+.dk-rows.sgbi-rows { grid-template-columns: 5.4rem minmax(0, 1fr); row-gap: 8px; margin: 10px 0 12px; }
+.sgbi-rows dd { margin: 0; }
+.sgbi-rows .dk-ctx { height: auto; align-items: flex-start; overflow: visible; }
+.sgbi-rows .dk-rl .misp-icon { width: 12px; height: 12px; }
+.sgbi-rows .sgbi-two { flex-direction: row; align-items: center; gap: 8px; }
+.sgbi-rows .sgbi-strong { font-size: .8rem; }
+.sgbi-rows .sgbi-sub { font-size: .72rem; }
+.sgbi-rows .sgbi-sg .dk-dist { flex: 0 1 auto; min-width: 0; max-width: none; }
+.sgbi-rows .sgbi-sg .sgbi-sub { flex: none; }
+.sgbi-card .dk-foot .misp-icon { width: 13px; height: 13px; }

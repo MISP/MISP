@@ -42,13 +42,13 @@ class UserSettingsController extends AppController
         // the menu/navbar, so they cannot produce the field hash _validatePost()
         // wants - but they can and do carry the page's CSRF token in the
         // X-CSRF-Token header, so keep that check rather than unlocking both.
-        // Nothing here has a hidden field worth hashing: setTheme and
-        // setEventTemplateUserFormMode take an allowlisted URL argument,
+        // Nothing here has a hidden field worth hashing: setBootstrapTheme
+        // and setEventTemplateUserFormMode take an allowlisted URL argument,
         // eventIndexColumnToggle a column name, and setHomePage a single path
         // the user picks anyway and which setSetting() validates server-side.
         $this->_csrfTokenHeaderOnly([
             'eventIndexColumnToggle',
-            'setTheme',
+            'setBootstrapTheme',
             'setHomePage',
             'setEventTemplateUserFormMode',
         ]);
@@ -72,7 +72,6 @@ class UserSettingsController extends AppController
                 'setting' => $filters['setting']
             );
         }
-        // Filter bar for Overmind theme
         if (!empty($filters['quickFilter'])) {
             $conditions['AND'][] = array(
                 'UserSetting.setting LIKE' => '%' . $filters['quickFilter'] . '%',
@@ -131,9 +130,13 @@ class UserSettingsController extends AppController
                 );
             }
         }
-        // Do not show internal settings
         if (!$this->_isSiteAdmin()) {
+            // Do not show internal settings, nor anyone else's module credentials
             $conditions['AND'][] = ['NOT' => ['UserSetting.setting' => $this->UserSetting->getInternalSettingNames()]];
+            $conditions['AND'][] = ['OR' => [
+                'UserSetting.setting !=' => 'module_api_keys',
+                'UserSetting.user_id' => $this->Auth->user('id'),
+            ]];
         }
 
         if ($this->_isRest()) {
@@ -167,7 +170,7 @@ class UserSettingsController extends AppController
             $this->set('data', $data);
             $this->set('settingDescriptions', $this->UserSetting->settingDescriptions());
             $this->set('context', empty($context) ? 'null' : $context);
-            if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+            if ($this->request->is('ajax')) {
                 // The Settings tab of a user's profile
                 $this->layout = false;
                 if (!empty($filters['user_id']) && is_numeric($filters['user_id'])) {
@@ -254,10 +257,7 @@ class UserSettingsController extends AppController
                 } else {
                     // if we are dealing with a UI request, redirect the user to the user view with the proper flash message
                     $this->Flash->success(__('Setting saved.'));
-                    if ($this->theme === 'Overmind') {
-                        return $this->redirect($this->__overmindReturnUrl());
-                    }
-                    $this->redirect(array('controller' => 'user_settings', 'action' => 'index', $this->Auth->User('id')));
+                    return $this->redirect($this->__overmindReturnUrl());
                 }
             } else {
                 // if we've failed saving our setting
@@ -299,7 +299,7 @@ class UserSettingsController extends AppController
         $this->set('validSettings', $this->UserSetting->settingPlaceholders($this->Auth->user()));
         $this->set('settingDescriptions', $this->UserSetting->settingDescriptions());
         $this->set('title_for_layout', __('Set User Setting'));
-        if ($this->theme === 'Overmind' && $this->request->is('ajax')) {
+        if ($this->request->is('ajax')) {
             $this->layout = false;
         }
     }
@@ -485,10 +485,7 @@ class UserSettingsController extends AppController
             } else {
                 $this->Flash->error($message ?: __('No settings were deleted.'));
             }
-            if ($this->theme === 'Overmind') {
-                return $this->redirect($this->__overmindReturnUrl());
-            }
-            return $this->redirect(array('action' => 'index'));
+            return $this->redirect($this->__overmindReturnUrl());
         }
 
         // GET → build the confirmation modal.
@@ -564,8 +561,8 @@ class UserSettingsController extends AppController
             );
             // Always persist through setSetting() so the homepage validation (validate_homepage,
             // which requires the path to start with '/') and the access/self-management checks run.
-            // The Overmind theme previously called setSettingInternal() directly, skipping validation
-            // and allowing an arbitrary path - e.g. an XSS payload - to be stored as the homepage.
+            // Calling setSettingInternal() directly would skip that validation and allow an
+            // arbitrary path - e.g. an XSS payload - to be stored as the homepage.
             $result = $this->UserSetting->setSetting($this->Auth->user(), $setting);
             return $this->RestResponse->saveSuccessResponse('UserSettings', 'setHomePage', false, 'json', 'Homepage set to ' . $this->request->data['path']);
         } else {
@@ -579,10 +576,16 @@ class UserSettingsController extends AppController
             throw new MethodNotAllowedException(__('Expecting POST request.'));
         }
 
-        $hideColumns = $this->UserSetting->getValueForUser($this->Auth->user()['id'], 'event_index_hide_columns');
-        if ($hideColumns === null) {
-            $hideColumns = [];
+        if (!in_array($columnName, $this->UserSetting::EVENT_INDEX_HIDEABLE_COLUMNS, true)) {
+            throw new BadRequestException(__('Invalid column name.'));
         }
+
+        $hideColumns = $this->UserSetting->getValueForUser($this->Auth->user()['id'], 'event_index_hide_columns');
+        // A name since renamed (`extending`) would fail the whole save.
+        $hideColumns = array_values(array_intersect(
+            (array)$hideColumns,
+            $this->UserSetting::EVENT_INDEX_HIDEABLE_COLUMNS
+        ));
 
         if (($key = array_search($columnName, $hideColumns, true)) !== false) {
             unset($hideColumns[$key]);
@@ -603,32 +606,40 @@ class UserSettingsController extends AppController
     }
 
     /**
-     * Toggle UI theme setting for the current user
-     * Provides a quick way to enable alternate UIs without navigating to settings
+     * Set the Bootstrap stylesheet the current user's pages render with. With
+     * no name, the user's choice is cleared and the instance default applies.
      */
-    public function setTheme($theme)
+    public function setBootstrapTheme($name = null)
     {
         if (!$this->request->is('post')) {
             throw new MethodNotAllowedException(__('Expecting POST request.'));
         }
-
-        $userId = $this->Auth->user('id');
-        $validThemes = array_flip($this->UserSetting::VALID_SETTINGS['ui_theme']['options']);
-        if (!isset($validThemes[$theme])) {
-            throw new BadRequestException(__('Invalid theme option provided.'));
+        if ($name === null || $name === '') {
+            $result = $this->UserSetting->deleteAll([
+                'UserSetting.user_id' => $this->Auth->user('id'),
+                'UserSetting.setting' => 'ui_bootstrap_theme',
+            ], false);
+            if ($result) {
+                $message = __('Theme set to the instance default. The page will now reload.');
+                return $this->RestResponse->saveSuccessResponse('UserSettings', 'setBootstrapTheme', false, 'json', $message);
+            }
+            $message = __('Failed to reset the theme.');
+            return $this->RestResponse->saveFailResponse('UserSettings', 'setBootstrapTheme', false, $message, 'json');
         }
+        if (!MispTheme::isBootstrapTheme($name)) {
+            throw new BadRequestException(__('Invalid Bootstrap theme provided.'));
+        }
+        $label = MispTheme::getBootstrapThemes()[$name]['label'];
 
         $result = $this->UserSetting->setSettingInternal(
-            $userId, 'ui_theme', $theme
+            $this->Auth->user('id'), 'ui_bootstrap_theme', $name
         );
-
         if ($result) {
-            $message = __('%s theme set. The page will now reload.', $theme);
-            return $this->RestResponse->saveSuccessResponse('UserSettings', 'setTheme', false, 'json', $message);
-        } else {
-            $message = __('Failed to set %s theme.', $theme);
-            return $this->RestResponse->saveFailResponse('UserSettings', 'setTheme', false, $message, 'json');
+            $message = __('%s theme set. The page will now reload.', $label);
+            return $this->RestResponse->saveSuccessResponse('UserSettings', 'setBootstrapTheme', false, 'json', $message);
         }
+        $message = __('Failed to set %s theme.', $label);
+        return $this->RestResponse->saveFailResponse('UserSettings', 'setBootstrapTheme', false, $message, 'json');
     }
 
     /**

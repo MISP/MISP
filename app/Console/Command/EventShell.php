@@ -2,7 +2,6 @@
 App::uses('Folder', 'Utility');
 App::uses('File', 'Utility');
 App::uses('FileAccessTool', 'Tools');
-App::uses('CachedExportTool', 'Tools');
 require_once 'AppShell.php';
 
 /**
@@ -15,7 +14,7 @@ require_once 'AppShell.php';
  */
 class EventShell extends AppShell
 {
-    public $uses = array('Event', 'MispAttribute', 'Job', 'User', 'Task', 'Server', 'Organisation', 'Correlation', 'Tag');
+    public $uses = array('Event', 'MispAttribute', 'Job', 'User', 'Server', 'Organisation', 'Correlation', 'Tag');
 
     public function getOptionParser()
     {
@@ -191,93 +190,6 @@ class EventShell extends AppShell
         ]);
     }
 
-    public function cache()
-    {
-        if (empty($this->args[0]) || empty($this->args[1]) || empty($this->args[2])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['event_management_tasks']['data']['Cache event']);
-        }
-
-        $timeStart = time();
-        $userId = $this->args[0];
-        $id = $this->args[1];
-        $user = $this->getUser($userId);
-        $this->Job->id = $id;
-        $export_type = $this->args[2];
-        $exportTypes = $this->Event->exportTypes();
-        $typeData = $exportTypes[$export_type];
-        if (!in_array($export_type, array_keys($exportTypes))) {
-            $this->Job->saveField('progress', 100);
-            $timeDelta = (time()-$timeStart);
-            $this->Job->saveField('message', 'Job Failed due to invalid export format. (in '.$timeDelta.'s)');
-            $this->Job->saveField('date_modified', date("Y-m-d H:i:s"));
-            return false;
-        }
-        if ($export_type == 'text') {
-            $types = array_keys($this->MispAttribute->typeDefinitions);
-            $typeCount = count($types);
-            foreach ($types as $k => $type) {
-                $typeData['params']['type'] = $type;
-                $this->__runCaching($user, $typeData, false, $export_type, $type);
-                $this->Job->saveField('message', 'Processing all attributes of type '. $type . '.');
-                $this->Job->saveField('progress', intval($k / $typeCount));
-            }
-        } else {
-            $this->__runCaching($user, $typeData, $id, $export_type);
-        }
-        $this->Job->saveField('progress', 100);
-        $timeDelta = (time()-$timeStart);
-        $this->Job->saveField('message', 'Job done. (in '.$timeDelta.'s)');
-        $this->Job->saveField('date_modified', date("Y-m-d H:i:s"));
-    }
-
-    private function __runCaching($user, $typeData, $id, $export_type, $subType = '')
-    {
-        $export_type = strtolower($typeData['type']);
-        $modelScope = $typeData['scope'] == 'Attribute' ? 'MispAttribute' : $typeData['scope'];
-        $final = $this->{$modelScope}->restSearch($user, $typeData['params']['returnFormat'], $typeData['params'], false, $id);
-        $dir = new Folder(APP . 'tmp/cached_exports/' . $export_type, true, 0750);
-        $file = new File($dir->pwd() . DS . CachedExportTool::fileName($export_type, $subType, CachedExportTool::owner($user), $typeData['extension']));
-        $file->write($final);
-        $file->close();
-        return true;
-    }
-
-    public function cachebro()
-    {
-        if (empty($this->args[0]) || empty($this->args[1])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['event_management_tasks']['data']['Cache bro']);
-        }
-
-        $timeStart = time();
-        $userId = $this->args[0];
-        $user = $this->getUser($userId);
-        $id = $this->args[1];
-        $this->Job->id = $id;
-        $this->Job->saveField('progress', 1);
-        App::uses('BroExport', 'Export');
-        $export = new BroExport();
-        $types = array_keys($export->mispTypes);
-        $typeCount = count($types);
-        $dir = new Folder(APP . DS . '/tmp/cached_exports/bro', true, 0750);
-        $file = new File($dir->pwd() . DS . CachedExportTool::fileName('bro', '', CachedExportTool::owner($user), '.intel'));
-
-        $file->write('');
-        $skipHeader = false;
-        foreach ($types as $k => $type) {
-            $final = $this->MispAttribute->bro($user, $type, false, false, false, false, false, false, $skipHeader);
-            $skipHeader = true;
-            foreach ($final as $attribute) {
-                $file->append($attribute . PHP_EOL);
-            }
-            $this->Job->saveField('progress', $k / $typeCount * 100);
-        }
-        $file->close();
-        $timeDelta = (time()-$timeStart);
-        $this->Job->saveField('progress', 100);
-        $this->Job->saveField('message', 'Job done. (in '.$timeDelta.'s)');
-        $this->Job->saveField('date_modified', date("Y-m-d H:i:s"));
-    }
-
     public function alertemail()
     {
         if (empty($this->args[0]) || empty($this->args[1]) || empty($this->args[2])) {
@@ -364,62 +276,6 @@ class EventShell extends AppShell
         $this->Job->saveStatus($jobId, $result);
     }
 
-    public function enqueueCaching()
-    {
-        if (empty($this->args[0])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['event_management_tasks']['data']['Enqueue caching']);
-        }
-
-        $timestamp = $this->args[0];
-        $task = $this->Task->findByType('cache_exports');
-
-        // If the next execution time and the timestamp don't match, it means that this task is no longer valid as the time for the execution has since being scheduled
-        // been updated.
-        if ($task['Task']['next_execution_time'] != $timestamp) return;
-
-        $users = $this->User->find('all', array(
-                'recursive' => -1,
-                'conditions' => array(
-                        'Role.perm_site_admin' => 0,
-                        'User.disabled' => 0,
-                ),
-                'contain' => array(
-                        'Organisation' => array('fields' => array('name')),
-                        'Role' => array('fields' => array('perm_site_admin'))
-                ),
-                'fields' => array('User.org_id', 'User.id'),
-                'group' => array('User.org_id')
-        ));
-        $site_admin = $this->User->find('first', array(
-                'recursive' => -1,
-                'conditions' => array(
-                        'Role.perm_site_admin' => 1,
-                        'User.disabled' => 0
-                ),
-                'contain' => array(
-                        'Organisation' => array('fields' => array('name')),
-                        'Role' => array('fields' => array('perm_site_admin'))
-                ),
-                'fields' => array('User.org_id', 'User.id')
-        ));
-        $users[] = $site_admin;
-
-        if ($task['Task']['timer'] > 0)    $this->Task->reQueue($task, 'cache', 'EventShell', 'enqueueCaching', false, false);
-
-        // Queue a set of exports for admins. This "ADMIN" organisation. The organisation of the admin users doesn't actually matter, it is only used to identify
-        // the special cache files containing all events
-        $i = 0;
-        foreach ($users as $user) {
-            foreach ($this->Event->exportTypes() as $k => $type) {
-                if ($k == 'stix') continue;
-                $this->Job->cache($k, $user['User']);
-                $i++;
-            }
-        }
-        $this->Task->id = $task['Task']['id'];
-        $this->Task->saveField('message', $i . ' job(s) started at ' . date('d/m/Y - H:i:s') . '.');
-    }
-
     public function publish()
     {
         if (empty($this->args[0]) || empty($this->args[2]) || empty($this->args[3])) {
@@ -486,6 +342,20 @@ class EventShell extends AppShell
         $log = ClassRegistry::init('Log');
         $title = $count === 0 ? "All sightings for event published."  : "$count sightings for event published.";
         $log->createLogEntry($user, 'publish_sightings', 'Event', $id, $title, 'publish_sightings updated');
+    }
+
+    public function publish_collection()
+    {
+        if (empty($this->args[0]) || empty($this->args[1]) || empty($this->args[2])) {
+            $this->error('Usage: ' . $this->Server->command_line_functions['event_management_tasks']['data']['Publish collection']);
+        }
+
+        $collectionId = $this->args[0];
+        $jobId = $this->args[1];
+        $user = $this->getUser($this->args[2]);
+        $Collection = ClassRegistry::init('Collection');
+        $reached = $Collection->uploadToServers($user, $collectionId);
+        $this->Job->saveStatus($jobId, true, __n('Collection sent to %s server.', 'Collection sent to %s servers.', $reached, $reached));
     }
 
     public function publish_galaxy_clusters()

@@ -30,16 +30,6 @@ $divider = '<li class="divider"></li>';
                         'url' => $baseurl . '/events/view/' . $eventId,
                         'text' => __('View Event')
                     ));
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'viewGraph',
-                        'url' => $baseurl . '/events/viewGraph/' . $eventId,
-                        'text' => __('View Correlation Graph')
-                    ));
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'eventLog',
-                        'url' => $baseurl . (Configure::read('MISP.log_new_audit') ? '/audit_logs/eventIndex/' : '/logs/event_index/') . $eventId,
-                        'text' => __('View Event History')
-                    ));
                     echo $divider;
                     if ($isSiteAdmin || $mayModify) {
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
@@ -59,14 +49,6 @@ $divider = '<li class="divider"></li>';
                             'element_id' => 'addAttribute',
                             'url' => $baseurl . '/attributes/add/' . $eventId,
                             'text' => __('Add Attribute')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'addObject',
-                            'text' => __('Add Object'),
-                            'onClick' => array(
-                                'function' => 'popoverPopup',
-                                'params' => array('this', $eventId, 'objectTemplates', 'objectChoice')
-                            ),
                         ));
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'addAttachment',
@@ -114,11 +96,6 @@ $divider = '<li class="divider"></li>';
                             'element_id' => 'proposeAttribute',
                             'url' => $baseurl . '/shadow_attributes/add/' . $eventId,
                             'text' => __('Propose Attribute')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'proposeAttachment',
-                            'url' => $baseurl . '/shadow_attributes/add_attachment/' . $eventId,
-                            'text' => __('Propose Attachment')
                         ));
                     }
                     echo $divider;
@@ -284,18 +261,6 @@ $divider = '<li class="divider"></li>';
                         'url' => $baseurl . '/tag_collections/index',
                         'text' => __('List Tag Collections')
                     ));
-                    if ($this->Acl->canAccess('tag_collections', 'add')) {
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'url' => $baseurl . '/tag_collections/add',
-                            'text' => __('Add Tag Collection')
-                        ));
-                        if ($menuItem === 'edit') {
-                            echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                                'url' => $baseurl . '/tag_collections/edit/' . $id,
-                                'text' => __('Add Tag Collection')
-                            ));
-                        }
-                    }
                     echo sprintf(
                         '<li id="liexport"><a href="%s/tag_collections/index.json" download="tag_collections_all.json">%s</a></li>',
                         $baseurl,
@@ -423,10 +388,6 @@ $divider = '<li class="divider"></li>';
                         ));
                     }
                     echo $divider;
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'url' => $baseurl . '/events/export',
-                        'text' => __('Export')
-                    ));
                     if ($this->Acl->canAccess('events', 'automation')) {
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'automation',
@@ -626,12 +587,6 @@ $divider = '<li class="divider"></li>';
                             'message' => __('Are you sure you want to update all warninglists?')
                         ));
                     }
-
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'check_value',
-                        'url' => $baseurl . '/warninglists/checkValue',
-                        'text' => __('Search in Warninglists')
-                    ));
                     break;
 
                 case 'noticelist':
@@ -789,19 +744,7 @@ $divider = '<li class="divider"></li>';
                     break;
 
                 case 'sync':
-                    if ($me['Role']['perm_sync']) {
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'url' => $baseurl . '/servers/createSync',
-                            'text' => __('Create Sync Config')
-                        ));
-                    }
-                    if ($menuItem === 'import' && ($me['Role']['perm_site_admin'])) {
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'url' => $baseurl . '/servers/import',
-                            'text' => __('Import Server Settings')
-                        ));
-                    }
-                    if ($menuItem === 'previewEvent' && ($isSiteAdmin || $hostOrg)) {
+                    if ($menuItem === 'previewEvent' && ($isSiteAdmin || $hostOrgUser)) {
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'url' => sprintf(
                                 '%s/servers/previewIndex/%s',
@@ -833,7 +776,7 @@ $divider = '<li class="divider"></li>';
                             'message' => __('Are you sure you want to fetch and save this event on your instance?')
                         ));
                     }
-                    if ($menuItem === 'previewIndex' && ($isSiteAdmin || $hostOrg)) {
+                    if ($menuItem === 'previewIndex' && ($isSiteAdmin || $hostOrgUser)) {
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'previewIndex',
                             'url' => sprintf(
@@ -872,10 +815,6 @@ $divider = '<li class="divider"></li>';
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'url' => $baseurl . '/servers/add',
                             'text' => __('New Servers')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'url' => $baseurl . '/servers/compareServers',
-                            'text' => __('Server overlap analysis matrix'),
                         ));
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'url' => $baseurl . '/communities/index',
@@ -1170,12 +1109,6 @@ $divider = '<li class="divider"></li>';
                             'text' => __('Access Logs'),
                         ));
                     }
-                    if ($me['Role']['perm_audit']) {
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'url' => $baseurl . '/logs/search',
-                            'text' => __('Search Logs')
-                        ));
-                    }
                     break;
 
                 case 'tags':
@@ -1210,7 +1143,7 @@ $divider = '<li class="divider"></li>';
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'viewGraph',
                             'url' => $baseurl . '/tags/viewGraph/' . h($id),
-                            'text' => __('View Correlation Graph')
+                            'text' => __('Pivot Explorer')
                         ));
                     }
                 break;
@@ -1509,7 +1442,7 @@ $divider = '<li class="divider"></li>';
                             'text' => __('Export Galaxy Clusters')
                         ));
                     }
-                    if ($menuItem === 'viewGraph' || $menuItem === 'view_cluster' || $menuItem === 'update_cluster' || $menuItem === 'add_cluster' || $menuItem === 'edit_cluster') {
+                    if ($menuItem === 'view_cluster' || $menuItem === 'update_cluster' || $menuItem === 'add_cluster' || $menuItem === 'edit_cluster') {
                         echo $divider;
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'view',
@@ -1555,12 +1488,6 @@ $divider = '<li class="divider"></li>';
                             }
                         }
                         if ($menuItem !== 'add_cluster') {
-                            echo $divider;
-                            echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                                'element_id' => 'viewGraph',
-                                'url' => $baseurl . '/galaxies/viewGraph/' . h($id),
-                                'text' => __('View Correlation Graph')
-                            ));
                             if ($me['Role']['perm_modify']) {
                                 echo $divider;
                                 echo $this->element('/genericElements/SideMenu/side_menu_link', array(
@@ -1591,47 +1518,6 @@ $divider = '<li class="divider"></li>';
                                 'element_id' => 'add_cluster',
                                 'url' => $baseurl . '/galaxy_clusters/add/' . h($galaxy['Galaxy']['id']),
                                 'text' => __('Add Cluster')
-                            ));
-                        }
-                    }
-                    break;
-
-                case 'galaxy_cluster':
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'url' => $baseurl . '/galaxies/index',
-                        'text' => __('List Galaxies')
-                    ));
-                    echo $divider;
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'view',
-                        'url' => $baseurl . '/galaxies/view/' . h($galaxy_id),
-                        'text' => __('View Galaxy')
-                    ));
-                    if ($menuItem === 'edit') {
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'view_cluster',
-                            'url' => $baseurl . '/galaxy_clusters/view/' . h($clusterId),
-                            'text' => __('View Cluster')
-                        ));
-                        echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                            'element_id' => 'viewGraph',
-                            'url' => $baseurl . '/galaxies/viewGraph/' . h($id),
-                            'text' => __('View Correlation Graph')
-                        ));
-                    }
-                    if ($menuItem === 'view') {
-                        echo $divider;
-                        if (
-                            isset($cluster['GalaxyCluster']['published']) && !$cluster['GalaxyCluster']['published'] &&
-                            $this->Acl->canPublishGalaxyCluster($cluster)
-                        ) {
-                            echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                                'onClick' => array(
-                                    'function' => 'publishPopup',
-                                    'params' => array($cluster['GalaxyCluster']['id'], 'alert')
-                                ),
-                                'class' => 'publishButtons not-published ' . $publishButtons,
-                                'text' => __('Publish Cluster')
                             ));
                         }
                     }
@@ -1814,11 +1700,6 @@ $divider = '<li class="divider"></li>';
                 ));
                 if ($menuItem === 'view' || $menuItem === 'edit') {
                     echo $divider;
-                    echo $this->element('/genericElements/SideMenu/side_menu_link', array(
-                        'element_id' => 'view',
-                        'url' => $baseurl . '/workflows/view/' . h($id),
-                        'text' => __('View Workflow')
-                    ));
                     if ($isSiteAdmin) {
                         echo $this->element('/genericElements/SideMenu/side_menu_link', array(
                             'element_id' => 'edit',

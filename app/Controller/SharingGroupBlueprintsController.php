@@ -1,5 +1,6 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('SharingGroupBlueprintRailCards', 'Tools/RailCards');
 
 class SharingGroupBlueprintsController extends AppController
 {
@@ -40,6 +41,8 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('blueprintFacts', $this->SharingGroupBlueprint->indexFacts($this->viewVars['data'] ?? []));
+        $this->set('filterLabels', $this->__filterLabels());
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'indexMG'));
     }
 
@@ -64,7 +67,7 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->__setRuleVocabulary();
@@ -98,9 +101,7 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
-        if ($this->theme === 'Overmind') {
-            $this->layout = false;
-        }
+        $this->layout = false;
         $this->__setRuleVocabulary();
         $this->render('add');
     }
@@ -156,23 +157,73 @@ class SharingGroupBlueprintsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $railCards = new SharingGroupBlueprintRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('blueprint-pending', $this->viewVars['data']['SharingGroupBlueprint']['id']),
+            $railCards->result($this->Auth->user(), $this->viewVars['data']),
+        ]));
         $this->set('id', $id);
         $this->set('menuData', array('menuList' => 'globalActions', 'menuItem' => 'viewMG'));
         $this->__setRuleVocabulary();
+        $generatedId = $this->viewVars['data']['SharingGroup']['id'] ?? null;
+        $generatedMemberIds = null;
+        if (!empty($generatedId)) {
+            $generatedMemberIds = array_values(array_filter(array_map('intval', $this->SharingGroupBlueprint->SharingGroup->SharingGroupOrg->find('column', [
+                'conditions' => ['SharingGroupOrg.sharing_group_id' => $generatedId],
+                'fields' => ['SharingGroupOrg.org_id'],
+            ])), function ($orgId) {
+                return $orgId > 0;
+            }));
+        }
+        $this->set('generatedMemberIds', $generatedMemberIds);
+        $this->set('generatedMemberCount', $generatedMemberIds === null ? null : count($generatedMemberIds));
+        $this->set('ruleFacts', $this->SharingGroupBlueprint->ruleFacts($this->viewVars['data'], $this->__ownerUser($this->viewVars['data'])));
+        $Organisation = $this->SharingGroupBlueprint->SharingGroup->Organisation;
+        $countryCodes = [];
         try {
             $orgIds = $this->__matchingOrgIds($this->viewVars['data']);
-            $matchingOrgs = empty($orgIds) ? [] : $this->SharingGroupBlueprint->SharingGroup->Organisation->find('all', [
+            $matchingOrgs = empty($orgIds) ? [] : $Organisation->find('all', [
                 'recursive' => -1,
                 'fields' => ['id', 'uuid', 'name', 'sector', 'type', 'nationality', 'local'],
                 'conditions' => ['id' => $orgIds],
                 'order' => ['Organisation.name'],
             ]);
+            foreach ($matchingOrgs as $org) {
+                $nationality = trim((string)$org['Organisation']['nationality']);
+                if ($nationality !== '' && !array_key_exists($nationality, $countryCodes)) {
+                    $countryCodes[$nationality] = $Organisation->getCountryCode($nationality);
+                }
+            }
             $this->set('matchingOrgs', $matchingOrgs);
             $this->set('matchingOrgCount', count($matchingOrgs));
         } catch (Exception $e) {
             $this->set('matchingOrgs', null);
             $this->set('matchingOrgCount', null);
         }
+        $this->set('countryCodes', $countryCodes);
+        $this->set('filterLabels', $this->__filterLabels());
+    }
+
+    /**
+     * Each rule filter in words, with its icon and the kind of value it names:
+     * what the index and the view call it.
+     *
+     * @return array filter key => ['label', 'icon', 'kind' => org|country|count|sg]
+     */
+    private function __filterLabels()
+    {
+        $org = 'misp-icon misp-icon-organisation misp-simple';
+        $sg = 'misp-icon misp-icon-sharing-group misp-simple';
+        return [
+            'org_id' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_uuid' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_name' => ['label' => __('Organisation'), 'icon' => $org, 'kind' => 'org'],
+            'org_nationality' => ['label' => __('Country'), 'icon' => 'fas fa-flag', 'kind' => 'country'],
+            'org_sector' => ['label' => __('Sector'), 'icon' => 'fas fa-industry', 'kind' => 'count'],
+            'org_type' => ['label' => __('Type'), 'icon' => 'fas fa-shapes', 'kind' => 'count'],
+            'sharing_group_id' => ['label' => __('Members of'), 'icon' => $sg, 'kind' => 'sg'],
+            'sharing_group_uuid' => ['label' => __('Members of'), 'icon' => $sg, 'kind' => 'sg'],
+        ];
     }
 
     /**
@@ -184,17 +235,49 @@ class SharingGroupBlueprintsController extends AppController
      */
     private function __matchingOrgIds(array $sharingGroupBlueprint)
     {
-        $creator = [
-            'Role' => [
-                'perm_site_admin' => false
-            ],
-            'org_id' => $sharingGroupBlueprint['SharingGroupBlueprint']['org_id'],
-            'id' => 1
-        ];
+        $creator = $this->__ownerUser($sharingGroupBlueprint);
         $rules = $sharingGroupBlueprint['SharingGroupBlueprint']['rules'];
         $sharingGroupBlueprint['SharingGroupBlueprint']['rules'] = json_encode(json_decode($rules, true));
         $result = $this->SharingGroupBlueprint->evaluateSharingGroupBlueprint($sharingGroupBlueprint, $creator);
         return array_values(array_unique($result['orgs'] ?? []));
+    }
+
+    /**
+     * The blueprint's owner organisation as a plain user, the way a run
+     * evaluates its rules.
+     *
+     * @param array $sharingGroupBlueprint
+     * @return array
+     */
+    private function __ownerUser(array $sharingGroupBlueprint)
+    {
+        return [
+            'Role' => ['perm_site_admin' => false],
+            'org_id' => $sharingGroupBlueprint['SharingGroupBlueprint']['org_id'],
+            'id' => 1,
+        ];
+    }
+
+    /**
+     * One of the blueprint page's lazy rail cards.
+     *
+     * @param int $id
+     * @param string $cardId
+     */
+    public function railCard($id, $cardId)
+    {
+        $conditions = ['SharingGroupBlueprint.id' => $id];
+        if (!$this->_isSiteAdmin()) {
+            $conditions['SharingGroupBlueprint.org_id'] = $this->Auth->user('org_id');
+        }
+        $blueprint = $this->SharingGroupBlueprint->find('first', [
+            'recursive' => -1,
+            'conditions' => $conditions,
+        ]);
+        if (empty($blueprint)) {
+            throw new NotFoundException(__('Invalid Sharing Group Blueprint'));
+        }
+        $this->_renderRailCard((new SharingGroupBlueprintRailCards())->lazy($cardId, $blueprint));
     }
 
     public function viewOrgs($id)
@@ -303,7 +386,7 @@ class SharingGroupBlueprintsController extends AppController
             $this->set('question', __('Are you sure you want to detach the associated sharing group from this Sharing Group Blueprint? This action is irreversible.'));
             $this->set('actionName', __('Detach'));
             $this->layout = false;
-            if($this->theme === "Overmind"){
+            if (!$this->_isRest()) {
                 $this->render('ajax/sharingGroupBlueprintDetachConfirmationForm');
             } else {
                 $this->render('/genericTemplates/confirm');
@@ -395,7 +478,7 @@ class SharingGroupBlueprintsController extends AppController
         foreach ($servers as $s) {
             $server_data[$s['Server']['id']] = $s['Server']['name'];
         }
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->set('servers', $server_data);

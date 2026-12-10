@@ -1,5 +1,7 @@
 <?php
 App::uses('AppController', 'Controller');
+App::uses('OrganisationRailCards', 'Tools/RailCards');
+App::uses('ComplexQueryTool', 'Tools');
 
 /**
  * @property Organisation $Organisation
@@ -24,10 +26,7 @@ class OrganisationsController extends AppController
 
     public function index()
     {
-        // The default theme lists only local organisations to keep the view
-        // focused; the Overmind theme defaults to all organisations because its
-        // filter bar makes narrowing the scope trivial.
-        $defaultScope = ($this->theme === 'Overmind') ? 'all' : 'local';
+        $defaultScope = !$this->_isRest() ? 'all' : 'local';
         $scope = isset($this->passedArgs['scope']) ? $this->passedArgs['scope'] : $defaultScope;
         $conditions = [];
         if ($scope !== 'all') {
@@ -77,6 +76,20 @@ class OrganisationsController extends AppController
         $this->set('orgs', $this->viewVars['data']);
         $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('viewall', isset($this->params['named']['viewall']) && $this->params['named']['viewall']);
+        $this->loadModel('AnalystProfile');
+        $this->set('orgGrading', $this->AnalystProfile->gradingFor($this->Auth->user()));
+    }
+
+    public function queryDescribe()
+    {
+        if (!$this->_isRest()) {
+            throw new MethodNotAllowedException(__('This action is only available via the API.'));
+        }
+        $tool = new ComplexQueryTool($this->Organisation, ComplexQueryTool::limitsFromConfig(), Organisation::QUERY_FIELDS);
+        return $this->RestResponse->viewData(
+            $tool->discovery('organisations', '/organisations/restSearch', Organisation::REST_SEARCH_ORDER_FIELDS, 'Organisation'),
+            'json'
+        );
     }
 
     public function admin_add()
@@ -114,7 +127,7 @@ class OrganisationsController extends AppController
         $countries = array_merge(['' => __('Not specified')], $this->_arrayToValuesIndexArray($this->Organisation->getCountries()));
         $this->set('countries', $countries);
         $this->set('action', 'add');
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -166,7 +179,7 @@ class OrganisationsController extends AppController
         }
         $this->set('id', $id);
         $this->set('action', 'edit');
-        if ($this->theme === "Overmind") {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->render('admin_add');
@@ -390,6 +403,45 @@ class OrganisationsController extends AppController
         $this->set('org', $org);
         $this->set('id', $org['Organisation']['id']);
         $this->set('title_for_layout', __('Organisation %s', $org['Organisation']['name']));
+        $railCards = new OrganisationRailCards();
+        $this->set('railCards', RailCard::byId([
+            $railCards->slot('org-glance', $org['Organisation']['id']),
+            $railCards->slot('org-activity', $org['Organisation']['id']),
+        ]));
+    }
+
+    /**
+     * Organisations for an index filter picker: GET ?q=<term>.
+     */
+    public function pickerSearch()
+    {
+        $this->request->allowMethod(['get']);
+        App::uses('IndexPicker', 'Tools');
+        return $this->RestResponse->viewData(
+            IndexPicker::organisations($this->Auth->user(), $this->request->query('q')),
+            'json'
+        );
+    }
+
+    /**
+     * One of the organisation page's lazy rail cards.
+     *
+     * @param int $id
+     * @param string $cardId
+     */
+    public function railCard($id, $cardId)
+    {
+        $user = $this->Auth->user();
+        if (!is_numeric($id) || !$this->Organisation->hasAny(['Organisation.id' => $id])
+            || !$this->Organisation->canSee($user, $id)) {
+            throw new NotFoundException(__('Invalid organisation'));
+        }
+        $may = [
+            'users' => $this->_isSiteAdmin() || ($this->_isAdmin() && $user['org_id'] == $id),
+            'sharingGroups' => $user['Role']['perm_sharing_group']
+                || !Configure::read('Security.hide_organisations_in_sharing_groups'),
+        ];
+        $this->_renderRailCard((new OrganisationRailCards())->lazy($cardId, $user, $id, $may));
     }
 
     /**
@@ -493,12 +545,13 @@ class OrganisationsController extends AppController
         } else {
             $local = 0;
         }
+        // The caller lists the current members, the user's own org included
+        // when it is one; a site admin may need to add it to another org's SG.
         $idList = json_decode($idList, true);
-        $id_exclusion_list = array_merge($idList, array($this->Auth->user('Organisation')['id']));
         $orgs = $this->Organisation->find('list', array(
             'conditions' => array(
                 'local' => $local,
-                'id !=' => $id_exclusion_list,
+                'id !=' => $idList,
             ),
             'recursive' => -1,
             'fields' => array('id', 'name'),
@@ -511,40 +564,9 @@ class OrganisationsController extends AppController
         $this->render('ajax/fetch_orgs_for_sg');
     }
 
-    public function fetchSGOrgRow($id, $removable = false, $extend = false)
-    {
-        $this->layout = false;
-        $this->autoRender = false;
-        $this->set('id', (int)$id);
-        $this->set('removable', $removable);
-        $this->set('extend', $extend);
-        $this->render('ajax/sg_org_row_empty');
-    }
-
     /**
-     * @deprecated Probably not used anywhere.
-     */
-    public function getUUIDs()
-    {
-        if (Configure::read('Security.hide_organisation_index_from_users')) {
-            throw new MethodNotAllowedException(__('This action is not enabled on this instance.'));
-        }
-        $temp = $this->Organisation->find('all', array(
-                'recursive' => -1,
-                'conditions' => array('local' => 1),
-                'fields' => array('Organisation.uuid')
-        ));
-        $orgs = array();
-        foreach ($temp as $t) {
-            $orgs[] = $t['Organisation']['uuid'];
-        }
-        return new CakeResponse(array('body'=> json_encode($orgs), 'type' => 'json'));
-    }
-
-    /**
-     * The legacy view is always opened for a given organisation, so the merge
-     * source comes from the URL. The Overmind modal is opened from the index
-     * header instead, where nothing is preselected: it posts both ends of the
+     * The merge source may come from the URL. The modal opened from the index
+     * header has nothing preselected: it posts both ends of the
      * merge as plain organisation ids (sourceOrg / targetOrg), which are
      * normalised below into the shape orgMerge() expects.
      */
@@ -572,15 +594,26 @@ class OrganisationsController extends AppController
             $targetId = empty($data['Organisation']['targetType'])
                 ? (isset($data['Organisation']['orgsLocal']) ? $data['Organisation']['orgsLocal'] : false)
                 : (isset($data['Organisation']['orgsExternal']) ? $data['Organisation']['orgsExternal'] : false);
+            $error = false;
             if (empty($sourceId) || empty($targetId)) {
-                $this->Flash->error(__('Both the organisation to be merged and the organisation to merge it into have to be selected.'));
-                $this->redirect(array('admin' => false, 'action' => 'index'));
+                $error = __('Both the organisation to be merged and the organisation to merge it into have to be selected.');
+            } elseif ($sourceId == $targetId) {
+                $error = __('An organisation cannot be merged into itself.');
             }
-            if ($sourceId == $targetId) {
-                $this->Flash->error(__('An organisation cannot be merged into itself.'));
+            if ($error) {
+                if ($this->_isRest()) {
+                    return $this->RestResponse->saveFailResponse('Organisations', 'admin_merge', $sourceId, $error, $this->response->type());
+                }
+                $this->Flash->error($error);
                 $this->redirect(array('admin' => false, 'action' => 'index'));
             }
             $result = $this->Organisation->orgMerge($sourceId, $data, $this->Auth->user());
+            if ($this->_isRest()) {
+                if ($result) {
+                    return $this->RestResponse->saveSuccessResponse('Organisations', 'admin_merge', $result, $this->response->type(), __('The organisation has been successfully merged.'));
+                }
+                return $this->RestResponse->saveFailResponse('Organisations', 'admin_merge', $sourceId, __('There was an error while merging the organisations. To find out more about what went wrong, refer to the audit logs. If you would like to revert the changes, you can find a .sql file'), $this->response->type());
+            }
             if ($result) {
                 $this->Flash->success(__('The organisation has been successfully merged.'));
                 $this->redirect(array('admin' => false, 'action' => 'view', $result));
@@ -588,7 +621,7 @@ class OrganisationsController extends AppController
                 $this->Flash->error(__('There was an error while merging the organisations. To find out more about what went wrong, refer to the audit logs. If you would like to revert the changes, you can find a .sql file'));
             }
             $this->redirect(array('admin' => false, 'action' => 'index'));
-        } elseif ($this->theme === 'Overmind') {
+        } elseif (!$this->_isRest()) {
             $this->Organisation->addCountField('user_count', $this->Organisation->User, array('User.org_id = Organisation.id'));
             $orgs = $this->Organisation->find('all', array(
                 'recursive' => -1,

@@ -3,6 +3,7 @@ App::uses('AppShell', 'Console/Command');
 App::uses('ProcessTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
+App::uses('ValueDictionaryStatsTool', 'Tools/ValueIntelligence');
 App::uses('AbstractMigration', 'Migration');
 App::uses('MigrationManager', 'Migration');
 App::uses('AbstractGrammar', 'Migration/Grammar');
@@ -26,7 +27,6 @@ class AdminShell extends AppShell
         'MispAttribute',
         'Job',
         'User',
-        'Task',
         'Server',
         'Organisation',
         'AdminSetting',
@@ -42,6 +42,15 @@ class AdminShell extends AppShell
         'Correlation',
         'OverCorrelatingValue'
     ];
+
+    /** The 3.0 migration that waits for the attribute value conversion. */
+    const UPGRADE_VALUE_DROP = '20261010_103316_drop_attribute_value_text';
+
+    /** The conversion, as `Console/cake AttributeValue <step>`, in order. */
+    const UPGRADE_VALUE_STEPS = array('backfill', 'rebuildFacets', 'remapCorrelations');
+
+    /** The admin setting runUpgrade holds from going offline until it is live again. */
+    const UPGRADE_MARKER = 'upgrade_in_progress';
 
     public function getOptionParser()
     {
@@ -130,6 +139,21 @@ class AdminShell extends AppShell
         $parser->addSubcommand('removeOrphanedCorrelations', [
             'help' => __('Remove orphaned correlations.'),
         ]);
+        $parser->addSubcommand('valueDictionaryStats', [
+            'help' => __('Count the attribute value dictionary for the values index. Counts only what was added since the last run, and everything once a week. The values index queues it once a day when background workers run; without them, run it daily from cron.'),
+            'parser' => [
+                'arguments' => [
+                    'jobId' => ['help' => __('Job ID'), 'required' => false],
+                ],
+                'options' => [
+                    'full' => [
+                        'help' => __('Recount every value instead of only the new ones.'),
+                        'default' => false,
+                        'boolean' => true,
+                    ],
+                ],
+            ],
+        ]);
         $parser->addSubcommand('optimiseTables', [
             'help' => __('Optimise database tables.'),
         ]);
@@ -190,7 +214,7 @@ class AdminShell extends AppShell
             'help' => __('Run the pre-release tasks (for developers).'),
         ]);
         $parser->addSubcommand('schemaDiagnostics', [
-            'help' => __('Check differences between current and expected database schema')
+            'help' => __('Show the database update state: applied, pending, failed and deferred migrations')
         ]);
         $parser->addSubcommand('migrationStatus', [
             'help' => __('Report the database migrations: which have been applied, which are still pending, and which failed.'),
@@ -220,6 +244,9 @@ class AdminShell extends AppShell
                 ],
             ],
         ]);
+        $parser->addSubcommand('runUpgrade', [
+            'help' => __('Upgrade the database to this version in one offline run: take the instance offline and stop the background workers, apply every pending update (the numeric ones first, then the migrations, with the attribute value conversion where it is due), then restart the workers and bring the instance back. A run that stops leaves the instance offline; running it again carries on.'),
+        ]);
         $parser->addSubcommand('migrationCreate', [
             'help' => __('Scaffold a new migration class from the stub.'),
             'parser' => [
@@ -241,8 +268,8 @@ class AdminShell extends AppShell
             'parser' => [
                 'options' => [
                     'engine' => [
-                        'help' => __('Which engine to render for: mysql or pgsql.'),
-                        'choices' => ['mysql', 'pgsql'],
+                        'help' => __('Which engine to render for: mariadb (MariaDB 10.11 or later), mysql (MySQL 8.4 or later) or pgsql.'),
+                        'choices' => ['mariadb', 'mysql', 'pgsql'],
                         'required' => true,
                     ],
                     'database' => [
@@ -250,6 +277,20 @@ class AdminShell extends AppShell
                     ],
                     'output' => [
                         'help' => __('Write the baseline here instead of printing it. The notes on what could not be rendered as-is always go to stderr.'),
+                    ],
+                ],
+            ],
+        ]);
+        $parser->addSubcommand('dumpSchemaTargets', [
+            'help' => __('Derive the 3.0 schema target of every table from a reference database: a fresh install with every migration applied. Writes targets.php and targets.notes. For developers.'),
+            'parser' => [
+                'options' => [
+                    'database' => [
+                        'help' => __('The reference database on the connected MySQL server. Default: the connected database.'),
+                    ],
+                    'output' => [
+                        'help' => __('The directory to write targets.php and targets.notes into.'),
+                        'required' => true,
                     ],
                 ],
             ],
@@ -306,6 +347,32 @@ class AdminShell extends AppShell
         $this->Correlation->generateCorrelation($jobId, $eventId);
     }
 
+    /**
+     * Copy the log tables' old rows back after the upgrade swapped them.
+     */
+    public function jobLogTablesUpgrade()
+    {
+        App::uses('LogTableUpgrade', 'Migration');
+        App::uses('SchemaInspector', 'Migration');
+        $jobId = $this->args[0] ?? null;
+        $upgrade = new LogTableUpgrade(new SchemaInspector());
+        if (!$upgrade->lock()) {
+            $this->Job->saveStatus($jobId, true, __('A Console/cake LogTables run is working on the log tables; it copies what this job would have.'));
+            return;
+        }
+        try {
+            $lines = $upgrade->backfill(function ($message, $percent) use ($jobId) {
+                $this->Job->saveProgress($jobId, $message, $percent);
+            });
+        } catch (Exception $e) {
+            $this->Job->saveStatus($jobId, false, __('Stopped: %s Console/cake LogTables upgrade carries on from here.', $e->getMessage()));
+            throw $e;
+        } finally {
+            $upgrade->unlock();
+        }
+        $this->Job->saveStatus($jobId, true, implode(' ', $lines));
+    }
+
     public function jobGenerateOccurrences()
     {
         if (empty($this->args[0])) {
@@ -327,23 +394,13 @@ class AdminShell extends AppShell
         $this->Job->saveStatus($jobId);
     }
 
-    public function jobGenerateShadowAttributeCorrelation()
-    {
-        if (empty($this->args[0])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Generate shadow attribute correlation']);
-        }
-
-        $jobId = $this->args[0];
-        $this->loadModel('Job');
-        $this->Job->id = $jobId;
-        $this->loadModel('ShadowAttribute');
-        $this->ShadowAttribute->generateCorrelation($jobId);
-    }
-
     public function updateMISP()
     {
-        $status = array('branch' => '2.4');
-        echo $this->Server->update($status) . PHP_EOL;
+        $branch = $this->Server->getCurrentBranch();
+        if (empty($branch)) {
+            $this->error('Update failed, you are not on a branch.');
+        }
+        echo $this->Server->update(['branch' => $branch]) . PHP_EOL;
     }
 
     public function updateAfterPull()
@@ -370,48 +427,32 @@ class AdminShell extends AppShell
 
     public function restartWorkers()
     {
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            try {
-                $this->getBackgroundJobsTool()->restartWorkers(true);
-            } catch (Throwable $e) {
-                $this->error(__('Could not restart the workers'), $e->getMessage());
-            }
-        } else {
-            $this->Server->restartWorkers();
+        try {
+            $this->getBackgroundJobsTool()->restartWorkers(true);
+        } catch (Throwable $e) {
+            $this->error(__('Could not restart the workers'), $e->getMessage());
         }
         echo PHP_EOL . 'Workers restarted.' . PHP_EOL;
     }
 
     public function restartWorker()
     {
-        $simpleBackgroundJobs = (bool)Configure::read('SimpleBackgroundJobs.enabled');
-
-        // Supervisor identifies its programs by name, CakeResque by PID.
-        if (empty($this->args[0]) || (!$simpleBackgroundJobs && !is_numeric($this->args[0]))) {
+        if (empty($this->args[0])) {
             $this->error('Usage: ' . $this->Server->command_line_functions['worker_management_tasks']['data']['Restart a worker']);
         }
 
         $worker = $this->args[0];
-        if ($simpleBackgroundJobs) {
-            try {
-                $tool = $this->getBackgroundJobsTool();
-                $tool->stopWorker($worker, true);
-                if (is_numeric($worker)) {
-                    $tool->restartDeadWorkers(true);
-                } else {
-                    $tool->startWorker($worker, true);
-                }
-                $response = __('Worker restarted.');
-            } catch (Throwable $e) {
-                $response = __('Could not restart the worker. Reason: %s', $e->getMessage());
-            }
-        } else {
-            $result = $this->Server->restartWorker($worker);
-            if ($result === true) {
-                $response = __('Worker restarted.');
+        try {
+            $tool = $this->getBackgroundJobsTool();
+            $tool->stopWorker($worker, true);
+            if (is_numeric($worker)) {
+                $tool->restartDeadWorkers(true);
             } else {
-                $response = __('Could not restart the worker. Reason: %s', $result);
+                $tool->startWorker($worker, true);
             }
+            $response = __('Worker restarted.');
+        } catch (Throwable $e) {
+            $response = __('Could not restart the worker. Reason: %s', $e->getMessage());
         }
         echo sprintf(
             '%s%s%s',
@@ -423,21 +464,15 @@ class AdminShell extends AppShell
 
     public function killWorker()
     {
-        $simpleBackgroundJobs = (bool)Configure::read('SimpleBackgroundJobs.enabled');
-
-        if (empty($this->args[0]) || (!$simpleBackgroundJobs && !is_numeric($this->args[0]))) {
+        if (empty($this->args[0])) {
             $this->error('Usage: ' . $this->Server->command_line_functions['worker_management_tasks']['data']['Kill a worker']);
         }
 
         $worker = $this->args[0];
-        if ($simpleBackgroundJobs) {
-            try {
-                $this->getBackgroundJobsTool()->stopWorker($worker, true);
-            } catch (Throwable $e) {
-                $this->error(__('Could not kill the worker'), $e->getMessage());
-            }
-        } else {
-            $this->Server->killWorker($worker, false);
+        try {
+            $this->getBackgroundJobsTool()->stopWorker($worker, true);
+        } catch (Throwable $e) {
+            $this->error(__('Could not kill the worker'), $e->getMessage());
         }
         echo sprintf(
             '%s%s%s',
@@ -454,16 +489,12 @@ class AdminShell extends AppShell
         }
 
         $queue = $this->args[0];
-        if (Configure::read('SimpleBackgroundJobs.enabled')) {
-            try {
-                if (!$this->getBackgroundJobsTool()->startWorkerByQueue($queue)) {
-                    $this->error(__('Could not start a worker for queue %s', $queue), __('No stopped worker found for that queue.'));
-                }
-            } catch (Throwable $e) {
-                $this->error(__('Could not start the worker'), $e->getMessage());
+        try {
+            if (!$this->getBackgroundJobsTool()->startWorkerByQueue($queue)) {
+                $this->error(__('Could not start a worker for queue %s', $queue), __('No stopped worker found for that queue.'));
             }
-        } else {
-            $this->Server->startWorker($queue);
+        } catch (Throwable $e) {
+            $this->error(__('Could not start the worker'), $e->getMessage());
         }
         echo sprintf(
             '%s%s%s',
@@ -725,41 +756,6 @@ class AdminShell extends AppShell
         }
     }
 
-    public function jobUpgrade24()
-    {
-        if (empty($this->args[0]) || empty($this->args[1])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Job upgrade']);
-        }
-
-        $jobId = $this->args[0];
-        $user_id = $this->args[1];
-        $this->loadModel('Job');
-        $this->Job->id = $jobId;
-        $this->loadModel('Server');
-        $this->Server->upgrade2324($user_id, $jobId);
-        $this->Job->saveField('progress', 100);
-        $this->Job->saveField('message', 'Job done.');
-        $this->Job->saveField('status', 4);
-    }
-
-    public function prune_update_logs()
-    {
-        if (empty($this->args[0]) || empty($this->args[1])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Prune update logs']);
-        }
-
-        $jobId = $this->args[0];
-        $user_id = $this->args[1];
-        $user = $this->User->getAuthUser($user_id);
-        $this->loadModel('Job');
-        $this->Job->id = $jobId;
-        $this->loadModel('Log');
-        $this->Log->pruneUpdateLogs($jobId, $user);
-        $this->Job->saveField('progress', 100);
-        $this->Job->saveField('message', 'Job done.');
-        $this->Job->saveField('status', 4);
-    }
-
     public function getWorkers()
     {
         $result = $this->Server->workerDiagnostics($workerIssueCount);
@@ -874,20 +870,248 @@ class AdminShell extends AppShell
         $this->AdminSetting->resetUpdateFailNumber();
         $this->__assertOsUserMayWrite();
         $this->out('Executing all updates to bring the database up to date with the current version.');
-        $lock = $this->AdminSetting->find('first', array('conditions' => array('setting' => 'update_locked')));
-        if (!empty($lock)) {
-            $this->AdminSetting->delete($lock['AdminSetting']['id']);
-        }
+        $this->__clearUpdateLock();
         $processId = empty($this->args[0]) ? false : $this->args[0];
         $pendingBefore = $this->__pendingUpdateCount();
         try {
-            $this->Server->runUpdates(true, false, $processId, true);
+            // Run by hand, not by a worker: try deferred migrations again now.
+            $this->Server->runUpdates(true, false, $processId, true, $processId === false);
             $this->Server->cleanCacheFiles();
             $this->out('All updates completed.');
         } finally {
             if ($this->__pendingUpdateCount() < $pendingBefore) {
                 $this->__adviseWebRestart();
             }
+        }
+    }
+
+    /**
+     * The whole upgrade in one offline run. A run that stops leaves the
+     * instance offline, its schema possibly half converted; a re-run carries on,
+     * down to bringing the instance back after the last update.
+     *
+     * @return void
+     */
+    public function runUpgrade()
+    {
+        $this->__assertOsUserMayWrite();
+        // A killed run can leave a table list cached from before its DDL, and
+        // this process has read it already.
+        $this->Server->cleanCacheFiles();
+        $this->Server->getMigrationManager()->inspector()->disableSchemaCache();
+        $this->__clearUpdateLock();
+        $pending = array_keys($this->Server->pendingUpdates());
+        if (empty($pending)) {
+            $this->out(__('Nothing to upgrade: every update has been applied.'));
+            $unfinished = $this->AdminSetting->getSetting(self::UPGRADE_MARKER) !== false;
+            if ($unfinished && !Configure::read('MISP.live')) {
+                $this->out(__('An earlier runUpgrade stopped after its last update; finishing it.'));
+                $this->__finishUpgrade();
+            } elseif ($unfinished) {
+                // Brought back by hand: restarting the workers now could kill a job they run.
+                $this->__clearUpgradeMarker();
+            } elseif (!Configure::read('MISP.live')) {
+                $this->out(__('The instance is offline; Console/cake Admin live 1 brings it back.'));
+            }
+            return;
+        }
+        $manager = $this->Server->getMigrationManager();
+        $migrations = array_values(array_filter($pending, function ($update) use ($manager) {
+            return is_string($update) && $manager->has($update);
+        }));
+        $this->AdminSetting->resetUpdateFailNumber();
+        $manager->setReporter(array($this, 'reportMigration'));
+        if ($this->__onBareTerminal()) {
+            $this->out('<warning>' . __('This terminal is not inside screen or tmux. On a large instance the upgrade runs for hours, and a closed session stops it halfway while the database server carries on with the statement it was on. Consider running it in screen or tmux.') . '</warning>');
+        }
+
+        $this->__assertPgTrgm($manager, $migrations);
+
+        $this->AdminSetting->changeSetting(self::UPGRADE_MARKER, time());
+        $this->out(__('Taking the instance offline.'));
+        if (!$this->__setLive(false)) {
+            $this->error(__('Could not take the instance offline: MISP.live could not be saved in Redis or in the PHP config file.'));
+        }
+        // A job left running can hold the locks a rebuild waits for.
+        if (Configure::read('MISP.background_jobs')) {
+            $this->out(__('Stopping the background workers.'));
+            try {
+                $this->getBackgroundJobsTool()->stopWorkers(true);
+            } catch (Throwable $e) {
+                $this->out('<warning>' . __('Could not stop the workers (%s); a job still running can hold up a rebuild.', $e->getMessage()) . '</warning>');
+            }
+        }
+        if (count($migrations) < count($pending)) {
+            $this->out(__('Numeric updates:'));
+            $this->__upgradeUntil(empty($migrations) ? null : $migrations[0], true);
+        }
+        if (in_array(self::UPGRADE_VALUE_DROP, $migrations, true)) {
+            $this->__upgradeUntil(self::UPGRADE_VALUE_DROP, false);
+            foreach (self::UPGRADE_VALUE_STEPS as $step) {
+                $this->out(__('Converting the attribute values: Console/cake AttributeValue %s', $step));
+                $this->dispatchShell('AttributeValue', $step);
+            }
+        }
+        $this->__upgradeUntil(null, false);
+        $this->__upgradeUntil(null, true);
+        $this->__finishUpgrade();
+    }
+
+    /**
+     * PostgreSQL needs the pg_trgm extension for the value table. Refused here,
+     * with the instructions, instead of after the instance went offline.
+     *
+     * @param MigrationManager $manager
+     * @param array $pending Ids of the pending migrations.
+     * @return void
+     */
+    private function __assertPgTrgm(MigrationManager $manager, array $pending)
+    {
+        $id = '20261003_092429_create_attribute_values';
+        if (!in_array($id, $pending, true)) {
+            return;
+        }
+        try {
+            $migration = $manager->migration($id);
+            $migration->setSchemaInspector($manager->inspector());
+            $migration->beforeUp();
+        } catch (RuntimeException $e) {
+            $this->error(__('The upgrade has not started; nothing was changed.'), $e->getMessage());
+        }
+    }
+
+    /**
+     * The end of a run, after its last update: the marker goes once the
+     * instance is live.
+     *
+     * @return void
+     */
+    private function __finishUpgrade()
+    {
+        $this->Server->cleanCacheFiles();
+        $this->Server->getMigrationManager()->inspector()->flushSchemaCacheFiles();
+
+        // A worker started before the run still knows the tables as they were.
+        if (Configure::read('MISP.background_jobs')) {
+            $this->out(__('Restarting the background workers.'));
+            try {
+                $this->getBackgroundJobsTool()->restartWorkers(true);
+            } catch (Throwable $e) {
+                $this->out('<warning>' . __('Could not restart the workers (%s): Console/cake Admin restartWorkers', $e->getMessage()) . '</warning>');
+            }
+        }
+        $this->out(__('Bringing the instance back.'));
+        if (!$this->__setLive(true)) {
+            $this->error(__('The upgrade is complete, but MISP.live could not be saved: Console/cake Admin live 1'));
+        }
+        $this->__clearUpgradeMarker();
+        $this->out(__('Upgrade complete.'));
+        $this->__adviseWebRestart();
+    }
+
+    /**
+     * Whether this runs on a terminal that a closed session takes down with
+     * it. sudo drops TMUX and STY, so the process's ancestors count too.
+     *
+     * @return bool
+     */
+    private function __onBareTerminal()
+    {
+        if (!stream_isatty(STDIN) && !stream_isatty(STDOUT)) {
+            return false;
+        }
+        if (getenv('TMUX') || getenv('STY')) {
+            return false;
+        }
+        $pid = getmypid();
+        for ($depth = 0; $depth < 64 && $pid > 1; $depth++) {
+            $stat = @file_get_contents('/proc/' . $pid . '/stat');
+            if ($stat === false) {
+                return true;
+            }
+            $open = strpos($stat, '(');
+            $close = strrpos($stat, ')');
+            if (preg_match('/^(tmux|screen)/i', substr($stat, $open + 1, $close - $open - 1))) {
+                return false;
+            }
+            $pid = (int)explode(' ', substr($stat, $close + 2))[1];
+        }
+        return true;
+    }
+
+    /**
+     * @return void
+     */
+    private function __clearUpgradeMarker()
+    {
+        $this->AdminSetting->deleteAll(array('AdminSetting.setting' => self::UPGRADE_MARKER), false);
+    }
+
+    /**
+     * One runUpdates() pass, and a halt unless it applied everything in front
+     * of $stopBefore (everything, without one).
+     *
+     * @param string|null $stopBefore
+     * @param bool $verbose
+     * @return void
+     */
+    private function __upgradeUntil($stopBefore, $verbose)
+    {
+        try {
+            $this->Server->runUpdates($verbose, false, false, true, true, $stopBefore);
+        } catch (Exception $e) {
+            $this->__upgradeHalted(null, array(), $e->getMessage());
+        }
+        $left = array_keys($this->Server->pendingUpdates());
+        $next = empty($left) ? null : $left[0];
+        if ($next !== $stopBefore) {
+            $this->__upgradeHalted($next, $left);
+        }
+    }
+
+    /**
+     * @param string|int|null $next The update the run stopped at.
+     * @param array $left Every update still pending.
+     * @param string|null $reason Why no update could be attempted.
+     * @return void
+     */
+    private function __upgradeHalted($next, array $left, $reason = null)
+    {
+        $manager = $this->Server->getMigrationManager();
+        $manager->inspector()->flushSchemaCacheFiles();
+        $lines = $reason === null ? array() : array($reason);
+        if ($next !== null && is_string($next) && $manager->has($next)) {
+            $ledger = $manager->ledger();
+            $status = isset($ledger[$next]['status']) ? $ledger[$next]['status'] : __('not attempted');
+            $lines[] = __('Stopped at %s (%s).', $next, $status);
+            if (!empty($ledger[$next]['error'])) {
+                foreach (explode(PHP_EOL, $ledger[$next]['error']) as $line) {
+                    $lines[] = '  ' . $line;
+                }
+            }
+        } elseif ($next !== null) {
+            $lines[] = __('Stopped at the numeric update %s; the logs say why.', $next);
+        }
+        if (!empty($left)) {
+            $lines[] = __n('%s update is still pending.', '%s updates are still pending.', count($left), count($left));
+        }
+        $lines[] = Configure::read('MISP.background_jobs')
+            ? __('The instance stays offline and its background workers stopped. Fix the cause and run Console/cake Admin runUpgrade again: it carries on from there.')
+            : __('The instance stays offline. Fix the cause and run Console/cake Admin runUpgrade again: it carries on from there.');
+        $this->error(__('The upgrade stopped.'), implode(PHP_EOL, $lines));
+    }
+
+    /**
+     * Run from the command line by an administrator, so a lock left behind by
+     * an earlier run that died is not one to wait for.
+     *
+     * @return void
+     */
+    private function __clearUpdateLock()
+    {
+        $lock = $this->AdminSetting->find('first', array('conditions' => array('setting' => 'update_locked')));
+        if (!empty($lock)) {
+            $this->AdminSetting->delete($lock['AdminSetting']['id']);
         }
     }
 
@@ -949,22 +1173,26 @@ class AdminShell extends AppShell
 
         $applied = [];
         $failed = [];
+        $deferred = [];
         $orphaned = [];
         foreach ($ledger as $id => $row) {
+            $status = isset($row['status']) ? $row['status'] : null;
             if (!isset($onDisk[$id])) {
                 $orphaned[$id] = $row;
-            } elseif (isset($row['status']) && $row['status'] === MigrationManager::STATUS_FAILED) {
+            } elseif ($status === MigrationManager::STATUS_FAILED) {
                 $failed[$id] = $row;
+            } elseif ($status === MigrationManager::STATUS_DEFERRED) {
+                $deferred[$id] = $row;
             } else {
                 $applied[$id] = $row;
             }
         }
         // pending() is everything on disk the ledger does not call applied, so
-        // it holds the failed ones too - they are a retry, not a decision.
-        $untried = array_diff_key($manager->pending(), $failed);
+        // it holds the failed and deferred ones too - a retry, not a decision.
+        $untried = array_diff_key($manager->pending(), $failed, $deferred);
 
         if (!empty($this->params['json'])) {
-            $this->__outMigrationStatusJson($manager, $onDisk, $applied, $failed, $untried, $orphaned);
+            $this->__outMigrationStatusJson($manager, $onDisk, $applied, $failed, $deferred, $untried, $orphaned);
             return;
         }
 
@@ -987,6 +1215,13 @@ class AdminShell extends AppShell
             $onDisk,
             $width
         );
+        $this->__outMigrationGroup(
+            __('Deferred (%s) - waiting for what the reason names; `Admin runUpdates` tries again', count($deferred)),
+            array_keys($deferred),
+            $ledger,
+            $onDisk,
+            $width
+        );
         $this->__outMigrationGroup(__('Pending (%s)', count($untried)), array_keys($untried), $ledger, $onDisk, $width);
         $this->__outMigrationGroup(
             __('Recorded but no longer on disk (%s)', count($orphaned)),
@@ -996,7 +1231,7 @@ class AdminShell extends AppShell
             $width
         );
 
-        if (empty($untried) && empty($failed)) {
+        if (empty($untried) && empty($failed) && empty($deferred)) {
             $this->out();
             $this->out('<info>' . __('Everything on disk has been applied.') . '</info>');
         }
@@ -1038,7 +1273,8 @@ class AdminShell extends AppShell
                 $this->out('    ' . $description);
             }
             if (!empty($row['error'])) {
-                $this->out('    <error>' . $row['error'] . '</error>');
+                $style = isset($row['status']) && $row['status'] === MigrationManager::STATUS_DEFERRED ? 'warning' : 'error';
+                $this->out(sprintf('    <%s>%s</%s>', $style, $row['error'], $style));
             }
         }
     }
@@ -1057,6 +1293,7 @@ class AdminShell extends AppShell
      * @param array $onDisk id => AbstractMigration
      * @param array $applied id => ledger row
      * @param array $failed id => ledger row
+     * @param array $deferred id => ledger row
      * @param array $untried id => requiresLogout
      * @param array $orphaned id => ledger row, for migrations no longer on disk
      * @return void
@@ -1066,6 +1303,7 @@ class AdminShell extends AppShell
         array $onDisk,
         array $applied,
         array $failed,
+        array $deferred,
         array $untried,
         array $orphaned
     ) {
@@ -1102,6 +1340,7 @@ class AdminShell extends AppShell
             'directory' => $manager->directory(),
             'applied' => $describe($applied),
             'failed' => $describe($failed),
+            'deferred' => $describe($deferred),
             'pending' => $pending,
             'orphaned' => $describe($orphaned),
         ], true));
@@ -1136,6 +1375,11 @@ class AdminShell extends AppShell
             return;
         }
         $this->__assertOsUserMayWrite();
+        $refusal = $manager->refusal($id === '' ? null : array($id));
+        if ($refusal !== null) {
+            $this->error($refusal);
+        }
+        $manager->setReporter(array($this, 'reportMigration'));
 
         if ($id !== '') {
             if (in_array($id, $manager->applied(), true)) {
@@ -1169,15 +1413,14 @@ class AdminShell extends AppShell
         $failures = 0;
         foreach ($results as $migrationId => $success) {
             $row = isset($ledger[$migrationId]) ? $ledger[$migrationId] : [];
-            $duration = isset($row['duration_ms']) ? sprintf(' (%s ms)', (int)$row['duration_ms']) : '';
             if ($success) {
-                $this->out('<info>' . __('applied') . '</info> ' . $migrationId . $duration);
+                foreach ($manager->notes($migrationId) as $note) {
+                    $this->out('  ' . $note);
+                }
                 continue;
             }
-            $failures++;
-            $this->out('<error>' . __('FAILED') . '</error>  ' . $migrationId . $duration);
-            if (!empty($row['error'])) {
-                $this->out('  ' . $row['error']);
+            if (!isset($row['status']) || $row['status'] !== MigrationManager::STATUS_DEFERRED) {
+                $failures++;
             }
         }
 
@@ -1192,6 +1435,8 @@ class AdminShell extends AppShell
 
         // Whatever runs next must not describe a table from before this ran.
         $manager->inspector()->flushSchemaCacheFiles();
+        // A failed migration may have landed part of its DDL too.
+        $this->Server->queueCleanDB();
         if (in_array(true, $results, true)) {
             $this->__adviseWebRestart();
         }
@@ -1201,6 +1446,39 @@ class AdminShell extends AppShell
                 __('Fix it and run this again - a failed migration is retried before the ones behind it.')
             );
         }
+    }
+
+    /**
+     * The manager's reporter: a line at the start and at the end of each
+     * migration, and what a long one expects to do, as the run goes.
+     *
+     * @param string $event
+     * @param string $id
+     * @param array $lines
+     * @return void
+     */
+    public function reportMigration($event, $id, array $lines)
+    {
+        $indent = function (array $lines) {
+            foreach ($lines as $line) {
+                foreach (explode(PHP_EOL, $line) as $each) {
+                    $this->out('  ' . $each);
+                }
+            }
+        };
+        if ($event === 'start') {
+            $this->out(__('Applying %s', $id) . (empty($lines[0]) ? '' : ': ' . $lines[0]));
+            return;
+        }
+        if ($event === 'forecast') {
+            $indent($lines);
+            return;
+        }
+        $duration = sprintf(' (%.1f s)', array_shift($lines) / 1000);
+        $style = array('applied' => 'info', 'deferred' => 'warning', 'failed' => 'error');
+        $label = $event === 'failed' ? __('FAILED') : __($event);
+        $this->out('<' . $style[$event] . '>' . $label . '</' . $style[$event] . '> ' . $id . $duration);
+        $indent($lines);
     }
 
     /**
@@ -1255,9 +1533,29 @@ class AdminShell extends AppShell
                     $this->out('  <warning>-- ' . $hint . '</warning>');
                 }
             }
+            // Read against this instance's schema, so the same for every engine.
+            $skipped = $manager->lastSkipped();
+            if (!empty($skipped)) {
+                $this->out();
+                $this->out('  <comment>' . __('Left out, because this database already has it:') . '</comment>');
+                foreach ($skipped as $note) {
+                    $this->out('  <comment>- ' . $note . '</comment>');
+                }
+            }
+            $notes = $manager->notes($each);
+            if (!empty($notes)) {
+                $this->out();
+                $this->out('  <comment>' . __('Notes on this database:') . '</comment>');
+                foreach ($notes as $note) {
+                    $this->out('  <comment>- ' . $note . '</comment>');
+                }
+            }
             if ($this->__hasDataStep($migration, 'beforeUp')) {
                 $this->out();
                 $this->out('  <comment>' . __('This migration also has a beforeUp() data step, run before any of the SQL above and described by none of it.') . '</comment>');
+            } elseif ($migration instanceof TableMigration) {
+                $this->out();
+                $this->out('  <comment>' . __('Applied, this migration first checks the server, the disk and the rows, and defers on what the rebuild could not get past. A dry run reads no rows, so a latin1 column holding UTF-8 shows here as a plain conversion.') . '</comment>');
             }
             if ($this->__hasDataStep($migration, 'afterUp')) {
                 $this->out();
@@ -1283,7 +1581,8 @@ class AdminShell extends AppShell
     private function __hasDataStep(AbstractMigration $migration, $method)
     {
         $declaring = (new ReflectionMethod($migration, $method))->getDeclaringClass();
-        return $declaring->getName() !== 'AbstractMigration';
+        // TableMigration's own beforeUp() checks; it changes no data.
+        return !in_array($declaring->getName(), array('AbstractMigration', 'TableMigration'), true);
     }
 
     /**
@@ -1364,32 +1663,16 @@ class AdminShell extends AppShell
             $script = $this->args[0];
         }
 
-        $aliasList = [
-            'highPerformance' => [
-                'scripts' => [
-                    'highPerformanceIndexingEvents',
-                    'highPerformanceIndexingAttributes',
-                    'highPerformanceIndexingObjects',
-                    'highPerformanceIndexingDefaultCorrelations',
-                    'highPerformanceIndexingNoAclCorrelations',
-                    'highPerformanceIndexingConnectorTags',
-                    'highPerformanceIndexWarninglists'
-                ],
-                'help' => __('High performance indexing of events, attributes, objects and default correlations. Drastically improves view and search operations. This is a slow reindexing process and is meant for servers with abundant RAM and innodb_buffer_pool_size set to a high value.'),
-            ],
-            'indexLogs' => [
-                'scripts' => [
-                    'highPerformanceLogSearchIndexing',
-                ],
-                'help' => __('High performance indexing of logs. Drastically improves log search performance as well  as functionalities such as checking the past 10 logins. This is a slow reindexing process and is meant for servers with abundant RAM and innodb_buffer_pool_size set to a high value.'),
-            ],
-            'OnDemandCorrelationTuning' => [
-                'scripts' => [
-                    'OnDemandCorrelationTuning',
-                ],
-                'help' => __('Additional indices specifically to help with the unusual search patterns of the on demand correlation tuning.'),
-            ]
-        ];
+        $aliasList = [];
+
+        if (strtolower($script) === 'highperformance') {
+            $this->out(__('The highPerformance indexes are now part of the schema: %s applies them.', 'Console/cake Admin runUpgrade'));
+            return;
+        }
+        if (strtolower($script) === 'indexlogs') {
+            $this->out(__('The log indexes are now part of the log tables\' 3.0 layout: %s applies it.', 'Console/cake LogTables upgrade'));
+            return;
+        }
 
         if (strtolower($script) === 'help') {
             $this->out('<info>' . __('Available scripts') . '</info>' . PHP_EOL);
@@ -1422,27 +1705,6 @@ class AdminShell extends AppShell
             $this->error(__('Invalid script'));
         }
         $this->Server->updateDatabase($script);
-    }
-
-    public function getAuthkey()
-    {
-        if (Configure::read("Security.advanced_authkeys")) {
-            $this->error('Advanced authkeys enabled, it is not possible to get user authkey.');
-        }
-        if (empty($this->args[0])) {
-            $this->error('Usage: ' . $this->Server->command_line_functions['console_admin_tasks']['data']['Get authkey']);
-        } else {
-            $user = $this->User->find('first', array(
-                'recursive' => -1,
-                'conditions' => array('User.email' => strtolower($this->args[0])),
-                'fields' => array('User.authkey')
-            ));
-            if (empty($user)) {
-                echo 'Invalid user.' . PHP_EOL;
-            } else {
-                echo $user['User']['authkey'] . PHP_EOL;
-            }
-        }
     }
 
     public function redisReady()
@@ -1543,41 +1805,6 @@ class AdminShell extends AppShell
         return PHP_EOL . '---------------------------------------------------------------' . PHP_EOL;
     }
 
-    /**
-     * @deprecated Use UserShell instead
-     */
-    public function change_authkey()
-    {
-        $this->deprecated('cake user change_authkey [user_id]');
-
-        if (empty($this->args[0])) {
-            $this->error(
-                'MISP apikey command line tool',
-                'To assign a new random API key for a user: ' . APP . 'Console/cake Admin change_authkey [user_email]' . PHP_EOL . 'To assign a fixed API key: ' . APP . 'Console/cake Admin change_authkey [user_email] [authkey]'
-            );
-        }
-
-        if (!empty($this->args[1])) {
-            $authKey = $this->args[1];
-        } else {
-            $authKey = $this->User->generateAuthKey();
-        }
-        $user = $this->User->find('first', array(
-            'conditions' => array('email' => $this->args[0]),
-            'recursive' => -1,
-            'fields' => array('User.id', 'User.email', 'User.authkey')
-        ));
-        if (empty($user)) {
-            $this->error('Invalid e-mail, user not found.');
-        }
-        $user['User']['authkey'] = $authKey;
-        $fields = array('id', 'email', 'authkey');
-        if (!$this->User->save($user, true, $fields)) {
-            $this->error('Could not update authkey, reason:', json_encode($this->User->validationErrors));
-        }
-        echo 'Updated, new key:' . PHP_EOL . $authKey . PHP_EOL;
-    }
-
     public function recoverSinceLastSuccessfulUpdate()
     {
         $this->loadModel('Log');
@@ -1668,27 +1895,60 @@ class AdminShell extends AppShell
     }
 
     /**
+     * Empty the Value Intelligence's enrichment run store, or age it out.
+     *
+     * `value_enrichment_runs` keeps what a module last said about a
+     * value so the tab can show it rather than ask again
+     * (prd/analyst-profile/13-auto-run.md §4.4). It sweeps itself on
+     * one write in two hundred, which is enough to bound it and is
+     * not a way to get rid of it now — this is.
+     *
+     *   cake Admin purgeValueEnrichment        # everything
+     *   cake Admin purgeValueEnrichment 30     # older than 30 days
+     *
+     * With no argument this discards answers that are still inside
+     * their reuse window, so the next visit re-asks the modules. That
+     * is the point of the command and worth knowing before running it
+     * on an instance that pays per query.
+     *
+     * @return void
+     */
+    public function purgeValueEnrichment()
+    {
+        $store = ClassRegistry::init('ValueEnrichmentRun');
+        if (empty($this->args[0])) {
+            echo __("%s stored enrichment runs purged.\n",
+                $store->purgeAll());
+            return;
+        }
+        if (!is_numeric($this->args[0]) || (int)$this->args[0] < 1) {
+            die('Usage: cake Admin purgeValueEnrichment [days]'
+                . PHP_EOL);
+        }
+        echo __("%s stored enrichment runs purged.\n",
+            $store->purgeOlderThan((int)$this->args[0]));
+    }
+
+    /**
      * Render an install baseline from a reference database.
      *
      * The reference is a MySQL database a fresh install plus the frozen legacy
      * corpus produced - what CI builds from INSTALL/MYSQL.sql and runUpdates -
      * and it may sit beside the working database on the same server. The
      * connected datasource is only the reader; the engine rendered for is
-     * whatever --engine asks, through the offline grammar when the host
-     * cannot connect to it.
+     * whatever --engine asks, always through an offline grammar.
      *
      * @return void
      */
     public function dumpInstallBaseline()
     {
         App::uses('BaselineGenerator', 'Migration');
-        App::uses('AbstractGrammar', 'Migration/Grammar');
 
         $engine = isset($this->params['engine']) ? (string)$this->params['engine'] : '';
-        if (!in_array($engine, AbstractGrammar::flavours(), true)) {
+        if (!in_array($engine, BaselineGenerator::engines(), true)) {
             $this->error(
                 __('"%s" is not an engine this can render for.', $engine),
-                __('Use --engine %s.', implode(' or --engine ', AbstractGrammar::flavours()))
+                __('Use --engine %s.', implode(' or --engine ', BaselineGenerator::engines()))
             );
         }
 
@@ -1716,10 +1976,8 @@ class AdminShell extends AppShell
             );
         }
 
-        $live = AbstractGrammar::forDataSource($db);
-        $grammar = $live->flavour() === $engine ? $live : AbstractGrammar::offline($engine);
-
         try {
+            $grammar = BaselineGenerator::grammar($engine);
             $schema = $generator->readSchema();
             $seeds = $generator->readSeedRows($schema);
             $rendered = $generator->render($grammar, $schema, $seeds, $version);
@@ -1748,6 +2006,67 @@ class AdminShell extends AppShell
         $this->out($rendered['sql'], 0);
     }
 
+    public function dumpSchemaTargets()
+    {
+        App::uses('BaselineGenerator', 'Migration');
+        App::uses('MigrationManager', 'Migration');
+        App::uses('SchemaTargetGenerator', 'Migration');
+
+        $directory = rtrim((string)$this->params['output'], DS);
+        if (!is_dir($directory) || !is_writable($directory)) {
+            $this->error(__('%s is not a writable directory.', $directory));
+        }
+        try {
+            $reader = new BaselineGenerator(
+                $this->Server->getDataSource(),
+                empty($this->params['database']) ? null : (string)$this->params['database']
+            );
+        } catch (InvalidArgumentException $e) {
+            $this->error(__('The reference cannot be read through this connection.'), $e->getMessage());
+        }
+
+        $version = $reader->databaseVersion();
+        if ($version !== AppModel::DB_CHANGES_FREEZE) {
+            $this->error(__(
+                'The reference database "%s" is at db_version %s, not %s.',
+                $reader->database(),
+                $version === null ? 'none' : $version,
+                AppModel::DB_CHANGES_FREEZE
+            ));
+        }
+        $manager = new MigrationManager($this->AdminSetting);
+        $missing = array_diff($manager->ids(), $reader->appliedMigrations());
+        if (!empty($missing)) {
+            $this->error(
+                __('The reference database "%s" has not applied every migration.', $reader->database()),
+                __('Missing: %s', implode(', ', $missing))
+            );
+        }
+
+        $generator = new SchemaTargetGenerator();
+        try {
+            $targets = $generator->generate($reader->readSchema());
+        } catch (Exception $e) {
+            $this->error(__('No targets were written.'), $e->getMessage());
+        }
+
+        FileAccessTool::writeToFile($directory . DS . 'targets.php', SchemaTargetGenerator::exportAll($targets));
+        FileAccessTool::writeToFile(
+            $directory . DS . 'targets.notes',
+            $generator->report($targets, $reader->database() . ' (' . $this->Server->getDataSource()->getVersion() . ')')
+        );
+        foreach ($generator->warnings() as $warning) {
+            $this->err('-- ' . $warning);
+        }
+        $this->out(__(
+            '%s targets from %s, %s warnings, written to %s.',
+            count($targets),
+            $reader->database(),
+            count($generator->warnings()),
+            $directory
+        ));
+    }
+
     /**
      * The round trip that makes a generated baseline trustworthy: load it
      * somewhere, read that back through the driver, diff against the
@@ -1772,7 +2091,7 @@ class AdminShell extends AppShell
                 empty($this->params['database']) ? null : (string)$this->params['database']
             );
             $schema = $generator->readSchema();
-            $findings = $generator->compare(new SchemaInspector($loaded), $schema);
+            $findings = $generator->compare(new SchemaInspector($loaded), $schema, $generator->readDatabaseDefaults());
         } catch (Exception $e) {
             $this->error(__('The comparison could not be run.'), $e->getMessage());
         }
@@ -1928,6 +2247,25 @@ class AdminShell extends AppShell
         $this->out(__('%s orphaned correlation removed', $count));
     }
 
+    public function valueDictionaryStats()
+    {
+        $jobId = $this->args[0] ?? null;
+        $tool = new ValueDictionaryStatsTool($this->MispAttribute);
+        try {
+            $state = $tool->snapshot(!empty($this->params['full']));
+        } catch (Exception $e) {
+            if ($jobId) {
+                $this->Job->saveStatus($jobId, false, $e->getMessage());
+            }
+            throw $e;
+        }
+        $message = __('%s distinct values counted.', number_format($state['total']));
+        if ($jobId) {
+            $this->Job->saveStatus($jobId, true, $message);
+        }
+        $this->out($message);
+    }
+
     public function optimiseTables()
     {
         $dataSource = $this->Server->getDataSource();
@@ -1964,28 +2302,31 @@ class AdminShell extends AppShell
         $this->GalaxyCluster->wipe_default();
     }
 
-    public function updateToAdvancedAuthKeys()
-    {
-        $this->loadModel('User');
-        $updated = $this->User->updateToAdvancedAuthKeys();
-        $message = __('The upgrade process is complete, %s authkey(s) generated.', $updated);
-        $this->out($message);
-    }
-
     public function schemaDiagnostics()
     {
         $dbSchemaDiagnostics = $this->Server->dbSchemaDiagnostic();
 
-        // db_version is frozen, so the version pair no longer says whether
-        // schema work is outstanding - the ledger does.
+        $line = ' db_version: ' . $dbSchemaDiagnostics['actual_db_version'];
+        if ((int)$dbSchemaDiagnostics['actual_db_version'] < (int)$dbSchemaDiagnostics['expected_db_version']) {
+            $line .= ' <warning>' . __('(legacy updates pending, up to %s)', $dbSchemaDiagnostics['expected_db_version']) . '</warning>';
+        }
+        $this->out('# Database');
+        $this->out($line);
+        $this->out();
+
+        // db_version is frozen, so it no longer says whether schema work is
+        // outstanding - the ledger does.
         $this->out('# Migrations');
         $this->out(' Applied: ' . $dbSchemaDiagnostics['migrations_applied']);
         $this->out(' Failed:  ' . $dbSchemaDiagnostics['migrations_failed']);
+        $this->out(' Deferred: ' . $dbSchemaDiagnostics['migrations_deferred']);
         $this->out(' Pending: ' . $dbSchemaDiagnostics['migrations_pending']);
         foreach ($dbSchemaDiagnostics['migrations_pending_ids'] as $id) {
             $line = ' - ' . $id;
             if (in_array($id, $dbSchemaDiagnostics['migrations_failed_ids'], true)) {
                 $line .= ' <error>' . __('(failed - retried before anything else on the next run)') . '</error>';
+            } elseif (isset($dbSchemaDiagnostics['migrations_deferred_reasons'][$id])) {
+                $line .= ' <warning>' . __('(deferred: %s)', $dbSchemaDiagnostics['migrations_deferred_reasons'][$id]) . '</warning>';
             }
             $this->out($line);
         }
@@ -1998,71 +2339,12 @@ class AdminShell extends AppShell
             }
             $this->out();
         }
-
-        $this->out('# Columns diagnostics');
-        foreach ($dbSchemaDiagnostics['diagnostic'] as $tableName => $diagnostics) {
-            $diagnostics = array_filter($diagnostics, function ($c) {
-                return $c['is_critical'];
-            });
-            if (empty($diagnostics)) {
-                continue;
-            }
-            $this->out();
-            $this->out("Table `$tableName`:");
-            foreach ($diagnostics as $diagnostic) {
-                $this->out(' - ' . $diagnostic['description']);
-                if (!empty($diagnostic['expected'])) {
-                    $this->out('   Expected: ' . implode(' ', $diagnostic['expected']));
-                }
-                if (!empty($diagnostic['actual'])) {
-                    $this->out('   Actual:   ' . implode(' ', $diagnostic['actual']));
-                }
-            }
-        }
-
-        if (!empty($dbSchemaDiagnostics['diagnostic_index'])) {
-            $this->out();
-            $this->out('# Index diagnostics');
-            foreach ($dbSchemaDiagnostics['diagnostic_index'] as $tableName => $diagnostics) {
-                $this->out();
-                $this->out('Table ' . $tableName . ':');
-                foreach ($diagnostics as $info) {
-                    $this->out(' - ' . $info['message']);
-                }
-            }
-        }
     }
 
     public function live()
     {
         if (isset($this->args[0])) {
-            $newStatus = $this->toBoolean($this->args[0]);
-            $overallSuccess = false;
-            try {
-                $redis = RedisTool::init();
-                if ($newStatus) {
-                    $redis->del('misp:live');
-                    $this->out('Set live status to True in Redis.');
-                } else {
-                    $redis->set('misp:live', '0');
-                    $this->out('Set live status to False in Redis.');
-                }
-                $overallSuccess = true;
-            } catch (Exception $e) {
-                $this->out('<warning>Redis is not reachable.</warning>');
-            }
-
-            $success = $this->Server->serverSettingsSaveValue('MISP.live', $newStatus);
-            if ($success) {
-                $this->out('Set live status in PHP config file.');
-                $overallSuccess = true;
-            } else {
-                $this->out('<warning>Could not set MISP.live in PHP config file.</warning>');
-            }
-
-            if ($overallSuccess) {
-                $this->out($newStatus ? 'MISP is now live. Users can now log in.' : 'MISP is now disabled. Only site admins can log in.');
-            } else {
+            if (!$this->__setLive($this->toBoolean($this->args[0]))) {
                 $this->error('Could not save live status in Redis or PHP config file.');
             }
         } else {
@@ -2071,6 +2353,43 @@ class AdminShell extends AppShell
             $newStatus = RedisTool::init()->get('misp:live');
             $this->out('Redis: ' . ($newStatus !== '0' ? 'True' : 'False'));
         }
+    }
+
+    /**
+     * @param bool $newStatus
+     * @return bool Whether Redis or the PHP config file took it.
+     */
+    private function __setLive($newStatus)
+    {
+        $overallSuccess = false;
+        try {
+            $redis = RedisTool::init();
+            if ($newStatus) {
+                $redis->del('misp:live');
+                $this->out('Set live status to True in Redis.');
+            } else {
+                $redis->set('misp:live', '0');
+                $this->out('Set live status to False in Redis.');
+            }
+            $overallSuccess = true;
+        } catch (Exception $e) {
+            $this->out('<warning>Redis is not reachable.</warning>');
+        }
+
+        $success = $this->Server->serverSettingsSaveValue('MISP.live', $newStatus);
+        if ($success) {
+            $this->out('Set live status in PHP config file.');
+            $overallSuccess = true;
+        } else {
+            $this->out('<warning>Could not set MISP.live in PHP config file.</warning>');
+        }
+
+        if ($overallSuccess) {
+            // Saving writes the file only; this process reads the setting too.
+            Configure::write('MISP.live', (bool)$newStatus);
+            $this->out($newStatus ? 'MISP is now live. Users can now log in.' : 'MISP is now disabled. Only site admins can log in.');
+        }
+        return $overallSuccess;
     }
 
     public function reencrypt()
@@ -2104,7 +2423,10 @@ class AdminShell extends AppShell
             $cerebrate = ClassRegistry::init('Cerebrate');
             $cerebrate->reencryptAuthKeys($old, $new);
 
-            ClassRegistry::init('UserSetting')->reencryptOidcRefreshTokens($old, $new);
+            /** @var UserSetting $userSetting */
+            $userSetting = ClassRegistry::init('UserSetting');
+            $userSetting->reencryptOidcRefreshTokens($old, $new);
+            $userSetting->reencryptModuleApiKeys($old, $new);
 
             $result = $this->Server->serverSettingsSaveValue('Security.encryption_key', $new, true);
 

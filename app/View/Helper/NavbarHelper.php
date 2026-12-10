@@ -1,6 +1,7 @@
 <?php
 App::uses('AppHelper', 'View/Helper');
 App::uses('Router', 'Routing');
+App::uses('MispTheme', 'Lib/MispTheme');
 
 class NavbarHelper extends AppHelper {
 
@@ -12,6 +13,8 @@ class NavbarHelper extends AppHelper {
         // Data points
         'events'            => ['default' => 'datapoints', 'automation' => 'api', 'export' => 'api'],
         'attributes'        => 'datapoints',
+        'objects'           => 'datapoints',
+        'values'            => 'datapoints',
         'shadow_attributes' => 'datapoints',
         'event_delegations' => 'datapoints',
         'collections'       => 'datapoints',
@@ -27,6 +30,7 @@ class NavbarHelper extends AppHelper {
         'galaxy_clusters'          => 'datamodels',
         'galaxy_cluster_relations' => 'datamodels',
         'decayingmodel'            => 'datamodels',
+        'analystprofiles'          => 'datamodels',
         'objecttemplates'          => 'datamodels',
         'object_relationships'     => 'datamodels',
         'event_templates'          => 'datamodels',
@@ -35,7 +39,6 @@ class NavbarHelper extends AppHelper {
         'regexp'                   => 'datamodels',
         'correlation_exclusions'   => 'datamodels',
         // Sync
-        'syncconfigs'            => 'sync',
         'feeds'                  => 'sync',
         'sharinggroups'          => 'sync',
         'sharinggroupblueprints' => 'sync',
@@ -43,7 +46,7 @@ class NavbarHelper extends AppHelper {
         'cerebrates'             => 'sync',
         'taxiiservers'           => 'sync',
         'sightingdb'             => 'sync',
-        'servers'                => ['default' => 'sync', 'serversettings' => 'administration'],
+        'servers'                => ['default' => 'sync', 'serversettings' => 'administration', 'eventblockrule' => 'administration', 'ondemandaction' => 'administration', 'updateprogress' => 'administration'],
         // Administration
         'organisations'      => 'administration',
         'roles'              => 'administration',
@@ -65,6 +68,8 @@ class NavbarHelper extends AppHelper {
             'statistics'    => 'datapoints',
             'terms'         => 'resources',
             'registrations' => 'administration',
+            'verifygpg' => 'administration',
+            'verifycertificate' => 'administration',
         ],
         // Logs
         'logs'        => 'logs',
@@ -73,7 +78,6 @@ class NavbarHelper extends AppHelper {
         // API
         'api' => 'api',
         // Resources
-        'news'  => 'resources',
         'doc'   => 'resources',
         'pages' => 'resources',
         // Bookmarks
@@ -104,7 +108,11 @@ class NavbarHelper extends AppHelper {
 
         // --- RIGHT ---
         $right = [];
-        $right[] = $this->buildBookmarksMenu($context, $baseurl);
+        $right[] = $this->buildIntelGraphItem($context);
+        $right[] = $this->buildNewsItem($context);
+        $right[] = empty($context['sidePanels']['bookmarks'])
+            ? $this->buildBookmarksMenu($context, $baseurl)
+            : $this->buildBookmarksItem($context);
         $right[] = $this->buildAccountMenu($context, $baseurl);
 
         // Filtering of inaccessible options
@@ -132,28 +140,14 @@ class NavbarHelper extends AppHelper {
                 'action' => 'index',
                 'icon' => 'misp-icon misp-icon-event misp-simple',
             ],
-            // To implement later, when the object view will be ready
-            /* [
+            [
                 'type' => 'group',
                 'label' => __('Objects'),
+                'url' => $baseurl . '/objects/index',
+                'controller' => 'objects',
+                'action' => 'index',
                 'icon' => 'fas fa-cubes',
-                'children' => [
-                    [
-                        'label' => __('Search'),
-                        'url' => $baseurl . '/objects/search',
-                        'controller' => 'objects',
-                        'action' => 'seatch',
-                        'icon' => 'fas fa-search'
-                    ],
-                    [
-                        'label' => __('Index'),
-                        'url' => $baseurl . '/objects/index',
-                        'controller' => 'objects',
-                        'action' => 'index',
-                        'icon' => 'fas fa-list'
-                    ]
-                ]
-            ], */
+            ],
             [
                 'type' => 'group',
                 'label' => __('Attributes'),
@@ -161,6 +155,17 @@ class NavbarHelper extends AppHelper {
                 'controller' => 'attributes',
                 'action' => 'index',
                 'icon' => 'misp-icon misp-icon-attribute misp-simple',
+            ],
+            [
+                // The entry names the feature and points at the way in:
+                // the profile's subject is a value the reader supplies,
+                // so there is nothing to link but the resolver.
+                'type' => 'group',
+                'label' => __('Value Intelligence'),
+                'url' => $baseurl . '/values/index',
+                'controller' => 'values',
+                'action' => 'index',
+                'icon' => 'misp-icon misp-icon-value-intelligence misp-simple',
             ],
             ['divider' => true],
             [
@@ -239,14 +244,14 @@ class NavbarHelper extends AppHelper {
                 'action' => '',
                 'icon' => 'fas fa-chalkboard-user',
             ],
-            // [
-            //     'type' => 'group',
-            //     'label' => __('Statistics'),
-            //     'url' => $baseurl . '/users/statistics',
-            //     'controller' => 'users',
-            //     'action' => 'statistics',
-            //     'icon' => 'fas fa-pie-chart',
-            // ]
+            [
+                'type' => 'group',
+                'label' => __('Statistics'),
+                'url' => $baseurl . '/users/statistics',
+                'controller' => 'users',
+                'action' => 'statistics',
+                'icon' => 'fas fa-chart-pie',
+            ],
         ];
 
         return [
@@ -335,6 +340,14 @@ class NavbarHelper extends AppHelper {
                     //     'icon' => 'fas fa-toolbox'
                     // ]
                 //]
+            ],
+            [
+                'type' => 'group',
+                'label' => __('Analyst Profiles'),
+                'url' => $baseurl . '/analystProfiles/index',
+                'controller' => 'analystProfiles',
+                'action' => 'index',
+                'icon' => 'fas fa-magnifying-glass-chart'
             ],
             ['divider' => true],
             [
@@ -442,14 +455,6 @@ class NavbarHelper extends AppHelper {
                 'label' => __('Servers & Feeds'),
                 'icon' => 'fas fa-server',
                 'children' => [
-                    [
-                        'label' => __('Create Sync Config'),
-                        'url' => $baseurl . '/servers/createSync',
-                        'controller' => 'servers',
-                        'action' => 'createSync',
-                        'requirement' => $isAclSync && !$isSiteAdmin,
-                        'icon' => 'fas fa-rotate'
-                    ],
                     [
                         'label' => __('Remote Servers'),
                         'url' => $baseurl . '/servers/index',
@@ -693,7 +698,7 @@ class NavbarHelper extends AppHelper {
                 'icon' => 'fas fa-ban',
                 'children' => [
                     [
-                        'label' => __('Blocklist Event'),
+                        'label' => __('Blocklisted events'),
                         'url' => $baseurl . '/eventBlocklists',
                         'controller' => 'eventBlocklists',
                         'action' => '',
@@ -701,7 +706,7 @@ class NavbarHelper extends AppHelper {
                         'icon' => 'fas fa-file-circle-exclamation'
                     ],
                     [
-                        'label' => __('Blocklists Organisations'),
+                        'label' => __('Blocklisted organisations'),
                         'url' => $baseurl . '/orgBlocklists',
                         'controller' => 'orgBlocklists',
                         'action' => '',
@@ -709,7 +714,7 @@ class NavbarHelper extends AppHelper {
                         'icon' => 'fas fa-building-circle-exclamation'
                     ],
                     [
-                        'label' => __('Blocklists Sightings'),
+                        'label' => __('Blocklisted sightings'),
                         'url' => $baseurl . '/sightingBlocklists',
                         'controller' => 'sightingBlocklists',
                         'action' => '',
@@ -733,7 +738,7 @@ class NavbarHelper extends AppHelper {
                         'icon' => 'fas fa-ranking-star'
                     ],
                     [
-                        'label' => __('Correlations rules'),
+                        'label' => __('Correlation rules'),
                         'url' => $baseurl . '/correlationRules/index',
                         'controller' => 'correlationRules',
                         'action' => 'index',
@@ -828,6 +833,15 @@ class NavbarHelper extends AppHelper {
                 'requirement' => $this->Acl->canAccess('api', 'rest'),
                 'icon' => 'fas fa-terminal',
             ],
+            [
+                'type' => 'group',
+                'label' => __('MispQL Console'),
+                'url' => $baseurl . '/mispql',
+                'controller' => 'mispql',
+                'action' => 'index',
+                'requirement' => $this->Acl->canAccess('mispql', 'index'),
+                'icon' => 'fas fa-magnifying-glass-chart',
+            ],
             ['divider' => true, 'requirement' => $this->Acl->canAccess('events', 'automation')],
             [
                 'type' => 'group',
@@ -838,14 +852,6 @@ class NavbarHelper extends AppHelper {
                 'requirement' => $this->Acl->canAccess('events', 'automation'),
                 'icon' => 'fas fa-robot',
             ],
-            [
-                'type' => 'group',
-                'label' => __('Export'),
-                'url' => $baseurl . '/events/export',
-                'controller' => 'events',
-                'action' => 'export',
-                'icon' => 'fas fa-file-export',
-            ]
         ];
 
         return [
@@ -861,6 +867,7 @@ class NavbarHelper extends AppHelper {
     {
         extract($context);
 
+        $smimeCertificate = (string)Configure::read('SMIME.cert_public_sign');
         $resourcesChildren = [
             [
                 'label' => __('User Guide'),
@@ -874,13 +881,31 @@ class NavbarHelper extends AppHelper {
                 'action' => 'categories_and_types',
                 'icon' => 'fas fa-table-list'
             ],
+            [
+                'label' => __('Terms & Conditions'),
+                'url' => $baseurl . '/users/terms',
+                'controller' => 'users',
+                'action' => 'terms',
+                'icon' => 'fas fa-file-contract'
+            ],
             ['divider' => true],
             [
-                'type' => 'group',
-                'label' => __('Themes'),
-                'icon' => 'fas fa-palette',
-                'children' => $this->buildThemesMenu($context)
-            ]
+                'label' => __('Server PGP public key'),
+                'url' => Configure::read('MISP.download_gpg_from_homedir')
+                    ? $baseurl . '/users/getGpgPublicKey'
+                    : $baseurl . '/gpg.asc',
+                'icon' => 'fas fa-key',
+                'requirement' => Configure::read('MISP.download_gpg_from_homedir')
+                    || is_file(WWW_ROOT . 'gpg.asc'),
+            ],
+            [
+                'label' => __('Server S/MIME certificate'),
+                'url' => $baseurl . '/users/getSmimeCertificate',
+                'icon' => 'fas fa-certificate',
+                'requirement' => Configure::read('SMIME.enabled')
+                    && is_file($smimeCertificate)
+                    && is_readable($smimeCertificate),
+            ],
         ];
         return [
                 'type' => 'root',
@@ -891,36 +916,62 @@ class NavbarHelper extends AppHelper {
         ];
     }
 
-    private function buildThemesMenu(array $context)
+    /**
+     * The News button, which opens the news panel, on the pages the controller
+     * gives side panels (AppController::beforeRender sets `sidePanels`).
+     */
+    private function buildNewsItem(array $context)
     {
-        extract($context);
+        $unread = (int)($context['sidePanels']['news']['unread'] ?? 0);
+        return [
+            'type' => 'panel',
+            'panel' => 'nw-so',
+            'id' => 'news',
+            'requirement' => !empty($context['sidePanels']['news']),
+            'label' => __('News'),
+            'count' => $unread ?: null,
+            'lit' => $unread > 0,
+            'title' => $unread
+                ? __n('News: %s unread', 'News: %s unread', $unread, $unread)
+                : __('News'),
+            'icon' => 'fas fa-newspaper',
+        ];
+    }
 
-        $themes = $context['themes'] ?? [];
-        $theme = $context['theme'] ?? null;
-        $themesEnabled = $context['themesEnabled'] ?? false;
+    private function buildBookmarksItem(array $context)
+    {
+        $page = $context['sidePanels']['bookmarks'];
+        return [
+            'type' => 'panel',
+            'panel' => 'bm-so',
+            'id' => 'bookmarks',
+            'label' => __('Bookmarks'),
+            'count' => null,
+            'lit' => !empty($page['lit']),
+            'home' => !empty($page['home']),
+            'title' => __('Bookmarks'),
+            'icon' => 'fas fa-star',
+        ];
+    }
 
-        $items = [];
-
-        if (!$themesEnabled) {
-            $items[] = [
-                'type' => 'message',
-                'label' => __('Themes are not yet enabled.'),
-                'description' => __('Contact your MISP administrator to set MISP.enable_themes to 1.')
-            ];
-        }
-
-        foreach ($themes as $tObj) {
-
-            $items[] = [
-                'type' => 'theme',
-                'label' => $tObj->label,
-                'theme' => $tObj->name,
-                'description' => $tObj->description ?? '',
-                'on' => $theme === $tObj->name
-            ];
-        }
-
-        return $items;
+    /**
+     * The workspace "Add to workspace" feeds, when the controller says this
+     * user may have one (AppController::beforeRender sets `intelGraph`).
+     */
+    private function buildIntelGraphItem(array $context)
+    {
+        $collection = $context['intelGraph']['active']['Collection'] ?? null;
+        return [
+            'type' => 'intelGraph',
+            'id' => 'intel-graph',
+            'requirement' => !empty($context['intelGraph']),
+            'label' => $collection ? $collection['name'] : __('No workspace'),
+            'count' => $collection ? (int)$collection['element_count'] : null,
+            'shared' => $collection && !empty($collection['distribution']),
+            'pending' => $collection && !empty($collection['withheld']),
+            'title' => $collection ? __('Workspace: %s (collection)', $collection['name']) : __('No workspace'),
+            'icon' => 'misp-icon misp-icon-analyst-graph misp-simple',
+        ];
     }
 
     private function buildBookmarksMenu(array $context, $baseurl)
@@ -975,12 +1026,22 @@ class NavbarHelper extends AppHelper {
         extract($context);
         $user_icon = !empty($me['Role']['perm_site_admin']) ? 'misp-icon misp-icon-user3 misp-simple' : 'misp-icon misp-icon-user1 misp-simple';
 
-        $profileChildren = [
-            [
+        $profileChildren = [];
+        $themeMenu = $this->buildBootstrapThemeMenu($context);
+        if ($themeMenu !== null) {
+            $profileChildren[] = $themeMenu;
+        }
+        // Only a Bootstrap theme with both a light and a dark palette has
+        // anything to toggle.
+        if ($context['darkModeToggle'] ?? true) {
+            $profileChildren[] = [
                 'type' => 'darkMode',
                 'label' => __('Dark mode'),
                 'icon'  => 'fas fa-moon',
-            ],
+            ];
+        }
+        $profileChildren = array_merge($profileChildren, [
+            ['divider' => true],
             [
                 'type' => 'tutorial',
                 'label' => __('Replay the tutorial'),
@@ -995,13 +1056,29 @@ class NavbarHelper extends AppHelper {
                 'icon' => $user_icon
             ],
             [
+                'label' => __('Periodic summary'),
+                'url' => $baseurl . '/users/viewPeriodicSummary/daily',
+                'controller' => 'users',
+                'action' => 'viewPeriodicSummary',
+                'icon' => 'fas fa-envelope-open-text'
+            ],
+            [
+                'label' => __('Periodic summary settings'),
+                'url' => $baseurl . '/users/notificationSettings',
+                'controller' => 'users',
+                'action' => 'notificationSettings',
+                'icon' => 'fas fa-bell'
+            ],
+            ['divider' => true],
+            [
                 'label' => __('Log out'),
                 'url' => $baseurl . '/users/logout',
                 'controller' => 'users',
                 'action' => 'logout',
-                'icon' => 'fas fa-right-from-bracket'
+                'icon' => 'fas fa-right-from-bracket',
+                'requirement' => empty(Configure::read('Plugin.CustomAuth_disable_logout')),
             ]
-        ];
+        ]);
 
         $orgLogo = $this->OrgImg->getOrgLogoV2($me, 20);
 
@@ -1013,11 +1090,70 @@ class NavbarHelper extends AppHelper {
             'id'   => 'account',
             'label' => h($this->UserName->convertEmailToName($me['email'])),
             'image' => $orgLogo,
+            'icon' => $user_icon,
             'children' => $profileChildren
         ];
 
     }
 
+
+    private function buildBootstrapThemeMenu(array $context)
+    {
+        $current = $context['bootstrapTheme'] ?? null;
+        $chosen = !empty($context['bootstrapThemeChosen']);
+        $modes = [
+            'light' => ['icon' => 'fas fa-sun', 'label' => __('Light')],
+            'dark' => ['icon' => 'fas fa-moon', 'label' => __('Dark')],
+            'both' => ['icon' => 'fas fa-circle-half-stroke', 'label' => __('Light and dark')],
+        ];
+
+        $items = [];
+        $visible = 0;
+        $currentLabel = null;
+        foreach (MispTheme::getBootstrapThemes() as $name => $theme) {
+            if ($name === $current) {
+                $currentLabel = $theme['label'];
+            }
+            // Hidden themes ship masked; the dark-mode easter egg in
+            // navbar_actions.ctp unmasks them.
+            $secret = $theme['hide_from_users']
+                && !($chosen && $name === $current);
+            $visible += $secret ? 0 : 1;
+            $items[] = [
+                'type' => 'bootstrapTheme',
+                'theme' => $name,
+                'label' => $theme['label'],
+                'description' => $theme['description'],
+                'modeIcon' => $modes[$theme['mode']]['icon'],
+                'modeLabel' => $modes[$theme['mode']]['label'],
+                'on' => $chosen && $name === $current,
+                'secret' => $secret,
+            ];
+        }
+        if ($visible < 2) {
+            return null;
+        }
+        $default = MispTheme::bootstrapTheme();
+        array_unshift(
+            $items,
+            [
+                'type' => 'bootstrapTheme',
+                'theme' => '',
+                'label' => __('Instance default (%s)', $default['label']),
+                'description' => __('Follow the theme your administrator picks for this instance.'),
+                'modeIcon' => $modes[$default['mode']]['icon'],
+                'modeLabel' => $modes[$default['mode']]['label'],
+                'on' => !$chosen,
+            ],
+            ['divider' => true]
+        );
+        return [
+            'label' => __('Theme'),
+            'icon' => 'fas fa-palette',
+            'value' => $currentLabel,
+            'children' => $items,
+        ];
+    }
 
     /**
      * Recursively filter menu items based on requirement and children visibility

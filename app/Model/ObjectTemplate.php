@@ -45,6 +45,69 @@ class ObjectTemplate extends AppModel
         return $results;
     }
 
+    /**
+     * The ui-priority of each relation, for every template the event's
+     * visible objects use: ['uuid.version' => [object_relation => priority]].
+     * Zero priorities are left out. A version the instance does not carry
+     * resolves to its newest installed version.
+     *
+     * @param array $user
+     * @param int $eventId
+     * @return array
+     */
+    public function uiPrioritiesForEvent(array $user, $eventId)
+    {
+        $pairs = ClassRegistry::init('MispObject')->fetchObjectSimple($user, [
+            'conditions' => ['Object.event_id' => $eventId, 'Object.deleted' => 0],
+            'fields' => ['DISTINCT Object.template_uuid', 'Object.template_version'],
+        ]);
+        return $this->uiPrioritiesFor(Hash::extract($pairs, '{n}.Object'));
+    }
+
+    /**
+     * The same map as uiPrioritiesForEvent(), for these objects.
+     *
+     * @param array $objects each with template_uuid and template_version
+     * @return array
+     */
+    public function uiPrioritiesFor(array $objects)
+    {
+        $uuids = array_values(array_unique(array_filter(array_column($objects, 'template_uuid'))));
+        if (empty($uuids)) {
+            return [];
+        }
+        $templates = $this->find('all', [
+            'conditions' => ['ObjectTemplate.uuid' => $uuids],
+            'fields' => ['ObjectTemplate.id', 'ObjectTemplate.uuid', 'ObjectTemplate.version'],
+            'recursive' => -1,
+            'contain' => ['ObjectTemplateElement' => ['fields' => ['object_relation', 'ui-priority']]],
+        ]);
+        $byUuid = [];
+        foreach ($templates as $template) {
+            $priorities = [];
+            foreach ($template['ObjectTemplateElement'] as $element) {
+                if ((int)$element['ui-priority'] !== 0) {
+                    $priorities[$element['object_relation']] = (int)$element['ui-priority'];
+                }
+            }
+            $byUuid[$template['ObjectTemplate']['uuid']][(int)$template['ObjectTemplate']['version']] = $priorities;
+        }
+        $result = [];
+        foreach ($objects as $object) {
+            $uuid = $object['template_uuid'] ?? null;
+            $version = (int)($object['template_version'] ?? 0);
+            if (empty($byUuid[$uuid])) {
+                continue;
+            }
+            $versions = $byUuid[$uuid];
+            $priorities = isset($versions[$version]) ? $versions[$version] : $versions[max(array_keys($versions))];
+            if (!empty($priorities)) {
+                $result[$uuid . '.' . $version] = $priorities;
+            }
+        }
+        return $result;
+    }
+
     public function beforeSave($options = array())
     {
         $this->data['ObjectTemplate']['requirements'] = empty($this->data['ObjectTemplate']['requirements']) ? '[]' : json_encode($this->data['ObjectTemplate']['requirements']);
@@ -156,6 +219,58 @@ class ObjectTemplate extends AppModel
         return $result;
     }
 
+    /**
+     * The template an object is saved under: the version it names when this
+     * instance has it, else the newest of that template, else the newest
+     * active template of its name. A template this instance holds but an
+     * admin disabled is not used.
+     *
+     * @param string $name
+     * @param string|null $uuid
+     * @param int|null $version
+     * @param bool $disabled Set when the template named by $uuid is disabled
+     * @return array|null {ObjectTemplate: {uuid, version, meta-category, name}}
+     */
+    public function findForObject($name, $uuid = null, $version = null, &$disabled = false)
+    {
+        $disabled = false;
+        $fields = ['uuid', 'version', 'meta-category', 'name'];
+        if ($uuid !== null) {
+            $uuids = array_values(array_unique([$uuid, strtolower($uuid), strtoupper($uuid)]));
+            // Disabling a template sets every version of its uuid inactive
+            if ($this->hasAny(['uuid' => $uuids, 'active' => 1])) {
+                if ($version !== null) {
+                    $exact = $this->find('first', [
+                        'recursive' => -1,
+                        'conditions' => ['uuid' => $uuids, 'version' => (int)$version],
+                        'fields' => $fields,
+                    ]);
+                    if (!empty($exact)) {
+                        return $exact;
+                    }
+                }
+                $newest = $this->find('first', [
+                    'recursive' => -1,
+                    'conditions' => ['uuid' => $uuids, 'active' => 1],
+                    'fields' => $fields,
+                    'order' => ['version DESC'],
+                ]);
+                return empty($newest) ? null : $newest;
+            }
+            if ($this->hasAny(['uuid' => $uuids])) {
+                $disabled = true;
+                return null;
+            }
+        }
+        $named = $this->find('first', [
+            'recursive' => -1,
+            'conditions' => ['name' => (string)$name, 'active' => 1],
+            'fields' => $fields,
+            'order' => ['version DESC'],
+        ]);
+        return empty($named) ? null : $named;
+    }
+
     public function checkTemplateConformity($template, $attributes)
     {
         if (!empty($template['ObjectTemplate']['requirements'])) {
@@ -213,32 +328,7 @@ class ObjectTemplate extends AppModel
     public function fetchPossibleTemplatesBasedOnTypes(array $attributeTypes)
     {
         $uniqueAttributeTypes = array_unique($attributeTypes, SORT_REGULAR);
-        $potentialTemplateIds = $this->find('column', array(
-            'recursive' => -1,
-            'fields' => array(
-                'ObjectTemplate.id',
-            ),
-            'conditions' => array(
-                'ObjectTemplate.active' => true,
-                'ObjectTemplateElement.type' => $uniqueAttributeTypes,
-            ),
-            'joins' => array(
-                array(
-                    'table' => 'object_template_elements',
-                    'alias' => 'ObjectTemplateElement',
-                    'type' => 'RIGHT',
-                    'fields' => array('ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type'),
-                    'conditions' => array('ObjectTemplate.id = ObjectTemplateElement.object_template_id')
-                )
-            ),
-            'group' => 'ObjectTemplate.id',
-        ));
-
-        $templates = $this->find('all', [
-            'recursive' => -1,
-            'conditions' => ['id' => $potentialTemplateIds],
-            'contain' => ['ObjectTemplateElement' => ['fields' => ['object_relation', 'type', 'multiple']]]
-        ]);
+        $templates = $this->findActiveTemplatesWithTypes($uniqueAttributeTypes);
 
         foreach ($templates as $i => $template) {
             $res = $this->checkTemplateConformityBasedOnTypes($template, $attributeTypes);
@@ -262,6 +352,115 @@ class ObjectTemplate extends AppModel
         });
 
         return array('templates' => $templates, 'types' => $uniqueAttributeTypes);
+    }
+
+    private function findActiveTemplatesWithTypes(array $types): array
+    {
+        if (!$types) {
+            return [];
+        }
+        $potentialTemplateIds = $this->find('column', array(
+            'recursive' => -1,
+            'fields' => array(
+                'ObjectTemplate.id',
+            ),
+            'conditions' => array(
+                'ObjectTemplate.active' => true,
+                'ObjectTemplateElement.type' => $types,
+            ),
+            'joins' => array(
+                array(
+                    'table' => 'object_template_elements',
+                    'alias' => 'ObjectTemplateElement',
+                    'type' => 'RIGHT',
+                    'fields' => array('ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type'),
+                    'conditions' => array('ObjectTemplate.id = ObjectTemplateElement.object_template_id')
+                )
+            ),
+            'group' => 'ObjectTemplate.id',
+        ));
+
+        return $this->find('all', [
+            'recursive' => -1,
+            'conditions' => ['id' => $potentialTemplateIds],
+            'contain' => ['ObjectTemplateElement' => ['fields' => ['object_relation', 'type', 'multiple']]]
+        ]);
+    }
+
+    /** Propose groups of at least two rows using the types selected in the import review. */
+    public function suggestFreetextObjects(array $typesByRow): array
+    {
+        if (count($typesByRow) < 2) {
+            return [];
+        }
+        $rowsByType = [];
+        foreach ($typesByRow as $row => $type) {
+            $rowsByType[$type][] = $row;
+        }
+        $suggestions = [];
+        foreach ($this->findActiveTemplatesWithTypes(array_keys($rowsByType)) as $template) {
+            $mapping = $this->matchFreetextRows($template, $rowsByType);
+            if (count($mapping) >= 2) {
+                $suggestions[] = array_intersect_key($template['ObjectTemplate'], array_flip(['id', 'name', 'description'])) + [
+                    'mapping' => (object)$mapping,
+                ];
+            }
+        }
+        usort($suggestions, static function ($a, $b) {
+            return count((array)$b['mapping']) <=> count((array)$a['mapping'])
+                ?: strcmp($a['name'], $b['name']) ?: $a['id'] <=> $b['id'];
+        });
+        return $suggestions;
+    }
+
+    private function matchFreetextRows(array $template, array $rowsByType): array
+    {
+        $elements = array_column($template['ObjectTemplateElement'], null, 'object_relation');
+        $requirements = $template['ObjectTemplate']['requirements'] ?? [];
+        $required = $requirements['required'] ?? [];
+        $requiredOneOf = $requirements['requiredOneOf'] ?? [];
+        $mapping = $used = $offsets = [];
+
+        // Reserve rows for mandatory relations before allocating optional or repeatable ones.
+        foreach ($required as $relation) {
+            $type = $elements[$relation]['type'] ?? null;
+            $offset = $offsets[$type] ?? 0;
+            if (!isset($rowsByType[$type][$offset])) {
+                return [];
+            }
+            $mapping[$rowsByType[$type][$offset]] = $relation;
+            $offsets[$type] = $offset + 1;
+            $used[$relation] = true;
+        }
+        if ($requiredOneOf && !array_intersect_key($used, array_flip($requiredOneOf))) {
+            foreach ($requiredOneOf as $relation) {
+                $type = $elements[$relation]['type'] ?? null;
+                $offset = $offsets[$type] ?? 0;
+                if (isset($rowsByType[$type][$offset])) {
+                    $mapping[$rowsByType[$type][$offset]] = $relation;
+                    $offsets[$type] = $offset + 1;
+                    $used[$relation] = true;
+                    break;
+                }
+            }
+            if (!array_intersect_key($used, array_flip($requiredOneOf))) {
+                return [];
+            }
+        }
+        foreach ($elements as $relation => $element) {
+            $type = $element['type'];
+            $offset = $offsets[$type] ?? 0;
+            if (!isset($rowsByType[$type][$offset]) || (isset($used[$relation]) && !$element['multiple'])) {
+                continue;
+            }
+            $count = $element['multiple'] ? count($rowsByType[$type]) - $offset : 1;
+            foreach (array_slice($rowsByType[$type], $offset, $count) as $row) {
+                $mapping[$row] = $relation;
+            }
+            $offsets[$type] = $offset + $count;
+        }
+        ksort($mapping);
+        return $mapping;
     }
 
     /**

@@ -425,6 +425,21 @@ class DatasourceCapabilitiesTest extends TestCase
         $this->assertSame($expected, $db->order(array(array('date_created' => 'DESC'), 'id'), 'ASC', $News), 'nested');
     }
 
+    /**
+     * DboSource::fields() unwraps an expression into its SQL; Postgres::fields()
+     * quotes with preg_match() over every field and refused the object.
+     */
+    public function testFieldsUnwrapsAnExpressionLikeTheBaseClass()
+    {
+        $db = new DatasourceTestPostgresObserverExtended();
+        $News = new Model('News', array('id', 'date_created', 'user_id'));
+        $case = 'CASE WHEN "News"."id" > 1 THEN 1 ELSE 0 END AS "late"';
+        $this->assertSame(
+            array('"News"."id" AS "News__id"', $case),
+            $db->fields($News, 'News', array('id', $db->expression($case)))
+        );
+    }
+
     public static function columnListDatasources()
     {
         return array(

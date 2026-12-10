@@ -1,32 +1,21 @@
+/* Short names for the colours the Bootstrap theme defines. New code should use
+   the --bs-* and --misp-* names directly. */
 :root {
-    --primary: #1892B1;
-    --event: #1892B1;
-    --object: #524948; /* AB713A */
-    --attribute: #97CC04;
-    --tag: #DB6A47;
-    --galaxy: #8B5CF6;
-    --report: #4DA167;
-    --sighting: #890096;
-    --correlation: #E67F0D;
-    --category: #EF476F;
-    --type: #06D6A0;
-    --analystData: #8F2D56;
-    --enrichment: #48435C;
-    --warninglist: #9d174d;
-    --warninglist-soft: #fce7f3;
-    --bs-link-color: var(--primary);
-    --bs-link-hover-color: var(--primary);
-    --bs-link-hover-color-rgb: 24, 146, 177;
-    --bs-link-color-rgb: 24, 146, 177;
-}
-
-.pagination {
-    --bs-pagination-active-bg: var(--primary);
-    --bs-pagination-active-border-color: var(--primary);
-}
-
-.dropdown-item {
-    --bs-dropdown-link-active-bg: var(--primary);
+    --primary: var(--bs-primary);
+    --event: var(--bs-event);
+    --object: var(--bs-object);
+    --attribute: var(--bs-attribute);
+    --tag: var(--bs-tag);
+    --galaxy: var(--bs-galaxy);
+    --report: var(--bs-report);
+    --sighting: var(--bs-sighting);
+    --correlation: var(--bs-correlation);
+    --category: var(--bs-category);
+    --type: var(--bs-type);
+    --analystData: var(--bs-analystData);
+    --enrichment: var(--bs-enrichment);
+    --warninglist: var(--misp-warninglist);
+    --warninglist-soft: var(--misp-warninglist-soft);
 }
 
 .min-w-0 {
@@ -48,9 +37,10 @@ body{
 
 body[data-controller="users"][data-action="login"],
 body[data-controller="users"][data-action="register"],
-body[data-controller="users"][data-action="forgot"]
-body[data-controller="users"][data-action="change_pw"] {
-    background: linear-gradient(180deg, var(--primary) 0%, #12718E 50%, #0B394A 100%);
+body[data-controller="users"][data-action="forgot"],
+body[data-controller="users"][data-action="change_pw"],
+body[data-controller="users"][data-action="password_reset"] {
+    background: var(--misp-login-bg, linear-gradient(180deg, var(--primary) 0%, #12718E 50%, #0B394A 100%));
     min-height: 100vh;
     padding-top: 56px;  /* Adjust for fixed navbar height */
 }
@@ -62,12 +52,6 @@ body[data-controller="users"][data-action="change_pw"] {
 
 
 
-.navbar-logo {
-  height: 30px;
-  width: auto;
-  object-fit: contain;
-}
-
 
 .main-logo {
     max-height: 200px;
@@ -75,6 +59,10 @@ body[data-controller="users"][data-action="change_pw"] {
     height: 100%;
     width: 100%;
     object-fit: contain;
+}
+
+.misp-artwork-logo {
+    filter: var(--misp-login-logo-filter, none);
 }
 
 .welcome-logo {
@@ -85,41 +73,12 @@ body[data-controller="users"][data-action="change_pw"] {
     object-fit: contain;
 }
 
-.btn.active{
+/* Overmind's own look; other themes keep Bootstrap's button colours. */
+:where([data-misp-theme="overmind"]) .btn.active{
     color: #e9ecef;
 }
 
-.btn.show,
-.btn-primary,
-.btn-tag,
-.btn-galaxy,
-.btn-report,
-.btn.show:hover,
-.btn-primary:hover,
-.btn-primary:focus,
-.btn-primary:active,
-.btn-outline-primary:active,
-.btn-outline-primary:hover,
-.btn-tag:hover,
-.btn-tag:focus,
-.btn-tag:active,
-.btn-outline-tag:active,
-.btn-outline-tag:hover,
-.btn-galaxy:hover,
-.btn-galaxy:focus,
-.btn-galaxy:active,
-.btn-outline-galaxy:active,
-.btn-outline-galaxy:hover
-.btn-report:hover,
-.btn-report:focus,
-.btn-report:active,
-.btn-outline-report:active,
-.btn-outline-report:hover{
-    color: #fff !important;
-}
-
-
-.btn-light{
+:where([data-misp-theme="overmind"]) .btn-light{
     color:var(--primary);
 }
 
@@ -142,7 +101,7 @@ body[data-controller="users"][data-action="change_pw"] {
     top: 50%;
     width: 30%;
     height: 1px;
-    background: #ddd;
+    background: var(--misp-line, #ddd);
 }
 
 .separator:before {
@@ -164,158 +123,66 @@ body[data-controller="users"][data-action="change_pw"] {
     left: 50%;
     right: 50%;
     bottom: 50%;
+    z-index: 1055;
 }
 
-.loadingText {
-    color: #0088cc;
-    position: relative;
-    top: -45px;
-    left: 13px;
+.ov-loading-overlay > .misp-loader {
+    position: absolute;
+    transform: translate(-50%, -50%);
 }
 
-
-.spinner {
-   height:60px;
-   width:60px;
-   margin:0 auto;
-   position:relative;
-   animation: rotation .6s infinite linear;
-   border:6px solid rgba(0,174,239,.15);
-   border-radius:100%;
-   z-index:15;
+/* The animated MISP logo, for a loader that fills a panel, modal or page. */
+.misp-loader {
+    display: block;
+    flex: none;
+    width: var(--misp-loader-size, 48px);
+    height: var(--misp-loader-size, 48px);
+    margin-inline: auto;
+    background: url(../img/misp-loader.svg) center / contain no-repeat;
 }
-
-.spinner:before {
-   content:"";
-   display:block;
-   position:absolute;
-   left:-6px;
-   top:-6px;
-   height:100%;
-   width:100%;
-   border-top:6px solid rgba(0,136,204,.8);
-   border-left:6px solid transparent;
-   border-bottom:6px solid transparent;
-   border-right:6px solid transparent;
-   border-radius:100%;
-   z-index:15;
-}
+.misp-loader-sm { --misp-loader-size: 32px; }
+.misp-loader-lg { --misp-loader-size: 72px; }
 
 
 /* =======================================================
-   NAVBAR Custom CSS
+   Dropdowns (site-wide; the top navbar has its own styles
+   in overmind-navbar.css)
 ======================================================= */
 
-/* Remove default boostrap arrow */
-.navbar .dropdown-toggle::after {
-    display: none !important;
-}
-
-/* Positioning of dropdowns */
-.navbar .dropdown,
 .dropdown-submenu {
     position: relative;
 }
 
-/* Flex alignment (navbar links + dropdown items) */
-.navbar .nav-link,
 .dropdown-item {
     display: flex;
     align-items: center;
 }
 
-/* Hover dropdown item */
-.dropdown-item:hover {
-    background-color: var(--primary);
-    color: #fff;
+/* A destructive item hovers red, not teal under red text. */
+.dropdown-item.text-danger:hover,
+.dropdown-item.text-danger:focus-visible,
+.dropdown-item.text-danger:active {
+    background-color: var(--bs-danger);
+    color: #fff !important;
+}
+/* Overmind hovers with a tint, as its navbar does. */
+[data-misp-theme="overmind"] .dropdown-item.text-danger:hover,
+[data-misp-theme="overmind"] .dropdown-item.text-danger:focus-visible {
+    background-color: rgba(var(--bs-danger-rgb), .1);
+    color: var(--bs-danger-text-emphasis) !important;
+}
+[data-misp-mode="dark"] .dropdown-item.text-danger:not(:hover):not(:focus-visible):not(:active) {
+    color: var(--bs-danger-text-emphasis) !important;
 }
 
-/* Open main dropdown when hovering */
-.navbar .dropdown:hover > .dropdown-menu {
-    display: block;
-}
-
-/* Positioning of submenu */
 .dropdown-submenu > .dropdown-menu {
     top: calc(-2 * var(--bs-dropdown-item-padding-y));
     left: 100%;
     margin-top: -1px;
 }
 
-/* Align correctly dropdown of the right side */
-.navbar .dropdown-menu-end {
-    right: 20px;
-    left: auto;
-}
-
-
 .dropdown-filters .dropdown-toggle::after {
     display: none !important;
-}
-
-
-.dropdown-item.setTheme {
-    min-width: 500px;
-    white-space: normal;
-}
-
-/* =======================================================
-   DESKTOP ONLY (>= 1200px)
-======================================================= */
-
-@media (min-width: 1200px) {
-
-    /* Display and positioning of the small white arrow above the dropdowns */
-    .navbar .navbar-nav > .dropdown > .dropdown-menu::before {
-        content: "";
-        position: absolute;
-        top: -6px;
-        left: 20px;
-
-        width: 0;
-        height: 0;
-
-        border-left: 6px solid transparent;
-        border-right: 6px solid transparent;
-        border-bottom: 6px solid #fff;
-    }
-
-    /* Display and positioning of the small white arrow above the dropdowns (right side) */
-    .navbar .navbar-nav > .dropdown > .dropdown-menu-end::before {
-        content: "";
-        position: absolute;
-        top: -6px;
-        right: 20px;
-        left: auto;
-
-        width: 0;
-        height: 0;
-
-        border-left: 6px solid transparent;
-        border-right: 6px solid transparent;
-        border-bottom: 6px solid #fff;
-    }
-
-
-    /* Open a submenu when hovering */
-    .navbar .dropdown-submenu:hover > .dropdown-menu {
-        display: block;
-    }
-}
-
-
-/* =======================================================
-   MOBILE ONLY (< 1200px)
-======================================================= */
-
-@media (max-width: 1199.98px) {
-
-    /* Display dropdown arrow  */
-    .navbar .menu-arrow::before {
-        font-family: "Font Awesome 7 Free";
-        font-weight: 900;
-        content: "\f078";
-    }
 }
 
 
@@ -325,34 +192,20 @@ body[data-controller="users"][data-action="change_pw"] {
    Footer Custom CSS
 ======================================================= */
 
-.expansion {
-    position: relative;
+.ov-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem 1rem;
+    padding: .5rem 1rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: .8125rem;
 }
-
-/* Triangle on right side */
-#triangle {
-    position: absolute;
-    right: 20px;
-    top: -10px;
-    width: 20px;
-    height: 20px;
-    background-color: #28191B;
-    transform: rotate(45deg);
-    cursor: pointer;
-    z-index: 11;
-}
-
-/* Shortcuts container (hidden by default) */
-.shortcutsListContainer {
-    overflow: hidden;
-    max-height: 0;
-    transition: max-height 0.35s ease;
-}
-
-/* Expanded state */
-.footer-expanded .shortcutsListContainer {
-    max-height: 150px;
-    padding: 10px;
+.ov-footer img {
+    max-height: 24px;
 }
 
 
@@ -374,7 +227,21 @@ body[data-controller="users"][data-action="change_pw"] {
     border: none;
     margin:0.3rem;
     border-radius: 8px;
-    background: #fff;
+    background: var(--misp-index-actions-bg, transparent);
+}
+
+/* Row menu trigger: a ghost button drawn from the theme's own tokens. */
+.row-menu-toggle {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-bg: transparent;
+    --bs-btn-border-color: transparent;
+    --bs-btn-hover-color: var(--bs-emphasis-color);
+    --bs-btn-hover-bg: var(--bs-secondary-bg);
+    --bs-btn-hover-border-color: var(--bs-border-color);
+    --bs-btn-active-color: var(--bs-emphasis-color);
+    --bs-btn-active-bg: var(--bs-secondary-bg);
+    --bs-btn-active-border-color: var(--bs-border-color);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
 }
 
 .checkbox-actions-wrapper > * {
@@ -396,10 +263,10 @@ body[data-controller="users"][data-action="change_pw"] {
     position: relative;
     display: inline-block;
     vertical-align: middle;
-    background: #fff;
+    background: var(--misp-index-check-bg, #fff);
     width: 20px;
     height: 20px;
-    border: 1px solid #666;
+    border: 1px solid var(--misp-index-check-border, #666);
     border-radius: 5px;
     cursor: pointer;
 }
@@ -425,7 +292,7 @@ body[data-controller="users"][data-action="change_pw"] {
 }
 
 .checkbox-index input[type="checkbox"].select_all:checked {
-    background-color: orangered;
+    background-color: var(--misp-index-check-all, orangered);
 }
 
 /* Visual focus (to improve) */
@@ -439,36 +306,72 @@ body[data-controller="users"][data-action="change_pw"] {
     background-color: var(--primary);
 }
 
-
-.form-check-input:checked {
-    background-color: var(--primary);
-    border-color: var(--primary);
-}
 /* =======================================================
    Flash Custom CSS
 ======================================================= */
 
 
-#flashOverlay {
+/* Server flashes and showToast() share one stack, top-right under the
+   navbar. Above modals, like Bootstrap's own toasts: many are fired from one. */
+#flashOverlay, .main-toast-container {
     position: fixed;
-    top: 60px;
-    left: 50%;
-    transform: translateX(-50%);
-    /* Below the fixed-top navbar (Bootstrap z-index 1030) */
-    z-index: 1000;
-    width: 100%;
+    top: calc(var(--ov-navbar-height, 58px) + .75rem);
+    right: 1rem;
+    z-index: 1090;
+    width: 360px;
+    max-width: calc(100vw - 2rem);
     pointer-events: none;
 }
-
-#flashContainer {
-    pointer-events: auto;
-    opacity: 1;
-    transition: opacity 0.6s ease, transform 0.6s ease;
+html.misp-railed #flashOverlay { top: calc(var(--misp-rail-height) + .75rem); }
+/* Clear of the graph dock while it is open on the right. */
+html.ig-so-docked:not(.ig-so-left) #flashOverlay {
+    right: calc(var(--ig-so-w) + 1rem);
 }
+.ov-toast-stack { display: flex; flex-direction: column; gap: .5rem; }
 
-#flashContainer.fade-out {
-    opacity: 0;
-    transform: translateY(-10px);
+.ov-toast {
+    --ov-toast-surface: var(--bs-body-bg);
+    --ov-tone-ink: color-mix(in srgb, var(--ov-tone) 68%, var(--bs-emphasis-color));
+    position: relative; overflow: hidden; pointer-events: auto;
+    display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: start;
+    padding: .75rem .55rem .8rem 1rem;
+    background: var(--ov-toast-surface); color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color-translucent); border-radius: var(--bs-border-radius-lg);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .12), 0 .1rem .3rem rgba(0, 0, 0, .06);
+    animation: ov-toast-in .22s ease-out;
+}
+[data-misp-mode="dark"] .ov-toast {
+    --ov-toast-surface: var(--bs-tertiary-bg);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .45);
+}
+.ov-toast::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ov-tone); }
+.ov-toast-icon { color: var(--ov-tone); font-size: 1.05rem; line-height: 1.35rem; }
+.ov-toast-body { min-width: 0; font-size: .875rem; line-height: 1.4; padding-top: .05rem; overflow-wrap: anywhere; }
+.ov-toast-title { font-weight: 600; color: var(--bs-emphasis-color); margin-bottom: .1rem; }
+.ov-toast-body a { color: var(--ov-tone-ink); font-weight: 600; }
+/* Drawn in currentColor: a dark-only theme leaves .btn-close dark on dark. */
+.ov-toast-x {
+    appearance: none; border: 0; background: transparent; padding: 0; margin-top: -.15rem;
+    width: 1.75rem; height: 1.75rem; border-radius: .4rem; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--bs-secondary-color); cursor: pointer;
+}
+.ov-toast-x:hover { color: var(--bs-emphasis-color); background: color-mix(in srgb, currentColor 10%, transparent); }
+.ov-toast-x:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
+.ov-toast-timer {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: color-mix(in srgb, var(--ov-tone) 70%, transparent);
+    transform-origin: left; animation: ov-toast-timer var(--ov-toast-ttl, 5000ms) linear forwards;
+}
+.ov-toast-stack:hover .ov-toast-timer, .ov-toast:focus-within .ov-toast-timer { animation-play-state: paused; }
+.ov-toast.is-leaving { animation: ov-toast-out .2s ease-in forwards; }
+@keyframes ov-toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ov-toast-out { to { opacity: 0; transform: translateX(16px); } }
+@keyframes ov-toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* The timer still has to run out; only the motion goes. */
+@media (prefers-reduced-motion: reduce) {
+    .ov-toast, .ov-toast.is-leaving { animation-duration: 1ms; }
+    .ov-toast-timer { opacity: 0; }
 }
 
 
@@ -521,6 +424,7 @@ body[data-controller="users"][data-action="change_pw"] {
     max-height: 60vh;
 }
 
+
 .table-scroll td {
     overflow-wrap:break-word;
     word-break: break-word; /* legacy WebKit/Safari fallback */
@@ -556,12 +460,12 @@ body[data-controller="users"][data-action="change_pw"] {
 /* Grid tiers above Bootstrap's largest.
    Bootstrap 5 stops at xxl (1400px), so on a 27" or an ultrawide the card grid
    keeps its xxl count across the whole second half of the viewport. Adding the
-   tier to $grid-breakpoints and recompiling bootstrap5-custom.scss would
-   regenerate EVERY responsive utility for it (the whole spacing, display, flex
-   and text API, tens of KB) for the one family we actually need, so the two
+   tier to $grid-breakpoints in tools/bootstrap-themes would regenerate EVERY
+   responsive utility for it (the whole spacing, display, flex and text API,
+   tens of KB, in every theme) for the one family we actually need, so the two
    tiers are hand-written here and cover row-cols only — what `cards_per_row`
-   emits in the index card view. mainOvermind.css is loaded after
-   bootstrap5-custom.min.css, so at equal specificity these win over the xxl
+   emits in the index card view. mainOvermind.css is loaded after the
+   Bootstrap theme's stylesheet, so at equal specificity these win over the xxl
    rules they extend. Extend this block if a layout ever needs another family;
    do not fork the Bootstrap build for it. */
 
@@ -583,13 +487,8 @@ body[data-controller="users"][data-action="change_pw"] {
     .row-cols-xxxxl-6 > * { flex: 0 0 auto; width: 16.66666667%; }
 }
 
-/* Object index — mass-select gutter. */
-.accordion-header.obj-header:has(> .accordion-button:not(.collapsed)) {
-    background-color: var(--bs-accordion-active-bg);
-}
-
 /* Object index — header line (Elements/Objects/object_header.ctp), shared by
-   the accordion and the card view. */
+   the objects indexes' rows and cards. */
 .ov-obj-head {
     display: flex;
     align-items: center;
@@ -665,28 +564,24 @@ body[data-controller="users"][data-action="change_pw"] {
     font-family: var(--bs-font-monospace);
     color: var(--bs-body-color);
 }
-.ov-obj-meta {
+/* The meta-category (Elements/Objects/meta_category.ctp), read as the path to
+   the template name it precedes: "Network / url". */
+.ov-obj-family {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: .4rem;
-    padding: .15rem .55rem;
-    border: 1px solid var(--bs-border-color);
-    border-radius: 999px;
-    font-size: .68rem;
-    font-weight: 600;
-    letter-spacing: .05em;
-    text-transform: uppercase;
+    gap: .35rem;
+    font-weight: 400;
     white-space: nowrap;
     color: var(--bs-secondary-color);
-    background: var(--bs-tertiary-bg);
 }
-.ov-obj-meta-version {
-    padding-left: .4rem;
-    border-left: 1px solid var(--bs-border-color);
-    font-family: var(--bs-font-monospace);
-    letter-spacing: 0;
-    text-transform: none;
+.ov-obj-family > i {
+    font-size: .78rem;
+}
+.ov-obj-name > .ov-obj-family::after {
+    content: "/";
+    margin-left: .2rem;
+    color: var(--bs-tertiary-color);
 }
 .ov-obj-taxonomy {
     display: flex;
@@ -721,12 +616,13 @@ body[data-controller="users"][data-action="change_pw"] {
     margin-left: auto;
 }
 .ov-obj-count {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: .35rem;
-    padding: .2rem .6rem;
+    gap: .3rem;
+    padding: .1rem .5rem;
     border-radius: 999px;
-    font-size: .78rem;
+    font-size: .72rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--bs-primary-text-emphasis);
@@ -742,7 +638,7 @@ body[data-controller="users"][data-action="change_pw"] {
     color: var(--bs-secondary-color);
 }
 @media (max-width: 575.98px) {
-    .ov-obj-meta,
+    .ov-obj-family-label,
     .ov-obj-date {
         display: none;
     }
@@ -847,13 +743,52 @@ th .sort-icon::before {
 .rest-library-body {
     max-height: 28rem;
 }
+/* Side by side, the library and the request column reach the bottom of the
+   screen; --rest-fill-h is what is left below their top (restOvermind.js). */
 @media (min-width: 992px) {
     .rest-library {
         position: sticky;
-        top: 1rem;
+        top: calc(var(--rc-bar-h, 56px) + 1rem);
+        height: var(--rest-fill-h, calc(100vh - 10.5rem));
     }
     .rest-library-body {
-        max-height: calc(100vh - 14rem);
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+    }
+    #rest-client-container {
+        min-height: var(--rest-fill-h, calc(100vh - 10.5rem));
+    }
+    #rest-response {
+        flex: 1 1 0;
+        min-height: 12rem;
+    }
+    /* A response keeps at least the room its code had before */
+    #rest-response[data-rest-response] {
+        min-height: 38rem;
+    }
+    #rest-response > .tab-content {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    #rest-response > .tab-content > .active {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    #rest-response .rest-code {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+        align-items: flex-start;
+    }
+    /* The block scrolls, not each pre: the line numbers follow the text */
+    #rest-response .rest-code > pre {
+        min-height: 100%;
     }
 }
 
@@ -865,10 +800,10 @@ th .sort-icon::before {
     line-height: 1.6;
 }
 .rest-code-text {
-    color: #38005e;
+    color: var(--misp-tone-purple-fg, #38005e);
 }
-[data-bs-theme="dark"] .rest-code-text {
-    color: #6cff9a;
+[data-misp-mode="dark"] .rest-code-text {
+    color: var(--misp-tone-green-fg, #6cff9a);
 }
 .rest-code.is-wrapped .rest-code-text {
     white-space: pre-wrap;
@@ -895,37 +830,95 @@ th .sort-icon::before {
     color: var(--bs-light);
 }
 
+/* Server form: synchronisation methods */
+.srv-sync-list {
+    border: 1px solid var(--misp-line, var(--bs-border-color));
+    border-radius: var(--bs-border-radius);
+}
+.srv-sync-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6.5rem 6.5rem;
+    column-gap: 1rem;
+    row-gap: .5rem;
+    align-items: center;
+    padding: .75rem 1rem;
+}
+.srv-sync-row + .srv-sync-row {
+    border-top: 1px solid var(--misp-line, var(--bs-border-color));
+}
+.srv-sync-what {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    min-width: 0;
+}
+.srv-sync-icon {
+    flex: 0 0 1.25rem;
+    margin-top: .2rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+}
+.srv-sync-icon.misp-icon {
+    height: 1.1rem;
+}
+.srv-sync-dir .form-check {
+    margin: 0;
+}
+.srv-sync-dir-wide {
+    grid-column: span 2;
+}
+.srv-sync-note {
+    font-size: .8125rem;
+    color: var(--bs-secondary-color);
+}
+@media (max-width: 575.98px) {
+    .srv-sync-row {
+        grid-template-columns: 1fr 1fr;
+    }
+    .srv-sync-what {
+        grid-column: 1 / -1;
+    }
+    .srv-sync-dir {
+        padding-left: 2rem;
+    }
+}
+
 /* =======================================================
    Drag and Drop CSS
 ======================================================= */
 .pem-dropzone {
-    border: 1.5px dashed var(--bs-border-color);
+    border: 1.5px dashed var(--misp-line-strong, var(--bs-border-color));
     border-radius: var(--bs-border-radius);
     padding: 1.25rem 1rem;
     text-align: center;
     cursor: pointer;
-    background: var(--bs-light);
+    background: var(--misp-surface-sunken, var(--bs-light));
     transition: background .15s, border-color .15s;
     position: relative;
 }
 .pem-dropzone:hover,
+.pem-dropzone:focus-visible,
+.pem-dropzone.pem-drag-over {
+    /* without theme tokens both operands are --bs-primary-bg-subtle */
+    background: color-mix(in srgb, var(--misp-graph-accent, var(--bs-primary-bg-subtle)) 20%,
+        var(--misp-surface, var(--bs-primary-bg-subtle)));
+    border-color: var(--misp-graph-accent, var(--bs-primary));
+}
+.pem-dropzone:hover,
 .pem-dropzone:focus-visible {
-    background: var(--bs-primary-bg-subtle);
-    border-color: var(--bs-primary);
     outline: none;
 }
-.pem-dropzone.pem-drag-over {
-    background: var(--bs-primary-bg-subtle);
-    border-color: var(--bs-primary);
-}
 .pem-dropzone.pem-has-file {
-    background: var(--bs-success-bg-subtle);
-    border-color: var(--bs-success);
+    background: var(--misp-tone-green-bg, var(--bs-success-bg-subtle));
+    border-color: var(--misp-tone-green-solid, var(--bs-success));
 }
 .pem-icon { font-size: 1.25rem; color: var(--bs-secondary-color); display: block; margin-bottom: .35rem; }
 .pem-hint { font-size: .8125rem; color: var(--bs-secondary-color); }
-.pem-filename { font-size: .8125rem; font-weight: 600; color: var(--bs-success); margin-top: .35rem; }
-.pem-remove-btn { color: var(--bs-danger); cursor: pointer; background: none; border: none; padding: 0 0 0 4px; vertical-align: middle; }
+.pem-dropzone:hover :is(.pem-icon, .pem-hint),
+.pem-dropzone:focus-visible :is(.pem-icon, .pem-hint),
+.pem-dropzone.pem-drag-over :is(.pem-icon, .pem-hint) { color: var(--misp-ink, var(--bs-secondary-color)); }
+.pem-filename { font-size: .8125rem; font-weight: 600; color: var(--misp-tone-green-fg, var(--bs-success)); margin-top: .35rem; }
+.pem-remove-btn { color: var(--misp-tone-red-fg, var(--bs-danger)); cursor: pointer; background: none; border: none; padding: 0 0 0 4px; vertical-align: middle; }
 
 /* =======================================================
    To be sorted
@@ -942,12 +935,6 @@ th .sort-icon::before {
     display: none !important;
 }
 
-
-.dropdown-item.setTheme {
-    min-width: 500px;
-    white-space: normal;
-}
-
 .default-color {
     color: #380474 !important;
 }
@@ -955,11 +942,10 @@ th .sort-icon::before {
     background-color: #b56ef8 !important;
 }
 
-[data-bs-theme="dark"] 
-.default-color {
+[data-misp-mode="dark"] .default-color {
     color: #ddbefa !important;
 }
-.default-bg {
+[data-misp-mode="dark"] .default-bg {
     background-color: #5c3a7d !important;
 }
 
@@ -988,6 +974,27 @@ th .sort-icon::before {
     background: #fff2cd;
 }
 
+[data-misp-mode="dark"] .btn-danger-subtle,
+[data-misp-mode="dark"] .btn-success-subtle,
+[data-misp-mode="dark"] .btn-warning-subtle {
+    --subtle-tone: var(--bs-danger);
+    background: color-mix(in srgb, var(--subtle-tone) 18%, var(--bs-body-bg));
+    color: var(--bs-danger-text-emphasis) !important;
+}
+[data-misp-mode="dark"] .btn-success-subtle {
+    --subtle-tone: var(--bs-success);
+    color: var(--bs-success-text-emphasis) !important;
+}
+[data-misp-mode="dark"] .btn-warning-subtle {
+    --subtle-tone: var(--bs-warning);
+    color: var(--bs-warning-text-emphasis) !important;
+}
+[data-misp-mode="dark"] .btn-danger-subtle:hover,
+[data-misp-mode="dark"] .btn-success-subtle:hover,
+[data-misp-mode="dark"] .btn-warning-subtle:hover {
+    background: color-mix(in srgb, var(--subtle-tone) 28%, var(--bs-body-bg));
+}
+
 
 
 
@@ -1011,14 +1018,14 @@ th .sort-icon::before {
     width: 100vw;
     height: 100vh;
     z-index: 2000;
-    background: #fff;
+    background: var(--misp-surface, #fff);
     padding: 10px;
 }
 
 /*
  * AJAX popover container — used by misp.js / mispOvermind.js getPopup
  * + cancelPrompt for content like the event-template Update from
- * library confirm. The default theme defines these in main.css; the
+ * library confirm. The legacy chrome defines these in main.css; the
  * BS5 / Overmind page bundle does not load main.css so we re-state
  * them here, modernised: rounded corners, BS5-aligned background,
  * higher z-index than BS5 modal backdrops (1050) so the popover sits
@@ -1042,7 +1049,7 @@ th .sort-icon::before {
     width: 700px;
     max-height: 80vh;
     overflow-y: auto;
-    background-color: #f8f9fa;
+    background-color: var(--misp-surface-sunken, #f8f9fa);
     border: 1px solid var(--bs-border-color, #dee2e6);
     border-radius: 0.5rem;
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.25);
@@ -1058,18 +1065,6 @@ th .sort-icon::before {
 }
 
 
-.galaxy-container {
-    column-gap: 0.75rem;
-}
-
-.galaxy-container .badge {
-    display: inline-block;
-    width: 100%;
-    margin-bottom: 0.75rem;
-    break-inside: avoid;
-    vertical-align: top;
-}
-
 .alert{
     --bs-alert-padding-y: 1.6rem !important;
 }
@@ -1078,86 +1073,104 @@ th .sort-icon::before {
     padding: 1.8rem 1.6rem !important;
 }
 
-.main-toast-container {
-    position: fixed;
-    bottom: 1.5rem;
-    right: 1.5rem;
-    z-index: 1090;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
 
 /* ==============================================
  * Dark mode: switch colors between light/dark
  * ============================================== */
 
-[data-bs-theme="dark"] {
+[data-misp-mode="dark"] {
     /*--primary: #0B394A; */
-    --galaxy-alpha: 0.92;
+    --galaxy-alpha: 0.16;
+    --galaxy-text-l: 80%;
+    --galaxy-border-l: 38%;
+    --galaxy-header-l: 78%;
+    --galaxy-sub-l: 70%;
+    --galaxy-section-alpha: 0.08;
+    --galaxy-section-border-l: 32%;
+    --galaxy-tint-alpha: 0.2;
+    --galaxy-tint-icon-l: 74%;
+    --galaxy-sheen: 0.04;
+
+    /*
+     * The one entity hue that is a shade rather than a colour. Every
+     * other entry in the palette is mid-bright and carries across both
+     * themes; #524948 is a near-black warm grey, which reads as ink on
+     * white and as nothing at all on #212529 — 1.53:1 against the very
+     * tint it is mixed into, which is how the object glyph on *Who says
+     * what* came to be black on black.
+     *
+     * Same hue, lifted to where a glyph clears its tile (3.85:1) and
+     * the body (6.63:1). Its consumers all want a visible object mark,
+     * so the token moves rather than each of them working around it.
+     */
+    --object: #b5a7a4;
 }
 
 /* Backgrounds */
-[data-bs-theme="dark"] .bg-light {
-    background-color: var(--bs-dark) !important;
-    color: var(--bs-light) !important;
+[data-misp-mode="dark"] .bg-light {
+    background-color: var(--bs-tertiary-bg) !important;
+    color: var(--bs-body-color) !important;
 }
-[data-bs-theme="dark"] .bg-dark {
+[data-misp-mode="dark"] .bg-dark {
     background-color: var(--bs-light) !important;
     color: var(--bs-dark) !important;
 }
-[data-bs-theme="dark"] .bg-white {
+[data-misp-mode="dark"] .bg-white {
     background-color: var(--bs-body-bg) !important;
 }
-[data-bs-theme="dark"] .bg-black {
+[data-misp-mode="dark"] .bg-black {
     background-color: var(--bs-body-color) !important;
 }
 
 /* Text */
-[data-bs-theme="dark"] .text-dark {
+[data-misp-mode="dark"] .text-dark {
     color: var(--bs-light) !important;
 }
-[data-bs-theme="dark"] .text-light {
+/* Dark text stays dark on a bright fill. */
+[data-misp-mode="dark"] .text-dark:is(.bg-info, .bg-warning, .text-bg-info, .text-bg-warning) {
     color: var(--bs-dark) !important;
 }
-[data-bs-theme="dark"] .text-white {
+[data-misp-mode="dark"] .text-light {
     color: var(--bs-dark) !important;
 }
-[data-bs-theme="dark"] .text-black {
+[data-misp-mode="dark"] .text-white {
+    color: var(--bs-dark) !important;
+}
+[data-misp-mode="dark"] .text-black {
     color: var(--bs-light) !important;
 }
 
 /* Text + background combinés */
-[data-bs-theme="dark"] .text-bg-light {
-    color: var(--bs-light) !important;
-    background-color: var(--bs-dark) !important;
+[data-misp-mode="dark"] .text-bg-light {
+    color: var(--bs-body-color) !important;
+    background-color: var(--bs-tertiary-bg) !important;
 }
-[data-bs-theme="dark"] .text-bg-dark {
+[data-misp-mode="dark"] .text-bg-dark {
     color: var(--bs-dark) !important;
     background-color: var(--bs-light) !important;
 }
 
 /* Borders */
-[data-bs-theme="dark"] .border-light {
-    border-color: var(--bs-dark) !important;
+[data-misp-mode="dark"] .border-light {
+    border-color: var(--bs-tertiary-bg) !important;
 }
-[data-bs-theme="dark"] .border-dark {
+[data-misp-mode="dark"] .border-dark {
     border-color: var(--bs-light) !important;
 }
 
 /* Buttons */
-[data-bs-theme="dark"] .btn-light {
-    --bs-btn-color: var(--bs-light);
-    --bs-btn-bg: var(--bs-gray-800);
-    --bs-btn-border-color: var(--bs-gray-800);
-    --bs-btn-hover-color: var(--bs-white);
-    --bs-btn-hover-bg: var(--bs-gray-700);
-    --bs-btn-hover-border-color: var(--bs-gray-700);
-    --bs-btn-active-bg: var(--bs-gray-600);
-    --bs-btn-disabled-bg: var(--bs-gray-800);
-    --bs-btn-disabled-color: var(--bs-gray-500);
+[data-misp-mode="dark"] .btn-light {
+    --bs-btn-color: var(--bs-body-color);
+    --bs-btn-bg: var(--bs-secondary-bg);
+    --bs-btn-border-color: var(--bs-secondary-bg);
+    --bs-btn-hover-color: var(--bs-emphasis-color);
+    --bs-btn-hover-bg: var(--bs-border-color);
+    --bs-btn-hover-border-color: var(--bs-border-color);
+    --bs-btn-active-bg: var(--bs-border-color);
+    --bs-btn-disabled-bg: var(--bs-secondary-bg);
+    --bs-btn-disabled-color: var(--bs-secondary-color);
 }
-[data-bs-theme="dark"] .btn-dark {
+[data-misp-mode="dark"] .btn-dark {
     --bs-btn-color: var(--bs-dark);
     --bs-btn-bg: var(--bs-gray-200);
     --bs-btn-border-color: var(--bs-gray-200);
@@ -1167,16 +1180,20 @@ th .sort-icon::before {
     --bs-btn-active-bg: var(--bs-gray-400);
     --bs-btn-disabled-bg: var(--bs-gray-200);
 }
-[data-bs-theme="dark"] .btn-outline-light {
-    --bs-btn-color: var(--bs-gray-400);
-    --bs-btn-border-color: var(--bs-gray-600);
-    --bs-btn-hover-color: var(--bs-light);
-    --bs-btn-hover-bg: var(--bs-gray-700);
-    --bs-btn-hover-border-color: var(--bs-gray-600);
-    --bs-btn-active-bg: var(--bs-gray-700);
-    --bs-btn-active-color: var(--bs-light);
+/* A theme's gradient would cover the inverted fill. */
+[data-misp-mode="dark"] :is(.btn-light, .btn-dark) {
+    background-image: none;
 }
-[data-bs-theme="dark"] .btn-outline-dark {
+[data-misp-mode="dark"] .btn-outline-light {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-border-color: var(--bs-border-color);
+    --bs-btn-hover-color: var(--bs-emphasis-color);
+    --bs-btn-hover-bg: var(--bs-secondary-bg);
+    --bs-btn-hover-border-color: var(--bs-border-color);
+    --bs-btn-active-bg: var(--bs-secondary-bg);
+    --bs-btn-active-color: var(--bs-emphasis-color);
+}
+[data-misp-mode="dark"] .btn-outline-dark {
     --bs-btn-color: var(--bs-gray-300);
     --bs-btn-border-color: var(--bs-gray-300);
     --bs-btn-hover-color: var(--bs-dark);
@@ -1184,16 +1201,25 @@ th .sort-icon::before {
     --bs-btn-hover-border-color: var(--bs-gray-200);
     --bs-btn-active-bg: var(--bs-gray-200);
     --bs-btn-active-color: var(--bs-dark);
+    /*
+     * Bootstrap reads the disabled state from its own variables, which
+     * this block did not set: a disabled .btn-outline-dark kept the light
+     * theme's near-black and rendered invisible on the dark body. A
+     * disabled control has to stay readable — that is what tells the user
+     * it exists but is unavailable.
+     */
+    --bs-btn-disabled-color: var(--bs-gray-500);
+    --bs-btn-disabled-border-color: var(--bs-gray-600);
 }
 
 /* Tables */
-[data-bs-theme="dark"] .table-light {
+[data-misp-mode="dark"] .table-light {
     --bs-table-color: var(--bs-body-color);
-    --bs-table-bg: var(--bs-gray-800);
-    --bs-table-border-color: var(--bs-gray-700);
-    --bs-table-hover-bg: var(--bs-gray-700);
+    --bs-table-bg: var(--bs-tertiary-bg);
+    --bs-table-border-color: var(--bs-border-color);
+    --bs-table-hover-bg: var(--bs-secondary-bg);
 }
-[data-bs-theme="dark"] .table-dark {
+[data-misp-mode="dark"] .table-dark {
     --bs-table-color: var(--bs-dark);
     --bs-table-bg: var(--bs-gray-200);
     --bs-table-border-color: var(--bs-gray-300);
@@ -1201,20 +1227,277 @@ th .sort-icon::before {
 }
 
 /* Links */
-[data-bs-theme="dark"] .link-light {
+[data-misp-mode="dark"] .link-light {
     color: var(--bs-gray-600) !important;
 }
-[data-bs-theme="dark"] .link-dark {
+[data-misp-mode="dark"] .link-dark {
     color: var(--bs-gray-300) !important;
 }
 
 
 
-.nav-view.active {
-    color: var(--primary) !important;
+/* view_layout's tab strip: an edge-to-edge band that pins under the navbar */
+/* view_layout `bands`: a band's columns end level, the last card of each
+   growing into the band's spare height, so the next band starts level. */
+@media (min-width: 992px) {
+    .ov-band-col { display: flex; flex-direction: column; }
+    .ov-band-fill { flex: 1 1 auto; display: flex; flex-direction: column; }
+    .ov-band-fill > .card,
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { flex: 1 1 auto; }
+    .ov-band-fill > .ajax-card,
+    .ov-band-fill > .ajax-tab-content { display: flex; flex-direction: column; }
+    .ov-band-fill > .ajax-card > .card,
+    .ov-band-fill > .ajax-tab-content > .card { flex: 1 1 auto; }
+}
+
+.ov-view-tabs {
+    position: sticky;
+    top: 56px;
+    z-index: 1020;
+    flex-wrap: nowrap;
+    gap: .15rem;
+    margin: 0 calc(var(--bs-gutter-x) * -.5) 1.1rem;
+    padding: 0 calc(var(--bs-gutter-x) * .5 - .55rem);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    background: var(--bs-body-bg);
+    border-top: 1px solid var(--bs-border-color-translucent);
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    transition: box-shadow .15s;
+}
+
+/* A menu dropped from the page header lies over the tab strip, still under the navbar. */
+.ov-page-actions .dropdown-menu {
+    z-index: 1025;
+}
+.ov-view-tabs::-webkit-scrollbar {
+    display: none;
+}
+.ov-view-tabs.is-stuck {
+    border-top-color: transparent;
+    box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .25);
+}
+.ov-view-tabs.is-overflowing {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+}
+.ov-view-tabs .nav-view {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .62rem .55rem;
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--bs-secondary-color);
+}
+.ov-view-tabs .nav-view::after {
+    content: "";
+    position: absolute;
+    left: .55rem;
+    right: .55rem;
+    bottom: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+}
+.ov-view-tabs .nav-view:hover {
+    color: var(--bs-emphasis-color);
+}
+.ov-view-tabs .nav-view:hover::after {
+    background: var(--bs-border-color-translucent);
+}
+.ov-view-tabs .nav-view:focus-visible {
+    box-shadow: none;
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+}
+.ov-view-tabs .nav-view.active {
+    color: var(--bs-emphasis-color);
+    font-weight: 600;
+}
+.ov-view-tabs .nav-view.active::after {
+    background: var(--ov-view-tab-accent, var(--bs-primary));
+}
+.ov-view-tabs .nav-view i {
+    font-size: .9em;
+    color: var(--ov-view-tab-icon, var(--bs-secondary-color));
+}
+.ov-view-tabs .nav-view.active i {
+    color: var(--ov-view-tab-icon, var(--ov-view-tab-accent, var(--misp-accent)));
+}
+/* entity colours such as --bs-object are too dark to read on a dark band */
+[data-misp-mode="dark"] .ov-view-tabs .nav-view[style] i {
+    color: color-mix(in srgb, var(--ov-view-tab-icon) 55%, var(--bs-body-color));
+}
+.ov-view-tabs .ov-tab-count {
+    padding: 0 .4rem;
+    border-radius: 999px;
+    background: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+    font-size: .7rem;
+    font-weight: 600;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+}
+.ov-view-tabs .nav-view.active .ov-tab-count {
+    background: var(--ov-view-tab-accent-bg, var(--bs-primary-bg-subtle));
+    color: var(--ov-view-tab-accent, var(--misp-accent));
+}
+/* The same tabs inside a modal or a card: in the flow, edge to edge, and in
+   the colour of what they belong to through --ov-view-tab-accent(-bg). */
+.ov-view-tabs.is-inline {
+    position: static;
+    z-index: auto;
+    align-items: flex-end;
+    margin: 0;
+    padding: 0 1rem;
+    border-top: 0;
+    background: transparent;
+}
+.ov-view-tabs .nav-view-badge {
+    padding: 0 7px;
+    font-size: .64rem;
+}
+
+/*
+ * State pill on a view tab — for a tab whose content resolves to a state
+ * rather than to a count. The caller passes the colour as
+ * --nav-view-badge-color; the muted default keeps an uncoloured pill legible.
+ */
+.nav-view-badge {
+    --nav-view-badge-color: var(--bs-secondary-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 9px;
+    border: 1px solid var(--nav-view-badge-color);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--nav-view-badge-color);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.nav-view-badge-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--nav-view-badge-color);
+}
+
+/* ==================================================================
+ * Skeletons — a lazily-loaded card that has not arrived yet
+ * ------------------------------------------------------------------
+ * `genericElementsBS5/Layout/ajax_card_skeleton` draws real card
+ * chrome and shimmers where the contents will be, so a tab of ajax
+ * cards has its structure and its section names from the first paint
+ * instead of after the last fetch. Any page in the theme can pass that
+ * element as an ajax card's `placeholder`.
+ *
+ * The bars are deliberately quiet. They stand in for content, and a
+ * loading state that draws more attention than the content it replaces
+ * makes a page that is merely slow feel broken.
+ * ================================================================== */
+
+.skeleton-card {
+    /*
+     * The card that lands is almost always taller than this, so the
+     * page grows rather than shrinking as the fetches come back —
+     * which is the direction that does not pull a section out from
+     * under a reader who has already scrolled to it.
+     */
+    min-height: 8rem;
+}
+
+.skeleton-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+}
+
+.skeleton-bar {
+    display: inline-block;
+    height: 0.7rem;
+    border-radius: 4px;
+    background: var(--bs-secondary-bg);
+    background-image: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--bs-body-bg) 70%, transparent) 50%,
+        transparent 100%
+    );
+    background-size: 220% 100%;
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+    vertical-align: middle;
+}
+
+/* Where an icon will be, on a card whose icon depends on the data. */
+.skeleton-square {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 4px;
+}
+
+@keyframes skeleton-sweep {
+    from { background-position: 120% 0; }
+    to { background-position: -120% 0; }
+}
+
+/*
+ * Motion is the whole of what the bars add over a flat grey block, and
+ * it is the whole of what someone who asked for less of it does not
+ * want. The blocks stay; only the sweep stops.
+ */
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-bar {
+        animation: none;
+    }
+}
+
+/*
+ * A lazily-loaded container fetching a *replacement* for what it is
+ * already showing — a filtered table, the next page, a re-sorted index.
+ *
+ * The old markup stays put while the request is out, so the container
+ * keeps its height and nothing below it moves; it is dimmed and made
+ * inert, because it is the previous answer and clicking a pager inside
+ * it would race the fetch already in flight.
+ */
+.ajax-tab-content.is-loading,
+.ajax-card.is-loading {
+    position: relative;
+    cursor: progress;
+}
+
+.ajax-tab-content.is-loading > *,
+.ajax-card.is-loading > * {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+}
+
+.ajax-tab-content.is-loading::after,
+.ajax-card.is-loading::after {
+    content: "";
+    position: absolute;
+    top: 1.25rem;
+    left: 50%;
+    width: 48px;
+    height: 48px;
+    margin-left: -24px;
+    background: url(../img/misp-loader.svg) center / contain no-repeat;
 }
 
 .nav-ajax.active {
+
     background-color: var(--primary) !important;
 }
 
@@ -1281,10 +1564,10 @@ th .sort-icon::before {
     z-index: 1;
 }
 .tl-meta-link { cursor: pointer; }
-.tl-meta-link:hover { text-decoration: underline !important; color: var(--primary, #4f46e5) !important; }
+.tl-meta-link:hover { text-decoration: underline !important; color: var(--bs-link-hover-color) !important; }
 
 .breadcrumb-controller-link:hover {
-    color: var(--primary) !important;
+    color: var(--bs-link-hover-color) !important;
     text-decoration: underline !important;
 }
 
@@ -1314,6 +1597,18 @@ tr.evt-extension-row td:first-child {
     background-color: var(--extension-tint, transparent);
     border-left: 3px solid var(--extension-accent, transparent);
 }
+/* A wider hover target over the band, naming the origin event. */
+tr.evt-extension-row td:first-child { position: relative; }
+.evt-origin-band {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 10px; z-index: 1; cursor: help;
+}
+.idx-card .evt-origin-band { left: -3px; }
+.evt-origin-band::before {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 3px;
+    background: var(--extension-accent, transparent); transition: width .12s;
+}
+.evt-origin-band:hover::before { width: 6px; }
+.evt-origin-tip { --bs-tooltip-max-width: 32rem; }
 
 /* ═══════════════════════════════════════════════════════════
    Correlation — Sankey graph
@@ -1346,6 +1641,213 @@ tr.evt-extension-row td:first-child {
     opacity: .2;
 }
 
+/* Graph marks: --misp-graph-* tokens, Overmind's light palette as fallback */
+.corr-graph-icon {
+    width: 36px;
+    height: 36px;
+    background: color-mix(in srgb, var(--misp-graph-accent, #428bca) 15%, transparent);
+    color: var(--misp-graph-accent, #428bca);
+    font-size: 1rem;
+}
+
+.sankey-node-bar {
+    fill: var(--misp-graph-link, #428bca);
+}
+
+.sankey-node-source > .sankey-node-bar {
+    fill: var(--misp-graph-node-source, #6fbe80);
+}
+
+.sankey-node-attribute > .sankey-node-bar {
+    fill: var(--misp-graph-node-attribute, #f39a1f);
+}
+
+.sankey-node-target > .sankey-node-bar {
+    fill: var(--misp-graph-node-target, #8fbfe8);
+}
+
+.sankey-node-org > .sankey-node-bar {
+    fill: var(--misp-graph-node-org, #b7c5d6);
+}
+
+.sankey-link {
+    stroke: var(--misp-graph-link, #428bca);
+}
+
+.sankey-link-attribute {
+    stroke: var(--misp-graph-link-attribute, #f6e8a6);
+}
+
+.sankey-link-target {
+    stroke: var(--misp-graph-link-target, #7ec8f3);
+}
+
+.sankey-link-org {
+    stroke: var(--misp-graph-link-org, rgba(116, 147, 179, 0.22));
+}
+
+.sankey-leader {
+    stroke: var(--misp-graph-leader, rgba(74, 92, 112, 0.45));
+}
+
+.sankey-labels {
+    font-family: var(--misp-graph-font, sans-serif);
+    font-size: 10px;
+}
+
+.sankey-label {
+    fill: var(--misp-graph-label, #000);
+    transition: fill 200ms ease;
+}
+
+.sankey-label-source {
+    fill: var(--misp-graph-label-source, #21486f);
+    paint-order: stroke;
+    stroke: var(--misp-graph-label-halo, rgba(255, 255, 255, 0.96));
+    stroke-width: 4px;
+    stroke-linejoin: round;
+}
+
+.sankey-label-org {
+    fill: var(--misp-graph-label-org, rgba(86, 105, 125, 0.48));
+}
+
+.sankey-label-org.is-linked {
+    fill: var(--misp-graph-label-org-linked, #31465b);
+}
+
+.sankey-grid-lane {
+    fill: var(--misp-graph-lane, rgba(84, 142, 94, 0.035));
+    stroke: var(--misp-graph-lane-line, rgba(71, 109, 79, 0.12));
+}
+
+.sankey-grid-axis {
+    stroke: var(--misp-graph-axis, rgba(63, 88, 70, 0.34));
+}
+
+.sankey-grid-line {
+    stroke: var(--misp-graph-grid, rgba(63, 88, 70, 0.18));
+}
+
+.sankey-grid-line.is-edge {
+    stroke: var(--misp-graph-axis, rgba(63, 88, 70, 0.28));
+}
+
+.sankey-grid-stub {
+    stroke: var(--misp-graph-axis, rgba(63, 88, 70, 0.42));
+}
+
+.sankey-grid-label {
+    font: 700 10px var(--misp-graph-font-display, var(--misp-graph-font, sans-serif));
+    fill: var(--misp-graph-grid-label, #44515f);
+}
+
+.sankey-current-node {
+    fill: var(--misp-graph-current, #6fbe80);
+}
+
+.sankey-current-star {
+    font: 700 10px sans-serif;
+    fill: var(--misp-graph-current-on, #fff);
+}
+
+.sankey-current-label {
+    font: 700 10px var(--misp-graph-font, sans-serif);
+    fill: var(--misp-graph-label, #26313d);
+}
+
+/* Period brush: misp-timeline.css's strip, in the graph's colours */
+.sankey-overview {
+    --misp-timeline-overview: var(--misp-graph-node-target, #8fbfe8);
+}
+
+.sankey-overview-key {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    margin-left: auto;
+}
+
+.sankey-overview-star {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--misp-graph-current, #6fbe80);
+    color: var(--misp-graph-current-on, #fff);
+    font: 700 9px/12px sans-serif;
+    text-align: center;
+}
+
+.sankey-overview-current {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 2px solid var(--misp-graph-current, #6fbe80);
+    pointer-events: none;
+}
+
+/* centred on the 2px line, which sits outside the padding box */
+.sankey-overview-current > .sankey-overview-star {
+    position: absolute;
+    top: -1px;
+    left: -7px;
+}
+
+/* Overmind emits no --misp-* tokens, so its dark mode supplies them here */
+[data-misp-theme="overmind"][data-misp-mode="dark"] .corr-graph {
+    --misp-surface: var(--bs-body-bg);
+    --misp-surface-sunken: var(--bs-tertiary-bg);
+    --misp-surface-hover: var(--bs-secondary-bg);
+    --misp-line: var(--bs-border-color);
+    --misp-line-strong: #4a5d66;
+    --misp-ink: var(--bs-emphasis-color);
+    --misp-ink-muted: var(--bs-secondary-color);
+
+    --misp-graph-node-org: #8496a3;
+    --misp-graph-link-attribute: #a89a52;
+    --misp-graph-link-target: #4d97c9;
+    --misp-graph-link-org: rgba(149, 163, 179, 0.2);
+    --misp-graph-leader: rgba(211, 221, 225, 0.35);
+    --misp-graph-label: var(--bs-body-color);
+    --misp-graph-label-source: var(--bs-emphasis-color);
+    --misp-graph-label-halo: rgba(26, 36, 41, 0.96);
+    --misp-graph-label-org: rgba(211, 221, 225, 0.55);
+    --misp-graph-label-org-linked: var(--bs-emphasis-color);
+    --misp-graph-lane: rgba(111, 190, 128, 0.05);
+    --misp-graph-lane-line: rgba(211, 221, 225, 0.1);
+    --misp-graph-axis: rgba(211, 221, 225, 0.32);
+    --misp-graph-grid: rgba(211, 221, 225, 0.12);
+    --misp-graph-grid-label: var(--bs-secondary-color);
+    --misp-graph-accent: #5fa8e0;
+    --misp-graph-accent-ink: #a3cff2;
+    --misp-graph-marker: #607686;
+    --misp-graph-marker-hover: #b4c7d6;
+    --misp-graph-current-ink: #0f2c18;
+
+    --misp-dist-0-bg: var(--bs-danger-bg-subtle);
+    --misp-dist-0-fg: var(--bs-danger-text-emphasis);
+    --misp-dist-0-border: var(--bs-danger-border-subtle);
+    --misp-dist-1-bg: color-mix(in srgb, #fd7e14 18%, var(--bs-body-bg));
+    --misp-dist-1-fg: #feb272;
+    --misp-dist-1-border: color-mix(in srgb, #fd7e14 45%, var(--bs-body-bg));
+    --misp-dist-2-bg: color-mix(in srgb, #8b5e3c 25%, var(--bs-body-bg));
+    --misp-dist-2-fg: #d2b39b;
+    --misp-dist-2-border: color-mix(in srgb, #8b5e3c 55%, var(--bs-body-bg));
+    --misp-dist-3-bg: var(--bs-success-bg-subtle);
+    --misp-dist-3-fg: var(--bs-success-text-emphasis);
+    --misp-dist-3-border: var(--bs-success-border-subtle);
+    --misp-dist-4-bg: color-mix(in srgb, #0d6efd 20%, var(--bs-body-bg));
+    --misp-dist-4-fg: #8bb9fe;
+    --misp-dist-4-border: color-mix(in srgb, #0d6efd 45%, var(--bs-body-bg));
+    --misp-dist-5-bg: color-mix(in srgb, #6f42c1 22%, var(--bs-body-bg));
+    --misp-dist-5-fg: #c5b3e6;
+    --misp-dist-5-border: color-mix(in srgb, #6f42c1 50%, var(--bs-body-bg));
+    --misp-dist-unknown-bg: var(--bs-secondary-bg-subtle);
+    --misp-dist-unknown-fg: var(--bs-secondary-text-emphasis);
+    --misp-dist-unknown-border: var(--bs-secondary-border-subtle);
+}
+
 /* a label's opacity is inline (hover state), its fill-opacity is not */
 #sankey text.is-out-of-range {
     opacity: 1;
@@ -1366,82 +1868,70 @@ tr.evt-extension-row td:first-child {
     max-height: 16rem;
 }
 
-/* ═══════════════════════════════════════════════════════════
-   Correlation — Related events list
-   ═══════════════════════════════════════════════════════════ */
-
-.corr-event-card {
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.corr-event-card:last-child {
-    border-bottom: none;
-}
-
-.corr-event-row {
-    transition: background .12s;
-}
-
-.corr-event-row:hover {
-    background: #f8fafc;
-}
-
-/* count pill on the right of an event row - expands the attribute list */
-.corr-attr-toggle {
+/* Type and object toggles: a ticked option is tinted, an unticked one struck out */
+.sankey-facet-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 2px 9px;
-    border: 1px solid rgba(66, 139, 202, 0.28);
+    gap: .35rem;
+    max-width: 100%;
+    padding: .1rem .3rem .1rem .55rem;
+    border: 1px solid color-mix(in srgb, var(--bs-correlation) 40%, transparent);
     border-radius: 999px;
-    background: rgba(66, 139, 202, 0.1);
-    color: #2f6c9e;
-    font-size: 0.72rem;
-    font-weight: 700;
-    line-height: 1.45;
+    background: color-mix(in srgb, var(--bs-correlation) 12%, transparent);
+    color: var(--bs-body-color);
+    font-size: .75rem;
+    line-height: 1.4;
     cursor: pointer;
-    transition: background .12s, border-color .12s;
+    user-select: none;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.corr-attr-toggle:hover {
-    background: rgba(66, 139, 202, 0.2);
-    border-color: rgba(66, 139, 202, 0.45);
+.sankey-facet-chip:hover {
+    background: color-mix(in srgb, var(--bs-correlation) 20%, transparent);
 }
 
-.corr-attr-toggle:focus-visible {
-    outline: 2px solid rgba(66, 139, 202, 0.5);
-    outline-offset: 1px;
-}
-
-.corr-attr-toggle.is-expanded {
-    background: rgba(66, 139, 202, 0.22);
-    border-color: rgba(66, 139, 202, 0.5);
-}
-
-.corr-attr-toggle-chevron {
-    font-size: 0.6rem;
-    transition: transform .16s ease;
-}
-
-.corr-attr-toggle.is-expanded .corr-attr-toggle-chevron {
-    transform: rotate(180deg);
-}
-
-/* kept visible when collapsed, so the warning is not lost with the rows */
-.corr-attr-toggle-warning {
-    font-size: 0.65rem;
-    color: var(--bs-warning, #f59e0b);
-}
-
-.corr-attr-row {
-    min-height: 1.5rem;
-}
-
-.corr-attr-row .corr-attr-value {
-    max-width: 280px;
+.sankey-facet-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.sankey-facet-count {
+    padding: 0 .4rem;
+    border-radius: 999px;
+    background: var(--bs-body-bg);
+    color: var(--bs-secondary-color);
+    font-size: .68rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.btn-check:not(:checked) + .sankey-facet-chip {
+    border-style: dashed;
+    border-color: var(--bs-border-color);
+    background: transparent;
+    color: var(--bs-secondary-color);
+}
+
+.btn-check:not(:checked) + .sankey-facet-chip .sankey-facet-name {
+    text-decoration: line-through;
+}
+
+.btn-check:not(:checked) + .sankey-facet-chip .sankey-facet-count {
+    background: var(--bs-secondary-bg);
+}
+
+.btn-check:focus-visible + .sankey-facet-chip {
+    outline: 2px solid var(--bs-correlation);
+    outline-offset: 1px;
+}
+
+/* the row a focus:<uuid> link opened an event's attribute or object tab on */
+.ajax-tab-content tbody > tr.ov-focus-row > * {
+    background-color: rgba(var(--bs-warning-rgb), .18);
+    box-shadow: none;
+}
+.ajax-tab-content tbody > tr.ov-focus-row > :first-child {
+    box-shadow: inset 3px 0 0 var(--bs-warning);
 }
 
 
@@ -1478,6 +1968,24 @@ tr.evt-extension-row td:first-child {
 }
 
 /* ═══════════════════════════════════════════════════════════
+   Sightings graph
+   ═══════════════════════════════════════════════════════════ */
+
+#graphContent .axis path,
+#graphContent .axis line {
+    stroke: var(--misp-graph-grid-label, #000);
+}
+
+#graphContent .axis text {
+    fill: var(--misp-graph-grid-label, #000);
+}
+
+#graphContent .axis .sightingsCountLabel,
+#graphContent .sightingsLegendLabel {
+    fill: var(--misp-graph-label, #000);
+}
+
+/* ═══════════════════════════════════════════════════════════
    Categories & Types
    ═══════════════════════════════════════════════════════════ */
 
@@ -1491,7 +1999,7 @@ tr.evt-extension-row td:first-child {
     border: 1px solid hsl(var(--h) 65% 80%);
 }
 .ct-page a.ct-chip:hover { filter: brightness(.94); }
-[data-bs-theme="dark"] .ct-page .ct-chip {
+[data-misp-mode="dark"] .ct-page .ct-chip {
     background: hsl(var(--h) 45% 20%);
     color: hsl(var(--h) 75% 80%);
     border-color: hsl(var(--h) 40% 34%);
@@ -1536,12 +2044,12 @@ tr.evt-extension-row td:first-child {
     writing-mode: vertical-rl; transform: rotate(180deg);
     color: hsl(var(--h) 55% 40%);
 }
-[data-bs-theme="dark"] .ct-page .ct-vhead { color: hsl(var(--h) 70% 72%); }
+[data-misp-mode="dark"] .ct-page .ct-vhead { color: hsl(var(--h) 70% 72%); }
 .ct-page .ct-dot {
     display: inline-block; width: .6rem; height: .6rem;
     border-radius: 50%; background: hsl(var(--h) 62% 47%);
 }
-[data-bs-theme="dark"] .ct-page .ct-dot { background: hsl(var(--h) 68% 60%); }
+[data-misp-mode="dark"] .ct-page .ct-dot { background: hsl(var(--h) 68% 60%); }
 
 /* table cells paint their own background over the row's */
 .ct-page .ct-flash,
@@ -1568,14 +2076,8 @@ tr.evt-extension-row td:first-child {
 }
 
 
-.ov-ad-nested {
-    --ov-ad-accent: var(--bs-border-color);
-    border-left: 3px solid var(--ov-ad-accent) !important;
-}
-
-
 #preview-related-card .related-event-row:hover { 
-    background: #f8fafc;
+    background: var(--misp-surface-hover, #f8fafc);
 }
 
 
@@ -1591,7 +2093,7 @@ tr.evt-extension-row td:first-child {
     color: hsl(var(--h) 60% 28%);
     border: 1px solid hsl(var(--h) 65% 80%);
 }
-[data-bs-theme="dark"] .dm-types .dm-chip {
+[data-misp-mode="dark"] .dm-types .dm-chip {
     background: hsl(var(--h) 45% 20%);
     color: hsl(var(--h) 75% 80%);
     border-color: hsl(var(--h) 40% 34%);
@@ -1623,9 +2125,9 @@ tr.evt-extension-row td:first-child {
     gap: .4rem;
     padding: .35rem .75rem;
     border-radius: 2rem;
-    border: 1px solid #d8dde3;
-    background: #fff;
-    color: #6c757d;
+    border: 1px solid var(--misp-line, #d8dde3);
+    background: var(--misp-surface, #fff);
+    color: var(--misp-ink-muted, #6c757d);
     font-size: .8rem;
     line-height: 1.1;
     cursor: pointer;
@@ -1635,8 +2137,8 @@ tr.evt-extension-row td:first-child {
 }
 
 .perm-pill:hover {
-    border-color: #198754;
-    color: #198754;
+    border-color: var(--misp-tone-green-solid, #198754);
+    color: var(--misp-tone-green-solid, #198754);
 }
 
 .perm-pill .perm-pill-check {
@@ -1646,9 +2148,9 @@ tr.evt-extension-row td:first-child {
 }
 
 .perm-pill.granted {
-    background: rgba(25,135,84,.1);
-    border-color: #198754;
-    color: #157347;
+    background: var(--misp-tone-green-bg, rgba(25,135,84,.1));
+    border-color: var(--misp-tone-green-solid, #198754);
+    color: var(--misp-tone-green-fg, #157347);
     font-weight: 600;
 }
 
@@ -1956,9 +2458,9 @@ tr.evt-extension-row td:first-child {
 .ss-scope .ss-flag-deprecated { color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); }
 .ss-scope .ss-dest-link { font-size: .74rem; text-decoration: none; }
 .ss-scope .ss-dest-link:hover { text-decoration: underline; }
-.ss-scope tr.ss-row-flash > td { animation: ss-flash 2.4s ease-out; }
+.ss-scope tr.ss-row-flash > td { animation: ss-flash 6s ease-out; }
 @keyframes ss-flash {
-    0%, 30% { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+    0%, 65% { background: color-mix(in srgb, var(--primary) 22%, transparent); }
     100% { background: transparent; }
 }
 .ss-scope .ss-essentials .ss-col-setting { width: 55%; }
@@ -2333,36 +2835,9 @@ tr.evt-extension-row td:first-child {
    Event Templates
    ═══════════════════════════════════════════════════════════ */
 
-.event-template-user-form .et-value.et-invalid {
+.event-template-user-form .form-control.et-invalid {
     border-color: var(--bs-danger);
     box-shadow: 0 0 0 0.15rem rgba(var(--bs-danger-rgb), 0.25);
-}
-.event-template-user-form .et-field.et-missing {
-    outline: 2px solid var(--bs-danger);
-    outline-offset: 2px;
-}
-.event-template-user-form .et-object-entry.et-open .et-object-toggle .et-caret {
-    transform: rotate(90deg);
-}
-.event-template-user-form .et-object-entry.et-open
-    .et-object-entry-title::before { content: attr(data-open-label); }
-.event-template-user-form .et-caret {
-    display: inline-block;
-    width: 10px;
-    transition: transform 0.12s ease;
-    color: #888;
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="filled"] {
-    background-color: #e8f5e9 !important;
-    color: #2e7d32 !important;
-    border-color: #c8e6c9 !important;
-}
-.event-template-user-form
-    .et-object-filled-indicator[data-et-filled-state="missing"] {
-    background-color: #fde8e8 !important;
-    color: #c62828 !important;
-    border-color: #f5c2c2 !important;
 }
 /* A step whose mandatory fields are all answered gets a green tick. */
 .event-template-user-form .et-step-done-icon { display: none; }
@@ -2400,7 +2875,7 @@ tr.evt-extension-row td:first-child {
     -webkit-box-orient: vertical;
 }
 /* ==========================================================================
-   events/export — cached exports & text signature downloads
+   Export format glyph tile (ExportFormatHelper, restSearch export form)
    ========================================================================== */
 
 /* Format glyph tile. --h is set per row, the ramp keeps every accent at the
@@ -2417,80 +2892,9 @@ tr.evt-extension-row td:first-child {
     color: hsl(var(--h) 55% 40%);
     background: hsl(var(--h) 60% 50% / .12);
 }
-[data-bs-theme="dark"] .ex-icon {
+[data-misp-mode="dark"] .ex-icon {
     color: hsl(var(--h) 70% 70%);
     background: hsl(var(--h) 60% 60% / .16);
-}
-
-.ex-scope .ex-table thead th {
-    background: var(--bs-tertiary-bg);
-    font-size: .72rem;
-    letter-spacing: .06em;
-    white-space: nowrap;
-}
-.ex-scope .ex-table td { padding-top: .7rem; padding-bottom: .7rem; }
-
-/* Keep the description readable instead of one long line on ultrawide. */
-.ex-scope .ex-desc { max-width: 46rem; }
-
-.ex-scope .ex-progress {
-    height: 1.1rem;
-    min-width: 9rem;
-    max-width: 12rem;
-    font-size: .7rem;
-}
-
-/* Inline qualifier next to a description: scope, published-only, … */
-.ex-scope .ex-meta-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: .3rem;
-    padding: .05rem .45rem;
-    border-radius: 999px;
-    font-size: .7rem;
-    line-height: 1.5;
-    color: var(--bs-secondary-color);
-    background: var(--bs-tertiary-bg);
-    border: 1px solid var(--bs-border-color);
-    white-space: nowrap;
-}
-.ex-scope .ex-meta-chip-on {
-    color: var(--bs-success-text-emphasis);
-    border-color: var(--bs-success-border-subtle);
-    background: var(--bs-success-bg-subtle);
-}
-.ex-scope .ex-meta-chip-off {
-    color: var(--bs-secondary-color);
-    border-color: var(--bs-border-color);
-    text-decoration: line-through;
-}
-
-.ex-scope .ex-dot { opacity: .5; margin: 0 .15rem; }
-
-/* Signature type chips: ~200 of them, so they scroll inside the card. */
-.ex-scope .ex-siglist {
-    max-height: 20rem;
-    overflow-y: auto;
-    padding-right: .25rem;
-}
-.ex-scope .ex-chip {
-    display: inline-block;
-    padding: .15rem .55rem;
-    border-radius: 999px;
-    font-family: var(--bs-font-monospace);
-    font-size: .76rem;
-    line-height: 1.5;
-    text-decoration: none;
-    color: var(--bs-emphasis-color);
-    background: var(--bs-tertiary-bg);
-    border: 1px solid var(--bs-border-color);
-    transition: border-color .15s, color .15s, background .15s;
-}
-.ex-scope a.ex-chip:hover,
-.ex-scope a.ex-chip:focus-visible {
-    color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    background: var(--bs-primary-bg-subtle);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -2590,7 +2994,7 @@ tr.evt-extension-row td:first-child {
 }
 
 .srv-card[data-srv-state="ok"] {
-    --srv-accent: var(--primary);
+    --srv-accent: var(--misp-accent);
     --srv-dot: var(--bs-success);
 }
 
@@ -2967,7 +3371,7 @@ tr.evt-extension-row td:first-child {
     color: var(--bs-secondary-color);
 }
 
-[data-bs-theme="dark"] .ov-choice-icon {
+[data-misp-mode="dark"] .ov-choice-icon {
     color: color-mix(in srgb, var(--ov-choice-tone) 35%, #fff);
     background: color-mix(in srgb, var(--ov-choice-tone) 30%, transparent);
 }
@@ -3042,6 +3446,251 @@ tr.evt-extension-row td:first-child {
 
 .ov-field-error i {
     font-size: .7rem;
+}
+
+/* A modal header's block description (Forms/modal_header descriptionHtml):
+   rendered markdown kept to three lines until Show more opens it. */
+.ov-modal-about {
+    font-size: .75rem;
+    max-width: 62rem;
+}
+.ov-modal-about-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.ov-modal-about.is-open .ov-modal-about-text {
+    display: block;
+}
+.ov-modal-about-text > :last-child { margin-bottom: 0; }
+.ov-modal-about-text p,
+.ov-modal-about-text ul,
+.ov-modal-about-text ol { margin-bottom: .25rem; }
+.ov-modal-about-text code { font-size: .95em; }
+.ov-modal-about-more {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-link-color);
+}
+.ov-modal-about-more:hover { text-decoration: underline; }
+
+/* `.ov-form-field` (Forms/input_field) is the date field's box for a text, a
+   textarea or a select: the same height, a glyph and a focus ring in the
+   modal's accent. A select is TomSelect's wrapper filling the box, with the
+   glyph and the chevron laid over it so the whole box opens the list. */
+.ov-form-field {
+    --ov-form-accent: var(--bs-primary);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: calc(2.35rem + 2px);
+    padding: .3rem .75rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.ov-form-field:focus-within {
+    border-color: var(--ov-form-accent);
+    box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--ov-form-accent) 18%, transparent);
+}
+
+.ov-form-field.is-invalid-field {
+    border-color: var(--bs-danger);
+    box-shadow: none;
+}
+
+.ov-form-field.is-invalid-field:focus-within {
+    box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--bs-danger) 15%, transparent);
+}
+
+.ov-form-field.is-locked {
+    background: var(--bs-tertiary-bg);
+}
+
+.ov-form-glyph {
+    flex: none;
+    width: 1rem;
+    text-align: center;
+    color: var(--ov-form-accent);
+    font-size: .85rem;
+}
+
+.ov-form-field .ov-form-bare {
+    flex: 1;
+    min-width: 0;
+}
+
+.ov-form-mono {
+    font-family: var(--bs-font-monospace);
+    font-size: .875rem;
+}
+
+.ov-form-field.is-area {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+}
+
+.ov-form-row {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    padding: .55rem .75rem;
+}
+
+.ov-form-row > .ov-form-glyph {
+    margin-top: .2rem;
+}
+
+.ov-form-row > textarea.ov-form-bare {
+    resize: vertical;
+    line-height: 1.5;
+}
+
+.ov-form-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .3rem .75rem;
+    border-top: 1px solid var(--bs-border-color);
+    border-radius: 0 0 calc(var(--bs-border-radius) - 1px) calc(var(--bs-border-radius) - 1px);
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: .72rem;
+}
+
+.ov-form-field.is-select {
+    padding: 0;
+}
+
+.ov-form-field.is-select > .ov-form-glyph,
+.ov-form-field.is-select > .ov-form-chev {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.ov-form-field.is-select > .ov-form-glyph {
+    left: .75rem;
+}
+
+.ov-form-chev {
+    right: .85rem;
+    color: var(--bs-secondary-color);
+    font-size: .7rem;
+}
+
+.ov-form-field > select.ov-form-select,
+.ov-form-field > .ts-wrapper.ov-form-select {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+}
+
+.ov-form-field > select.ov-form-select {
+    padding: .3rem 2rem .3rem .75rem;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--bs-body-color);
+    appearance: none;
+}
+
+.ov-form-field > .ts-wrapper.ov-form-select .ts-control {
+    height: 100%;
+    padding: .3rem 2rem .3rem .75rem;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    box-shadow: none;
+    font-size: .925rem;
+}
+
+/* TomSelect's theme writes a light-mode text colour of its own. */
+.ov-form-field > .ts-wrapper.ov-form-select .ts-control,
+.ov-form-field > .ts-wrapper.ov-form-select .ts-control input,
+.ov-form-field > .ts-wrapper.ov-form-select .ts-dropdown {
+    color: var(--bs-body-color);
+}
+
+.ov-form-field.has-glyph > select.ov-form-select,
+.ov-form-field.has-glyph > .ts-wrapper.ov-form-select .ts-control {
+    padding-left: 2.25rem;
+}
+
+.ov-form-field > .ts-wrapper.ov-form-select.disabled .ts-control {
+    background: transparent;
+}
+
+/* `.ov-option-card` (Forms/option_card) is the attribute and tag modals'
+   option: a bordered card that takes its tone once its checkbox is ticked. */
+.ov-option-card {
+    --ov-option-tone: var(--bs-primary);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--misp-check-off-line, #dee2e6);
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-body-bg);
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .15s;
+}
+
+.ov-option-card > .form-check-input {
+    margin-top: 0;
+}
+
+.ov-option-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.ov-option-title {
+    display: block;
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.ov-option-hint {
+    display: block;
+    margin-top: .2rem;
+    color: var(--bs-secondary-color);
+    font-size: .76rem;
+    line-height: 1.3;
+}
+
+.ov-option-icon {
+    flex: none;
+    color: var(--misp-check-off-icon, #adb5bd);
+    font-size: .95rem;
+    transition: color .15s;
+}
+
+.ov-option-card:has(> .form-check-input:checked) {
+    border-color: var(--ov-option-tone);
+}
+
+.ov-option-card:has(> .form-check-input:checked) .ov-option-icon {
+    color: var(--ov-option-tone);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -3143,7 +3792,7 @@ tr.evt-extension-row td:first-child {
     animation: ov-date-in .12s ease-out;
 }
 
-[data-bs-theme="dark"] .ov-date-pop {
+[data-misp-mode="dark"] .ov-date-pop {
     box-shadow: 0 .75rem 2rem rgba(0, 0, 0, .5);
 }
 
@@ -3540,7 +4189,7 @@ tr.evt-extension-row td:first-child {
     flex-shrink: 0;
     margin: 0;
     font-size: .72rem;
-    color: var(--primary);
+    color: var(--misp-accent);
     cursor: help;
 }
 
@@ -3557,6 +4206,39 @@ tr.evt-extension-row td:first-child {
 
 .ov-subfield-box .ov-form-bare {
     font-size: .85rem;
+}
+
+/* ==========================================================================
+   Format badge — a dark "terminal" chip for feed and export formats
+   ========================================================================== */
+
+.badge.misp-format-badge {
+    --fmt-bg: #242424;
+    --fmt-fg: #f0f0f0;
+    --fmt-edge: #1892B1;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 0.75rem;
+    background-color: var(--fmt-bg);
+    color: var(--fmt-fg);
+    border-left: 3px solid var(--fmt-edge);
+    padding: 0.35em 0.65em;
+    letter-spacing: 0.02em;
+    box-shadow: 2px 2px 5px rgba(0,0,0,0.1);
+}
+.misp-format-badge > .fa-terminal {
+    font-size: 0.65rem;
+    color: var(--fmt-edge);
+}
+:root:not([data-misp-theme="overmind"]) .misp-format-badge {
+    --fmt-bg: color-mix(in srgb, var(--misp-ink) 86%, var(--misp-surface));
+    --fmt-fg: var(--misp-surface);
+    --fmt-edge: color-mix(in srgb, var(--misp-accent) 65%, var(--misp-surface));
+}
+:root[data-misp-mode="dark"] .badge.misp-format-badge {
+    --fmt-bg: var(--misp-surface-sunken);
+    --fmt-fg: var(--misp-ink);
+    --fmt-edge: var(--misp-accent);
+    box-shadow: 0 0 0 1px var(--misp-line);
 }
 
 /* ==========================================================================
@@ -3589,12 +4271,11 @@ tr.evt-extension-row td:first-child {
 }
 
 /* Keep the spinner in view on a long, mostly-scrolled-past table. */
-.index-results-overlay > .spinner-border {
+.index-results-overlay > .misp-loader {
     position: sticky;
     top: 45vh;
 }
 
-.filter-draft-busy .log-quick-btn,
 .filter-draft-busy .filter-draft-summary button {
     pointer-events: none;
     opacity: .6;
@@ -3668,7 +4349,9 @@ tr.evt-extension-row td:first-child {
     position: relative;
     flex-shrink: 0;
     overflow: hidden;
-    min-width: 2.4rem;
+    /* `ch` is a digit of the gutter's own monospace; --ov-json-digits is set
+       by initJsonFields() from the line count. */
+    min-width: max(2.4rem, calc(var(--ov-json-digits, 2) * 1ch + 1rem));
     padding: 0 .5rem 0 .4rem;
     border-right: 1px solid var(--bs-border-color);
     color: var(--bs-secondary-color);
@@ -3685,6 +4368,7 @@ tr.evt-extension-row td:first-child {
     top: 0;
     right: .5rem;
     left: .4rem;
+    white-space: nowrap;
     will-change: transform;
 }
 
@@ -3827,6 +4511,28 @@ tr.evt-extension-row td:first-child {
    over the scrollbar that has taken over the job of saying there is more. */
 .er-preview-overlay.is-expanded .er-preview-gradient {
     display: none;
+}
+
+.collapse-peek {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem 1.25rem;
+    padding: .5rem 1rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.collapse-peek-item {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+
+.collapse-peek-item:hover {
+    text-decoration: underline;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -4044,27 +4750,6 @@ tr.evt-extension-row td:first-child {
 
 .ov-md-invalid .ov-md-el-id { color: var(--bs-link-color); }
 
-/* Manual extraction (js/overmind-report-extraction.js): an occurrence the
-   picked row would replace; a dashed one is left out of the save. */
-.ov-md-suggestion {
-    border-color: rgb(var(--bs-report-rgb));
-}
-.ov-md-suggestion > .ov-md-el-k {
-    background: rgba(var(--bs-report-rgb), .15);
-    border-right-color: rgb(var(--bs-report-rgb));
-}
-.ov-md-suggestion .form-check-input {
-    vertical-align: -.1em;
-    pointer-events: none;
-}
-.ov-md-suggestion.is-off {
-    border-style: dashed;
-    opacity: .55;
-}
-.ov-md-suggestion.is-current {
-    box-shadow: 0 0 0 .2rem rgba(var(--bs-report-rgb), .35);
-}
-
 .ov-md-tag {
     display: inline-block;
     margin: 0 .15rem;
@@ -4078,6 +4763,17 @@ tr.evt-extension-row td:first-child {
 }
 
 .ov-md-tag > i { margin-right: .3rem; }
+
+.ov-md-tag.is-chip {
+    margin: 0 .1rem;
+    padding: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.ov-md-tag.is-chip .hinge-tags { vertical-align: middle; }
 
 .ov-md-picture {
     display: block;
@@ -4147,7 +4843,7 @@ tr.evt-extension-row td:first-child {
     overflow-wrap: anywhere;
 }
 
-[data-bs-theme="dark"] .ov-md-objattr .ov-md-el-rel {
+[data-misp-mode="dark"] .ov-md-objattr .ov-md-el-rel {
     background: var(--bs-tertiary-bg);
 }
 
@@ -4258,6 +4954,518 @@ tr.evt-extension-row td:first-child {
     background: var(--bs-border-color);
 }
 
+.ov-md-tool:disabled { opacity: .4; pointer-events: none; }
+
+/* ── Edit Content header: tools left, Save + Actions right ──────────── */
+
+.ov-md-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .5rem;
+    padding-block: .5rem;
+}
+
+.ov-md-head-tools,
+.ov-md-head-actions {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+/* Save tells whether there is anything to save: a quiet "Saved" at rest,
+   filled with a dot once the text differs from the saved report. */
+.ov-md-save,
+.ov-md-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    height: 1.9rem;
+    padding: 0 .65rem;
+    border: 1px solid transparent;
+    border-radius: var(--bs-border-radius);
+    font-size: .8125rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.ov-md-save.is-clean,
+.ov-md-save.is-saving {
+    background: transparent;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-save.is-clean i { color: var(--bs-success); }
+
+.ov-md-save.is-dirty {
+    background: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+.ov-md-save.is-dirty:hover { filter: brightness(.94); }
+
+.ov-md-save:disabled { opacity: 1; cursor: default; }
+
+.ov-md-save-dot {
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: var(--bs-warning);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, .35);
+}
+
+.ov-md-kbd {
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: 500 .68rem var(--bs-font-monospace);
+    opacity: .75;
+    box-shadow: none;
+}
+
+.ov-md-btn {
+    background: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
+    color: var(--bs-body-color);
+}
+
+.ov-md-btn:hover,
+.ov-md-btn.show {
+    background: var(--bs-tertiary-bg);
+}
+
+.ov-md-chev {
+    font-size: .6rem;
+    color: var(--bs-secondary-color);
+}
+
+/* ── the editor's menus ─────────────────────────────────────────────── */
+
+.ov-md-menu {
+    --bs-dropdown-padding-y: .35rem;
+    --bs-dropdown-item-padding-y: .28rem;
+    --bs-dropdown-item-padding-x: .75rem;
+    font-size: .8125rem;
+    box-shadow: 0 .5rem 1.25rem rgba(0, 0, 0, .12);
+}
+
+.ov-md-actions { min-width: 18rem; }
+
+.ov-md-menu .dropdown-item { gap: .6rem; }
+
+.ov-md-menu .dropdown-item > i:first-child,
+.ov-md-rule > i {
+    flex: none;
+    width: 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-menu .dropdown-divider { margin: .35rem 0; }
+
+.ov-md-menu-h {
+    display: block;
+    padding: .4rem .75rem .15rem;
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-menu-trail {
+    margin-left: auto;
+    font-size: .7rem;
+    color: var(--bs-secondary-color);
+}
+
+/* The four downloads as one row of tiles rather than four lines. */
+.ov-md-dl {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .3rem;
+    padding: .2rem .75rem .35rem;
+}
+
+.ov-md-menu .ov-md-dl-tile {
+    flex-direction: column;
+    justify-content: center;
+    gap: .2rem;
+    padding: .4rem .2rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    font-size: .72rem;
+    line-height: 1.1;
+    text-align: center;
+}
+
+.ov-md-menu .ov-md-dl-tile > i:first-child {
+    width: auto;
+    font-size: 1rem;
+    color: var(--misp-accent, var(--bs-primary));
+}
+
+.ov-md-menu .ov-md-dl-tile:disabled { opacity: .45; }
+
+/* ── the Edit / Preview pane bars ──────────────────────────────────── */
+
+.ov-md-pane-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    min-height: 1.95rem;
+    padding: .1rem .5rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+    font-size: .875em;
+    font-weight: 600;
+}
+
+.ov-md-pane-bar > span > i { margin-right: .35rem; }
+
+.ov-md-pane-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    height: 1.45rem;
+    padding: 0 .45rem;
+    border: 0;
+    border-radius: var(--bs-border-radius-sm);
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.ov-md-pane-btn:hover,
+.ov-md-pane-btn.show {
+    background: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+}
+
+/* How many of the preview's rules are on; amber as soon as one is off,
+   since the preview then shows less than the report holds. */
+.ov-md-rule-count {
+    padding: .05rem .35rem;
+    border-radius: 1rem;
+    background: var(--bs-secondary-bg);
+    color: var(--bs-secondary-color);
+    font-size: .66rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-md-rule-count.is-off {
+    background: rgba(var(--bs-warning-rgb), .2);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.ov-md-rules { min-width: 20rem; }
+
+.ov-md-rule.form-switch {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin: 0;
+    padding: .22rem .75rem;
+    font-weight: 400;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ov-md-rule:hover { background: var(--bs-tertiary-bg); }
+
+.ov-md-rule.form-switch .form-check-input {
+    float: none;
+    flex: none;
+    width: 1.8em;
+    height: 1em;
+    margin: 0 0 0 auto;
+    cursor: pointer;
+}
+
+.ov-md-rule-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.ov-md-menu-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .35rem .75rem .1rem;
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-menu-foot .btn-link { font-size: .72rem; }
+
+/* ── manual extraction ──────────────────────────────────────────────
+   While it runs, the Edit column shows the values found instead of the
+   source, and the header trades its tools for the mode and a way out. */
+
+.ov-md-x-mode,
+.ov-md-x-close { display: none; }
+
+.ov-md-editor.is-extracting .ov-md-head-tools,
+.ov-md-editor.is-extracting .ov-md-head-actions,
+.ov-md-editor.is-extracting .ov-md-source-part { display: none; }
+
+.ov-md-editor.is-extracting .ov-md-x-mode,
+.ov-md-editor.is-extracting .ov-md-x-close { display: inline-flex; }
+
+.ov-md-x-mode {
+    align-items: center;
+    gap: .5rem;
+    min-height: 1.9rem;
+    font-size: .875rem;
+}
+
+.ov-md-x-mode > i { color: var(--misp-accent, var(--bs-primary)); }
+
+.ov-md-x-mode-note {
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+}
+
+.ov-md-x {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.ov-md-x[hidden] { display: none; }
+
+.ov-md-x-tabs {
+    flex: none;
+    padding: 0 .5rem;
+    background: var(--bs-tertiary-bg);
+}
+
+.ov-md-x-tabs .nav-view {
+    border: 0;
+    background: transparent;
+    padding-block: .5rem;
+    font-size: .8125rem;
+}
+
+.ov-md-x-intro {
+    flex: none;
+    margin: 0;
+    padding: .6rem .9rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+}
+
+.ov-md-x-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.ov-md-x.is-busy .ov-md-x-list { cursor: progress; }
+
+.ov-md-x-empty {
+    padding: 2rem 1rem;
+    color: var(--bs-secondary-color);
+    font-size: .85rem;
+    text-align: center;
+}
+
+.ov-md-x-row {
+    padding: .55rem .9rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    box-shadow: inset 3px 0 0 transparent;
+    cursor: pointer;
+}
+
+.ov-md-x-row:hover { background: var(--bs-tertiary-bg); }
+
+.ov-md-x-row:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+}
+
+.ov-md-x-row.is-picked {
+    background: var(--bs-primary-bg-subtle);
+    box-shadow: inset 3px 0 0 var(--bs-primary);
+    cursor: default;
+}
+
+.ov-md-x-head {
+    display: flex;
+    align-items: baseline;
+    gap: .75rem;
+}
+
+.ov-md-x-val {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--bs-font-monospace);
+    font-size: .82rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.ov-md-x-occ {
+    flex: none;
+    color: var(--bs-secondary-color);
+    font-size: .75rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-md-x-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .2rem;
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-x-type {
+    padding: 0 .35rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    font-weight: 600;
+}
+
+.ov-md-x-chip { font-size: .8rem; }
+
+.ov-md-x-detail {
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+    margin-top: .6rem;
+}
+
+.ov-md-x-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: .5rem;
+}
+
+.ov-md-x-field {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    min-width: 0;
+    margin: 0;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-x-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+}
+
+.ov-md-x-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: .15rem;
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--bs-body-color);
+}
+
+.ov-md-x-nav > span {
+    min-width: 3.2rem;
+    text-align: center;
+}
+
+.ov-md-x-ticked {
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-md-x-apply-n {
+    margin-left: .15rem;
+    padding: 0 .35rem;
+    border-radius: 1rem;
+    background: rgba(255, 255, 255, .25);
+    font-variant-numeric: tabular-nums;
+}
+
+.ov-md-x-warn {
+    font-size: .75rem;
+    color: var(--bs-warning-text-emphasis);
+}
+
+.ov-md-x-warn > i { margin-right: .35rem; }
+
+/* An occurrence offered for replacement, in the preview: ticked, it will
+   be replaced; unticked, it stays as text. */
+.ov-md-suggest {
+    border-color: var(--bs-primary);
+    border-style: dashed;
+}
+
+.ov-md-suggest > .ov-md-el-k {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    background: var(--bs-primary-bg-subtle);
+    border-right-color: var(--bs-primary);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.ov-md-suggest-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: .9rem;
+    height: .9rem;
+    border: 1px solid var(--bs-primary);
+    border-radius: 3px;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: .55rem;
+}
+
+.ov-md-suggest.is-off {
+    border-color: var(--bs-border-color);
+    opacity: .7;
+}
+
+.ov-md-suggest.is-off > .ov-md-el-k {
+    background: var(--bs-tertiary-bg);
+    border-right-color: var(--bs-border-color);
+    color: var(--bs-secondary-color);
+}
+
+.ov-md-suggest.is-off .ov-md-suggest-box {
+    border-color: var(--bs-border-color);
+    background: var(--bs-body-bg);
+    color: transparent;
+}
+
+.ov-md-suggest.is-current {
+    outline: 2px solid var(--bs-warning);
+    outline-offset: 1px;
+}
+
+.ov-md-suggest:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
 /* The completion behind Ctrl+Space. It lives on <body> rather than in the
    pane, which is a scroll container that would clip it, so it carries its own
    position and closes when that pane scrolls. */
@@ -4294,6 +5502,12 @@ tr.evt-extension-row td:first-child {
     white-space: nowrap;
     font-family: var(--bs-font-monospace);
     font-weight: 600;
+}
+
+.ov-raw-hint-label.is-chip {
+    max-width: 100%;
+    font-family: inherit;
+    font-weight: inherit;
 }
 
 .ov-raw-hint-detail {
@@ -4339,18 +5553,18 @@ tr.evt-extension-row td:first-child {
 .ov-raw-bold { font-weight: 700; }
 .ov-raw-italic { font-style: italic; }
 
-[data-bs-theme="dark"] .ov-raw-heading { color: #b197fc; }
-[data-bs-theme="dark"] .ov-raw-misp-attribute { color: #74c0fc; }
-[data-bs-theme="dark"] .ov-raw-misp-object { color: #8cb4e8; }
-[data-bs-theme="dark"] .ov-raw-misp-tag { color: #63e6be; }
-[data-bs-theme="dark"] .ov-raw-misp-galaxymatrix { color: #ffa94d; }
-[data-bs-theme="dark"] .ov-raw-tvar { color: #faa2c1; }
-[data-bs-theme="dark"] .ov-raw-code,
-[data-bs-theme="dark"] .ov-raw-fence { color: #eebefa; }
-[data-bs-theme="dark"] .ov-raw-link { color: #74c0fc; }
-[data-bs-theme="dark"] .ov-raw-bullet { color: #ffa94d; }
-[data-bs-theme="dark"] .ov-raw-table { color: #adb5bd; }
-[data-bs-theme="dark"] .ov-raw-wrap[data-raw-highlight="1"] > .ov-raw-input::selection {
+[data-misp-mode="dark"] .ov-raw-heading { color: #b197fc; }
+[data-misp-mode="dark"] .ov-raw-misp-attribute { color: #74c0fc; }
+[data-misp-mode="dark"] .ov-raw-misp-object { color: #8cb4e8; }
+[data-misp-mode="dark"] .ov-raw-misp-tag { color: #63e6be; }
+[data-misp-mode="dark"] .ov-raw-misp-galaxymatrix { color: #ffa94d; }
+[data-misp-mode="dark"] .ov-raw-tvar { color: #faa2c1; }
+[data-misp-mode="dark"] .ov-raw-code,
+[data-misp-mode="dark"] .ov-raw-fence { color: #eebefa; }
+[data-misp-mode="dark"] .ov-raw-link { color: #74c0fc; }
+[data-misp-mode="dark"] .ov-raw-bullet { color: #ffa94d; }
+[data-misp-mode="dark"] .ov-raw-table { color: #adb5bd; }
+[data-misp-mode="dark"] .ov-raw-wrap[data-raw-highlight="1"] > .ov-raw-input::selection {
     background: rgba(110, 168, 254, .32);
 }
 
@@ -4371,7 +5585,7 @@ tr.evt-extension-row td:first-child {
     color: #fff;
 }
 
-[data-bs-theme="dark"] .ov-obj-step-badge {
+[data-misp-mode="dark"] .ov-obj-step-badge {
     background: rgba(var(--bs-object-rgb), .28);
     color: #e9ecef;
 }
@@ -4381,7 +5595,7 @@ tr.evt-extension-row td:first-child {
     border: 1px solid var(--bs-border-color);
 }
 
-[data-bs-theme="dark"] .ov-obj-template-bar {
+[data-misp-mode="dark"] .ov-obj-template-bar {
     background: rgba(var(--bs-object-rgb), .18);
 }
 
@@ -4411,7 +5625,7 @@ tr.evt-extension-row td:first-child {
 
 /* The object accent is dark enough that an outline button drawn in it
  * disappears against a dark background. */
-[data-bs-theme="dark"] .btn-outline-object {
+[data-misp-mode="dark"] .btn-outline-object {
     --bs-btn-color: var(--bs-body-color);
     --bs-btn-border-color: rgba(var(--bs-emphasis-color-rgb), .35);
     --bs-btn-hover-color: var(--bs-body-color);
@@ -4432,7 +5646,7 @@ tr.evt-extension-row td:first-child {
     background: rgba(var(--bs-object-rgb), .04);
 }
 
-[data-bs-theme="dark"] .ov-obj-row-header {
+[data-misp-mode="dark"] .ov-obj-row-header {
     background: rgba(var(--bs-object-rgb), .22);
 }
 
@@ -4447,7 +5661,7 @@ tr.evt-extension-row td:first-child {
     color: var(--bs-object);
 }
 
-[data-bs-theme="dark"] .ov-obj-row-name {
+[data-misp-mode="dark"] .ov-obj-row-name {
     color: var(--bs-body-color);
 }
 
@@ -4618,7 +5832,7 @@ tr.evt-extension-row td:first-child {
     font-weight: 600;
 }
 
-[data-bs-theme="dark"] .ov-obj-palette-header {
+[data-misp-mode="dark"] .ov-obj-palette-header {
     background: rgba(var(--bs-object-rgb), .22);
 }
 
@@ -4731,9 +5945,57 @@ tr.evt-extension-row td:first-child {
     opacity: .75;
 }
 
-[data-bs-theme="dark"] .ov-obj-rel-badge {
+[data-misp-mode="dark"] .ov-obj-rel-badge {
     background: rgba(var(--bs-object-rgb), .28);
 }
+
+/* The map an object opens in the main modal (js/object-map.js). */
+.ov-object-map {
+    height: min(60vh, 520px);
+    width: 100%;
+}
+
+.ov-object-map-info {
+    min-height: 1.5rem;
+    font-size: .8rem;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Icon tiles
+   ═══════════════════════════════════════════════════════════ */
+
+/* The markup passes the hue (--tile) and Overmind's light pastel (--tile-bg);
+   elsewhere the hue tints the card and the glyph is moved toward the text. */
+.misp-icon-tile {
+    background: var(--tile-bg);
+    color: var(--tile);
+}
+
+:root:not([data-misp-theme="overmind"]) .misp-icon-tile,
+:root[data-misp-mode="dark"] .misp-icon-tile {
+    background: color-mix(in srgb, var(--tile) 18%, transparent);
+    color: color-mix(in oklab, var(--tile) 60%, var(--misp-ink, var(--bs-emphasis-color)));
+    color: oklch(from var(--tile) min(l, .55) c h);
+}
+
+:root[data-misp-mode="dark"] .misp-icon-tile {
+    color: oklch(from var(--tile) max(l, .74) c h);
+}
+
+/* ==========================================================================
+   Hidden themes in the Theme menu, unmasked by the dark-mode easter egg
+   ========================================================================== */
+
+.theme-secret[hidden] { display: none !important; }
+.set-bootstrap-theme.is-secret { opacity: .55; }
+.set-bootstrap-theme.is-secret:hover,
+.set-bootstrap-theme.is-secret:focus-visible { opacity: 1; }
+.set-bootstrap-theme.is-secret .secret-mask { letter-spacing: .2em; }
+.set-bootstrap-theme.is-secret .secret-name,
+.set-bootstrap-theme.is-secret:hover .secret-mask,
+.set-bootstrap-theme.is-secret:focus-visible .secret-mask { display: none; }
+.set-bootstrap-theme.is-secret:hover .secret-name,
+.set-bootstrap-theme.is-secret:focus-visible .secret-name { display: inline; }
 
 /* Click-to-copy target: a bordered box that tints on hover and reveals its copy glyph */
 .ov-setting-value { max-width: 28rem; }
@@ -4789,105 +6051,74 @@ tr.evt-extension-row td:first-child {
     50% { filter: brightness(.8); }
 }
 
+/* Index bulk-action bars (genericElementsBS5/IndexTable/multi_select_toolbar.ctp, the event's Objects tab), floating over the page */
+.ms-float {
+    position: fixed; z-index: 1040; left: 50%; bottom: 16px; transform: translateX(-50%);
+    width: max-content; max-width: calc(100vw - 32px); margin: 0;
+}
+.ms-float > div,
+.ms-float > fieldset > div {
+    padding: 8px 10px 8px 16px !important;
+    background: var(--bs-body-bg) !important; color: var(--bs-body-color);
+    border-color: var(--bs-card-border-color, var(--bs-border-color)) !important;
+    border-radius: .7rem !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .22);
+    font-size: .86rem; white-space: nowrap;
+}
+.ms-float .ms-count { color: var(--bs-secondary-color); }
+.ms-float .ms-count b { color: var(--bs-emphasis-color); font-variant-numeric: tabular-nums; }
+.ms-float .ms-sep { width: 1px; align-self: stretch; margin: 0 4px; background: var(--bs-border-color); }
+.ms-float .ms-clear { padding-left: 4px; padding-right: 4px; text-decoration: none; }
+.ms-float .ms-clear:hover { text-decoration: underline; }
+body.ms-float-open { padding-bottom: calc(var(--ms-float-h, 56px) + 32px); }
+/* On a phone the bar wraps: no separator left at a line's end */
+@media (max-width: 575.98px) {
+    .ms-float .ms-sep:has(+ .ms-clear) { display: none; }
+    .ms-float .ms-clear { margin-left: auto; }
+}
+
+/* Attribute values (Attributes/value_display.ctp, value_flags.ctp) */
+.om-value-text { white-space: pre-wrap; }
+.om-value-more { font-size: .8em; font-weight: 400; text-decoration: none; vertical-align: baseline; }
+.om-value-ext { font-size: .7em; opacity: .6; }
+.om-value-hex-toggle { font-size: .75em; line-height: 1; color: var(--bs-secondary-color); }
+.om-value-hex-toggle:hover { color: var(--bs-link-hover-color); }
+.om-value-binary { word-spacing: .15em; }
+.om-value-zip {
+    font-size: .65rem; font-weight: 500; font-family: var(--bs-font-monospace);
+    color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle);
+    border: 1px solid var(--bs-warning-border-subtle); vertical-align: .1em; cursor: help;
+}
+.om-wl-popover { --bs-popover-max-width: 22rem; }
+.om-wl-popover .om-wl-hit + .om-wl-hit {
+    margin-top: .4rem; padding-top: .4rem; border-top: 1px solid var(--bs-border-color-translucent);
+}
+.om-corr-popover { --bs-popover-max-width: 22rem; }
+
+.ov-obj-rel-empty { opacity: .6; }
+.ov-obj-rel-empty:hover, .ov-obj-rel-empty[aria-expanded="true"] { opacity: 1; }
+.ov-obj-rel-menu { min-width: 18rem; max-width: min(30rem, 90vw); }
+.ov-obj-rel-target { min-width: 0; line-height: 1.25; }
+.ov-obj-rel-delete { color: var(--bs-secondary-color); padding: .15rem .4rem; }
+.ov-obj-rel-delete:hover, .ov-obj-rel-delete:focus-visible { color: var(--bs-danger); }
+
+/* Event warnings card (Events/View/event_warnings.ctp) */
+.ev-warnings-card { border-color: var(--bs-warning-border-subtle); }
+.ev-warnings-tile { width: 36px; height: 36px; background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.ev-warnings-list li { padding: .6rem 1rem; font-size: .8rem; line-height: 1.4; }
+.ev-warnings-list li + li { border-top: 1px solid var(--bs-border-color-translucent); }
+.ev-warnings-category {
+    display: block; margin-bottom: .15rem; font-size: .66rem; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--bs-warning-text-emphasis);
+}
+.ev-warnings-text { color: var(--bs-body-color); }
+
+/* A deleted object attribute: faded, but its actions menu must not inherit the
+   opacity, which would also trap the menu under the content that follows. */
+.ov-attr-deleted > td:not(:last-child) { opacity: .5; text-decoration: line-through; color: var(--bs-secondary-color); }
 /* Freetext import review: the editor opens as a row under the one it edits,
    so it needs the accent to read as attached rather than as another entry. */
 .ft-editor > td {
     border-left: 3px solid var(--event);
     background: var(--bs-tertiary-bg);
-}
-
-/* Event timeline (vis.js, js/overmind-event-timeline.js): vis.css's light
-   palette swapped for the theme's tokens, so the tab follows dark mode. */
-.ov-timeline .vis-timeline {
-    border: 0;
-    font-family: inherit;
-}
-.ov-timeline .vis-panel.vis-bottom,
-.ov-timeline .vis-panel.vis-center,
-.ov-timeline .vis-panel.vis-left,
-.ov-timeline .vis-panel.vis-right,
-.ov-timeline .vis-panel.vis-top,
-.ov-timeline .vis-labelset .vis-label,
-.ov-timeline .vis-time-axis .vis-grid.vis-major,
-.ov-timeline .vis-panel.vis-background.vis-horizontal .vis-grid.vis-major {
-    border-color: var(--bs-border-color);
-}
-.ov-timeline .vis-time-axis .vis-grid.vis-minor,
-.ov-timeline .vis-panel.vis-background.vis-horizontal .vis-grid.vis-minor {
-    border-color: var(--bs-border-color-translucent);
-}
-.ov-timeline .vis-time-axis .vis-text,
-.ov-timeline .vis-labelset .vis-label {
-    color: var(--bs-secondary-color);
-    font-size: .75rem;
-}
-.ov-timeline .vis-current-time {
-    background-color: rgb(var(--bs-danger-rgb));
-}
-.ov-timeline .vis-item {
-    color: var(--bs-body-color);
-    font-size: .75rem;
-    border-radius: var(--bs-border-radius-sm);
-}
-.ov-timeline .vis-item .vis-item-content {
-    padding: 3px 6px;
-    text-align: left;
-}
-.ov-timeline .vis-item.vis-selected {
-    box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .45);
-    z-index: 2;
-}
-.ov-timeline .ov-tl-attrs td {
-    padding: 0;
-    line-height: 1.25;
-    vertical-align: top;
-}
-.ov-tl-swatch {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border: 1px solid;
-    border-radius: 2px;
-}
-.ov-timeline .vis-item.attribute,
-.ov-tl-swatch.attribute {
-    background-color: rgba(var(--bs-attribute-rgb), .2);
-    border-color: rgb(var(--bs-attribute-rgb));
-}
-.ov-timeline .vis-item.object,
-.ov-tl-swatch.object {
-    background-color: rgba(var(--bs-object-rgb), .12);
-    border-color: rgba(var(--bs-object-rgb), .8);
-}
-[data-bs-theme="dark"] .ov-timeline .vis-item.object,
-[data-bs-theme="dark"] .ov-tl-swatch.object {
-    background-color: rgba(var(--bs-secondary-rgb), .18);
-    border-color: rgb(var(--bs-secondary-rgb));
-}
-.ov-timeline .vis-item.sighting_positive,
-.ov-tl-swatch.sighting_positive {
-    background-color: rgba(var(--bs-success-rgb), .55);
-    border-color: rgb(var(--bs-success-rgb));
-}
-.ov-timeline .vis-item.sighting_negative,
-.ov-tl-swatch.sighting_negative {
-    background-color: rgba(var(--bs-danger-rgb), .55);
-    border-color: rgb(var(--bs-danger-rgb));
-}
-/* No first seen: drawn at its timestamp, which is not a claim about when. */
-.ov-timeline .vis-item.ov-no-seen,
-.ov-tl-swatch.ov-no-seen {
-    border-style: dashed;
-}
-.ov-timeline:fullscreen {
-    overflow: auto;
-}
-/* The theme's tom-select sizes the wrapper for form-select-sm, not the control
-   inside it: tightened to the height of the toolbar's btn-sm. */
-.ov-timeline .ts-wrapper.form-select-sm {
-    padding: 0;
-}
-.ov-timeline .ts-wrapper.form-select-sm .ts-control {
-    min-height: calc(1.5em + .5rem + 2px);
-    padding: .25rem 2rem .25rem .5rem;
 }

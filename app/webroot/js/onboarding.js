@@ -239,6 +239,11 @@
                 resolve(node);
             }
 
+            var hidden = document.querySelector(selector);
+            if (hidden && !isVisible(hidden)) {
+                // Lets a collapsed container (a menu, a fold) open onto the anchor.
+                hidden.dispatchEvent(new CustomEvent('onboarding:reveal', { bubbles: true }));
+            }
             var existing = resolveAnchor(selector);
             if (existing) {
                 finish(existing);
@@ -1417,8 +1422,10 @@
             return;
         }
         window.mispOnboardingAutostart = false;
+        // keepalive: start() may navigate away right after this call.
         fetch(base() + '/users/onboardingSeen', {
             method: 'POST',
+            keepalive: true,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).catch(function () { /* offered again next login, no worse */ });
     }

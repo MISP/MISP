@@ -8,6 +8,14 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/ViewTemplateHarness.php';
 require_once __DIR__ . '/../Lib/Tools/JsonTool.php';
+require_once __DIR__ . '/../Lib/cakephp/lib/Cake/Utility/CakeNumber.php';
+
+if (!class_exists('ObjectReferencesController')) {
+    class ObjectReferencesController
+    {
+        const TARGET_SEARCH_WINDOW = 20000;
+    }
+}
 
 class ScriptJsonEncodingTest extends TestCase
 {
@@ -50,28 +58,18 @@ class ScriptJsonEncodingTest extends TestCase
 
     public function testObjectReferenceForm()
     {
-        $event = [
-            'Event' => ['id' => 1, 'info' => self::TEXT],
-            'Attribute' => [[
-                'id' => 2,
-                'uuid' => '5bd7f6e0-0000-4000-8000-000000000002',
-                'type' => 'text',
-                'category' => 'Other',
-                'value' => self::TEXT,
-                'to_ids' => false,
-            ]],
-            'Object' => [],
-        ];
         $html = $this->view->render('ObjectReferences/ajax/add.ctp', [
             'baseurl' => '',
-            'objectId' => 3,
-            'relationships' => [],
-            'event' => $event,
+            'object' => [
+                'Object' => ['id' => 3, 'uuid' => self::TEXT, 'name' => self::TEXT],
+                'Event' => ['id' => 1],
+            ],
         ]);
 
-        [$json] = $this->assigned($html, 'targetEvent');
-        $this->assertScriptSafe($json);
-        $this->assertSame($event, json_decode($json, true));
+        preg_match('#<script type="application/json" id="objRefAddConfig">(.*?)</script>#s', $html, $m);
+        $this->assertNotEmpty($m, 'no objRefAddConfig');
+        $this->assertScriptSafe($m[1]);
+        $this->assertSame(self::TEXT, json_decode($m[1], true)['selfUuid']);
     }
 
     public function testAnalystDataThread()
@@ -105,17 +103,38 @@ class ScriptJsonEncodingTest extends TestCase
         $this->assertSame([$note], json_decode($this->assigned($html, 'notes')[0], true));
     }
 
+    /** Only tracked files when this is a git checkout, so untracked local files are ignored. */
+    private function filesUnder($directory, $extension)
+    {
+        $root = realpath($directory);
+        $output = [];
+        $status = 1;
+        exec('git -C ' . escapeshellarg($root) . ' ls-files -z -- . 2>/dev/null', $output, $status);
+        $paths = [];
+        if ($status === 0) {
+            $paths = array_filter(explode("\0", implode("\n", $output)));
+        }
+        if (!empty($paths)) {
+            $paths = array_map(function ($path) use ($root) {
+                return $root . '/' . trim($path);
+            }, $paths);
+        } else {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)) as $file) {
+                $paths[] = $file->getPathname();
+            }
+        }
+        return array_values(array_filter($paths, function ($path) use ($extension) {
+            return pathinfo($path, PATHINFO_EXTENSION) === $extension;
+        }));
+    }
+
     public function testControllersPassScriptSafeJsonToViews()
     {
         $found = [];
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(__DIR__ . '/../Controller'));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
+        foreach ($this->filesUnder(__DIR__ . '/../Controller', 'php') as $path) {
             // Both are printed into <script> blocks as they are.
-            if (preg_match_all("/set\('(passedArgs|tagJSON)',\s*json_encode\(/", file_get_contents($file), $m)) {
-                $found[] = $file->getFilename() . ': ' . implode(', ', $m[1]);
+            if (preg_match_all("/set\('(passedArgs|tagJSON)',\s*json_encode\(/", file_get_contents($path), $m)) {
+                $found[] = basename($path) . ': ' . implode(', ', $m[1]);
             }
         }
         $this->assertSame([], $found);

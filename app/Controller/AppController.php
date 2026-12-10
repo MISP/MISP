@@ -5,9 +5,11 @@ App::uses('Postgres', 'Model/Datasource/Database');
 App::uses('Controller', 'Controller');
 App::uses('File', 'Utility');
 App::uses('RequestRearrangeTool', 'Tools');
+App::uses('SyncTool', 'Tools');
 App::uses('BlowfishConstantPasswordHasher', 'Controller/Component/Auth');
 App::uses('BetterCakeEventManager', 'Tools');
 App::uses('MispTheme', 'Lib/MispTheme');
+App::uses('CakeCacheTool', 'Tools');
 
 /**
  * Application Controller
@@ -45,18 +47,12 @@ class AppController extends Controller
      */
     const PRE_AUTH_FLOOD_WINDOW = 900;
 
-    private $__queryVersion = '241';
+    private $__queryVersion = '267';
     public $pyMispVersion = '3.0.0';
     public $phpmin = '8.1';
     public $phprec = '8.2';
     public $phptoonew = '9.0';
     private $isApiAuthed = false;
-
-    /**
-     * Memoised result of __carriesApiKey(), which beforeFilter asks twice.
-     * @var bool|null
-     */
-    private $__carriesApiKeyCache = null;
 
     /** @var redis */
     private $redis = null;
@@ -91,6 +87,8 @@ class AppController extends Controller
 
     public function __construct($request = null, $response = null)
     {
+        // Before any model is loaded, so none is built from a stale cache.
+        CakeCacheTool::clearIfCodeChanged();
         parent::__construct($request, $response);
         $this->defaultModel = $this->modelClass;
     }
@@ -201,6 +199,7 @@ class AppController extends Controller
         Configure::write('CurrentController', $controller);
         Configure::write('CurrentAction', $action);
         Configure::write('CurrentRequestIsRest', $this->_isRest());
+        Configure::write('CurrentRequesterMispVersion', SyncTool::requesterMispVersion($this->request));
         $versionArray = $this->User->checkMISPVersion();
         $this->mispVersion = implode('.', $versionArray);
         $this->Security->blackHoleCallback = 'blackHole';
@@ -272,14 +271,6 @@ class AppController extends Controller
 
             //  Throw exception if JSON in request is invalid. Default CakePHP behaviour would just ignore that error.
             $this->RequestHandler->addInputType('json', [$jsonDecode]);
-            // Being REST does not by itself earn an exemption from form security -
-            // see __carriesApiKey(). A request that only looks REST rides the
-            // regular SecurityComponent checks instead; that costs a GET nothing,
-            // since Cake does not validate a request with no body.
-            if ($this->__carriesApiKey()) {
-                $this->Security->unlockedActions = [$action];
-                $this->Security->doNotGenerateToken = true;
-            }
         }
 
         if (
@@ -294,12 +285,6 @@ class AppController extends Controller
         ) {
             // REST authentication
             if ($this->_isRest() || $this->_isAutomation()) {
-
-                // disable CSRF for API key access - a session-authenticated caller
-                // keeps it, whatever content type it negotiated
-                if ($this->__carriesApiKey()) {
-                    $this->Security->csrfCheck = false;
-                }
                 // A REST caller holding neither an API key nor a session is
                 // unauthenticated whatever __loginByAuthKey() is about to decide,
                 // and the failure path below writes an auth_fail entry of its own.
@@ -329,49 +314,11 @@ class AppController extends Controller
                 $this->_loadAuthenticationPlugins();
             }
         }
+        $this->__waiveFormSecurityForApiCaller($action, $userLoggedIn);
 
-        $themeLabels = [];
-        $themesEnabled = (bool)Configure::read('MISP.enable_themes');
-        $currentTheme = 'Default';
-        $this->set('theme', $currentTheme);
         if (!$this->_isRest()) {
-            if ($themesEnabled) {
-                if ($this->Auth->user()) {
-                    $currentTheme = $this->User->UserSetting->getUserTheme($this->Auth->user('id')) ?? null;
-
-                    if ($currentTheme) {
-                        $this->theme = $currentTheme;
-                        $this->viewClass = 'Theme';
-                    } else {
-                        $currentTheme = Configure::read('MISP.default_theme');
-                        if ($currentTheme) {
-                            $this->theme = $currentTheme;
-                            $this->viewClass = 'Theme';
-                        }
-                    }
-                } else {
-                    $currentTheme = Configure::read('MISP.default_theme');
-                    if ($currentTheme) {
-                        $this->theme = $currentTheme;
-                        $this->viewClass = 'Theme';
-                    }
-                }
-                $this->set('theme', $currentTheme);
-                $availableThemes = MispTheme::getAvailableThemes($currentTheme, (bool)Configure::read('debug'));
-                $this->set('themes', $availableThemes);
-
-                foreach ($availableThemes as $availableTheme) {
-                    if ($availableTheme->name === 'Default') {
-                        continue;
-                    }
-                    $themeLabels[$availableTheme->name] = $availableTheme->label;
-                }
-            } else {
-                $this->set('themes', []);
-            }
+            $this->set('bootstrapTheme', MispTheme::bootstrapTheme($this->Auth->user()));
         }
-        $this->set('themeLabels', $themeLabels);
-        $this->set('themesEnabled', $themesEnabled);
 
 
 
@@ -381,6 +328,10 @@ class AppController extends Controller
             Configure::write('CurrentUserEmail', $user['email']);
             Configure::write('CurrentUserIP', $this->User->_remoteIp());
             $this->__logAccess($user);
+
+            if (!$this->_isControllerAction(['users' => ['logout']]) && $this->User->awaitsV3Upgrade()) {
+                $this->__v3UpgradeRequired($user);
+            }
 
             // Try to run updates
             if ($user['Role']['perm_site_admin'] || (!$this->_isRest() && !$isAjax && $this->_isLive())) {
@@ -527,9 +478,18 @@ class AppController extends Controller
             $this->set('hasNotifications', $hasNotifications);
 
             // Onboarding marker, set at the user's first ever login.
-            // cleared by UsersController::onboardingSeen()
+            // cleared by UsersController::onboardingSeen(). Sessions are not
+            // locked, so a concurrent request can write the session copy
+            // back after it was cleared: the stored setting has the last word.
             if ($this->Session->check('Overmind.onboarding_pending')) {
-                $this->set('onboardingAutostart', true);
+                $pending = $this->User->UserSetting->getValueForUser(
+                    $user['id'], 'onboarding_pending'
+                );
+                if (!empty($pending)) {
+                    $this->set('onboardingAutostart', true);
+                } else {
+                    $this->Session->delete('Overmind.onboarding_pending');
+                }
             }
 
             $homepagePath = $this->User->UserSetting->getHomepagePath($user['id']);
@@ -537,10 +497,94 @@ class AppController extends Controller
                 $this->set('homepage', array('path' => $homepagePath));
             }
 
+            if ($this->__showsAnalystGraphSlot($user)) {
+                App::uses('ActiveWorkspaceTool', 'Tools');
+                $this->set('intelGraph', ['active' => ActiveWorkspaceTool::forUser($user)]);
+            }
+
+            if ($this->__showsSidePanels()) {
+                $this->set('sidePanels', [
+                    'news' => ['unread' => ClassRegistry::init('News')->unreadCount($user)],
+                    'bookmarks' => $this->__bookmarkedPage($homepagePath),
+                ]);
+            }
+
             if (PHP_MAJOR_VERSION < 8) {
                 $this->Flash->error(__('WARNING: MISP 2.5.x is currently running under PHP 7.x, which is unsupported. Make sure that you upgrade to PHP 8.x as soon as possible.'));
             }
         }
+    }
+
+    /**
+     * Whether this page's navbar carries the workspace slot: an Overmind
+     * page with the Bootstrap 5 chrome, for a user who may add to a
+     * collection.
+     *
+     * @param array $user
+     * @return bool
+     */
+    private function __showsAnalystGraphSlot(array $user)
+    {
+        App::uses('OvermindPages', 'Tools');
+        $controller = $this->request->params['controller'];
+        $action = $this->request->params['action'];
+        if ($this->layout !== 'dashboard' && !OvermindPages::isMigrated($controller, $action)) {
+            return false;
+        }
+        if (OvermindPages::isAuthPage($controller, $action)) {
+            return false;
+        }
+        return $this->ACL->canUserAccess($user, 'collectionElements', 'addItems');
+    }
+
+    /**
+     * Whether the page is the user's homepage, and whether it is one of their
+     * bookmarks: the navbar's Bookmarks button is lit on either.
+     *
+     * @param string $homepagePath
+     * @return array
+     */
+    private function __bookmarkedPage($homepagePath)
+    {
+        $uri = parse_url((string)env('REQUEST_URI')) ?: [];
+        $path = $uri['path'] ?? '/';
+        $here = $path . (isset($uri['query']) ? '?' . $uri['query'] : '');
+        $home = $homepagePath !== '' && $homepagePath === $path;
+        $host = (string)$this->request->host();
+        $bookmarked = false;
+        foreach ($this->viewVars['bookmarks'] ?? [] as $bookmark) {
+            $url = parse_url((string)$bookmark['Bookmark']['url']);
+            if (empty($url['host'])) {
+                continue;
+            }
+            $urlHost = $url['host'] . (isset($url['port']) ? ':' . $url['port'] : '');
+            $urlHere = ($url['path'] ?? '/') . (isset($url['query']) ? '?' . $url['query'] : '');
+            if (strcasecmp($urlHost, $host) === 0 && $urlHere === $here) {
+                $bookmarked = true;
+                break;
+            }
+        }
+        return ['home' => $home, 'lit' => $home || $bookmarked];
+    }
+
+    /**
+     * Whether this page's navbar carries the side panels (news, bookmarks): an
+     * Overmind page with the Bootstrap 5 chrome. The dashboard only sets its
+     * layout in the action, after beforeFilter() has asked.
+     *
+     * @return bool
+     */
+    private function __showsSidePanels()
+    {
+        App::uses('OvermindPages', 'Tools');
+        $controller = $this->request->params['controller'];
+        $action = $this->request->params['action'];
+        if (OvermindPages::isAuthPage($controller, $action)) {
+            return false;
+        }
+        return $this->layout === 'dashboard'
+            || OvermindPages::normalise($controller) === 'dashboards'
+            || OvermindPages::isMigrated($controller, $action);
     }
 
     /**
@@ -567,67 +611,96 @@ class AppController extends Controller
     }
 
     /**
-     * Whether this request presents a MISP API key, as opposed to riding a
-     * browser session.
-     *
-     * `_isRest()` is established from the URL suffix or from the Accept header,
-     * and a cross-origin page controls both: `Accept: application/json` is a
-     * CORS-safelisted header, so it travels on a simple request that is never
-     * preflighted. Granting an exemption from form security on that basis let any
-     * site drive a state change on a victim's session, so the exemption is
-     * granted on the credential instead. An API key cannot be attached
-     * cross-origin without a preflight, which this instance refuses unless
-     * `Security.allow_cors` names the origin.
-     *
-     * This deliberately does not check that the key is *valid* - that is
-     * `__loginByAuthKey()`'s job, and it runs a few lines further down the same
-     * beforeFilter, rejecting the request outright when a key is present but
-     * wrong. All this decides is whether the caller is speaking API or browser.
+     * Whether a key authenticated this request, or opened the session it rides
+     * (Security.authkey_keep_session). Exemptions meant for API callers (form
+     * security, current password confirmation) go on this, never on
+     * `_isRest()` or on a header being present: a cross-origin page controls
+     * the former, and a key-shaped value proves nothing until it is checked.
      *
      * @return bool
      */
-    private function __carriesApiKey()
+    protected function _authenticatedByKey()
     {
-        if ($this->__carriesApiKeyCache !== null) {
-            return $this->__carriesApiKeyCache;
-        }
-        $this->__carriesApiKeyCache = false;
-        // A session established by an API key keeps the exemption, so
-        // Security.authkey_keep_session still works for the requests that follow.
-        $sessionUser = $this->Auth->user();
-        if (!empty($sessionUser['logged_by_authkey'])) {
-            $this->__carriesApiKeyCache = true;
-            return true;
-        }
-        $candidates = [];
+        return !empty($this->Auth->user('logged_by_authkey'));
+    }
+
+    /**
+     * The key candidates of a request, read the one way __loginByAuthKey() tries
+     * them: X-MISP-AUTH wins over Authorization, and a Basic header (a fronting
+     * web server's, attached by the browser to cross-site requests as well)
+     * presents none, named parameter included.
+     *
+     * @param bool $withNamedParam
+     * @return string[]
+     */
+    private function __presentedAuthKeys($withNamedParam = true)
+    {
+        $header = null;
         if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-            $candidates[] = $_SERVER['HTTP_AUTHORIZATION'];
+            $header = $_SERVER['HTTP_AUTHORIZATION'];
         }
         if (!empty($_SERVER['HTTP_X_MISP_AUTH'])) {
-            $candidates[] = $_SERVER['HTTP_X_MISP_AUTH'];
+            $header = $_SERVER['HTTP_X_MISP_AUTH'];
         }
-        if (Configure::read('Security.allow_unsafe_apikey_named_param') && !empty($this->request->params['named']['apikey'])) {
-            $candidates[] = $this->request->params['named']['apikey'];
+        if ($header !== null && (!is_string($header) || strcasecmp(substr($header, 0, 5), 'Basic') === 0)) {
+            return [];
         }
-        foreach ($candidates as $candidate) {
-            if (!is_string($candidate)) {
-                continue;
-            }
-            // Once a user has authenticated to a fronting web server the browser
-            // attaches Basic credentials to every request by itself, including a
-            // cross-site one, so their presence says nothing about who initiated
-            // it. __loginByAuthKey() skips them too.
-            if (strcasecmp(substr($candidate, 0, 5), 'Basic') === 0) {
-                continue;
-            }
-            foreach (explode(',', $candidate) as $authKey) {
-                if (preg_match('/^[a-zA-Z0-9]{40}$/', trim($authKey))) {
-                    $this->__carriesApiKeyCache = true;
-                    return true;
-                }
+        $keys = $header === null ? [] : explode(',', $header);
+        if (
+            $withNamedParam &&
+            Configure::read('Security.allow_unsafe_apikey_named_param') &&
+            !empty($this->request->params['named']['apikey']) &&
+            is_string($this->request->params['named']['apikey'])
+        ) {
+            $keys[] = $this->request->params['named']['apikey'];
+        }
+        return array_map('trim', $keys);
+    }
+
+    /**
+     * Whether the request presents an API key or rides a session a key opened.
+     * Grants nothing by itself: see __waiveFormSecurityForApiCaller().
+     *
+     * @param bool $withNamedParam
+     * @return bool
+     */
+    private function __carriesApiKey($withNamedParam = true)
+    {
+        if ($this->_authenticatedByKey()) {
+            return true;
+        }
+        foreach ($this->__presentedAuthKeys($withNamedParam) as $authKey) {
+            if (preg_match('/^[a-zA-Z0-9]{40}$/', $authKey)) {
+                return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Form security (SecurityComponent, which checks in startup, after
+     * beforeFilter) is waived for an API caller only: one a key has
+     * authenticated, or a CustomAuth request that also carries a key-shaped
+     * header, which no cross-site page can attach. A URL-borne key or a header
+     * the key login ignores grants nothing.
+     *
+     * @param string $action
+     * @param bool $customAuthenticated
+     * @return void
+     */
+    private function __waiveFormSecurityForApiCaller($action, $customAuthenticated)
+    {
+        if (!$this->_isRest() && !$this->_isAutomation()) {
+            return;
+        }
+        if (!$this->_authenticatedByKey() && !($customAuthenticated && $this->__carriesApiKey(false))) {
+            return;
+        }
+        $this->Security->csrfCheck = false;
+        if ($this->_isRest()) {
+            $this->Security->unlockedActions = [$action];
+            $this->Security->doNotGenerateToken = true;
+        }
     }
 
     /**
@@ -640,28 +713,9 @@ class AppController extends Controller
             return true;
         }
 
-        // If enabled, allow passing the API key via a named parameter (for crappy legacy systems only)
-        $namedParamAuthkey = false;
-        if (Configure::read('Security.allow_unsafe_apikey_named_param') && !empty($this->request->params['named']['apikey'])) {
-            $namedParamAuthkey = $this->request->params['named']['apikey'];
-        }
-        $apikey = null;
-        if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
-            $apikey = $_SERVER['HTTP_AUTHORIZATION'];
-        }
-        if (!empty($_SERVER['HTTP_X_MISP_AUTH'])) {
-            $apikey = $_SERVER['HTTP_X_MISP_AUTH'];
-        }
-        // Authenticate user with authkey in Authorization HTTP header
-        if (!empty($apikey) && strcasecmp(substr($apikey, 0, 5), "Basic") == 0) { // Skip Basic Authorizations
-            return null;
-        }
-        if (!empty($apikey) || !empty($namedParamAuthkey)) {
+        $authentication = $this->__presentedAuthKeys();
+        if (!empty($authentication)) {
             $foundMispAuthKey = false;
-            $authentication = explode(',', $apikey);
-            if (!empty($namedParamAuthkey)) {
-                $authentication[] = $namedParamAuthkey;
-            }
             $user = false;
             foreach ($authentication as $authKey) {
                 $authKey = trim($authKey);
@@ -800,7 +854,10 @@ class AppController extends Controller
 
         // kill existing sessions for a user if the admin/instance decides so
         // exclude API authentication as it doesn't make sense
-        if (!$this->isApiAuthed && $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime)) {
+        if (
+            !$this->isApiAuthed &&
+            $this->User->checkForSessionDestruction($user['id'], $sessionCreationTime, $this->Session->id())
+        ) {
             $this->Auth->logout();
             $this->Session->destroy();
             $this->Flash->warning(__('User deauthenticated on administrator request. Please reauthenticate.'));
@@ -912,8 +969,10 @@ class AppController extends Controller
             return false;
         }
 
-        // Check if user must read news
-        if (!$this->_isControllerAction(['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp']])) {
+        // Check if user must read news; a page with the news panel shows them there instead
+        // routeafterlogin is on its way to the homepage, which has the panel
+        $newsExempt = ['news' => ['index'], 'users' => ['terms', 'change_pw', 'login', 'logout', 'totp_new', 'email_otp', 'routeafterlogin']];
+        if (!$this->_isControllerAction($newsExempt) && !$this->__showsSidePanels()) {
             $this->loadModel('News');
             $latestNewsCreated = $this->News->latestNewsTimestamp();
             if ($latestNewsCreated && $user['newsread'] < $latestNewsCreated) {
@@ -1095,10 +1154,42 @@ class AppController extends Controller
 
     private function __allowSameOriginFramesForEventView(array &$policy)
     {
-        if ($this->_isControllerAction(['events' => ['view']])) {
+        $eventViews = ['view', 'view1', 'view2'];
+        if ($this->_isControllerAction(['events' => $eventViews])) {
             // Beta event view embeds the rendered event report preview in a same-origin iframe.
             $policy['frame-src'] = "'self'";
         }
+    }
+
+    /**
+     * Stops every request while the database has the 2.x layout: the upgrade
+     * is one-way, so it is left to an administrator on the command line.
+     */
+    private function __v3UpgradeRequired(array $user)
+    {
+        $isSiteAdmin = !empty($user['Role']['perm_site_admin']);
+        if ($isSiteAdmin) {
+            $message = __('The database of this MISP instance needs an upgrade that only runs from the command line. Back up the database first: the upgrade is one-way.');
+        } else {
+            $message = __('This MISP instance is being upgraded and is unavailable until the upgrade is done. Please try again later.');
+        }
+        if ($this->_isRest() || $this->request->is('ajax')) {
+            $response = $this->RestResponse->throwException(503, $message);
+        } else {
+            $this->layout = false;
+            $this->set('title_for_layout', $isSiteAdmin ? __('Database upgrade required') : __('Upgrade in progress'));
+            $this->set('isSiteAdmin', $isSiteAdmin);
+            $this->set('message', $message);
+            if ($isSiteAdmin) {
+                $this->set('progress', $this->User->v3UpgradeProgress());
+                $this->set('isLive', $this->_isLive());
+            }
+            $response = $this->render('/genericTemplates/v3_upgrade_required');
+            $response->statusCode(503);
+        }
+        $response->header('Retry-After', '3600');
+        $response->send();
+        $this->_stop();
     }
 
     private function __cors()
@@ -1373,6 +1464,32 @@ class AppController extends Controller
         return $ids;
     }
 
+    /**
+     * Strict form of _massActionIdList() for a posted JSON id list: anything other
+     * than a list of integers or digit strings is refused, not filtered.
+     *
+     * @param mixed $json
+     * @param bool $allowEmpty Accept `[]` or an absent value as an empty list
+     * @return int[]
+     * @throws BadRequestException
+     */
+    protected function _jsonIdList($json, $allowEmpty = false)
+    {
+        if ($allowEmpty && ($json === null || $json === '')) {
+            return [];
+        }
+        $ids = is_string($json) ? json_decode($json, true) : null;
+        if (!is_array($ids) || (!$allowEmpty && empty($ids)) || !array_is_list($ids)) {
+            throw new BadRequestException(__('Invalid ID list.'));
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) && !(is_string($id) && ctype_digit($id))) {
+                throw new BadRequestException(__('Invalid ID list.'));
+            }
+        }
+        return array_map('intval', $ids);
+    }
+
     // checks if the currently logged user is an administrator (an admin that can manage the users and events of his own organisation)
     protected function _isAdmin()
     {
@@ -1537,11 +1654,7 @@ class AppController extends Controller
                 file_put_contents(APP . 'Config/hmac_key.php', sprintf('<?php%s$hmac_key = \'%s\';', PHP_EOL, $hmac_key));
             }
         }
-        if (Configure::read('Security.advanced_authkeys')) {
-            $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
-        } else {
-            $user = $this->User->getAuthUserByAuthKey($authkey);
-        }
+        $user = $this->User->AuthKey->getAuthUserByAuthKey($authkey);
 
         if (empty($user)) {
             return false;
@@ -1629,17 +1742,22 @@ class AppController extends Controller
                 }
                 $user = $this->_checkExternalAuthUser($server[$headerNamespace . $header]);
                 if ($user) {
-                    $this->User->updateLoginTimes($user);
                     // Rotate the session id, but only when this request is a genuinely
                     // new authentication - this helper runs from beforeFilter() on every
                     // request, and renewing unconditionally destroys the old session on
                     // each one, which is what 26ad0ef60 disabled it for in 2023. Compare
-                    // the id alone: updateLoginTimes() above mutates the user array, so a
-                    // whole-array comparison would differ every time and reinstate that.
+                    // the id alone: updateLoginTimes() below mutates the user array.
                     $sessionUser = $this->Session->read(AuthComponent::$sessionKey);
                     if (empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id']) {
+                        // A browser session passes MISP's OTP when one is due; API callers rely on the front end
+                        if (!$this->_isRest() && !$this->_isAutomation() && $this->__otpActionFor($user) !== null) {
+                            $this->Session->delete(AuthComponent::$sessionKey);
+                            $this->_pluginLoginRequiresOtp($user);
+                            return false;
+                        }
                         $this->Session->renew();
                     }
+                    $this->User->updateLoginTimes($user);
                     $this->Session->write(AuthComponent::$sessionKey, $user);
                     if (Configure::read('MISP.log_auth')) {
                         $this->Log = ClassRegistry::init('Log');
@@ -1659,7 +1777,7 @@ class AppController extends Controller
                     // User not authenticated correctly
                     // reset the session information
                     $this->Log = ClassRegistry::init('Log');
-                    $change = $this->User->UserLoginProfile->_getUserProfile();
+                    $change = $this->User->UserLoginProfile->profileForLog();
                     $this->Log->createLogEntry(
                         'SYSTEM',
                         'auth_fail',
@@ -1667,7 +1785,7 @@ class AppController extends Controller
                         0,
                         'Failed authentication using external key (' . $this->__externalKeyForLog($server[$headerNamespace . $header]) . ')',
                         json_encode($change));
-                    if (Configure::read('CustomAuth_required')) {
+                    if (Configure::read('Plugin.CustomAuth_required')) {
                         $this->Session->destroy();
                         $this->__preAuthException($authName . ' authentication failed. Contact your MISP support for additional information at: ' . Configure::read('MISP.contact'));
                     }
@@ -1729,7 +1847,7 @@ class AppController extends Controller
                 // this point too, otherwise the OTP step shown at /users/otp could be
                 // bypassed by simply browsing to another URL with the already
                 // authenticated session.
-                if ($this->__pluginLoginRequiresOtp($user)) {
+                if ($this->_pluginLoginRequiresOtp($user)) {
                     return;
                 }
                 $this->User->updateLoginTimes($user);
@@ -1741,37 +1859,38 @@ class AppController extends Controller
     }
 
     /**
-     * Enforce the OTP challenge for a user that was authenticated by an
-     * authentication plugin (e.g. LDAP) during beforeFilter.
+     * @param array $user
+     * @return string|null The OTP action the user must pass before a session is opened for them
+     */
+    private function __otpActionFor(array $user)
+    {
+        if (!empty($user['disabled'])) {
+            return null;
+        }
+        if (!Configure::read('Security.otp_disabled') && !empty($user['totp']) && class_exists('\OTPHP\TOTP')) {
+            return 'otp';
+        }
+        if (Configure::read('Security.email_otp_enabled')) {
+            return 'email_otp';
+        }
+        return null;
+    }
+
+    /**
+     * Enforce the OTP challenge for a user identified by an authentication
+     * plugin (e.g. LDAP), the CustomAuth header or the Apache login.
      *
-     * @param array $user The user record returned by the authentication plugin
+     * @param array $user The user record that was identified
      * @return bool True if the user still needs to pass an OTP challenge (the
      *     caller must not establish the session); false otherwise.
      */
-    private function __pluginLoginRequiresOtp(array $user)
+    protected function _pluginLoginRequiresOtp(array $user)
     {
-        if (!empty($user['disabled'])) {
-            return false;
-        }
-
-        $otpAction = null;
-        // TOTP / HOTP
-        if (
-            !Configure::read('Security.otp_disabled') &&
-            !empty($user['totp']) &&
-            class_exists('\OTPHP\TOTP')
-        ) {
-            $this->Session->write('otp_user', $user);
-            $otpAction = 'otp';
-        // E-mail OTP
-        } elseif (Configure::read('Security.email_otp_enabled')) {
-            $this->Session->write('email_otp_user', $user);
-            $otpAction = 'email_otp';
-        }
-
+        $otpAction = $this->__otpActionFor($user);
         if ($otpAction === null) {
             return false;
         }
+        $this->Session->write($otpAction . '_user', $user);
 
         // Avoid a redirect loop for session/header based auth plugins that
         // re-authenticate on every request: when we are already on an OTP
@@ -1830,23 +1949,16 @@ class AppController extends Controller
         if (!isset($this->RestSearch->paramArray[$scope])) {
             throw new NotFoundException(__('RestSearch is not implemented (yet) for this scope.'));
         }
-        if ($scope === 'Object') {
-            $modelName = 'MispObject';
-        } else if ($scope === 'Attribute') {
-            $modelName = 'MispAttribute';
-        } else {
-            $modelName = $scope;
-        }
+        $modelName = $this->_restSearchModelName($scope);
         if (!isset($this->$modelName)) {
             $this->loadModel($modelName);
         }
-        /** @var AppModel $model */
-        $model = $this->$modelName;
 
         $filterData = array(
             'request' => $this->request,
             'named_params' => $this->request->params['named'],
-            'paramArray' => $this->RestSearch->paramArray[$scope],
+            // offset after what _harvestParameters adds, so ordered URL params keep their positions
+            'paramArray' => array_values(array_unique(array_merge($this->RestSearch->paramArray[$scope], ['page', 'limit', 'sign', 'offset']))),
             'ordered_url_params' => func_get_args()
         );
         $exception = false;
@@ -1877,6 +1989,20 @@ class AppController extends Controller
         if ($filters === false) {
             return $exception;
         }
+        $complexQuery = null;
+        if (isset($filters['query'])) {
+            $role = $this->Auth->user('Role');
+            if (empty($role['perm_complex_query']) && empty($role['perm_site_admin'])) {
+                throw new ForbiddenException(__('You do not have the permission to use complex queries.'));
+            }
+            // _harvestParameters lets the query string and URL params override the body
+            $body = $this->request->data['request'] ?? $this->request->data;
+            if (!$this->request->is('post') || !is_array($body['query'] ?? null) || $filters['query'] !== $body['query']) {
+                throw new BadRequestException(__('The query parameter is only accepted as a JSON object in a POST body.'));
+            }
+            $complexQuery = $filters['query'];
+            unset($filters['query']);
+        }
         if (empty($filters['returnFormat'])) {
             $acceptHeader = $this->request->header('Accept');
 
@@ -1896,52 +2022,136 @@ class AppController extends Controller
         unset($filterData);
         $user = $this->_closeSession();
 
+        try {
+            $run = $this->_runRestSearch($scope, $filters, $complexQuery, $user, $this->name);
+        } catch (ComplexQueryException $e) {
+            return $this->RestResponse->throwException(
+                400,
+                __('Invalid query'),
+                $this->request->here,
+                false,
+                false,
+                [],
+                ['message' => __n('%s error', '%s errors', count($e->errors), count($e->errors)), 'errors' => $e->errors]
+            );
+        }
+        return $this->_restSearchResponse($scope, $run);
+    }
+
+    /**
+     * Runs a restSearch as $user, without reading the HTTP request.
+     *
+     * @param string $scope a key of RestSearchComponent::$paramArray
+     * @param array $filters
+     * @param array|null $complexQuery
+     * @param array $user
+     * @param string $limitController the controller name the role's REST
+     *   limit is divided for
+     * @return array filters (as run), result, count, skipped, renderView,
+     *   returnFormat, responseType, overflow, pageLimit (the role's page
+     *   size when it replaced a larger or missing limit, else null) and
+     *   offset (the offset applied, else null)
+     * @throws ComplexQueryException
+     * @throws BadRequestException on an invalid offset
+     */
+    protected function _runRestSearch($scope, array $filters, $complexQuery, array $user, $limitController)
+    {
+        $modelName = $this->_restSearchModelName($scope);
+        if (!isset($this->$modelName)) {
+            $this->loadModel($modelName);
+        }
+        /** @var AppModel $model */
+        $model = $this->$modelName;
+
         if (isset($filters['returnFormat'])) {
             $returnFormat = $filters['returnFormat'];
             if ($returnFormat === 'download') {
                 $returnFormat = 'json';
-            } else if ($returnFormat === 'stix' && $this->IndexFilter->isJson()) {
-                $returnFormat = 'stix-json';
             }
         } else {
             $returnFormat = 'json';
         }
-        $elementCounter = 0;
-        $renderView = false;
-        $responseType = empty($model->validFormats[$returnFormat][0]) ? 'json' : $model->validFormats[$returnFormat][0];
-        // halt execution if we were to query for items above the ID. Blocks the endless caching bug
-        if (!empty($filters['page']) && !empty($filters['returnFormat']) && $filters['returnFormat'] === 'cache') {
-            if ($this->__cachingOverflow($filters, $modelName, $scope)) {
-                $filename = $this->RestSearch->getFilename($filters, $scope, $responseType);
-                return $this->RestResponse->viewData('', $responseType, false, true, $filename, [
-                    'X-Result-Count' => 0,
-                    'X-Export-Module-Used' => $returnFormat,
-                    'X-Response-Format' => $responseType
-                ]);
-            }
+        $run = [
+            'filters' => $filters,
+            'result' => '',
+            'count' => 0,
+            'skipped' => 0,
+            'renderView' => false,
+            'returnFormat' => $returnFormat,
+            'responseType' => empty($model->validFormats[$returnFormat][0]) ? 'json' : $model->validFormats[$returnFormat][0],
+            'overflow' => false,
+            'pageLimit' => null,
+            'offset' => null,
+        ];
+        $roleLimit = $this->User->getUserRestLimit($user, $limitController);
+        // The role's size replaces a larger limit, or a missing one (below)
+        if ($returnFormat !== 'count' && $roleLimit > 0 && (empty($filters['limit']) || $filters['limit'] > $roleLimit)) {
+            $run['pageLimit'] = $roleLimit;
         }
-
-        $roleLimit = $this->User->getUserRestLimit($this->Auth->user(), $this);
         if (empty($filters['limit']) || ($roleLimit != 0 && $filters['limit'] >= $roleLimit)) {
             $filters['limit'] = $roleLimit;
         }
+        $run['offset'] = $this->RestSearch->offset($filters, $scope, $returnFormat);
+        $run['filters'] = $filters;
 
-        /** @var TmpFileTool $final */
+        // halt execution if we were to query for items above the ID. Blocks the endless caching bug
+        if ((!empty($filters['page']) || isset($filters['offset'])) && !empty($filters['returnFormat']) && $filters['returnFormat'] === 'cache') {
+            if ($this->__cachingOverflow($filters, $modelName, $scope)) {
+                $run['overflow'] = true;
+                return $run;
+            }
+        }
+
+        $elementCounter = 0;
+        $renderView = false;
         $skippedElementsCounter = 0;
-        $final = $model->restSearch($user, $returnFormat, $filters, false, false, $elementCounter, $renderView, $skippedElementsCounter);
+        $run['result'] = $model->restSearch($user, $returnFormat, $filters, false, false, $elementCounter, $renderView, $skippedElementsCounter, $complexQuery);
+        $run['count'] = $elementCounter;
+        $run['renderView'] = $renderView;
+        $run['skipped'] = $skippedElementsCounter;
+        return $run;
+    }
+
+    /**
+     * @param string $scope
+     * @param array $run the result of _runRestSearch()
+     * @return CakeResponse
+     */
+    protected function _restSearchResponse($scope, array $run)
+    {
+        $filters = $run['filters'];
+        $returnFormat = $run['returnFormat'];
+        $responseType = $run['responseType'];
+        $pageHeaders = empty($run['pageLimit']) ? [] : ['X-Result-Page-Limit' => $run['pageLimit']];
+        if ($run['offset'] !== null) {
+            $pageHeaders['X-Result-Offset'] = $run['offset'];
+        }
+        if ($run['overflow']) {
+            $filename = $this->RestSearch->getFilename($filters, $scope, $responseType);
+            return $this->RestResponse->viewData('', $responseType, false, true, $filename, [
+                'X-Result-Count' => 0,
+                'X-Export-Module-Used' => $returnFormat,
+                'X-Response-Format' => $responseType
+            ] + $pageHeaders);
+        }
+        /** @var TmpFileTool $final */
+        $final = $run['result'];
         $responseTypeMapping = [
             'json' => 'application/json',
             'html' => 'text/html',
             'text' => 'text/plain',
             'xml' => 'application/xml'
         ];
-        if ($renderView) {
+        if ($run['renderView']) {
             $this->layout = false;
             $final = JsonTool::decode($final->intoString());
             $this->set($final);
-            $this->render('/Events/module_views/' . $renderView);
+            $this->render('/Events/module_views/' . $run['renderView']);
             if (isset($responseTypeMapping[$responseType])) {
                 $this->response->type($responseTypeMapping[$responseType]);
+            }
+            if ($pageHeaders) {
+                $this->response->header($pageHeaders);
             }
             return $this->response;
         } else {
@@ -1950,14 +2160,28 @@ class AppController extends Controller
             }
             $filename = $this->RestSearch->getFilename($filters, $scope, $responseType);
             $headers = [
-                'X-Result-Count' => $elementCounter,
+                'X-Result-Count' => $run['count'],
                 'X-Export-Module-Used' => $returnFormat,
                 'X-Response-Format' => $responseType,
-                'X-Skipped-Elements-Count' => $skippedElementsCounter,
+                'X-Skipped-Elements-Count' => $run['skipped'],
                 'Content-Disposition' => 'attachment; filename="' . $filename . '"'
             ];
-            return $this->RestResponse->viewData($final, $responseType, false, true, $filename, $headers);
+            return $this->RestResponse->viewData($final, $responseType, false, true, $filename, $headers + $pageHeaders);
         }
+    }
+
+    /**
+     * @param string $scope
+     * @return string
+     */
+    protected function _restSearchModelName($scope)
+    {
+        if ($scope === 'Object') {
+            return 'MispObject';
+        } else if ($scope === 'Attribute') {
+            return 'MispAttribute';
+        }
+        return $scope;
     }
 
     /**
@@ -1970,13 +2194,9 @@ class AppController extends Controller
      */
     private function __cachingOverflow(array $filters, $modelName, $scope)
     {
-        $offset = ($filters['page'] * (empty($filters['limit']) ? 60 : $filters['limit'])) + 1;
+        $offset = $filters['offset'] ?? (max(1, (int)$filters['page']) - 1) * (empty($filters['limit']) ? 60 : $filters['limit']);
         $max_id = $this->$modelName->query(sprintf('SELECT max(id) as max_id from %s;', Inflector::tableize($scope)));
-        $max_id = intval($max_id[0][0]['max_id']);
-        if ($max_id < $offset) {
-            return true;
-        }
-        return false;
+        return (int)$max_id[0][0]['max_id'] <= $offset;
     }
 
     /**
@@ -2123,12 +2343,12 @@ class AppController extends Controller
     /**
      * Write one relationship type onto a selection of tag-connector rows.
      *
-     * The Overmind relationship modals - an event's tags, an event's clusters,
+     * The relationship modals - an event's tags, an event's clusters,
      * an attribute's tags, an attribute's clusters - differ only in which rows
      * they offer and how the permission is judged. The write itself, and the
-     * JSON dialect the modal speaks, is this method. The stock theme's
-     * counterpart is TagsController::modifyTagRelationship(), which does one
-     * row at a time from a pencil on every chip.
+     * JSON dialect the modal speaks, is this method.
+     * TagsController::modifyTagRelationship() is the single-row counterpart,
+     * from a pencil on every chip.
      *
      * @param Model    $connector EventTag or AttributeTag
      * @param array    $rowsById  The rows this request may write, keyed by
@@ -2398,5 +2618,24 @@ class AppController extends Controller
                 'paramType' => $type
             ]
         ];
+    }
+
+    /**
+     * Answer a lazy rail card's fetch with the card alone. The same answer
+     * serves every tab the card sits on.
+     *
+     * @param array $card see RailCard
+     * @return void
+     * @throws NotFoundException
+     */
+    protected function _renderRailCard(array $card)
+    {
+        if ($this->_isRest()) {
+            throw new NotFoundException(__('Rail cards are only drawn in the web interface.'));
+        }
+        $this->layout = false;
+        $this->set('card', $card);
+        $this->set('tab', null);
+        $this->render('/Elements/genericElementsBS5/Rail/card');
     }
 }

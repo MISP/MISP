@@ -5,7 +5,8 @@
  *
  * Structure: a section maps to a job a given role actually does. `general`
  * and `investigate` are for everyone; reporting and building out events need
- * the right to create them; the last three mirror the Data models, Sync and
+ * the right to create them; `investigate-value` walks through the analysis
+ * tools reached from a value; the last three mirror the Data models, Sync and
  * Administration menus. Each is gated on the permissions it needs, which
  * means a read-only analyst gets a short tour and a site admin gets all of
  * it. Each section is split into named groups (sub-sections) that can be
@@ -64,6 +65,12 @@ class OnboardingTour
     /** Path fragment of any single event view, whichever route was used. */
     const EVENT_VIEW_MATCH = '^/events/(view2|view)/[0-9]+';
 
+    const VALUE_VIEW_MATCH = '^/values/view/[^/]+';
+
+    const GRAPH_VIEW_MATCH = '^/(analyst_graphs|analystGraphs)/view/';
+
+    const COLLECTION_VIEW_MATCH = '^/collections/view/[0-9a-fA-F-]+';
+
     /** Detail pages the Data models and Sync sections open from a list. */
     const TAXONOMY_VIEW = '^/taxonomies/view/[0-9]+';
     const GALAXY_VIEW = '^/galaxies/view/[0-9]+';
@@ -100,6 +107,7 @@ class OnboardingTour
             self::reportIncident(),
             self::buildEvent($ownEvents),
             self::dataModels(),
+            self::investigateValue(),
             self::sync(),
             self::administration(),
         ];
@@ -339,11 +347,10 @@ class OnboardingTour
                             'placement' => 'bottom',
                             'optional' => true,
                             'title' => __('Resources'),
-                            'body' => '<p>' . __('The user guide, the '
+                            'body' => '<p>' . __('The user guide and the '
                                 . 'reference for categories and attribute '
-                                . 'types, and the theme switcher. Worth a '
-                                . 'bookmark while the vocabulary is still '
-                                . 'new.') . '</p>',
+                                . 'types. Worth a bookmark while the '
+                                . 'vocabulary is still new.') . '</p>',
                         ],
                         [
                             'anchor' => '[data-tour="nav-bookmarks"]',
@@ -996,7 +1003,7 @@ class OnboardingTour
                 'optional' => true,
                 'title' => __('The fast way to feed an event'),
                 'body' => '<p>' . __('Typing indicators one at a time gets '
-                    . 'old. <strong>Populate from</strong> takes a whole '
+                    . 'old. <strong>Import from</strong> takes a whole '
                     . 'report, finds the indicators in it and proposes them in '
                     . 'bulk for you to accept.') . '</p>',
             ],
@@ -1106,8 +1113,8 @@ class OnboardingTour
                 . 'controls in place.')),
             [
                 'pageMatch' => self::EVENT_VIEW_MATCH,
-                'anchor' => '[data-tour="event-general"]',
-                'placement' => 'right',
+                'anchor' => '[data-tour="ownership"]',
+                'placement' => 'bottom',
                 'waitingText' => __('Open an event to carry on with sharing '
                     . 'and publication.'),
                 'title' => __('Distribution, in place'),
@@ -1318,10 +1325,10 @@ class OnboardingTour
                 'optional' => true,
                 'waitingText' => __('Open one of your organisation&rsquo;s '
                     . 'events to carry on.'),
-                'title' => __('Populate from'),
+                'title' => __('Import from'),
                 'body' => '<p>' . __('When the indicators come in a report, a '
                     . 'mail or another MISP, do not retype them. Click '
-                    . '<strong>Populate from</strong>.') . '</p>',
+                    . '<strong>Import from</strong>.') . '</p>',
             ],
             [
                 'anchor' => '#headingpfFreetext',
@@ -1801,7 +1808,7 @@ class OnboardingTour
                     . 'searchable.') . '</p>',
             ]),
             self::onPage(self::CLUSTER_VIEW, [
-                'anchor' => '[data-tour="view-tab-relations"]',
+                'anchor' => '[data-cluster-relations]',
                 'placement' => 'bottom',
                 'optional' => true,
                 'title' => __('Relations'),
@@ -1959,7 +1966,482 @@ class OnboardingTour
     }
 
     /* ------------------------------------------------------------------ */
-    /* 6. Sync                                                             */
+    /* 6. Investigate — values, profiles and graphs                        */
+    /* ------------------------------------------------------------------ */
+
+    private static function investigateValue()
+    {
+        return [
+            'id' => 'investigate-value',
+            'title' => __('Investigate a value'),
+            'icon' => 'fas fa-magnifying-glass-chart',
+            'colour' => 'correlation',
+            'summary' => __('Everything known about one indicator, the profile '
+                . 'that judges it, the graphs that tie it to the rest, and '
+                . 'the workspace an investigation is kept in.'),
+            'groups' => [
+                [
+                    'id' => 'value-intelligence',
+                    'title' => __('Value Intelligence'),
+                    'requires' => ['values', 'index'],
+                    'steps' => self::valueIntelligenceSteps(),
+                ],
+                [
+                    'id' => 'analyst-profiles',
+                    'title' => __('Analyst profiles'),
+                    'requires' => ['analystProfiles', 'index'],
+                    'steps' => self::analystProfileSteps(),
+                ],
+                [
+                    'id' => 'pivot-explorer',
+                    'title' => __('Pivot Explorer'),
+                    'steps' => self::pivotExplorerSteps(),
+                ],
+                [
+                    'id' => 'workspace',
+                    'title' => __('Your workspace'),
+                    'requires' => ['collectionElements', 'addItems'],
+                    'steps' => self::workspaceSteps(),
+                ],
+                [
+                    'id' => 'saved-graphs',
+                    'title' => __('Saved graphs'),
+                    'requires' => ['analystGraphs', 'view'],
+                    'steps' => self::savedGraphSteps(),
+                ],
+            ],
+        ];
+    }
+
+    private static function valueIntelligenceSteps()
+    {
+        return [
+            [
+                'page' => '/values/index',
+                'anchor' => '[data-tour="page-title"]',
+                'placement' => 'bottom',
+                'skipIf' => self::VALUE_VIEW_MATCH,
+                'title' => __('One value, everywhere'),
+                'body' => '<p>' . __('An indicator rarely lives in a single '
+                    . 'event. <strong>Value Intelligence</strong> gathers '
+                    . 'every place a value appears — across events, '
+                    . 'organisations and sightings — into one page.')
+                    . '</p><p>' . __('It sits under <strong>Data '
+                    . 'points</strong>.') . '</p>',
+            ],
+            [
+                'page' => '/values/index',
+                'anchor' => '#vi-prompt',
+                'placement' => 'bottom',
+                'skipIf' => self::VALUE_VIEW_MATCH,
+                'title' => __('Look it up'),
+                'body' => '<p>' . __('Paste an IP, a domain or a hash. '
+                    . 'Defanged input is cleaned up for you.') . '</p><p>'
+                    . __('Paste a list instead and you get one row per value '
+                    . 'to triage, or switch to extraction to pull the values '
+                    . 'out of a report.') . '</p>',
+            ],
+            [
+                'page' => '/values/index',
+                'anchor' => '[data-tour="values-run"]',
+                'placement' => 'left',
+                'advance' => 'click',
+                'optional' => true,
+                'skipIf' => self::VALUE_VIEW_MATCH,
+                'title' => __('Open one'),
+                'body' => '<p>' . __('Enter a value this instance holds and '
+                    . 'press <strong>Open intelligence</strong>. The tour '
+                    . 'picks up on its page.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::VALUE_VIEW_MATCH,
+                'anchor' => '[data-tour="value-facts"]',
+                'placement' => 'bottom',
+                'waitingText' => __('Open a value to carry on. One nobody has '
+                    . 'recorded yet stays on the lookup page with an '
+                    . '<strong>Open anyway</strong> button.'),
+                'title' => __('At a glance'),
+                'body' => '<p>' . __('How often the value occurs, in how many '
+                    . 'events, reported by how many organisations, and how '
+                    . 'often it has been sighted.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::VALUE_VIEW_MATCH,
+                'anchor' => '[data-tour="view-tab-assessment"]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('The assessment'),
+                'body' => '<p>' . __('MISP weighs what it holds about the '
+                    . 'value and says which way it leans, and why.')
+                    . '</p><p>' . __('What counts as evidence is decided by '
+                    . 'your analyst profile — the next part.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::VALUE_VIEW_MATCH,
+                'anchor' => '[data-tour="view-tabs"]',
+                'placement' => 'bottom',
+                'title' => __('Dig further'),
+                'body' => '<p>' . __('Every occurrence, sightings over time, '
+                    . 'related values, enrichment results and analyst notes '
+                    . 'each have their own tab.') . '</p>',
+            ],
+        ];
+    }
+
+    private static function analystProfileSteps()
+    {
+        return [
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="page-title"]',
+                'placement' => 'bottom',
+                'title' => __('Analyst profiles'),
+                'body' => '<p>' . __('A profile decides what MISP makes of a '
+                    . 'value: which evidence counts and for how long, which '
+                    . 'labels come first, and which enrichment modules may '
+                    . 'run.') . '</p><p>' . __('One profile is in force for '
+                    . 'you at a time. It scores every value page you open and '
+                    . 'orders the context panel of an event.') . '</p>',
+            ],
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="ap-resolution"]',
+                'placement' => 'bottom',
+                'title' => __('Which one applies'),
+                'body' => '<p>' . __('MISP looks in three places in order — '
+                    . 'your own choice, your organisation&rsquo;s, then the '
+                    . 'instance default — and takes the first answer.')
+                    . '</p>',
+            ],
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="index-table"]',
+                'placement' => 'top',
+                'title' => __('The profiles'),
+                'body' => '<p>' . __('Every profile you can use, with its '
+                    . 'standing: in force, overridden, not chosen or switched '
+                    . 'off. Open one by its name to read what it '
+                    . 'weighs.') . '</p>',
+            ],
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="ap-row-actions"]',
+                'placement' => 'left',
+                'optional' => true,
+                'title' => __('Choosing one'),
+                'body' => '<p>' . __('Each row\'s menu is where you choose: '
+                    . '<strong>Use for me</strong>, <strong>Use for my '
+                    . 'organisation</strong> or <strong>Run on this '
+                    . 'instance</strong>, and <strong>Stop using</strong> to '
+                    . 'hand the choice back to the next scope.') . '</p><p>'
+                    . __('The same menu lets you try a profile on a real '
+                    . 'value before committing to it.') . '</p>',
+            ],
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="page-actions"]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('Making your own'),
+                'body' => '<p>' . __('Fork an existing profile to get a copy '
+                    . 'you can edit, or import one exported from another '
+                    . 'instance.') . '</p><p>' . __('A shipped profile you '
+                    . 'choose stays up to date; a fork stays as you left '
+                    . 'it.') . '</p>',
+            ],
+            [
+                'page' => '/analystProfiles/index',
+                'anchor' => '[data-tour="ap-standing"]',
+                'placement' => 'left',
+                'optional' => true,
+                'title' => __('What this instance allows'),
+                'body' => '<p>' . __('Whether the enrichment modules the '
+                    . 'profiles ask for can run, whether the hover card is on, '
+                    . 'and the values you pinned to check changes against.')
+                    . '</p>',
+            ],
+        ];
+    }
+
+    private static function pivotExplorerSteps()
+    {
+        return [
+            [
+                'page' => '/events/index',
+                'anchor' => 'a[href*="/events/view"]',
+                'placement' => 'right',
+                'advance' => 'click',
+                'optional' => true,
+                'skipIf' => self::EVENT_VIEW_MATCH,
+                'title' => __('Open any event'),
+                'body' => '<p>' . __('The explorer starts from an event, so '
+                    . 'pick one — ideally one with a few objects in '
+                    . 'it.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '[data-tour="view-tab-pivot-explorer"]',
+                'placement' => 'bottom',
+                'advance' => 'click',
+                'waitingText' => __('Open an event to carry on with the Pivot '
+                    . 'Explorer.'),
+                'title' => __('The event as a graph'),
+                'body' => '<p>' . __('<strong>Pivot Explorer</strong> draws '
+                    . 'the event as a graph: its objects, attributes and the '
+                    . 'links between them. Open the tab to build it.')
+                    . '</p>',
+            ],
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '[data-tour="event-pivot-explorer"]',
+                'placement' => 'top',
+                'optional' => true,
+                'title' => __('The canvas'),
+                'body' => '<p>' . __('Each node is something in MISP, each '
+                    . 'line a relationship — an object reference, a '
+                    . 'correlation, a shared tag. Select a node to read its '
+                    . 'details.') . '</p><p>' . __('Moving or hiding nodes '
+                    . 'does not change the event. Double-click a node from '
+                    . 'another event to open it.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '#pivot-explorer-graph '
+                    . '.pvt-moderail-button[data-mode="pivot"]',
+                'placement' => 'right',
+                'optional' => true,
+                'title' => __('Pivot from a node'),
+                'body' => '<p>' . __('Pivot on a node to pull in what MISP '
+                    . 'knows around it: correlations with other events, feed '
+                    . 'hits, events sharing a tag, related clusters.')
+                    . '</p><p>' . __('Right-clicking a node offers the same '
+                    . 'menu. Large results are shown for review before they '
+                    . 'land.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '#pivot-explorer-graph .pvt-legend',
+                'placement' => 'left',
+                'optional' => true,
+                'title' => __('Legend and filters'),
+                'body' => '<p>' . __('The legend names every colour: what a '
+                    . 'node is, whether it belongs to this event or comes '
+                    . 'from elsewhere, and what kind of link a line is. Click '
+                    . 'an entry to filter the canvas.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '#pivot-explorer-graph '
+                    . '.pvt-moderail-button[data-mode="create"]',
+                'placement' => 'right',
+                'optional' => true,
+                'requires' => ['objectReferences', 'add'],
+                'title' => __('Draw a relationship'),
+                'body' => '<p>' . __('In <strong>Create</strong> mode, drag '
+                    . 'from an object to another object or attribute and pick '
+                    . 'the relationship — <code>drops</code>, '
+                    . '<code>resolves-to</code>.') . '</p><p>' . __('Unlike '
+                    . 'the rest of the canvas this edits the event: the '
+                    . 'reference is saved straight away, and deleting a line '
+                    . 'deletes it from MISP.') . '</p>',
+            ],
+        ];
+    }
+
+    private static function workspaceSteps()
+    {
+        return [
+            self::openEventStep(
+                '/events/index',
+                __('Open any event'),
+                __('A workspace is fed from the records you read, so start '
+                    . 'from one.')
+            ),
+            [
+                'pageMatch' => self::EVENT_VIEW_MATCH,
+                'anchor' => '[data-tour="event-investigations-add"]',
+                'placement' => 'left',
+                'optional' => true,
+                'title' => __('Add to workspace'),
+                'body' => '<p>' . __('Events, clusters, attributes, objects '
+                    . 'and values all carry this button. A click adds the '
+                    . 'record to the collection you are working in, and a tick '
+                    . 'then says it is there.') . '</p><p>' . __('Its arrow '
+                    . 'adds the record to another collection, or starts a new '
+                    . 'one with it.') . '</p>',
+            ],
+            [
+                'anchor' => '[data-tour="nav-intel-graph"]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('Your workspace'),
+                'body' => '<p>' . __('Your <strong>workspace</strong> is the '
+                    . 'collection you are working in. This chip shows which '
+                    . 'one, or says <strong>No workspace</strong>.') . '</p><p>'
+                    . __('Click it to '
+                    . 'open the workspace beside any page, switch to another '
+                    . 'one or start a new collection. Every tab of the '
+                    . 'browser follows the switch.') . '</p>',
+            ],
+            [
+                'page' => '/collections/index',
+                'anchor' => '[data-tour="page-title"]',
+                'placement' => 'bottom',
+                'skipIf' => self::COLLECTION_VIEW_MATCH,
+                'title' => __('A workspace is a collection'),
+                'body' => '<p>' . __('Collections are sets of records '
+                    . 'gathered for an investigation, shared like any other '
+                    . 'record. Any collection you may edit can be your '
+                    . 'workspace.') . '</p>',
+            ],
+            [
+                'page' => '/collections/index',
+                'anchor' => 'a[href*="/collections/view/"]',
+                'placement' => 'right',
+                'advance' => 'click',
+                'optional' => true,
+                'skipIf' => self::COLLECTION_VIEW_MATCH,
+                'title' => __('Open one'),
+                'body' => '<p>' . __('Pick a collection to see what working '
+                    . 'in it looks like.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::COLLECTION_VIEW_MATCH,
+                'anchor' => '[data-intel-graph-workspace]',
+                'placement' => 'left',
+                'optional' => true,
+                'waitingText' => __('Open a collection to carry on, or skip '
+                    . 'this part if there are none yet.'),
+                'title' => __('Make it my workspace'),
+                'body' => '<p>' . __('Sends what you add from now on to this '
+                    . 'collection, from any page.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::COLLECTION_VIEW_MATCH,
+                'anchor' => '[data-tour="quick-actions"] .lb-seg',
+                'placement' => 'left',
+                'optional' => true,
+                'title' => __('Publishing'),
+                'body' => '<p>' . __('A collection shared beyond your '
+                    . 'organisation keeps its changes in-house until someone '
+                    . 'publishes them, as an event does. Its members, saved '
+                    . 'graphs and the links between them go out '
+                    . 'together.') . '</p><p>' . __('Publishing takes the same '
+                    . 'right as publishing an event; without it, your changes '
+                    . 'wait for a publisher.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::COLLECTION_VIEW_MATCH,
+                'anchor' => '[data-tour="view-tab-pivot-explorer"]',
+                'placement' => 'bottom',
+                'advance' => 'click',
+                'waitingText' => __('Open a collection to carry on, or skip '
+                    . 'this part if there are none yet.'),
+                'title' => __('The working view'),
+                'body' => '<p>' . __('Open <strong>Pivot Explorer</strong> to '
+                    . 'draw the collection.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::COLLECTION_VIEW_MATCH,
+                'anchor' => '[data-igw-page]',
+                'placement' => 'top',
+                'optional' => true,
+                'title' => __('Working in it'),
+                'body' => '<p>' . __('Your workspace draws every member, laid '
+                    . 'out the way you saved it, with a list beside the graph '
+                    . 'to sort, filter and tidy up. New members are placed for '
+                    . 'you.') . '</p><p>' . __('The workspace beside any page '
+                    . 'is this same view. A collection that is not your '
+                    . 'workspace opens with every member and an automatic '
+                    . 'layout.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::COLLECTION_VIEW_MATCH,
+                'anchor' => '[data-igw-bar-more]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('From findings to an event'),
+                'body' => '<p>' . __('Values and objects MISP does not hold '
+                    . 'yet are marked as such, and this menu makes an event of '
+                    . 'them. Select members instead to make an event of those, '
+                    . 'or to add them to one you may edit.') . '</p><p>'
+                    . __('What is copied is never '
+                    . 'shared wider than where it came from, and the new '
+                    . 'records take their place in the collection.') . '</p>',
+            ],
+        ];
+    }
+
+    private static function savedGraphSteps()
+    {
+        return [
+            [
+                'page' => '/analystData/index/Graph',
+                'anchor' => '[data-tour="page-title"]',
+                'placement' => 'bottom',
+                'skipIf' => self::GRAPH_VIEW_MATCH,
+                'title' => __('Saved graphs'),
+                'body' => '<p>' . __('A saved graph is a picture you keep. '
+                    . 'You make it in a Pivot Explorer with <strong>Save as '
+                    . 'graph</strong>, and it stays on that event, galaxy '
+                    . 'cluster or collection, shared like any other '
+                    . 'record.') . '</p><p>' . __('Each record lists its own '
+                    . 'in its <strong>In investigations</strong> or '
+                    . '<strong>Saved graphs</strong> card; this page lists '
+                    . 'them all.') . '</p>',
+            ],
+            [
+                'page' => '/analystData/index/Graph',
+                'anchor' => '[data-tour="graph-row"]',
+                'placement' => 'right',
+                'optional' => true,
+                'skipIf' => self::GRAPH_VIEW_MATCH,
+                'title' => __('Open one'),
+                'body' => '<p>' . __('Hover a thumbnail for a preview, then '
+                    . 'double-click a row to open the graph.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::GRAPH_VIEW_MATCH,
+                'anchor' => '[data-tour="graph-canvas"]',
+                'placement' => 'top',
+                'waitingText' => __('Open a graph from the list to carry on, '
+                    . 'or skip this part if there are none yet.'),
+                'title' => __('The canvas'),
+                'body' => '<p>' . __('A saved graph keeps its own nodes and '
+                    . 'changes only when someone saves it: positions, nodes '
+                    . 'kept from a pivot, nodes removed and links '
+                    . 'hidden.') . '</p><p>' . __('A graph of a collection '
+                    . 'that has grown since says how many members joined '
+                    . 'it.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::GRAPH_VIEW_MATCH,
+                'anchor' => '[data-tour="graph-bar"]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('Saving'),
+                'body' => '<p>' . __('This bar says what has changed since the '
+                    . 'last save. Only the organisation that owns a graph '
+                    . 'can save it; if someone saved in the meantime, you '
+                    . 'are offered to merge or reload.') . '</p>',
+            ],
+            [
+                'pageMatch' => self::GRAPH_VIEW_MATCH,
+                'anchor' => '[data-tour="page-actions"]',
+                'placement' => 'bottom',
+                'optional' => true,
+                'title' => __('Settings and forks'),
+                'body' => '<p>' . __('Rename a graph or change who can see it '
+                    . 'from its settings. It starts shared like the record it '
+                    . 'is kept on.') . '</p><p>' . __('A graph from another '
+                    . 'organisation is read-only: <strong>Fork</strong> it to '
+                    . 'get a copy your organisation owns.') . '</p>',
+            ],
+        ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 7. Sync                                                             */
     /* ------------------------------------------------------------------ */
 
     private static function sync()
@@ -2118,7 +2600,7 @@ class OnboardingTour
     }
 
     /* ------------------------------------------------------------------ */
-    /* 7. Administration                                                   */
+    /* 8. Administration                                                   */
     /* ------------------------------------------------------------------ */
 
     private static function administration()

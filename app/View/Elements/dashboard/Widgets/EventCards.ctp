@@ -23,12 +23,9 @@
  * tokens (High→danger, Medium→info, Low→success, Undefined→muted), keeping
  * it theme-independent — the midnight overlay retones it via --misp-dash-*.
  *
- * No inline styles / hardcoded colours except the data-driven tag-chip
- * colours (same posture as Index.ctp's chips): visuals come from the
- * token-driven .misp-eventcards-* rules in dashboard.default.css. Reuses
- * Index.ctp's tag-chip contrast helper (`_idxContrastColour`), guard-defined
- * identically below so the card renders standalone when no Index widget
- * shares the page.
+ * No inline styles / hardcoded colours: visuals come from the
+ * token-driven .misp-eventcards-* rules in dashboard.default.css and the
+ * tag chips from TagChipHelper.
  *
  * The `#id` link is gated by DashboardURLValidator (DD-03) — the same gate
  * every other dashboard renderer uses; an unsafe URL degrades to plain
@@ -97,26 +94,6 @@ $truncate = function ($s, $len = 160) {
     if (strlen($s) <= $len) return $s;
     return rtrim(substr($s, 0, $len)) . '…';
 };
-
-/**
- * Pick a readable text colour for a given hex background — mirrors
- * Index.ctp's helper exactly. Guarded so whichever renderer loads first
- * defines it; the bodies are identical, so order never matters.
- */
-if (!function_exists('_idxContrastColour')) {
-    function _idxContrastColour($hex) {
-        $h = ltrim($hex, '#');
-        if (strlen($h) === 3) {
-            $h = $h[0].$h[0].$h[1].$h[1].$h[2].$h[2];
-        }
-        if (strlen($h) !== 6) return '#1d2025';
-        $r = hexdec(substr($h, 0, 2));
-        $g = hexdec(substr($h, 2, 2));
-        $b = hexdec(substr($h, 4, 2));
-        $y = 0.299 * $r + 0.587 * $g + 0.114 * $b;
-        return $y > 160 ? '#1d2025' : '#ffffff';
-    }
-}
 
 $tagCap = 5;
 
@@ -199,17 +176,9 @@ foreach ($rows as $ev) {
         }
     }
     $chips = [];
-    foreach (array_slice($validTags, 0, $tagCap) as $tag) {
-        $name = (string)$tag['name'];
-        $colour = isset($tag['colour']) ? (string)$tag['colour'] : '';
-        $style = '';
-        if ($colour !== '' && preg_match('/^#[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/', $colour)) {
-            $style = sprintf(' style="background:%s;color:%s"',
-                h($colour), _idxContrastColour($colour));
-        }
-        $chips[] = sprintf('<span class="misp-eventcards-tag"%s>%s</span>', $style, h($name));
-    }
-    $overflow = count($validTags) - count($chips);
+    $shownTags = array_slice($validTags, 0, $tagCap);
+    $chips[] = $this->TagChip->collection($shownTags, ['searchUrl' => '']);
+    $overflow = count($validTags) - count($shownTags);
     if ($overflow > 0) {
         $chips[] = sprintf('<span class="misp-eventcards-more">%s</span>',
             h(sprintf(__('+%d more'), $overflow)));

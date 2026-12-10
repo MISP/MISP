@@ -1,10 +1,8 @@
 <?php
 /*
- * Popover-friendly confirm form for /event_templates/update (GET).
+ * BS5 popover-friendly confirm form for /event_templates/update (GET).
  * Rendered without a layout into #popover_form. Yes posts to the
  * same URL to execute the run; No closes via cancelPrompt().
- *
- * `$preview` shape matches `library_status` (PRD §5.3).
  */
 $present = isset($preview['present_in_library']) ? $preview['present_in_library'] : array();
 $failed = isset($preview['failed']) ? $preview['failed'] : array();
@@ -21,10 +19,10 @@ foreach ($present as $row) {
 }
 $renderBucket = function ($rows, $emptyText) {
     if (empty($rows)) {
-        echo '<p style="margin:4px 0; color:#888; font-style:italic;">' . h($emptyText) . '</p>';
+        echo '<p class="text-muted fst-italic small mb-1">' . h($emptyText) . '</p>';
         return;
     }
-    echo '<ul style="margin:4px 0 4px 20px;">';
+    echo '<ul class="list-unstyled mb-1 ps-2 small">';
     foreach ($rows as $r) {
         echo '<li><code>' . h($r['slug'] ?? '') . '</code> — ' . h($r['name'] ?? '') . '</li>';
     }
@@ -32,64 +30,60 @@ $renderBucket = function ($rows, $emptyText) {
 };
 ?>
 <div class="confirmation">
-    <legend><?php echo __('Update event templates from library'); ?></legend>
-    <div style="padding:5px 10px 8px 10px;">
-        <p style="margin-bottom:8px;">
-            <?php echo __('Reconcile the bundled <code>misp-event-templates</code> submodule with the local <code>event_templates</code> table.'); ?>
+    <legend class="mb-2"><?= __('Update event templates from library') ?></legend>
+    <div class="px-3 pb-3">
+        <p class="small text-muted mb-2">
+            <?= __('Reconcile the bundled <code>misp-event-templates</code> submodule with the local <code>event_templates</code> table.') ?>
         </p>
 
         <?php if (!empty($failed)): ?>
-            <div class="alert alert-error" style="margin-bottom:8px;">
-                <strong><?php echo __('%d on-disk template(s) could not be parsed:', count($failed)); ?></strong>
-                <ul style="margin:4px 0 0 20px;">
+            <div class="alert alert-danger py-2 px-3 mb-2">
+                <strong><?= __('%d on-disk template(s) could not be parsed:', count($failed)) ?></strong>
+                <ul class="mb-0 mt-1 small">
                     <?php foreach ($failed as $f): ?>
-                        <li><code><?php echo h($f['slug'] ?? '(no slug)'); ?></code> — <?php echo h($f['error']); ?></li>
+                        <li><code><?= h($f['slug'] ?? '(no slug)') ?></code> — <?= h($f['error']) ?></li>
                     <?php endforeach; ?>
                 </ul>
             </div>
         <?php endif; ?>
 
-        <h4 style="margin:8px 0 0 0;">
-            <?php echo __('Will install'); ?>
-            <span style="color:#888; font-weight:normal;">(<?php echo count($buckets['install']); ?>)</span>
-        </h4>
+        <h6 class="fw-semibold mb-1 mt-2">
+            <i class="fas fa-plus-circle text-success me-1"></i>
+            <?= __('Will install') ?>
+            <span class="badge bg-success-subtle text-success ms-1"><?= count($buckets['install']) ?></span>
+        </h6>
         <?php $renderBucket($buckets['install'], __('Nothing to install — every library template already exists locally.')); ?>
 
-        <h4 style="margin:8px 0 0 0;">
-            <?php echo __('May update'); ?>
-            <span style="color:#888; font-weight:normal;">(<?php echo count($buckets['managed']); ?>)</span>
-        </h4>
+        <h6 class="fw-semibold mb-1 mt-2">
+            <i class="fas fa-sync text-accent me-1"></i>
+            <?= __('May update') ?>
+            <span class="badge bg-primary-subtle text-primary-emphasis ms-1"><?= count($buckets['managed']) ?></span>
+        </h6>
         <?php $renderBucket($buckets['managed'], __('No library-managed rows installed yet.')); ?>
 
-        <h4 style="margin:8px 0 0 0;">
-            <?php echo __('Will skip (forked)'); ?>
-            <span style="color:#888; font-weight:normal;">(<?php echo count($buckets['forked']); ?>)</span>
-        </h4>
+        <h6 class="fw-semibold mb-1 mt-2">
+            <i class="fas fa-code-fork text-warning me-1"></i>
+            <?= __('Will skip (forked)') ?>
+            <span class="badge bg-warning-subtle text-warning-emphasis ms-1"><?= count($buckets['forked']) ?></span>
+        </h6>
         <?php $renderBucket($buckets['forked'], __('No forked rows.')); ?>
 
-        <table style="margin-top:10px;">
-            <tr>
-                <td style="vertical-align:top">
-                    <button type="button" id="PromptYesButton"
-                            class="btn btn-primary"
-                            onclick="submitEventTemplatesLibraryUpdate()"
-                            aria-label="<?php echo __('Update'); ?>"
-                            title="<?php echo __('Update'); ?>">
-                        <?php echo __('Update'); ?>
-                    </button>
-                </td>
-                <td style="width:540px;"></td>
-                <td style="vertical-align:top;">
-                    <span role="button" tabindex="0"
-                          class="btn btn-inverse"
-                          id="PromptNoButton"
-                          onclick="cancelPrompt()"
-                          aria-label="<?php echo __('Cancel'); ?>"
-                          title="<?php echo __('Cancel'); ?>">
-                        <?php echo __('Cancel'); ?>
-                    </span>
-                </td>
-            </tr>
-        </table>
+        <div class="d-flex justify-content-between mt-3">
+            <button type="button" id="PromptYesButton"
+                    class="btn btn-primary btn-sm"
+                    onclick="submitEventTemplatesLibraryUpdate()"
+                    aria-label="<?= __('Update') ?>"
+                    title="<?= __('Update') ?>">
+                <i class="fas fa-sync me-1"></i><?= __('Update') ?>
+            </button>
+            <span role="button" tabindex="0"
+                  class="btn btn-outline-secondary btn-sm"
+                  id="PromptNoButton"
+                  onclick="cancelPrompt()"
+                  aria-label="<?= __('Cancel') ?>"
+                  title="<?= __('Cancel') ?>">
+                <?= __('Cancel') ?>
+            </span>
+        </div>
     </div>
 </div>

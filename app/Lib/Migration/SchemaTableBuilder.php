@@ -108,13 +108,29 @@ class SchemaTableBuilder
     /**
      * Drop the table's primary key constraint, keeping its columns. The usual
      * reason is that an id is about to take its place: add a unique index over
-     * the old key column first, so nothing is unconstrained in between.
+     * the old key column first, so nothing is unconstrained in between, and
+     * declare the new key's addColumn() straight after, so that MySQL gets
+     * both in one statement (see SchemaBuilder).
      *
      * @return $this
      */
     public function dropPrimaryKey()
     {
         return $this->push('dropPrimaryKey', array($this->table));
+    }
+
+    /**
+     * Change the table's own options. MySQL only; PostgreSQL has none of them.
+     * A new default charset or collation applies to columns added later, not
+     * to the ones the table has: those take theirs from changeColumn().
+     *
+     * @param array $options 'engine', 'row_format' (DYNAMIC, COMPACT, REDUNDANT,
+     *   COMPRESSED), 'charset', 'collate' (a Collation token or a name).
+     * @return $this
+     */
+    public function changeOptions(array $options)
+    {
+        return $this->push('changeOptions', array($this->table, $options));
     }
 
     /**

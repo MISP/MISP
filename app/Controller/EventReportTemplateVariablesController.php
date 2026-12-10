@@ -28,7 +28,7 @@ class EventReportTemplateVariablesController extends AppController
             return $this->restResponsePayload;
         }
          $this->set('menuData', ['menuList' => 'eventReports', 'menuItem' => 'template_variable_add']);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -45,7 +45,9 @@ class EventReportTemplateVariablesController extends AppController
 
     public function index()
     {
-        $params = [];
+        $params = [
+            'quickFilters' => ['EventReportTemplateVariable.name', 'EventReportTemplateVariable.value'],
+        ];
         $this->CRUD->index($params);
         if ($this->restResponsePayload) {
             return $this->restResponsePayload;
@@ -61,7 +63,7 @@ class EventReportTemplateVariablesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('menuData', ['menuList' => 'eventReports', 'menuItem' => 'template_variable_edit']);
-        if ($this->theme === 'Overmind') {
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
         $this->set('action', 'edit');

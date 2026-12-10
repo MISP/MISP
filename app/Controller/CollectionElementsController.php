@@ -1,8 +1,10 @@
 <?php
-
-use PHPUnit\Framework\MockObject\InvalidMethodNameException;
-
 App::uses('AppController', 'Controller');
+App::uses('ActiveWorkspaceTool', 'Tools');
+App::uses('AnalystData', 'Model');
+App::uses('Collection', 'Model');
+App::uses('CollectionToEvent', 'Model');
+App::uses('NewEventFormTool', 'Tools');
 
 class CollectionElementsController extends AppController
 {
@@ -12,9 +14,385 @@ class CollectionElementsController extends AppController
     public function beforeFilter()
     {
         parent::beforeFilter();
-        // Posted by hand-built AJAX from the collection pickers, which sends the
-        // CSRF token as the X-CSRF-Token header instead of _Token fields.
-        $this->_csrfTokenHeaderOnly(['addElementToCollection']);
+        // Posted by hand-built AJAX from the collection pickers and the
+        // workspace, which send the CSRF token as the X-CSRF-Token header
+        // instead of _Token fields.
+        $this->_csrfTokenHeaderOnly(['addElementToCollection', 'addItems', 'contains', 'describe', 'eventPlan', 'removeItems', 'toEvent']);
+        $this->CollectionElement->current_user = $this->Auth->user();
+    }
+
+    /**
+     * Add records to a collection in one request, as the workspace names
+     * them: {items: [{type, uuid} | {type: 'Value', value}], description?}.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function addItems($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $user = $this->Auth->user();
+        $target = $this->__editableCollection($user, $collection);
+        $description = $this->request->data['description'] ?? '';
+        if (!is_string($description)) {
+            throw new BadRequestException(__('A description is text.'));
+        }
+        $report = $this->CollectionElement->addItems($user, $target['id'], $this->__items(), $description);
+        ActiveWorkspaceTool::used($user, $target['uuid']);
+        return $this->RestResponse->viewData($this->__itemsAnswer($target, $report, !empty($report['added'])), 'json');
+    }
+
+    /**
+     * Take records out of a collection, named as addItems() takes them or by
+     * the keys it answers with.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function removeItems($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $target = $this->__editableCollection($this->Auth->user(), $collection);
+        $report = $this->CollectionElement->removeItems($target['id'], $this->__items());
+        return $this->RestResponse->viewData($this->__itemsAnswer($target, $report, !empty($report['removed'])), 'json');
+    }
+
+    /**
+     * Say why the collection holds a record: {item, description}, the item
+     * named as addItems() takes it. One line; empty clears it.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function describe($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $target = $this->__editableCollection($this->Auth->user(), $collection);
+        $description = $this->request->data['description'] ?? null;
+        if (!is_string($description)) {
+            throw new BadRequestException(__('A description is text.'));
+        }
+        $description = trim(preg_replace('/\s+/u', ' ', $description));
+        if (mb_strlen($description) > CollectionElement::WHY_LENGTH) {
+            throw new BadRequestException(__('Say why in at most %s characters.', CollectionElement::WHY_LENGTH));
+        }
+        $item = $this->request->data['item'] ?? null;
+        if (CollectionElement::itemTarget($item) === null) {
+            throw new BadRequestException(__('Not a record a collection can hold.'));
+        }
+        $key = $this->CollectionElement->describeItem($target['id'], $item, $description);
+        if ($key === null) {
+            throw new NotFoundException(__('“%s” does not hold this record.', $target['name']));
+        }
+        return $this->RestResponse->viewData($this->__itemsAnswer($target, ['key' => $key, 'description' => $description], true), 'json');
+    }
+
+    /**
+     * Which of these records the collection holds, named as addItems() takes
+     * them: {present: [key], absent: [key]}. Changes nothing.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function contains($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $user = $this->Auth->user();
+        $target = $this->__editableCollection($user, $collection);
+        $report = $this->CollectionElement->heldItems($user, $target['id'], $this->__items());
+        return $this->RestResponse->viewData(['collection_uuid' => $target['uuid']] + $report, 'json');
+    }
+
+    /**
+     * What a selection of the collection would become in an event: {items,
+     * event_id} for an event the user may modify, or {items, distribution,
+     * sharing_group_id} for a new one, which also answers the form's choices.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function eventPlan($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $user = $this->Auth->user();
+        $target = $this->__editableCollection($user, $collection);
+        $items = $this->__wayOutItems();
+        $data = $this->request->data;
+        if (isset($data['event_id'])) {
+            list($eventTarget, $rights) = $this->__existingEvent($user, $data['event_id']);
+        } else {
+            $distribution = $data['distribution'] ?? Configure::read('MISP.default_event_distribution') ?? 0;
+            if (!is_scalar($distribution) || !in_array((int)$distribution, [0, 1, 2, 3, 4], true)) {
+                throw new BadRequestException(__('A distribution is 0 to 4.'));
+            }
+            $eventTarget = ['distribution' => (int)$distribution, 'sharing_group_id' => $data['sharing_group_id'] ?? null];
+            $rights = $this->__wayOutRights($user, null);
+        }
+        $this->loadModel('CollectionToEvent');
+        $plan = $this->CollectionToEvent->plan($user, $target, $items, $eventTarget, $rights);
+        if (!isset($data['event_id'])) {
+            $plan['form'] = $this->__newEventForm($user, $target);
+        }
+        return $this->RestResponse->viewData(['collection_uuid' => $target['uuid']] + $plan, 'json');
+    }
+
+    /**
+     * Make an event of a selection of the collection, or add it to one:
+     * {items, event {info, date, distribution, sharing_group_id,
+     * threat_level_id, analysis} | event_id, graph?}. Each item may carry
+     * the attribute_type, category, to_ids and comment of what it becomes,
+     * and the graph node it is drawn as. What is made for a member MISP did
+     * not hold takes its place, in the collection and on `graph`, the
+     * workspace graph, when the user may write it.
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function toEvent($collection)
+    {
+        $this->request->allowMethod(['post']);
+        $user = $this->Auth->user();
+        $target = $this->__editableCollection($user, $collection);
+        $items = $this->__wayOutItems();
+        $data = $this->request->data;
+        if (isset($data['event_id'])) {
+            list($eventTarget, $rights) = $this->__existingEvent($user, $data['event_id']);
+        } else {
+            $this->loadModel('Event');
+            list($fields, $errors) = NewEventFormTool::fields($user, $data['event'] ?? null, $this->Event);
+            if (!empty($errors)) {
+                return $this->__refused($errors);
+            }
+            $eventTarget = ['fields' => $fields];
+            $rights = $this->__wayOutRights($user, null);
+        }
+        $graph = $this->__workspaceGraph($user, $target, $data['graph'] ?? null);
+        $this->loadModel('CollectionToEvent');
+        $result = $this->CollectionToEvent->apply($user, $target, $items, $eventTarget, $rights, $graph);
+        if (isset($result['errors'])) {
+            return $this->__refused($result['errors']);
+        }
+        $result['event']['url'] = Configure::read('MISP.baseurl') . '/events/view/' . $result['event']['id'];
+        ActiveWorkspaceTool::used($user, $target['uuid']);
+        $now = $this->CollectionElement->Collection->workspaceSummaries($user, ['Collection.id' => $target['id']], 1)[0] ?? $target;
+        return $this->RestResponse->viewData([
+            'collection_uuid' => $target['uuid'],
+            'element_count' => $now['element_count'],
+            'Collection' => $now,
+        ] + $result, 'json');
+    }
+
+    /**
+     * The events a selection of the collection may go into: {tied, found},
+     * those the collection holds first, then the newest or those matching
+     * `q` (an id, a uuid or words of the info).
+     *
+     * @param string $collection Its uuid or id
+     */
+    public function eventChoices($collection)
+    {
+        $this->request->allowMethod(['get']);
+        $user = $this->Auth->user();
+        $target = $this->__editableCollection($user, $collection);
+        $q = $this->request->query['q'] ?? '';
+        if (!is_string($q) || mb_strlen($q) > 255) {
+            throw new BadRequestException(__('Search with at most 255 characters.'));
+        }
+        $this->loadModel('CollectionToEvent');
+        return $this->RestResponse->viewData(
+            ['collection_uuid' => $target['uuid']] + $this->CollectionToEvent->choices($user, $target, $q),
+            'json'
+        );
+    }
+
+    /**
+     * @param array $user
+     * @param mixed $ref An event's id or uuid
+     * @return array [{event: row}, rights]
+     * @throws NotFoundException|ForbiddenException
+     */
+    private function __existingEvent(array $user, $ref)
+    {
+        $this->loadModel('Event');
+        $event = is_scalar($ref) ? $this->Event->fetchSimpleEvent($user, (string)$ref) : null;
+        if (empty($event)) {
+            throw new NotFoundException(__('Invalid event.'));
+        }
+        if (!$this->ACL->canModifyEvent($user, $event)) {
+            throw new ForbiddenException(__('You cannot add to the event “%s”.', $event['Event']['info']));
+        }
+        return [['event' => $event], $this->__wayOutRights($user, $event)];
+    }
+
+    /**
+     * @param array $user
+     * @param array|null $event null for a new event of the user's
+     * @return array {tag, link}
+     */
+    private function __wayOutRights(array $user, $event)
+    {
+        if ($event === null) {
+            $role = $user['Role'];
+            $tag = !empty($role['perm_site_admin'])
+                || ((!empty($role['perm_tagger']) || !empty($role['perm_sync'])) && (!empty($role['perm_modify_org']) || !empty($role['perm_modify'])));
+        } else {
+            $tag = $this->ACL->canModifyTag($user, $event);
+        }
+        return ['tag' => $tag, 'link' => $this->ACL->canUserAccess($user, 'analystData', 'add')];
+    }
+
+    /**
+     * The workspace graph to lay the new records out on, when the user may
+     * write it.
+     *
+     * @param array $user
+     * @param array $collection
+     * @param mixed $uuid
+     * @return array|null {id, uuid}
+     * @throws BadRequestException
+     */
+    private function __workspaceGraph(array $user, array $collection, $uuid)
+    {
+        if ($uuid === null || $uuid === '') {
+            return null;
+        }
+        if (!is_string($uuid) || !Validation::uuid($uuid)) {
+            throw new BadRequestException(__('Name the graph by its uuid.'));
+        }
+        if (!$this->ACL->canUserAccess($user, 'analystGraphs', 'save')) {
+            return null;
+        }
+        $Graph = ClassRegistry::init('Graph');
+        $Graph->current_user = $user;
+        $graph = $Graph->find('first', [
+            'conditions' => ['AND' => [
+                ['Graph.uuid' => array_values(array_unique([$uuid, strtolower($uuid), strtoupper($uuid)]))],
+                $Graph->buildConditions($user),
+            ]],
+            'contain' => ['Org', 'Orgc'],
+        ]);
+        if (empty($graph) || $graph['Graph']['object_type'] !== 'Collection'
+            || strtolower($graph['Graph']['object_uuid']) !== strtolower($collection['uuid'])
+        ) {
+            throw new BadRequestException(__('That graph is not on “%s”.', $collection['name']));
+        }
+        if (empty($graph['Graph']['_canEdit'])) {
+            return null;
+        }
+        return ['id' => (int)$graph['Graph']['id'], 'uuid' => strtolower($graph['Graph']['uuid'])];
+    }
+
+    /**
+     * What the new event's form offers, at the instance's defaults.
+     *
+     * @param array $user
+     * @param array $collection
+     * @return array
+     */
+    private function __newEventForm(array $user, array $collection)
+    {
+        $this->loadModel('Event');
+        $sharingGroups = $this->Event->SharingGroup->fetchAllAuthorised($user, 'name', 1);
+        $distributions = $this->Event->distributionLevels;
+        if (empty($sharingGroups)) {
+            unset($distributions[4]);
+        }
+        $threatLevels = array_column($this->Event->ThreatLevel->find('all', ['recursive' => -1]), 'ThreatLevel');
+        $distribution = (int)(Configure::read('MISP.default_event_distribution') ?? 0);
+        return [
+            'defaults' => [
+                'info' => $collection['name'],
+                'date' => date('Y-m-d'),
+                'distribution' => isset($distributions[$distribution]) ? $distribution : 0,
+                'threat_level_id' => (int)(Configure::read('MISP.default_event_threat_level') ?: 4),
+                'analysis' => 0,
+            ],
+            'distributions' => $distributions,
+            'sharing_groups' => $sharingGroups,
+            'threat_levels' => array_column($threatLevels, 'name', 'id'),
+            'analysis_levels' => $this->Event->analysisLevels,
+        ];
+    }
+
+    /**
+     * @return array
+     * @throws BadRequestException
+     */
+    private function __wayOutItems()
+    {
+        $items = $this->request->data['items'] ?? null;
+        if (!is_array($items) || empty($items) || array_keys($items) !== range(0, count($items) - 1)) {
+            throw new BadRequestException(__('A list of items is required.'));
+        }
+        if (count($items) > CollectionToEvent::ITEM_LIMIT) {
+            throw new BadRequestException(__('At most %s items go into an event at once.', CollectionToEvent::ITEM_LIMIT));
+        }
+        return $items;
+    }
+
+    /**
+     * @param array $errors field => message
+     * @return CakeResponse
+     */
+    private function __refused(array $errors)
+    {
+        $response = $this->RestResponse->viewData(['errors' => $errors], 'json');
+        $response->statusCode(400);
+        return $response;
+    }
+
+    /**
+     * @param array $user
+     * @param string $ref A collection's uuid or id
+     * @return array Collection::workspaceSummaries()'s
+     * @throws NotFoundException|ForbiddenException
+     */
+    private function __editableCollection(array $user, $ref)
+    {
+        if (Validation::uuid($ref)) {
+            $condition = ['Collection.uuid' => array_values(array_unique([$ref, strtolower($ref), strtoupper($ref)]))];
+        } elseif (ctype_digit((string)$ref)) {
+            $condition = ['Collection.id' => (string)$ref];
+        } else {
+            throw new NotFoundException(__('Invalid %s.', 'Collection'));
+        }
+        $found = $this->CollectionElement->Collection->workspaceSummaries($user, $condition, 1);
+        if (empty($found)) {
+            throw new NotFoundException(__('Invalid %s.', 'Collection'));
+        }
+        if (!$found[0]['_canEdit']) {
+            throw new ForbiddenException(__('You cannot change the collection “%s”.', $found[0]['name']));
+        }
+        return $found[0];
+    }
+
+    /**
+     * @return array
+     * @throws BadRequestException
+     */
+    private function __items()
+    {
+        $items = $this->request->data['items'] ?? null;
+        if (!is_array($items) || empty($items) || array_keys($items) !== range(0, count($items) - 1)) {
+            throw new BadRequestException(__('A list of items is required.'));
+        }
+        if (count($items) > CollectionElement::ITEM_LIMIT) {
+            throw new BadRequestException(__('At most %s items at once.', CollectionElement::ITEM_LIMIT));
+        }
+        return $items;
+    }
+
+    /**
+     * @param array $collection
+     * @param array $report
+     * @param bool $changed
+     * @return array With `Collection` as it stands after the change, so a
+     *               chip can say how many members it has and what partners
+     *               do not have yet
+     */
+    private function __itemsAnswer(array $collection, array $report, $changed)
+    {
+        $now = $this->CollectionElement->Collection->workspaceSummaries($this->Auth->user(), ['Collection.id' => $collection['id']], 1)[0] ?? $collection;
+        return [
+            'collection_uuid' => $collection['uuid'],
+            'changed' => $changed,
+            'element_count' => $now['element_count'],
+            'Collection' => $now,
+        ] + $report;
     }
 
     public $paginate = [
@@ -25,76 +403,34 @@ class CollectionElementsController extends AppController
     public $uses = [
     ];
 
-    private function __normaliseElementUuids($elementUuid)
+    /**
+     * @param mixed $raw one address or a list of them
+     * @param string|null $elementType
+     * @return array trimmed, de-duplicated addresses; SHA-256s lowercased
+     */
+    private function __normaliseElementAddresses($raw, $elementType)
     {
-        if (is_array($elementUuid)) {
-            $rawUuids = $elementUuid;
-        } else {
-            $rawUuids = [$elementUuid];
-        }
-
-        $uuids = [];
-        foreach ($rawUuids as $uuid) {
-            if (!is_scalar($uuid)) {
+        $bySha256 = in_array($elementType, AnalystData::SHA256_TARGETS, true);
+        $addresses = [];
+        foreach ((array)$raw as $address) {
+            if (!is_scalar($address)) {
                 continue;
             }
-            $uuid = trim((string)$uuid);
-            if ($uuid !== '') {
-                $uuids[] = $uuid;
+            $address = trim((string)$address);
+            if ($address !== '') {
+                $addresses[] = $bySha256 ? strtolower($address) : $address;
             }
         }
 
-        return array_values(array_unique($uuids));
-    }
-
-    /**
-     * Authorise the objects a collection element points at.
-     *
-     * A collection element is a bare UUID that the model never checks against
-     * the caller's ACL, and the read side resolves those UUIDs back into real
-     * objects when the collection is rendered. Both write paths must therefore
-     * refuse a UUID the caller cannot read - otherwise a collection is a
-     * self-service handle on another organisation's private data, which is
-     * what made the beta collection view disclose org-only events (V17).
-     *
-     * @param string|null $elementType 'Event' or 'GalaxyCluster'. Empty when the
-     *      caller omitted it, in which case CollectionElement::beforeValidate()
-     *      deduces it on save - so deduce it the same way here, or the guard
-     *      could be skipped simply by leaving the field out.
-     * @param array $elementUuids
-     * @throws NotFoundException
-     */
-    private function __assertCanUseElements($elementType, array $elementUuids)
-    {
-        $user = $this->Auth->user();
-        foreach ($elementUuids as $elementUuid) {
-            $type = empty($elementType)
-                ? $this->CollectionElement->deduceType($elementUuid)
-                : $elementType;
-            if ($type === 'Event') {
-                $this->loadModel('Event');
-                $event = $this->Event->fetchSimpleEvent($user, $elementUuid, [
-                    'fields' => ['Event.id']
-                ]);
-                if (empty($event)) {
-                    throw new NotFoundException(__('Invalid event or not authorized.'));
-                }
-            } elseif ($type === 'GalaxyCluster') {
-                $this->loadModel('GalaxyCluster');
-                $clusterCount = $this->GalaxyCluster->fetchGalaxyClusters($user, [
-                    'conditions' => ['GalaxyCluster.uuid' => $elementUuid],
-                    'count' => true
-                ]);
-                if (empty($clusterCount)) {
-                    throw new NotFoundException(__('Invalid galaxy cluster or not authorized.'));
-                }
-            }
-        }
+        return array_values(array_unique($addresses));
     }
 
     public function add($collection_id)
     {   
         $this->CollectionElement->Collection->current_user = $this->Auth->user();
+        if (!$this->CollectionElement->Collection->mayView($this->Auth->user('id'), intval($collection_id))) {
+            throw new NotFoundException(__('Invalid %s.', 'Collection'));
+        }
         if (!$this->CollectionElement->Collection->mayModify($this->Auth->user('id'), intval($collection_id))) {
             throw new MethodNotAllowedException(__('Invalid Collection or insufficient privileges'));
         }
@@ -103,9 +439,18 @@ class CollectionElementsController extends AppController
             'beforeSave' => function (array $collectionElement) use ($collection_id) {
                 // Guard the sink: this callback sees the exact row CRUD::add()
                 // is about to save, on both the form and the REST path.
-                $this->__assertCanUseElements(
-                    $collectionElement['CollectionElement']['element_type'] ?? null,
-                    $this->__normaliseElementUuids($collectionElement['CollectionElement']['element_uuid'] ?? null)
+                $type = $collectionElement['CollectionElement']['element_type'] ?? null;
+                $column = AnalystData::addressColumn($type, 'element');
+                // The form names a value by its text
+                $text = $collectionElement['CollectionElement']['value'] ?? null;
+                if ($column === 'element_sha256' && empty($collectionElement['CollectionElement'][$column]) && is_string($text) && trim($text) !== '') {
+                    $collectionElement['CollectionElement'][$column] = hash('sha256', trim($text));
+                }
+                unset($collectionElement['CollectionElement']['value']);
+                $this->CollectionElement->assertTargetsUsable(
+                    $this->Auth->user(),
+                    $type,
+                    $this->__normaliseElementAddresses($collectionElement['CollectionElement'][$column] ?? null, $type)
                 );
                 $collectionElement['CollectionElement']['collection_id'] = intval($collection_id);
                 return $collectionElement;
@@ -119,7 +464,7 @@ class CollectionElementsController extends AppController
         ];
         $this->set(compact('dropdownData'));
         $this->set('menuData', array('menuList' => 'collections', 'menuItem' => 'add_element'));
-        if($this->theme === "Overmind"){
+        if (!$this->_isRest()) {
             $this->layout = false;
         }
     }
@@ -132,7 +477,13 @@ class CollectionElementsController extends AppController
                 'CollectionElement.id' => $element_id
             ]
         ]);
+        if (empty($collectionElement)) {
+            throw new NotFoundException(__('Invalid %s.', 'Collection'));
+        }
         $collection_id = $collectionElement['CollectionElement']['collection_id'];
+        if (!$this->CollectionElement->Collection->mayView($this->Auth->user('id'), $collection_id)) {
+            throw new NotFoundException(__('Invalid %s.', 'Collection'));
+        }
         if (!$this->CollectionElement->Collection->mayModify($this->Auth->user('id'), $collection_id)) {
             throw new MethodNotAllowedException(__('Invalid Collection or insufficient privileges'));
         }
@@ -167,29 +518,133 @@ class CollectionElementsController extends AppController
         ]);
     }
 
+    /**
+     * A collection's members. `quickFilter` searches what their records show
+     * and why they are there, `element_type` keeps one kind and `event_id`
+     * the members an event gave; the page draws each by its kind.
+     *
+     * @param int $collection_id
+     */
     public function index($collection_id)
     {
         $this->set('menuData', array('menuList' => 'collections', 'menuItem' => 'index'));
-        if (!$this->CollectionElement->Collection->mayView($this->Auth->user('id'), intval($collection_id))) {
+        $user = $this->Auth->user();
+        $collectionId = (int)$collection_id;
+        if (!$this->CollectionElement->Collection->mayView($user['id'], $collectionId)) {
             throw new NotFoundException(__('Invalid collection or no access.'));
         }
+        $named = $this->request->params['named'] ?? [];
+        $pick = function ($name) use ($named) {
+            $value = $named[$name] ?? '';
+            return is_scalar($value) ? trim((string)$value) : '';
+        };
+        $search = $pick('quickFilter');
+        $kind = $pick('element_type');
+        $eventId = $pick('event_id');
+        $isRest = $this->IndexFilter->isRest();
+        $conditions = ['CollectionElement.collection_id' => $collectionId];
+        $selection = null;
+        // The search and the event read the records: the page needs them anyway for its facets
+        if (!$isRest || $search !== '' || $eventId !== '') {
+            $selection = $this->CollectionElement->indexSelection($user, $collectionId, $search, $kind, $eventId);
+            if ($search !== '' || $kind !== '' || $eventId !== '') {
+                $conditions['CollectionElement.id'] = $selection['ids'] ?: [0];
+            }
+        }
+        $collection = $this->CollectionElement->Collection->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Collection.id' => $collectionId],
+            'fields' => ['Collection.id', 'Collection.uuid', 'Collection.orgc_id'],
+        ])['Collection'];
         $params = [
-            'filters' => ['uuid', 'type', 'name'],
-            'quickFilters' => ['name'],
-            'conditions' => ['collection_id' => $collection_id]
+            'filters' => ['uuid', 'element_type'],
+            'conditions' => $conditions,
         ];
-        $this->loadModel('Event');
-        $this->set('distributionLevels', $this->Event->distributionLevels);
+        if (!$isRest) {
+            $params['afterFind'] = function (array $rows) use ($user, $collection) {
+                return $this->__indexRows($user, $collection, $rows);
+            };
+        }
         $this->CRUD->index($params);
-        if ($this->IndexFilter->isRest()) {
+        if ($isRest) {
             return $this->restResponsePayload;
         }
+        $this->set('collection', $collection);
+        $this->set('elementFacets', $selection);
+        $this->set('mayModify', $this->CollectionElement->Collection->mayModify($user['id'], $collectionId));
     }
 
+    /**
+     * The page's rows unwrapped, each with `_target`, its record as
+     * AnalystData/target_ref draws it, and who added it where the user may
+     * see that.
+     *
+     * @param array $user
+     * @param array $collection
+     * @param array $rows
+     * @return array
+     */
+    private function __indexRows(array $user, array $collection, array $rows)
+    {
+        $elements = array_column($rows, 'CollectionElement');
+        $targets = [];
+        foreach ($elements as $element) {
+            $type = $element['element_type'];
+            if ($type !== 'StandaloneObject') {
+                $targets[] = ['type' => $type, 'address' => $element[AnalystData::addressColumn($type, 'element')]];
+            }
+        }
+        $described = empty($targets) ? [] : ClassRegistry::init('AnalystData')->describeTargets($user, $targets);
+        // What describeTargets() does not know: standalone records, and values in no event
+        $own = $this->CollectionElement->attachTargets($user, array_values(array_filter($elements, function ($element) {
+            return in_array($element['element_type'], ['StandaloneObject', 'AttributeValue'], true);
+        })));
+        $ownById = array_column($own, null, 'id');
+        foreach ($elements as $i => $element) {
+            $type = $element['element_type'];
+            $address = (string)$element[AnalystData::addressColumn($type, 'element')];
+            $target = $described[$address] ?? $described[strtolower($address)] ?? $described[strtoupper($address)] ?? null;
+            $record = $ownById[$element['id']][$type] ?? null;
+            if ($type === 'StandaloneObject' && !empty($record)) {
+                $target = ['label' => $record['name'], 'meta' => [], 'record' => $record];
+            } elseif ($type === 'AttributeValue' && $target === null && isset($record['value'])) {
+                $target = [
+                    'label' => mb_strimwidth((string)$record['value'], 0, 160, '…'),
+                    'meta' => [],
+                    'value' => (string)$record['value'],
+                    'held' => false,
+                ];
+            }
+            $elements[$i]['_target'] = $target;
+            $elements[$i]['origin'] = CollectionElement::decodedOrigin($element['origin'] ?? null);
+        }
+        if (!Collection::showsAdders($user, $collection)) {
+            return Collection::withoutAdders($elements);
+        }
+        $adderIds = array_values(array_unique(array_filter(array_column($elements, 'user_id'))));
+        $adders = empty($adderIds) ? [] : ClassRegistry::init('User')->find('list', [
+            'recursive' => -1,
+            'fields' => ['User.id', 'User.email'],
+            'conditions' => ['User.id' => $adderIds],
+        ]);
+        foreach ($elements as $i => $element) {
+            $elements[$i]['_adder'] = $adders[$element['user_id'] ?? 0] ?? null;
+        }
+        return $elements;
+    }
+
+    /**
+     * For an AttributeValue element the second segment is the SHA-256 of the
+     * value's text; for every other type it is the element's UUID.
+     */
     public function addElementToCollection($element_type, $element_uuid)
     {
-        $isOvermind = $this->theme === 'Overmind';
-        if ($isOvermind && $this->request->is('ajax')) {
+        if (!in_array($element_type, $this->CollectionElement->valid_types, true)) {
+            throw new NotFoundException(__('Invalid element type.'));
+        }
+        $column = AnalystData::addressColumn($element_type, 'element');
+        $isUi = !$this->_isRest();
+        if ($isUi && $this->request->is('ajax')) {
             $this->layout = false;
         }
         if ($this->request->is('get')) {
@@ -199,7 +654,7 @@ class CollectionElementsController extends AppController
                 'conditions' => ['Collection.orgc_id' => $this->Auth->user('org_id')],
                 'order' => ['Collection.name' => 'ASC']
             ]);
-            if (empty($validCollections) && !$isOvermind) {
+            if (empty($validCollections) && !$isUi) {
                 if ($this->request->is('ajax')) {
                     return $this->redirect(['controller' => 'collections', 'action' => 'add']);
                 }
@@ -217,7 +672,7 @@ class CollectionElementsController extends AppController
                     'fields' => ['CollectionElement.id', 'CollectionElement.collection_id'],
                     'conditions' => [
                         'CollectionElement.element_type' => $element_type,
-                        'CollectionElement.element_uuid' => $element_uuid,
+                        'CollectionElement.' . $column => array_map('strtolower', $this->__normaliseElementAddresses($element_uuid, $element_type)),
                         'CollectionElement.collection_id' => array_keys($validCollections)
                     ]
                 ])));
@@ -229,6 +684,10 @@ class CollectionElementsController extends AppController
             $this->set('alreadyInCollectionIds', $alreadyIn);
             $this->set('elementType', $element_type);
             $this->set('elementUuid', $element_uuid);
+            $target = $this->CollectionElement->attachTargets($this->Auth->user(), [
+                ['element_type' => $element_type, $column => current($this->__normaliseElementAddresses($element_uuid, $element_type))],
+            ]);
+            $this->set('elementValue', $target[0]['AttributeValue']['value'] ?? null);
         } else if ($this->request->is('post')) {
             if (!isset($this->request->data['CollectionElement'])) {
                 $this->request->data = ['CollectionElement' => $this->request->data];
@@ -241,19 +700,18 @@ class CollectionElementsController extends AppController
                 throw new NotFoundException(__('Invalid collection or not authorized.'));
             }
             $description = empty($this->request->data['CollectionElement']['description']) ? '' : $this->request->data['CollectionElement']['description'];
-            $elementUuids = $this->__normaliseElementUuids($this->request->data['CollectionElement']['element_uuid'] ?? $element_uuid);
+            $elementUuids = $this->__normaliseElementAddresses($this->request->data['CollectionElement'][$column] ?? $element_uuid, $element_type);
             if (empty($elementUuids)) {
                 throw new NotFoundException(__('No element UUID specified.'));
             }
-            $this->__assertCanUseElements($element_type, $elementUuids);
+            $this->CollectionElement->assertTargetsUsable($this->Auth->user(), $element_type, $elementUuids);
 
             $result = true;
             $duplicateCount = 0;
-            $error = '';
             foreach ($elementUuids as $currentElementUuid) {
                 $dataToSave = [
                     'CollectionElement' => [
-                        'element_uuid' => $currentElementUuid,
+                        $column => $currentElementUuid,
                         'element_type' => $element_type,
                         'description' => $description,
                         'collection_id' => $collection_id
@@ -267,23 +725,25 @@ class CollectionElementsController extends AppController
                         break;
                     }
                 } catch (PDOException $e) {
-                    if (!empty($e->errorInfo[0]) && $e->errorInfo[0] == 23000) {
+                    if (CollectionElement::isDuplicate($e)) {
                         $duplicateCount++;
                     } else {
                         throw $e;
                     }
                 }
             }
-            if ($duplicateCount > 0) {
-                $error = ' ' . __n('%s selected event was already in the Collection.', '%s selected events were already in the Collection.', $duplicateCount, $duplicateCount);
-            }
 
             if ($result) {
-                $message = count($elementUuids) > 1
-                    ? __n('%s event added to the Collection.', '%s events added to the Collection.', count($elementUuids), count($elementUuids))
-                    : __('Element added to the Collection.');
-                if ($duplicateCount > 0) {
-                    $message .= $error;
+                $added = count($elementUuids) - $duplicateCount;
+                if (count($elementUuids) === 1) {
+                    $message = $duplicateCount
+                        ? __('Element already in the Collection.')
+                        : __('Element added to the Collection.');
+                } else {
+                    $message = __n('%s element added to the Collection.', '%s elements added to the Collection.', $added, $added);
+                    if ($duplicateCount > 0) {
+                        $message .= ' ' . __n('%s was already in it.', '%s were already in it.', $duplicateCount, $duplicateCount);
+                    }
                 }
                 if ($this->IndexFilter->isRest()) {
                     return $this->RestResponse->saveSuccessResponse('CollectionElements', 'addElementToCollection', false, $this->response->type(), $message);
@@ -292,9 +752,9 @@ class CollectionElementsController extends AppController
                     $this->redirect(Router::url($this->referer(), true));
                 }
             } else {
-                $message = __('Element could not be added to the Collection.%s', $error);
+                $message = __('Element could not be added to the Collection.');
                 if ($this->IndexFilter->isRest()) {
-                    return $this->RestResponse->saveFailResponse('CollectionElements', 'addElementToCollection', false, $message, $this->response->type());
+                    return $this->RestResponse->saveFailResponse('CollectionElements', 'addElementToCollection', false, $this->CollectionElement->validationErrors ?: $message, $this->response->type());
                 } else {
                     $this->Flash->error($message);
                     $this->redirect(Router::url($this->referer(), true));

@@ -270,6 +270,9 @@ class GraphWalker
 
 class WorkflowRoamingData
 {
+    /** Keys that outlive a node replacing the whole data (reload, filter reset). */
+    const PRESERVED_KEYS = ['_env', '_exports'];
+
     private $workflow_user;
     private $initiator_user_id;
     private $initiator_user;
@@ -373,6 +376,16 @@ class WorkflowRoamingData
 
     public function setData(array $data)
     {
+        $this->data = $data;
+    }
+
+    public function replaceData(array $data): void
+    {
+        foreach (self::PRESERVED_KEYS as $key) {
+            if (array_key_exists($key, $this->data)) {
+                $data[$key] = $this->data[$key];
+            }
+        }
         $this->data = $data;
     }
 
@@ -557,7 +570,7 @@ class WorkflowGraphTool
         return -1;
     }
 
-    public static function getRoamingData(array $user=[], array $data=[], array $workflow=[], int $node_id=-1, array $trigger_node = null, $initiatorUserId = false)
+    public static function getRoamingData(array $user=[], array $data=[], array $workflow=[], int $node_id=-1, ?array $trigger_node = null, $initiatorUserId = false)
     {
         return new WorkflowRoamingData($user, $data, $workflow, $node_id, $trigger_node, $initiatorUserId);
     }

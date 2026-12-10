@@ -5,7 +5,7 @@
  * 
  * Server::serverSettingsRead() only knows about *tabs* — and, for plugins, a
  * subGroup derived from the setting name. That leaves a tab such as Security
- * as one flat list of ~65 entries, which is what the legacy view renders.
+ * as one flat list of ~65 entries, which is what the classic view rendered.
  *
  * This class splits such a tab into sections so the UI can render one
  * accordion card per concern. A section carries:
@@ -45,11 +45,10 @@ class ServerSettingGroups
             array(
                 'id' => 'jobs',
                 'title' => 'Background processing',
-                'description' => 'Whether jobs run in the background, and how long their history is kept',
+                'description' => 'How long the history of background jobs is kept',
                 'icon' => 'gears',
                 'accent' => '#198754',
                 'settings' => array(
-                    'SimpleBackgroundJobs.enabled',
                     'SimpleBackgroundJobs.max_job_history_ttl',
                 ),
             ),
@@ -143,7 +142,6 @@ class ServerSettingGroups
                 'accent' => '#0d6efd',
                 'settings' => array(
                     'SMIME.enabled',
-                    'SMIME.email',
                     'SMIME.cert_public_sign',
                     'SMIME.key_sign',
                     'SMIME.password',
@@ -176,12 +174,10 @@ class ServerSettingGroups
             array(
                 'id' => 'appearance',
                 'title' => 'Look & feel',
-                'description' => 'Themes, logos and the texts shown around the interface',
+                'description' => 'Custom CSS, logos and the texts shown around the interface',
                 'icon' => 'palette',
                 'accent' => '#6f42c1',
                 'settings' => array(
-                    'MISP.enable_themes',
-                    'MISP.default_theme',
                     'MISP.custom_css',
                     'MISP.title_text',
                     'MISP.footermidleft',
@@ -193,8 +189,6 @@ class ServerSettingGroups
                     'MISP.welcome_text_bottom',
                     'MISP.welcome_logo',
                     'MISP.welcome_logo2',
-                    'MISP.menu_custom_right_link',
-                    'MISP.menu_custom_right_link_html',
                     'MISP.terms_download',
                     'MISP.terms_file',
                 ),
@@ -206,15 +200,12 @@ class ServerSettingGroups
                 'icon' => 'eye',
                 'accent' => '#d63384',
                 'settings' => array(
-                    'MISP.full_tags_on_event_index',
-                    'MISP.collapse_attribute_in_object',
                     'MISP.showCorrelationsOnIndex',
                     'MISP.showProposalsCountOnIndex',
                     'MISP.showSightingsCountOnIndex',
                     'MISP.showEventReportCountOnIndex',
                     'MISP.event_view_filter_fields',
                     'MISP.use_uuids_in_urls',
-                    'MISP.disable_threat_level',
                     'MISP.enableEventReportImageParsingRule',
                     'MISP.cveurl',
                     'MISP.cweurl',
@@ -355,8 +346,6 @@ class ServerSettingGroups
                     'MISP.log_paranoid_include_sql_queries',
                     'MISP.log_user_ips',
                     'MISP.log_user_ips_authkeys',
-                    'MISP.log_errors_ndjson',
-                    'MISP.log_errors_ndjson_path',
                     'MISP.disable_seen_ips_authkeys',
                     'MISP.log_new_audit',
                     'MISP.log_new_audit_compress',
@@ -375,14 +364,11 @@ class ServerSettingGroups
                     'MISP.event_index_pull_chunk_size',
                     'MISP.curl_request_timeout',
                     'MISP.disable_sighting_loading',
-                    'MISP.disable_event_locks',
                     'MISP.enable_automatic_garbage_collection',
-                    'MISP.disable_cached_exports',
                     'MISP.deadlock_avoidance',
                     'MISP.updateTimeThreshold',
                     'MISP.default_restsearch_limit',
                     'MISP.attribute_filters_block_only',
-                    'MISP.fetchAttributeLegacyStrategy',
                 ),
             ),
             array(
@@ -424,26 +410,6 @@ class ServerSettingGroups
                     'MISP.download_gpg_from_homedir',
                 ),
             ),
-            array(
-                'id' => 'deprecated',
-                'title' => 'Deprecated',
-                'description' => 'Settings that no longer do anything and can be safely removed',
-                'icon' => 'box-archive',
-                'accent' => '#adb5bd',
-                'settings' => array(
-                    'MISP.name',
-                    'MISP.version',
-                    'MISP.header',
-                    'MISP.footer',
-                    'MISP.footerpart1',
-                    'MISP.footerpart2',
-                    'MISP.footerversion',
-                    'MISP.logo',
-                    'MISP.dns',
-                    'MISP.taxii_sync',
-                    'MISP.taxii_client_path',
-                ),
-            ),
         ),
         'Security' => array(
             array(
@@ -482,7 +448,6 @@ class ServerSettingGroups
                 'icon' => 'key',
                 'accent' => '#198754',
                 'settings' => array(
-                    'Security.advanced_authkeys',
                     'Security.advanced_authkeys_validity',
                     'Security.mandate_ip_allowlist_advanced_authkeys',
                     'Security.api_key_quick_lookup',
@@ -588,6 +553,7 @@ class ServerSettingGroups
                 'settings' => array(
                     'Security.encryption_key',
                     'Security.min_tls_version',
+                    'Security.protected_event_require_exact_signature',
                 ),
             ),
         ),
@@ -658,7 +624,7 @@ class ServerSettingGroups
         'Plugin' => array(
             'Enrichment', 'Import', 'Export', 'Cortex', 'Action', 'Gathering', 'Workflow',
             'ZeroMQ', 'Kafka', 'ElasticSearch', 'S3', 'RPZ', 'Sightings',
-            'CustomAuth', 'Geolocation', 'CyCat', 'Benchmarking',
+            'CustomAuth', 'Geolocation', 'Benchmarking',
         ),
     );
 
@@ -759,12 +725,6 @@ class ServerSettingGroups
             'icon' => 'map-location-dot',
             'accent' => '#198754',
         ),
-        'CyCat' => array(
-            'title' => 'CyCat',
-            'description' => 'Lookups against the CyCat cybersecurity catalogue',
-            'icon' => 'diagram-predecessor',
-            'accent' => '#fd7e14',
-        ),
         'Benchmarking' => array(
             'title' => 'Benchmarking',
             'description' => 'Collection of performance counters',
@@ -810,7 +770,6 @@ class ServerSettingGroups
             'MISP.background_jobs' => __('Background jobs'),
             'MISP.default_event_distribution' => __('Default event distribution'),
             'MISP.language' => __('Interface language'),
-            'Security.advanced_authkeys' => __('Advanced auth keys'),
             'Security.password_policy_length' => __('Minimum password length'),
             'GnuPG.email' => __('Signing key e-mail'),
             'Plugin.Enrichment_services_enable' => __('Enrichment services'),
@@ -856,7 +815,7 @@ class ServerSettingGroups
                 'title' => __('Instance'),
                 'description' => __('Identity, appearance, display, performance and storage of this instance'),
                 'sources' => array('MISP:instance', 'MISP:appearance', 'MISP:display', 'MISP:performance',
-                    'MISP:storage', 'MISP:system', 'MISP:*', 'MISP:deprecated'),
+                    'MISP:storage', 'MISP:system', 'MISP:*'),
             ),
             'users' => array(
                 'group' => 'config', 'kind' => 'settings', 'icon' => 'users', 'accent' => '#6f42c1',

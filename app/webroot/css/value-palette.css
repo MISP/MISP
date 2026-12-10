@@ -1,0 +1,630 @@
+/*
+ * The verdict palette, shared.
+ *
+ * Two pages speak the three roles a verdict has: the Value Intelligence and
+ * the Analyst Profile editor. One declaration, loaded by both, because
+ * the alternative is two files drifting a shade apart on the one pair
+ * of colours whose meaning is load-bearing.
+ */
+
+/* ==================================================================
+ * Verdict palette
+ * ------------------------------------------------------------------
+ * The three roles a verdict speaks in, named once. Two of them already
+ * exist in MISP's palette — the benign case is `--report`, the same
+ * green the artboard uses — and only the conflict amber is new, so it
+ * is declared here rather than borrowed from a Bootstrap state that
+ * means something else.
+ *
+ * `-ink` is the text tone that sits on a tint of the same hue. In dark
+ * they invert: the tint carries more of the hue and the ink lightens,
+ * because the artboards are light-only and give no guidance here.
+ * ================================================================== */
+
+:root {
+    --vp-conflict: #f39a1f;
+    --vp-conflict-ink: #8a5a04;
+    --vp-mal: var(--bs-danger);
+    --vp-mal-ink: #a71d2a;
+    --vp-ben: var(--report);
+    --vp-ben-ink: #2f6b45;
+
+    /*
+     * The quiet role, for a verdict that names no state. It is a grey
+     * from the scale rather than `--bs-secondary-color`, which is a
+     * text colour and inverts between the themes — used as a chip fill
+     * it turns light in dark mode and takes the white label with it.
+     */
+    --vp-unknown: var(--bs-gray-600);
+
+    /*
+     * And its reading tone, which is the text colour the note above
+     * keeps out of the fill — the inversion that ruins a chip is
+     * exactly what ink wants. `--vp-unknown` itself lands at 4.42:1 on
+     * the hero, just under small text's 4.5.
+     */
+    --vp-unknown-ink: var(--bs-secondary-color);
+
+    /*
+     * `unflagged`: recorded as context, nobody flagged it for
+     * detection. Quiet like `none`, and told apart from it by glyph
+     * and label rather than by a sixth hue; its own name so the two
+     * can part later without touching every surface.
+     */
+    --vp-context: var(--vp-unknown);
+    --vp-context-ink: var(--vp-unknown-ink);
+
+    /*
+     * Which way a signal points, as opposed to which hue that is. A ▲
+     * row supports the disposition the card states, so on a BENIGN
+     * value `with` is the green and `against` is the red. The default
+     * pair is the malicious reading; `ValueDisposition::directionStyle`
+     * swaps them on the cards that need it.
+     */
+    --vp-dir-with: var(--vp-mal);
+    --vp-dir-against: var(--vp-ben);
+    /*
+     * The same pair as ink, for the surfaces that need the lighter tone
+     * on a dark ground. It has to be a *pair* and not two fixed inks:
+     * a rule reaching straight for `--vp-mal-ink` cannot be swapped,
+     * so a dark theme would keep the malicious reading on a benign
+     * value however carefully the hue above was flipped for it.
+     */
+    --vp-dir-with-ink: var(--vp-mal-ink);
+    --vp-dir-against-ink: var(--vp-ben-ink);
+
+    /*
+     * The signal-strength axis, which has **no hue of its own, deliberately**
+     * (`review-2026-09-13.md` §D1, and the colour swipe that followed
+     * it).
+     *
+     * The `dir` pair above swaps with the lean, which is right for a
+     * row that argues about the lean and wrong for one that weighs the
+     * record: *four independent organisations reported it* is the same
+     * fact whether the record concluded threat or benign, and painting
+     * it red on one and green on the other puts the anchoring back in
+     * the ink after the arithmetic stopped doing it. Red and green are
+     * also spoken for here — they *are* the two readings — so a fixed
+     * red/green pair would say benign about a corroboration row just
+     * as loudly.
+     *
+     * **And a hue of its own was worse.** Measured on the rendered
+     * pane, a teal ledger put the signal-strength axis in two colours at once
+     * — the hero gauge is painted in `--vp-vc-color`, the *lean's*
+     * hue, so the number read amber while the rows that sum to it read
+     * teal — and it borrowed the family the relevance clock speaks in
+     * one band below (`#1892b1` against `#0e7490`). Five state hues on
+     * one card, two of them doubled across axes.
+     *
+     * What the card actually has is two *categorical* axes — which
+     * reading, which relevance state — and they are what hues are for.
+     * Signal strength is a magnitude, and a row's ▲ or ▼ is a **sign, not a
+     * state**. So it is drawn the way a sign is drawn: ink weight,
+     * glyph, and whether the bar is filled at all. Three redundant
+     * cues and no sixth colour.
+     *
+     *   carries → the record has this: body ink, a solid bar
+     *   lacks   → it does not: muted ink, and a bar drawn hollow,
+     *             because the thing being reported is an absence
+     *
+     * Both sides are Bootstrap's theme-aware inks, so the dark theme
+     * needs no override here — which is the other half of why this is
+     * the quieter choice.
+     */
+    --vp-weighs-carries: var(--bs-body-color);
+    --vp-weighs-lacks: var(--bs-secondary-color);
+}
+
+[data-misp-mode="dark"] {
+    --vp-conflict-ink: #f0b657;
+    --vp-mal-ink: #f1919b;
+    --vp-ben-ink: #8fd0a7;
+}
+
+/* ==================================================================
+ * The dates behind the relevance axis
+ * ------------------------------------------------------------------
+ * Here rather than in `value-intelligence.css` for this file's own stated
+ * reason: two pages speak it. The Value Intelligence's Lifetime card and the
+ * Analyst Profile editor's bench render the same element, and the
+ * editor does not load `value-intelligence.css`.
+ *
+ * `--vp-shelf-colour` is the card's own state colour and is only set
+ * inside a `.vp-shelf`; on the bench there is none, so every use
+ * carries `--correlation` as the fallback.
+ * ================================================================== */
+
+/*
+ * The dates behind the axis: what each column means and what this value
+ * has in it. Folded shut, and styled as the footnote it is — the card
+ * above is the answer, this is the working, and a table that competed
+ * with the answer for attention would have been the wrong fix for a
+ * card this pass spent three rounds shortening.
+ */
+.vp-dates {
+    margin-top: 2px;
+    font-size: 0.68rem;
+}
+
+/*
+ * A line somebody can find. Closed, this was grey text on the card
+ * background and the first reader of it scrolled past — which is the
+ * whole table's usefulness resting on noticing one word. It reads as a
+ * control now: its own tinted strip, a border, and a hover that lifts.
+ */
+.vp-dates > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 4px;
+    background: var(--bs-secondary-bg, rgba(128, 128, 128, 0.08));
+    color: var(--bs-body-color);
+    font-weight: 600;
+    list-style: none;
+}
+
+.vp-dates[open] > summary {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.vp-dates > summary::-webkit-details-marker { display: none; }
+
+/* A disclosure arrow that turns, rather than a glyph font. */
+.vp-dates > summary::before {
+    content: "";
+    flex: none;
+    width: 0;
+    height: 0;
+    border: 3.5px solid transparent;
+    border-left-color: currentColor;
+    transform: translateY(1px);
+    transition: transform 0.12s ease;
+}
+
+.vp-dates[open] > summary::before {
+    transform: translateY(1px) rotate(90deg);
+}
+
+.vp-dates > summary:hover {
+    border-color: var(--vp-shelf-colour, var(--correlation));
+}
+
+/*
+ * Reads on from the title rather than being pushed to the right edge:
+ * at rail width it wrapped, and `margin-left: auto` then stranded it
+ * alone on a right-aligned second line.
+ */
+.vp-dates-sub {
+    opacity: 0.75;
+    font-size: 0.64rem;
+    font-weight: 400;
+}
+
+.vp-dates-tbl {
+    width: 100%;
+    margin: 0;
+    padding: 0 8px 4px;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.vp-dates-tbl th {
+    padding: 2px 6px 3px 0;
+    border-bottom: 1px solid var(--bs-border-color);
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+    text-align: left;
+}
+
+.vp-dates-tbl td {
+    padding: 3px 6px 3px 0;
+    border-bottom: 1px solid color-mix(in srgb,
+        var(--bs-border-color) 45%, transparent);
+    vertical-align: top;
+    color: var(--bs-body-color);
+}
+
+.vp-dates-tbl tr:last-child td { border-bottom: 0; }
+
+.vp-dates-tbl th:nth-child(2),
+.vp-dates-tbl td:nth-child(2) { width: 37%; }
+
+.vp-dates-tbl th:last-child,
+.vp-dates-tbl td:last-child { width: 31%; }
+
+.vp-dates-tbl code {
+    font-size: 0.62rem;
+    color: var(--bs-secondary-color);
+    background: none;
+    padding: 0;
+    /*
+     * `normal`, not `break-word`: the only break point is the `wbr`
+     * the template puts after the dot, so a name too long for the
+     * column wraps as `Sighting.` / `date_sighting` rather than one
+     * character short of its end.
+     */
+    word-break: normal;
+    overflow-wrap: normal;
+}
+
+/* The row the clock read. The only one a reader has to find. */
+.vp-dates-tbl tr.is-held td {
+    background: color-mix(in srgb, var(--vp-shelf-colour, var(--correlation))
+        10%, transparent);
+}
+
+.vp-dates-tbl tr.is-held td:first-child { font-weight: 600; }
+
+.vp-dates-held {
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--vp-shelf-colour, var(--correlation));
+    color: var(--bs-body-bg);
+    font-size: 0.56rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: help;
+}
+
+.vp-dates-tbl tr.is-absent td { color: var(--bs-secondary-color); }
+
+.vp-dates-when {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.vp-dates-note,
+.vp-dates-none {
+    display: block;
+    font-size: 0.62rem;
+    line-height: 1.35;
+    color: var(--bs-secondary-color);
+}
+
+.vp-dates-foot {
+    margin: 6px 0 0;
+    font-size: 0.63rem;
+    line-height: 1.45;
+    color: var(--bs-secondary-color);
+}
+
+/* At reading size, where there is room for it: the analyst profile comparison. */
+.vp-dates.is-roomy { margin-top: 0; font-size: .8125rem; }
+.vp-dates.is-roomy > summary {
+    padding: .45rem .75rem;
+    border-radius: var(--bs-border-radius);
+    align-items: center;
+}
+.vp-dates.is-roomy .vp-dates-sub { font-size: .75rem; }
+.vp-dates.is-roomy .vp-dates-tbl { padding: .35rem .75rem .5rem; }
+.vp-dates.is-roomy .vp-dates-tbl th { font-size: .6875rem; padding-bottom: .3rem; }
+.vp-dates.is-roomy .vp-dates-tbl td { padding: .35rem .75rem .35rem 0; }
+.vp-dates.is-roomy .vp-dates-tbl code { font-size: .75rem; }
+.vp-dates.is-roomy .vp-dates-foot { margin: .4rem .75rem .5rem; font-size: .75rem; }
+
+/* ==================================================================
+ * The relevance states, named once: the value pages' shelf life and
+ * lifecycle, the analyst profile's axis badge and try bar read them.
+ * ================================================================== */
+:root {
+    --vp-rel-current: #0e7490;
+    --vp-rel-aging: var(--vp-conflict);
+    --vp-rel-expired: var(--bs-secondary-color);
+    --vp-rel-uncertain: var(--vp-unknown);
+}
+
+[data-misp-mode="dark"] {
+    --vp-rel-current: #67e8f9;
+    --vp-rel-expired: var(--bs-secondary-color);
+}
+
+/* ==================================================================
+ * Verdict axes (Values/View/value_verdict_axes.ctp): the value page's
+ * Assessment card and the analyst profile's try bar draw the same
+ * block, so its rules live in the shared palette.
+ * ================================================================== */
+
+/*
+ * The assessment's three axes, at the top of the Overview's Assessment
+ * card: the lean as a headline, then the stance, the signal strength and
+ * the shelf life as three cells.
+ *
+ * One grid, three columns, four shared rows (name, figure, glyph,
+ * reading); each cell is a subgrid of it, so the figures share a
+ * baseline and the glyphs a line whatever wraps, and only the reading
+ * row varies in height.
+ */
+.vp-ax {
+    --vp-ax-ink: var(--bs-body-color);
+    --vp-ax-quiet: var(--bs-secondary-color);
+    --vp-ax-ground: color-mix(in srgb, var(--bs-body-color) 13%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    color: var(--vp-ax-ink);
+}
+
+.vp-ax-lean {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 700;
+    color: var(--vp-ax-lean-ink);
+}
+
+.vp-ax-lean-icon {
+    flex: none;
+    font-size: 13px;
+    color: var(--vp-ax-lean);
+}
+
+.vp-ax-lean-label {
+    flex: none;
+    white-space: nowrap;
+}
+
+.vp-ax-lean-rule {
+    flex: 1 1 auto;
+    min-width: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--vp-ax-lean);
+}
+
+/* A lean that names no state: a lighter voice, a dashed line. */
+.vp-ax-lean-quiet {
+    font-weight: 600;
+}
+
+.vp-ax-lean-quiet .vp-ax-lean-rule {
+    height: 0;
+    border-top: 1px dashed
+        color-mix(in srgb, var(--vp-ax-lean) 70%, transparent);
+    background: none;
+}
+
+.vp-ax-void {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-cells {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(4, auto);
+    column-gap: 13px;
+}
+
+.vp-ax-cell {
+    position: relative;
+    display: grid;
+    grid-row: 1 / span 4;
+    grid-template-rows: subgrid;
+    min-width: 0;
+}
+
+.vp-ax-cells > .vp-ax-cell + .vp-ax-cell::before {
+    content: "";
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    left: -7px;
+    border-left: 1px solid var(--bs-border-color);
+}
+
+.vp-ax-name {
+    grid-row: 1;
+    align-self: end;
+    font-size: 10px;
+    line-height: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-fig {
+    grid-row: 2;
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    margin-top: 2px;
+    font-size: 19px;
+    line-height: 23px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.vp-ax-colon {
+    margin: 0 0.2em;
+    font-weight: 500;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-unit {
+    margin-left: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-dash {
+    font-weight: 500;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-glyph {
+    grid-row: 3;
+    position: relative;
+    height: 11px;
+    margin-top: 3px;
+}
+
+.vp-ax-track {
+    position: absolute;
+    top: 3px;
+    left: 0;
+    right: 0;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--vp-ax-ground);
+    overflow: hidden;
+}
+
+.vp-ax-fill {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--vp-ax-ink);
+}
+
+.vp-ax-mark {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 11px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--vp-ax-ink);
+    opacity: 0.6;
+}
+
+.vp-ax-read {
+    grid-row: 4;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin-top: 3px;
+    font-size: 10px;
+    line-height: 13px;
+}
+
+.vp-ax-legend {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 5px;
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-note[title] {
+    cursor: help;
+}
+
+/* Nothing to draw: the words take the glyph's row, under the dash. */
+.vp-ax-absent > .vp-ax-glyph {
+    display: none;
+}
+
+.vp-ax-absent > .vp-ax-read {
+    grid-row: 3 / span 2;
+}
+
+.vp-ax-stance .vp-ax-legend {
+    font-weight: 400;
+}
+
+.vp-ax-stance .vp-ax-t {
+    color: var(--vp-mal-ink);
+}
+
+.vp-ax-stance .vp-ax-b {
+    color: var(--vp-ben-ink);
+}
+
+.vp-ax-stance .vp-ax-n.vp-ax-zero {
+    color: var(--vp-ax-quiet);
+    font-weight: 600;
+}
+
+.vp-ax-tug {
+    background: color-mix(in srgb, var(--vp-ben) 55%, var(--vp-ax-ground));
+}
+
+.vp-ax-tug .vp-ax-fill {
+    background: var(--vp-mal);
+    border-radius: 3px 0 0 3px;
+    box-shadow: 1.5px 0 0 var(--bs-body-bg);
+}
+
+/* The stance did not decide: it steps back, and a note says what did. */
+.vp-ax-overruled .vp-ax-fig .vp-ax-n,
+.vp-ax-overruled .vp-ax-colon {
+    color: var(--vp-ax-quiet);
+}
+
+.vp-ax-overruled .vp-ax-glyph {
+    opacity: 0.6;
+    filter: saturate(0.35);
+}
+
+.vp-ax-note-decided {
+    font-weight: 700;
+    color: var(--vp-ax-ink);
+}
+
+.vp-ax-note-weight {
+    font-weight: 600;
+    color: var(--vp-ax-ink);
+}
+
+.vp-ax-strength .vp-ax-fill {
+    background: var(--primary);
+}
+
+.vp-ax-strength .vp-ax-word {
+    color: var(--vp-ax-ink);
+}
+
+/* Shelf life carries its state in ink weight: the lean owns the hue. */
+.vp-ax-shelf .vp-ax-fill {
+    opacity: 0.7;
+}
+
+.vp-ax-state-aging,
+.vp-ax-state-expired {
+    color: var(--vp-ax-ink);
+    font-weight: 700;
+}
+
+.vp-ax-state-expired {
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 2px;
+}
+
+.vp-ax-shelf-uncertain .vp-ax-fill {
+    opacity: 0.4;
+}
+
+.vp-ax-note-unsure {
+    font-weight: 600;
+}
+

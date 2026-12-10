@@ -1,99 +1,202 @@
-<div class="events index">
-<h4 class="visibleDL notPublished"><?php echo __('You are currently viewing the event index of a feed (%s by %s).', h($feed['Feed']['name']), h($feed['Feed']['provider']));?></h4>
-    <div class="pagination">
-        <ul>
-        <?php
-            $eventViewURL = $baseurl . '/feeds/previewEvent/' . h($id) . '/';
-            $this->Paginator->options(array(
-                'url' => $id,
-            ));
-            echo $this->Paginator->prev('&laquo; ' . __('previous'), array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'prev disabled', 'escape' => false, 'disabledTag' => 'span'));
-            echo $this->Paginator->numbers(array('modulus' => 20, 'separator' => '', 'tag' => 'li', 'currentClass' => 'red', 'currentTag' => 'span'));
-            echo $this->Paginator->next(__('next') . ' &raquo;', array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'next disabled', 'escape' => false, 'disabledTag' => 'span'));
-        ?>
-        </ul>
-    </div>
-    <?php
-        $data = array(
-            'children' => array(
-                array(
-                    'type' => 'search',
-                    'button' => __('Filter'),
-                    'placeholder' => __('Enter value to search'),
-                    'data' => '',
-                )
-            )
-        );
-        if (!$ajax) {
-            echo $this->element('/genericElements/ListTopBar/scaffold', array('data' => $data));
-        }
-    ?>
+<?php
+/*
+ * The events a MISP feed's manifest lists, drawn as the events index draws its
+ * own (the event_* field elements, events-index-table.css): FeedsController
+ * hands each one over with its EventCard. A remote event has no local id, so
+ * its title and actions go by uuid, and it has no publish state. A manifest
+ * carries no counts either: the ones not cached yet are read from the feed
+ * after the page is drawn (FeedsController::previewIndexCounts(), through
+ * preview-index-counts.js).
+ */
+$feedId = (int)$feed['Feed']['id'];
 
-    <table class="table table-striped table-hover table-condensed">
-        <tr>
-            <th class="filter"><?php echo $this->Paginator->sort('Org', __('Org')); ?></th>
-            <th class="filter"><?php echo __('Tags');?></th>
-            <th class="filter"><?php echo $this->Paginator->sort('date', null, array('direction' => 'desc'));?></th>
-            <th class="filter" title="<?php echo $eventDescriptions['threat_level_id']['desc'];?>"><?php echo $this->Paginator->sort('threat_level_id');?></th>
-            <th class="filter" title="<?php echo $eventDescriptions['analysis']['desc']; ?>"><?php echo $this->Paginator->sort('analysis');?></th>
-            <th class="filter"><?php echo $this->Paginator->sort('info');?></th>
-            <th class="filter"><?php echo $this->Paginator->sort('timestamp', __('Timestamp'), array('direction' => 'desc'));?></th>
-            <th class="actions"><?php echo __('Actions');?></th>
-        </tr>
-        <?php if (!empty($events)) foreach ($events as $uuid => $event): ?>
-        <tr>
-            <td class="short dblclickElement"><?php echo h($event['Orgc']['name']); ?></td>
-            <td style="max-width: 200px;width:10px;">
-                <?php foreach ($event['Tag'] as $tag): ?>
-                    <span class=tag style="margin-bottom:3px;background-color:<?php echo isset($tag['colour']) ? h($tag['colour']) : 'red';?>;color:<?php echo $this->TextColour->getTextColour(isset($tag['colour']) ? h($tag['colour']) : 'red');?>;" title="<?php echo h($tag['name']); ?>"><?php echo h($tag['name']); ?></span>
-                <?php endforeach; ?>
-            </td>
-            <td class="short dblclickElement">
-                <?php echo h($event['date']); ?>
-            </td>
-            <td class="short dblclickElement">
-                <?php
-                    echo h($threatLevels[isset($event['threat_level_id']) ? $event['threat_level_id'] : (Configure::read('MISP.default_event_threat_level') ? Configure::read('MISP.default_event_threat_level') : 4)]);
-                ?>
-            </td>
-            <td class="short dblclickElement">
-                <?php echo $analysisLevels[$event['analysis']]; ?>
-            </td>
-            <td class="dblclickElement">
-                <?php echo nl2br(h($event['info']), false); ?>
-            </td>
-            <td class="short dblclickElement"><?= $this->Time->time($event['timestamp']); ?></td>
-            <td class="short action-links">
-                <?php if ($feed['Feed']['enabled'] && $isSiteAdmin) echo $this->Form->postLink('', $baseurl . '/feeds/getEvent/' . $id . '/' . $uuid, array('class' => 'fa fa-arrow-circle-down', 'title' => __('Fetch the event')), __('Are you sure you want to fetch and save this event on your instance?', $this->Form->value('Feed.id'))); ?>
-                <a href='<?php echo $eventViewURL . h($uuid);?>' class="fa fa-eye dblclickActionElement" title = "<?php echo __('View');?>" aria-label = "<?php echo __('View');?>"></a>
-            </td>
-        </tr>
-        <?php endforeach; ?>
-    </table>
-    <p>
-    <?php
-    echo $this->Paginator->counter(array(
-    'format' => __('Page {:page} of {:pages}, showing {:current} records out of {:count} total, starting on record {:start}, ending on {:end}'),
-    'model' => 'Feed',
-    ));
-    ?>
-    </p>
-    <div class="pagination">
-        <ul>
-        <?php
-            echo $this->Paginator->prev('&laquo; ' . __('previous'), array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'prev disabled', 'escape' => false, 'disabledTag' => 'span'));
-            echo $this->Paginator->numbers(array('modulus' => 20, 'separator' => '', 'tag' => 'li', 'currentClass' => 'red', 'currentTag' => 'span'));
-            echo $this->Paginator->next(__('next') . ' &raquo;', array('tag' => 'li', 'escape' => false), null, array('tag' => 'li', 'class' => 'next disabled', 'escape' => false, 'disabledTag' => 'span'));
-        ?>
-        </ul>
-    </div>
-</div>
-<script>
-    var passedArgsArray = <?php echo $passedArgs; ?>;
-    $(function() {
-        $('#quickFilterButton').click(function() {
-            runIndexQuickFilter('<?php echo '/' . h($feed['Feed']['id']);?>');
-        });
-    });
-</script>
-<?= $this->element('/genericElements/SideMenu/side_menu', array('menuList' => 'feeds', 'menuItem' => 'previewIndex', 'id' => $id));
+$eventViewURL = $baseurl . '/feeds/previewEvent/' . $feedId . '/%id%';
+// One and the same endpoint for a single row and for the toolbar selection: it
+// renders the confirmation modal on GET and fetches on POST.
+$massFetchURL = '/feeds/getSelectedEvents/' . $feedId;
+$eventFetchURL = $baseurl . $massFetchURL . '/%id%';
+
+// Fetching is only possible on an enabled feed, and only by a site admin.
+$canFetch = !empty($feed['Feed']['enabled']) && !empty($isSiteAdmin);
+
+$feedName = !empty($feed['Feed']['provider'])
+    ? sprintf('%s (%s)', $feed['Feed']['name'], $feed['Feed']['provider'])
+    : $feed['Feed']['name'];
+
+$this->set('headerTitle', h($feed['Feed']['name']));
+$this->set('headerDescription', __('Feed event index preview'));
+$this->set('headerActions', [
+    [
+        'type' => 'navigate',
+        'label' => __('Back to feeds'),
+        'icon' => 'arrow-left',
+        'url' => $baseurl . '/feeds/index'
+    ]
+]);
+
+// The events index's column helpers (Elements/Events/index.ctp).
+$col = function ($key, array $field, $class = '') {
+    $class = trim('te-c-' . $key . ' ' . $class);
+    return $field + [
+        'class' => $class,
+        'header_class' => $class,
+        'display_in' => ['table'],
+    ];
+};
+$tagging = (bool)Configure::read('MISP.tagging');
+$lane = function ($key, $lane, $title = null) use ($col, $tagging) {
+    return $col($key, [
+        'element' => 'event_lane',
+        'lane' => $lane,
+        'requirement' => $tagging,
+        'header_html' => '<span class="te-lanecap"' . ($title ? ' title="' . h($title) . '"' : '') . '>'
+            . $this->EventIndex->laneIcon($lane) . '<span>' . h($this->EventIndex->laneLabel($lane)) . '</span></span>',
+    ], 'te-lane');
+};
+$count = function ($key, $count, $iconHtml, $title) use ($col) {
+    return $col($key, [
+        'element' => 'event_count',
+        'count' => $count,
+        'pending' => true,
+        'header_html' => '<span class="te-hicon">' . $iconHtml . '</span>',
+        'header_title' => $title,
+    ], 'te-num');
+};
+
+$fields = [
+    [
+        'element' => 'checkbox',
+        'data_path' => 'Event.uuid',
+        'requirement' => $canFetch,
+        'card_section' => 'selector',
+        'class' => 'te-c-sel',
+        'header_class' => 'te-c-sel',
+    ],
+    $col('title', [
+        'name' => __('Info'),
+        'sort' => 'info',
+        'element' => 'event_title',
+        'url' => $baseurl . '/feeds/previewEvent/' . $feedId . '/%uuid%',
+    ]),
+    $col('orgc', [
+        'header_html' => '<span class="te-long">' . h(__('Creator org')) . '</span><span class="te-short">' . h(__('Creator')) . '</span>',
+        'element' => 'event_orgc',
+    ]),
+    $col('mk', [
+        'name' => __('Markings'),
+        'header_title' => __('Markings your analyst profile pins'),
+        'element' => 'event_markings',
+        'requirement' => $tagging,
+    ]),
+    $lane('attrib', 'attribution'),
+    $lane('behav', 'behaviour', __('ATT&CK techniques, then mitigations')),
+    $lane('classif', 'classification', __('Other clusters, then tags')),
+    $count('attrs', 'attributes', '<i class="misp-icon misp-icon-attribute misp-simple text-attribute"></i>', __('Attributes')),
+    $count('objs', 'objects', '<i class="misp-icon misp-icon-object misp-simple text-object"></i>', __('Objects')),
+    $col('dist', [
+        'element' => 'event_distribution',
+        'header_html' => '<span class="te-hicon"><i class="fas fa-share-nodes"></i></span>',
+        'header_title' => __('Distribution the fetched events get'),
+    ]),
+    $col('date', [
+        'name' => __('Date'),
+        'header_title' => __('Event date'),
+        'sort' => 'date',
+        'element' => 'event_date',
+    ]),
+    $col('changed', [
+        'name' => __('Changed'),
+        'header_title' => __('Last change'),
+        'sort' => 'timestamp',
+        'element' => 'event_changed',
+    ]),
+    [
+        'element' => 'row_actions',
+        'data_path' => 'Event.uuid',
+        'class' => 'te-c-act',
+        'header_class' => 'te-c-act',
+        'display_in' => ['table'],
+        'actions' => array_values(array_filter([
+            [
+                'type' => 'navigate',
+                'label' => __('View'),
+                'icon' => 'eye',
+                'url' => $eventViewURL
+            ],
+            $canFetch ? [
+                'type' => 'modal',
+                'label' => __('Fetch this event'),
+                'icon' => 'circle-arrow-down',
+                'url' => $eventFetchURL,
+                'size' => 'md'
+            ] : null,
+        ]))
+    ],
+];
+
+$filterBar = [
+    // The bar's URLs are <item_url>/<action>: the preview's, positional feed id included.
+    'action' => 'previewIndex/' . $feedId,
+    'view_switch' => false,
+    'children' => [[
+        'type' => 'search',
+        'mode' => 'legacy',
+        'name' => 'searchall',
+        'chip_label' => __('Search'),
+        'placeholder' => __('Search by title, organisation, tag or UUID'),
+    ]],
+];
+if ($canFetch) {
+    $filterBar['fetch'] = true;
+    $filterBar['fetch_url'] = $massFetchURL;
+}
+
+$tableConfig = [
+    'hidden' => [],
+    'saved' => null,
+    'defaults' => [],
+    'graded' => !empty(array_filter(array_map(function ($event) {
+        return $event['EventCard']['grade'] ?? null;
+    }, $events))),
+];
+
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['events-index-cards', 'events-index-table'],
+    'js' => ['events-index-cards', 'events-index-table', 'preview-index-counts'],
+]);
+
+echo '<div class="container-fluid">' . $this->element('genericElementsBS5/Layout/remote_notice', [
+    'message' => __('You are currently viewing the event index of the feed %s', '<strong>' . h($feedName) . '</strong>'),
+]) . '</div>';
+
+printf(
+    '<style class="te-colstyle"></style><div class="dk-index te-index" data-te="%s" data-counts-url="%s" data-counts-failed="%s">',
+    h(json_encode($tableConfig)),
+    h($baseurl . '/feeds/previewIndexCounts/' . $feedId),
+    h(__('This event could not be read from the feed'))
+);
+echo $this->element('genericElementsBS5/IndexTable/scaffold', [
+    'scaffold_data' => [
+        'data' => [
+            'data' => $events,
+            'filter_bar' => $filterBar,
+            'fields' => $fields,
+            'primary_id_path' => 'Event.uuid',
+            'row_dblclick_url' => $eventViewURL,
+            'table_class' => 'te-table',
+            'row_class_callable' => function ($row) {
+                return 'te-row';
+            },
+            // The manifest timestamp keys a row's cached counts.
+            'row_data_callable' => function ($row) {
+                return ['ts' => (int)($row['Event']['timestamp'] ?? 0)];
+            },
+            // Positional feed id plus the named filter, so paging keeps both.
+            'paginatorOptions' => [
+                'url' => array_merge([$feedId], $this->request->params['named'])
+            ],
+        ]
+    ],
+    'item_url' => '/feeds'
+]);
+echo '</div>';

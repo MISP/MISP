@@ -1,4 +1,5 @@
 <?php
+App::uses('SyncTool', 'Tools');
 
 /**
  * Common functions for the 3 analyst objects
@@ -27,18 +28,44 @@ class AnalystDataBehavior extends ModelBehavior
         if (!empty($acl)) {
             $conditions['AND'][] = $acl;
         }
-        return $Model->find('all', [
+        $found = $Model->find('all', [
             'recursive' => -1,
             'conditions' => $conditions,
             'contain' => ['Org', 'Orgc', 'SharingGroup'],
         ]);
+        if ($Model->alias === 'Relationship' && SyncTool::requesterIsMisp()) {
+            $found = ClassRegistry::init('Collection')->servedRelationships($found);
+        }
+        return $found;
     }
 
     // Return the analystData of the current type for a given UUID (this only checks the ACL of the analystData, NOT of the parent.)
     public function fetchForUuids(Model $Model, $uuids, $user = null)
     {
+        return $this->__fetchForAddresses($Model, 'object_uuid', $uuids, $user);
+    }
+
+    /**
+     * The analyst data on values, by the SHA-256 of their text. Like
+     * fetchForUuids, only the analyst data's own ACL applies, not the value's.
+     *
+     * @param Model $Model
+     * @param array $hexes
+     * @param array|null $user
+     * @return array [lowercase hex => [type => rows]]
+     */
+    public function fetchForSha256s(Model $Model, $hexes, $user = null)
+    {
+        $hexes = array_map(function ($hex) {
+            return strtolower(trim((string)$hex));
+        }, (array)$hexes);
+        return $this->__fetchForAddresses($Model, 'object_sha256', $hexes, $user);
+    }
+
+    private function __fetchForAddresses(Model $Model, $column, $addresses, $user)
+    {
         $conditions = [
-            'object_uuid' => $uuids
+            $column => $addresses
         ];
         $type = $Model->current_type;
         $acl = $this->analystDataConditions($Model, $user);
@@ -50,9 +77,12 @@ class AnalystDataBehavior extends ModelBehavior
             'conditions' => $conditions,
             'contain' => ['Org', 'Orgc', 'SharingGroup'],
         ]);
+        if ($Model->alias === 'Relationship' && SyncTool::requesterIsMisp()) {
+            $temp = ClassRegistry::init('Collection')->servedRelationships($temp);
+        }
         $results = [];
         foreach ($temp as $result) {
-            $results[$result[$type]['object_uuid']][$type][] = $result[$type];
+            $results[$result[$type][$column]][$type][] = $result[$type];
         }
         return $results;
     }

@@ -1,0 +1,281 @@
+/* The form a reporter fills to create an event from a template
+   (Elements/eventTemplates/userForm). The controls are the modals' shared
+   fields; this only lays them out. */
+
+.et-uf .et-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    padding: 1.25rem 1.5rem;
+}
+
+.et-uf .et-section-help {
+    margin: 0;
+    color: var(--bs-secondary-color);
+    font-size: .85rem;
+}
+.et-uf .et-section-help > :last-child { margin-bottom: 0; }
+
+/* ── a field ──────────────────────────────────────────────── */
+
+.et-uf .et-field-head {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    margin-bottom: .5rem;
+}
+
+.et-uf .et-field-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    min-width: 0;
+}
+
+.et-uf .et-field-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    flex: none;
+    max-width: 50%;
+    padding: .05rem .45rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    color: var(--bs-secondary-color);
+    font-family: var(--bs-font-monospace);
+    font-size: .68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.et-uf .et-field-kind i { font-size: .7rem; }
+
+.et-uf .et-field-help {
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+    line-height: 1.45;
+}
+.et-uf .et-field-help > :last-child { margin-bottom: 0; }
+.et-uf .et-field-help p { margin-bottom: .25rem; }
+
+.et-uf .et-entries {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+}
+
+.et-uf .et-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+}
+
+.et-uf .et-entry-control {
+    flex: 1;
+    min-width: 0;
+}
+
+.et-uf .et-entry > .et-remove-entry {
+    flex: none;
+    min-height: calc(2.35rem + 2px);
+}
+
+.et-uf .et-add-entry { margin-top: .5rem; }
+
+/* ── an object ────────────────────────────────────────────── */
+
+.et-uf .et-object-field {
+    border: 1px solid color-mix(in srgb, var(--object, #7d4bc4) 30%, var(--bs-border-color));
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-body-bg);
+}
+
+.et-uf .et-object-field.et-missing-shown {
+    border-color: var(--bs-danger);
+}
+
+.et-uf .et-object-head {
+    padding: .85rem 1rem .75rem;
+    border-bottom: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg) var(--bs-border-radius-lg) 0 0;
+    background: color-mix(in srgb, var(--object, #7d4bc4) 6%, var(--bs-body-bg));
+}
+.et-uf .et-object-head .et-field-head { margin-bottom: 0; }
+
+.et-uf .et-object-needs {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+    margin-top: .5rem;
+    color: var(--bs-secondary-color);
+    font-size: .78rem;
+}
+.et-uf .et-object-needs i { color: var(--object, #7d4bc4); font-size: .72rem; }
+
+.et-uf .et-object-field > .et-entries {
+    gap: 0;
+}
+
+.et-uf .et-object-entry {
+    display: block;
+    padding: .85rem 1rem 1rem;
+}
+.et-uf .et-object-entry + .et-object-entry {
+    border-top: 1px dashed var(--bs-border-color);
+}
+
+.et-uf .et-object-bar {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .85rem;
+    font-size: .82rem;
+}
+
+.et-uf .et-object-name { font-weight: 600; }
+
+.et-uf .et-object-n {
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.et-uf .et-object-filled-indicator {
+    padding: .05rem .45rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    color: var(--bs-secondary-color);
+    font-size: .68rem;
+    font-weight: 600;
+}
+.et-uf .et-object-filled-indicator[data-et-filled-state="filled"] {
+    border-color: color-mix(in srgb, var(--bs-success) 40%, transparent);
+    background: color-mix(in srgb, var(--bs-success) 10%, transparent);
+    color: var(--bs-success-text-emphasis);
+}
+.et-uf .et-object-filled-indicator[data-et-filled-state="missing"] {
+    border-color: color-mix(in srgb, var(--bs-danger) 40%, transparent);
+    background: color-mix(in srgb, var(--bs-danger) 8%, transparent);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.et-uf .et-object-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem 1.25rem;
+}
+.et-uf .et-relation { min-width: 0; }
+.et-uf .et-relation.is-wide { grid-column: 1 / -1; }
+.et-uf .et-relation .et-field-head { margin-bottom: .35rem; }
+.et-uf .et-relation .et-field-help { font-size: .76rem; }
+
+.et-uf .et-object-foot {
+    padding: 0 1rem 1rem;
+}
+.et-uf .et-object-foot .et-add-entry { margin-top: 0; }
+
+@media (max-width: 767.98px) {
+    .et-uf .et-object-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── tags and galaxy clusters ─────────────────────────────── */
+
+.et-uf .et-label-box {
+    cursor: pointer;
+    flex-wrap: nowrap;
+}
+.et-uf .et-label-box:focus-visible {
+    outline: none;
+    border-color: var(--ov-form-accent);
+    box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--ov-form-accent) 18%, transparent);
+}
+.et-uf .et-label-box[aria-expanded="true"] {
+    border-color: var(--ov-form-accent);
+}
+.et-uf .et-label-box[aria-expanded="true"] .ov-form-chev { transform: rotate(180deg); }
+.et-uf .et-label-box .ov-form-chev { transition: transform .15s ease; }
+
+.et-uf .et-label-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    min-width: 0;
+}
+.et-uf .et-label-chips:empty { display: none; }
+.et-uf .et-label-chips > * { margin: 0; }
+
+.et-uf .et-label-placeholder {
+    flex: 1;
+    min-width: 0;
+    color: var(--bs-secondary-color);
+    font-size: .925rem;
+}
+.et-uf .et-label-chips:not(:empty) + .et-label-placeholder {
+    font-size: 0;
+}
+
+.et-uf .et-label-host {
+    min-height: 6rem;
+    margin-top: .5rem;
+}
+
+/* ── files ────────────────────────────────────────────────── */
+
+.et-uf .et-file-box {
+    cursor: pointer;
+    margin: 0;
+}
+.et-uf .et-file-names {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--bs-secondary-color);
+    font-size: .925rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.et-uf .et-file-names.is-set { color: var(--bs-body-color); }
+.et-uf .et-file-pick { flex: none; pointer-events: none; }
+.et-uf .et-file-list:not(:empty) { margin-top: .35rem; font-size: .8rem; }
+.et-uf .et-file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .15rem 0;
+}
+.et-uf .et-file-row .et-file-state { flex: none; color: var(--bs-secondary-color); font-size: .72rem; }
+.et-uf .et-file-row.is-done .et-file-state { color: var(--bs-success-text-emphasis); }
+.et-uf .et-file-row.is-error .et-file-state { color: var(--bs-danger-text-emphasis); }
+
+/* ── notes between the fields ─────────────────────────────── */
+
+.et-uf .et-note {
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-left: 3px solid var(--bs-info);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-tertiary-bg);
+    font-size: .85rem;
+}
+.et-uf .et-note-icon { margin-top: .2rem; color: var(--bs-info); }
+.et-uf .et-note-text { min-width: 0; }
+.et-uf .et-note-text > :last-child { margin-bottom: 0; }
+
+/* ── the step footer and the errors ───────────────────────── */
+
+.et-uf .et-step-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--bs-border-color);
+}
+
+.et-uf .et-errors-panel:empty { display: none; }
+.et-uf .et-errors-panel .alert { margin-bottom: 1rem; }
+.et-uf .et-errors-panel ul { margin: .35rem 0 0; padding-left: 1.2rem; }

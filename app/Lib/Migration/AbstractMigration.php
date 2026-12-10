@@ -1,5 +1,6 @@
 <?php
 
+App::uses('MigrationDeferredException', 'Migration');
 App::uses('SchemaBuilder', 'Migration');
 App::uses('SchemaInspector', 'Migration');
 
@@ -83,6 +84,15 @@ abstract class AbstractMigration
     public $requiresLogout = false;
 
     /**
+     * Whether this migration may run for hours and so must not start from a
+     * web request or while the instance is live: the manager refuses such a
+     * run (MigrationManager::refusal()).
+     *
+     * @var bool
+     */
+    public $offline = false;
+
+    /**
      * @var SchemaInspector|null The live schema, handed over by the manager
      *   before up() runs.
      */
@@ -113,10 +123,10 @@ abstract class AbstractMigration
      *
      * A migration's statements are not a transaction on MySQL, so one that
      * stops halfway leaves the first statements applied and the ledger row
-     * failed - and the retry runs the whole declaration again. Ask
-     * hasColumn(), hasIndex() or primaryKey() and declare only what is still
-     * missing, and the retry is a no-op for the part that already landed.
-     * A single-statement migration needs none of this.
+     * failed - and the retry runs the whole declaration again. What has
+     * already landed is left out for you (SchemaBuilder::skipSatisfied()),
+     * except a column change, which runs again, and anything from a rawSql()
+     * on; guard those here where repeating them costs or breaks something.
      *
      * The manager sets it before up() runs, for an apply and for a dry run
      * alike; called with nothing set - a unit test driving up() directly -
@@ -148,13 +158,39 @@ abstract class AbstractMigration
      * Same contract as afterUp(): runs once, and returning false or throwing
      * marks the migration failed and halts the run - here before any statement
      * has been issued. The inspector is available, so the work can be guarded
-     * the way the DDL is, and a retry finds nothing left to do.
+     * the way the DDL is, and a retry finds nothing left to do. A precondition
+     * only an administrator can meet calls defer() instead.
      *
      * @return bool
      */
     public function beforeUp()
     {
         return true;
+    }
+
+    /**
+     * What the administrator should know before the statements run: size,
+     * kind of work, where to watch it. Asked after up().
+     *
+     * @return array Lines.
+     */
+    public function forecast()
+    {
+        return array();
+    }
+
+    /**
+     * Not yet: halt the run and leave this migration pending, without counting
+     * a failed update. For beforeUp() only, where nothing has run; the reason
+     * should say what the administrator has to do first.
+     *
+     * @param string $reason
+     * @return void
+     * @throws MigrationDeferredException
+     */
+    protected function defer($reason)
+    {
+        throw new MigrationDeferredException($reason);
     }
 
     /**

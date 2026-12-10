@@ -1,0 +1,64 @@
+/* Overmind collection view: the General tab's Inventory card, laid out on the
+   event overview's inventory pieces (event-overview.css). */
+
+.cv-inv { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.cv-inv-kinds { padding-bottom: .25rem; }
+.cv-inv-sources { border-left: 1px solid var(--bs-border-color); padding-bottom: .5rem; }
+@media (max-width: 991.98px) {
+    .cv-inv { grid-template-columns: minmax(0, 1fr); }
+    .cv-inv-sources { border-left: 0; border-top: 1px solid var(--bs-border-color); }
+}
+
+/* kinds */
+.cv-inv .eo-group.cv-kind { grid-template-columns: 10rem minmax(3rem, max-content) 1fr; }
+.cv-kind-icon { width: 1rem; text-align: center; font-size: .85rem; color: var(--eo-tone); flex-shrink: 0; }
+.cv-inv .eo-bar-seg.is-loose { background: color-mix(in srgb, var(--eo-tone) 45%, transparent); }
+.cv-inv .eo-type.cv-more { border-style: dotted; color: var(--bs-secondary-color); }
+
+/* source events */
+.cv-srcs { list-style: none; margin: .35rem 0 0; padding: 0 1rem; }
+.cv-src {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .75rem; align-items: center;
+    padding: .45rem 0; border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.cv-src:last-child { border-bottom: 0; }
+.cv-src-title {
+    display: flex; align-items: center; gap: .45rem; min-width: 0;
+    font-size: .86rem; font-weight: 600; color: var(--bs-emphasis-color); text-decoration: none;
+}
+.cv-src-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-src-title > i { flex-shrink: 0; font-size: .8rem; color: var(--bs-event); }
+a.cv-src-title:hover > span, a.cv-src-title:focus-visible > span { color: var(--bs-link-color); text-decoration: underline; }
+.cv-src-count { font-weight: 700; font-size: .9rem; color: var(--bs-emphasis-color); text-align: right; }
+.cv-src-line { grid-column: 1 / -1; display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.cv-src-meta {
+    flex: 0 1 auto; min-width: 2.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .74rem; color: var(--bs-secondary-color);
+}
+.cv-src-track { display: flex; flex: 1 1 6rem; min-width: 4rem; height: 6px; border-radius: 999px; background: var(--bs-tertiary-bg); overflow: hidden; }
+.cv-src-bar { display: flex; gap: 1px; height: 100%; }
+.cv-src-bar .eo-bar-seg { min-width: 2px; }
+.cv-src-more { display: block; font-size: .8rem; }
+.cv-srcs-outside { margin-top: .25rem; border-top: 1px dashed var(--bs-border-color); }
+.cv-srcs-outside .cv-src-title { color: var(--bs-secondary-color); }
+.cv-srcs-outside .cv-src-title > i { color: var(--bs-secondary-color); }
+
+/* Elements tab: a member drawn by its kind (AnalystData/target_ref), then why it is here */
+.cv-member { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.cv-member > .adt { max-width: 48rem; }
+.cv-member-why { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .9rem; min-width: 0; }
+.cv-member-from { display: inline-flex; align-items: baseline; gap: .35rem; font-size: .78rem; color: var(--bs-secondary-color); }
+.cv-member-from > i { font-size: .7rem; }
+.cv-added { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.cv-added-when { white-space: nowrap; }
+.cv-added-who { font-size: .78rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
+
+/* Elements tab, card view (CollectionElements/index_card): the events index's
+   card, as tall as its member. --cmk-c is the kind's colour. */
+.dk-card.cmk-card { height: 100%; padding-bottom: 10px; }
+.cmk-card .dk-lead > .misp-icon { color: var(--cmk-c); }
+.cmk-kind { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--dk-ink2); }
+.cmk-head { flex: 1 1 auto; min-width: 0; margin: 8px 0 6px; }
+.cmk-head .cv-member > .adt { max-width: none; }
+.cmk-card .dk-meta { margin-top: auto; }
+.cv-inv .cv-kind { cursor: pointer; }

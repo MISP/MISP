@@ -96,6 +96,81 @@ class Module extends AppModel
 
     private $moduleTimeoutDefaults = [];
 
+    /** @var array Last /modules answer (or failure) per module server */
+    private $listingByServer = [];
+
+    /**
+     * Only account credentials may be overridden; endpoints, module controls
+     * and the instance's proxy account stay instance-wide.
+     */
+    public static function isPersonalCredential($name)
+    {
+        return self::isPersonalIdentifier($name) || self::isPersonalSecret($name);
+    }
+
+    /** Account names: overridable, and readable by the owner and site admins. */
+    public static function isPersonalIdentifier($name)
+    {
+        return self::matchesCredentialName($name, 'username|client_id|api_?id');
+    }
+
+    /** Overridable and never shown once saved. */
+    public static function isPersonalSecret($name)
+    {
+        return self::matchesCredentialName(
+            $name,
+            'api_?key|auth_?key|api_?token|access_token|token|key|client_secret|password|api_?password'
+        );
+    }
+
+    private static function matchesCredentialName($name, $pattern)
+    {
+        return is_string($name)
+            && preg_match('/(?:^|_)proxy(?:_|$)/i', $name) !== 1
+            && preg_match('/(?:^|_)(?:' . $pattern . ')$/iD', $name) === 1;
+    }
+
+    /** Resolve configuration for the explicit execution user, including background jobs. */
+    public function getModuleConfig(array $module, $moduleFamily, array $user)
+    {
+        if (empty($module['meta']['config'])) {
+            return [];
+        }
+        $names = [];
+        foreach ($module['meta']['config'] as $key => $definition) {
+            $names[] = is_string($key) ? $key : (is_array($definition) ? $definition['name'] : $definition);
+        }
+        $overrides = [];
+        if (!empty($user['id']) && $this->moduleConfigSetting('Plugin.Modules_allow_personal_credentials')) {
+            $personal = $this->personalModuleApiKeys($user['id'])[$moduleFamily][$module['name']] ?? [];
+            foreach ($names as $name) {
+                if (self::isPersonalCredential($name) && is_string($personal[$name] ?? null) && $personal[$name] !== '') {
+                    $overrides[$name] = $personal[$name];
+                }
+            }
+        }
+        $config = [];
+        foreach ($names as $name) {
+            $config[$name] = $this->moduleConfigSetting('Plugin.' . $moduleFamily . '_' . $module['name'] . '_' . $name);
+            // A personal account is never completed with the instance's
+            // credentials, e.g. a user's username with the instance password.
+            if (!empty($overrides) && self::isPersonalCredential($name)) {
+                $config[$name] = $overrides[$name] ?? null;
+            }
+        }
+        return $config;
+    }
+
+    protected function moduleConfigSetting($name)
+    {
+        return Configure::read($name);
+    }
+
+    protected function personalModuleApiKeys($userId)
+    {
+        return ClassRegistry::init('UserSetting')->getModuleApiKeys($userId);
+    }
+
     public function validateIPField($value)
     {
         if (!filter_var($value, FILTER_VALIDATE_IP) === false) {
@@ -141,9 +216,25 @@ class Module extends AppModel
      */
     public function getModules($moduleFamily = 'Enrichment', $throwException = false)
     {
+        return $this->__listModules($moduleFamily, $throwException, false);
+    }
+
+    /**
+     * getModules() for callers that do not need a fresh answer, such as workflow modules
+     * listing their options: reuses the listing any family already got from the same server.
+     *
+     * @param string $moduleFamily
+     * @return array[]|string
+     */
+    public function getModulesReusingListing($moduleFamily = 'Enrichment')
+    {
+        return $this->__listModules($moduleFamily, false, true);
+    }
+
+    private function __listModules($moduleFamily, $throwException, $reuseListing)
+    {
         try {
-            // Wait just one second to not block loading pages when modules are not reachable
-            $modules = $this->sendRequest('/modules', 1, null, $moduleFamily);
+            $modules = $this->__fetchModuleListing($moduleFamily, $reuseListing);
             $this->moduleTimeoutDefaults[$moduleFamily] = [];
             if (is_array($modules)) {
                 foreach ($modules as $module) {
@@ -160,6 +251,65 @@ class Module extends AppModel
             }
             return 'Module service not reachable.';
         }
+    }
+
+    /**
+     * What misp-modules counted per module since it started; older services
+     * do not have the endpoint.
+     *
+     * @param string $moduleFamily
+     * @return array|null
+     */
+    public function getStatistics($moduleFamily = 'Enrichment')
+    {
+        try {
+            $statistics = $this->sendRequest('/statistics', 1, null, $moduleFamily);
+        } catch (Exception $e) {
+            return null;
+        }
+        return is_array($statistics) ? $statistics : null;
+    }
+
+    /**
+     * /modules lists every module type, whatever the family: the family only picks the server.
+     *
+     * @param string $moduleFamily
+     * @param bool $reuseListing
+     * @return array
+     * @throws Exception
+     */
+    private function __fetchModuleListing($moduleFamily, $reuseListing)
+    {
+        $key = $reuseListing ? $this->listingKey($moduleFamily) : false;
+        if ($key === false) {
+            // Wait just one second to not block loading pages when modules are not reachable
+            return $this->sendRequest('/modules', 1, null, $moduleFamily);
+        }
+        if (!array_key_exists($key, $this->listingByServer)) {
+            try {
+                $this->listingByServer[$key] = $this->sendRequest('/modules', 1, null, $moduleFamily);
+            } catch (Exception $e) {
+                $this->listingByServer[$key] = $e;
+            }
+        }
+        if ($this->listingByServer[$key] instanceof Exception) {
+            throw $this->listingByServer[$key];
+        }
+        return $this->listingByServer[$key];
+    }
+
+    /**
+     * @param string $moduleFamily
+     * @return string|false False when the family's service is disabled
+     */
+    protected function listingKey($moduleFamily)
+    {
+        $serverUrl = $this->__getModuleServer($moduleFamily);
+        if ($serverUrl === false) {
+            return false;
+        }
+        // Cortex sends its own auth header
+        return $moduleFamily === 'Cortex' ? 'Cortex ' . $serverUrl : $serverUrl;
     }
 
     public function getEnabledModules($user, $type = false, $moduleFamily = 'Enrichment')
@@ -214,7 +364,7 @@ class Module extends AppModel
      *                         restriction (canUse), matching getEnabledModules().
      * @return array|string
      */
-    public function getEnabledModule($name, $type, array $user = null)
+    public function getEnabledModule($name, $type, ?array $user = null)
     {
         if (!isset(self::TYPE_TO_FAMILY[$type])) {
             throw new InvalidArgumentException("Invalid type '$type'.");
@@ -307,6 +457,28 @@ class Module extends AppModel
         if (!$server) { return; }
         $response = $this->initHttpSocket('Gathering', 10)->delete($server . $path);
         if (!in_array((int)$response->code, [204, 404], true)) { throw new RuntimeException('Could not release gathering job.'); }
+    }
+
+    /**
+     * Every module service's URL and port, configured or default, whether or
+     * not its family is enabled.
+     * @return array[] [['url' => string, 'port' => int], ...]
+     */
+    public function serviceEndpoints()
+    {
+        $defaults = ClassRegistry::init('Server')->serverSettings['Plugin'];
+        $endpoints = [];
+        foreach (array_keys(self::VALID_TYPES) as $moduleFamily) {
+            if (!isset($defaults[$moduleFamily . '_services_url'])) {
+                continue;
+            }
+            $url = Configure::read('Plugin.' . $moduleFamily . '_services_url') ?: $defaults[$moduleFamily . '_services_url']['value'];
+            $port = Configure::read('Plugin.' . $moduleFamily . '_services_port') ?: ($defaults[$moduleFamily . '_services_port']['value'] ?? null);
+            if (!empty($url) && !empty($port)) {
+                $endpoints["$url:$port"] = ['url' => $url, 'port' => (int)$port];
+            }
+        }
+        return array_values($endpoints);
     }
 
     private function __getModuleServer($moduleFamily = 'Enrichment')
@@ -551,11 +723,11 @@ class Module extends AppModel
                         ];
                         if (isset($module['meta']['config'])) {
                             foreach ($module['meta']['config'] as $key => $value) {
+                                $name = self::configName($key, $value);
+                                if (isset($timeoutSettings[$name])) {
+                                    continue;
+                                }
                                 if (is_array($value)) {
-                                    $name = is_string($key) ? $key : $value['name'];
-                                    if (isset($timeoutSettings[$name])) {
-                                        continue;
-                                    }
                                     $moduleSettings[] = [
                                         'name' => $name,
                                         'type' => $value['type'] ?? 'string',
@@ -567,19 +739,13 @@ class Module extends AppModel
                                         'redacted' => $value['redacted'] ?? false
                                     ];
                                 } else if (is_string($key)) {
-                                    if (isset($timeoutSettings[$key])) {
-                                        continue;
-                                    }
                                     $moduleSettings[] = [
-                                        'name' => $key,
+                                        'name' => $name,
                                         'type' => 'string',
                                         'description' => $value
                                     ];
                                 } else {
-                                    if (isset($timeoutSettings[$value])) {
-                                        continue;
-                                    }
-                                    $moduleSettings[] = array('name' => $value, 'type' => 'string');
+                                    $moduleSettings[] = array('name' => $name, 'type' => 'string');
                                 }
                             }
                         }
@@ -589,6 +755,36 @@ class Module extends AppModel
             }
         }
         return $result;
+    }
+
+    /**
+     * A module's settings, keyed by the names getModuleSettings() defines,
+     * as the modules server expects them in a query's `config`.
+     *
+     * @param array $module
+     * @param string $moduleFamily
+     * @return array
+     */
+    public static function moduleConfig(array $module, $moduleFamily = 'Enrichment')
+    {
+        $config = [];
+        foreach ($module['meta']['config'] ?? [] as $key => $value) {
+            $name = self::configName($key, $value);
+            $config[$name] = Configure::read('Plugin.' . $moduleFamily . '_' . $module['name'] . '_' . $name);
+        }
+        return $config;
+    }
+
+    /**
+     * meta.config lists names, maps names to descriptions or definitions, or
+     * lists definitions that carry their name.
+     */
+    private static function configName($key, $value)
+    {
+        if (is_array($value)) {
+            return is_string($key) ? $key : $value['name'];
+        }
+        return is_string($key) ? $key : $value;
     }
 
     /**

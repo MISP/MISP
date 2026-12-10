@@ -23,8 +23,8 @@ class RegexpController extends AppController
 
         if ($this->request->is('post')) {
 
-            if ($this->theme === "Overmind") {
-                //Needed to fit the behavior of a list of checkboxes alike in the default theme
+            if (!$this->_isRest()) {
+                //Needed to fit the behavior of a list of checkboxes
                 if (!empty($this->request->data['Regexp']['all']) && $this->request->data['Regexp']['all'] == 1) {
                     $this->request->data['Regexp']['all'] = 1;
                 }
@@ -67,7 +67,7 @@ class RegexpController extends AppController
             }
         }
 
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->set('types', $types);
@@ -75,7 +75,22 @@ class RegexpController extends AppController
 
     public function admin_index()
     {
+        $this->__searchConditions('quickFilter');
         $this->AdminCrud->adminIndex();
+    }
+
+    private function __searchConditions($param)
+    {
+        $term = $this->request->params['named'][$param] ?? '';
+        if ($term === '') {
+            return;
+        }
+        $needle = '%' . mb_strtolower($term) . '%';
+        $this->paginate['conditions'][] = ['OR' => [
+            'LOWER(Regexp.regexp) LIKE' => $needle,
+            'LOWER(Regexp.replacement) LIKE' => $needle,
+            'LOWER(Regexp.type) LIKE' => $needle,
+        ]];
     }
 
     public function admin_edit($id = null)
@@ -90,7 +105,7 @@ class RegexpController extends AppController
             throw new NotFoundException('Invalid Regexp');
         }
         if ($this->request->is('post') || $this->request->is('put')) {
-            if ($this->theme === "Overmind") {
+            if (!$this->_isRest()) {
             if (!empty($this->request->data['Regexp']['all']) && $this->request->data['Regexp']['all'] == 1) {
                 $this->request->data['Regexp']['all'] = 1;
             } elseif (!empty($this->request->data['Regexp']['selected_types'])) {
@@ -183,7 +198,7 @@ class RegexpController extends AppController
             $this->set('value', $values);
         }
         $this->set('types', $types);
-        if($this->theme === "Overmind"){
+        if(!$this->_isRest()){
             $this->layout = false;
         }
         $this->render('admin_add');
@@ -213,6 +228,7 @@ class RegexpController extends AppController
     public function index()
     {
         $this->recursive = 0;
+        $this->__searchConditions('value');
         $this->set('list', $this->paginate());
     }
 
@@ -254,24 +270,5 @@ class RegexpController extends AppController
         }
         $this->Flash->info(__('All done! Number of changed attributes: ' . $modifications . ' Number of deletions: ' . count($deletable)));
         $this->redirect(array('action' => 'index'));
-    }
-
-
-    public function cleanRegexModifiers()
-    {
-        $this->request->allowMethod(['post']);
-
-        $entries = $this->Regexp->find('all', array());
-        $changes = 0;
-        foreach ($entries as $entry) {
-            $length = strlen($entry['Regexp']['regexp']);
-            $this->Regexp->sanitizeModifiers($entry['Regexp']['regexp']);
-            if (strlen($entry['Regexp']['regexp']) < $length) {
-                $this->Regexp->save($entry);
-                $changes++;
-            }
-        }
-        $this->Flash->info(__('All done! Found and cleaned ' . $changes . ' potentially malicious regexes.'));
-        $this->redirect('/pages/display/administration');
     }
 }

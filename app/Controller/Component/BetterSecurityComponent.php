@@ -1,5 +1,7 @@
 <?php
 App::uses('SecurityComponent', 'Controller/Component');
+App::uses('DecompressTool', 'Tools');
+App::uses('JsonTool', 'Tools');
 
 /**
  * @property SessionComponent $Session
@@ -64,19 +66,116 @@ class BetterSecurityComponent extends SecurityComponent
         throw new BadRequestException(__('Unsupported HTTP method override.'));
     }
 
+    /**
+     * PHP leaves $_POST and $_FILES empty for a form body larger than
+     * post_max_size, form token included, so without this an oversized upload
+     * is reported as a CSRF failure. Other bodies (JSON, XML) still reach
+     * php://input whole and are left alone.
+     *
+     * @return void
+     * @throws HttpException
+     */
+    private function __rejectBodyOverPostMaxSize()
+    {
+        $length = (int)env('CONTENT_LENGTH');
+        if ($length <= 0 || !self::__isFormBody()) {
+            return;
+        }
+        $limit = $this->_postMaxSize();
+        if ($limit === null || $length <= $limit) {
+            return;
+        }
+        throw new HttpException(__(
+            'The request is too large: %s MB, while this instance accepts at most %s (PHP post_max_size).',
+            round($length / 1048576, 1),
+            ini_get('post_max_size')
+        ), 413);
+    }
+
+    /**
+     * @return bool true for the two body types PHP parses into $_POST/$_FILES
+     */
+    private static function __isFormBody()
+    {
+        $type = explode(';', (string)env('CONTENT_TYPE'), 2)[0];
+        return in_array(strtolower(trim($type)), array(
+            'multipart/form-data',
+            'application/x-www-form-urlencoded',
+        ), true);
+    }
+
+    /**
+     * @return int|null post_max_size in bytes, null for no limit
+     */
+    protected function _postMaxSize()
+    {
+        return DecompressTool::iniToBytes(ini_get('post_max_size'));
+    }
+
     public function startup(Controller $controller)
     {
         $this->__rejectUnsafeMethodOverride($controller);
+        $this->__rejectBodyOverPostMaxSize();
         return parent::startup($controller);
     }
 
-    public function blackHole(Controller $controller, $error = '', SecurityException $exception = null)
+    public function blackHole(Controller $controller, $error = '', ?SecurityException $exception = null)
     {
         $action = $controller->request->params['action'];
         $unlockedActions = JsonTool::encode($this->unlockedActions);
         $isRest = $controller->IndexFilter->isRest() ? '1' : '0';
-        $this->log("Blackhole exception when accessing $controller->here (isRest: $isRest, action: $action, unlockedActions: $unlockedActions): {$exception->getMessage()}"); // log blackhole exception
+        $message = $exception ? $exception->getMessage() : $error;
+        $request = JsonTool::encode($this->_requestDiagnostics(), false, false, true);
+        $this->log("Blackhole exception when accessing $controller->here (isRest: $isRest, action: $action, unlockedActions: $unlockedActions): $message Request: $request");
         return parent::blackHole($controller, $error, $exception);
+    }
+
+    /**
+     * What PHP made of the request body. A missing form token mostly means it
+     * parsed none: no Content-Length (PHP-FPM skips chunked bodies), no boundary.
+     *
+     * @return array
+     */
+    protected function _requestDiagnostics()
+    {
+        $contentType = env('CONTENT_TYPE');
+        $mediaType = null;
+        if (!empty($contentType)) {
+            $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
+        }
+        $diagnostics = ['content_type' => $mediaType];
+        if ($mediaType === 'multipart/form-data') {
+            $diagnostics['boundary'] = stripos($contentType, 'boundary=') !== false;
+        }
+        $contentLength = env('CONTENT_LENGTH');
+        $diagnostics['content_length'] = ($contentLength === null || $contentLength === '') ? null : (int)$contentLength;
+        $diagnostics['transfer_encoding'] = env('HTTP_TRANSFER_ENCODING') ?: null;
+
+        $postFields = 0;
+        array_walk_recursive($_POST, function () use (&$postFields) {
+            $postFields++;
+        });
+        $diagnostics['post_fields'] = $postFields;
+        // One UPLOAD_ERR_* code per file part: 0 arrived whole, 3 partial, 4 none chosen
+        $uploadErrors = [];
+        foreach ($_FILES as $file) {
+            $errors = isset($file['error']) ? $file['error'] : [];
+            if (!is_array($errors)) {
+                $errors = [$errors];
+            }
+            array_walk_recursive($errors, function ($code) use (&$uploadErrors) {
+                $uploadErrors[] = (int)$code;
+            });
+        }
+        $diagnostics['files'] = $uploadErrors;
+
+        $sessionToken = $this->Session->read('_Token');
+        $diagnostics['session_tokens'] = isset($sessionToken['csrfTokens']) && is_array($sessionToken['csrfTokens'])
+            ? count($sessionToken['csrfTokens'])
+            : null;
+        $userAgent = env('HTTP_USER_AGENT');
+        $diagnostics['user_agent'] = empty($userAgent) ? null : substr($userAgent, 0, 256);
+        return $diagnostics;
     }
 
     public function generateToken(CakeRequest $request)

@@ -345,6 +345,302 @@ class EventTemplate extends AppModel
     const LIBRARY_DIR = APP . 'files' . DS . 'misp-event-templates' . DS . 'templates';
 
     /**
+     * Whether a structure element is something the reporter fills in.
+     * Sections and text blocks lay the form out; an object reference is
+     * added on its own.
+     */
+    public static function isFormField($element)
+    {
+        return is_array($element) && !empty($element['type'])
+            && !in_array($element['type'], array('section', 'text_block', 'object_reference'), true);
+    }
+
+    /**
+     * What a structure asks of the reporter: its sections, its fields and
+     * how many of them are mandatory. Every count of a template's fields
+     * reads it.
+     *
+     * @param array $structure
+     * @return array sections, fields, mandatory
+     */
+    public static function shape(array $structure)
+    {
+        $shape = array('sections' => 0, 'fields' => 0, 'mandatory' => 0);
+        foreach ($structure as $element) {
+            if (is_array($element) && ($element['type'] ?? '') === 'section') {
+                $shape['sections']++;
+            } elseif (self::isFormField($element)) {
+                $shape['fields']++;
+                $shape['mandatory'] += empty($element['mandatory']) ? 0 : 1;
+            }
+        }
+        return $shape;
+    }
+
+    /**
+     * The event a definition creates, as a MISP-format body held in memory:
+     * its defaults, one attribute per attribute or file field, one object
+     * per object field and one report per report field. Values stay empty;
+     * the body only carries what the event overview counts and names.
+     *
+     * The lead report is the one an instantiation writes, its filled values
+     * standing in as what each field takes.
+     *
+     * @param array $definition
+     * @param array $template the EventTemplate row: name, uuid, version
+     * @return array Event row with Tag, Attribute, Object (each carrying its
+     *               ObjectReference), EventReport and ObjectReference (field
+     *               labels on both ends)
+     */
+    public function previewEvent(array $definition, array $template = array())
+    {
+        $defaults = isset($definition['event_defaults']) && is_array($definition['event_defaults'])
+            ? $definition['event_defaults']
+            : array();
+        $structure = isset($definition['structure']) && is_array($definition['structure'])
+            ? $definition['structure']
+            : array();
+        $types = ClassRegistry::init('MispAttribute')->typeDefinitions;
+
+        $tagNames = array();
+        foreach ((array)(isset($defaults['tags']) ? $defaults['tags'] : array()) as $tag) {
+            $name = is_array($tag) ? (string)(isset($tag['name']) ? $tag['name'] : '') : (string)$tag;
+            if ($name !== '') {
+                $tagNames[] = $name;
+            }
+        }
+        $clusters = isset($defaults['galaxy_clusters']) ? (array)$defaults['galaxy_clusters'] : array();
+        foreach ($clusters as $cluster) {
+            if (!empty($cluster['galaxy_type']) && !empty($cluster['value'])) {
+                $tagNames[] = sprintf('misp-galaxy:%s="%s"', $cluster['galaxy_type'], $cluster['value']);
+            }
+        }
+        $colours = empty($tagNames) ? array() : ClassRegistry::init('Tag')->find('list', array(
+            'recursive' => -1,
+            'conditions' => array('Tag.name' => $tagNames),
+            'fields' => array('Tag.name', 'Tag.colour'),
+        ));
+        $tags = array();
+        foreach (array_unique($tagNames) as $name) {
+            $tags[] = array('name' => $name, 'colour' => isset($colours[$name]) ? $colours[$name] : null);
+        }
+
+        $attribute = function ($type, $category, array $el) use ($types) {
+            $known = isset($types[$type]) ? $types[$type] : array();
+            return array(
+                'type' => $type,
+                'category' => $category !== '' ? $category
+                    : (isset($known['default_category']) ? $known['default_category'] : ''),
+                'to_ids' => isset($el['misp']['to_ids'])
+                    ? (int)(bool)$el['misp']['to_ids']
+                    : (int)!empty($known['to_ids']),
+                'distribution' => 5,
+                'value' => '',
+                'comment' => isset($el['label']) ? (string)$el['label'] : '',
+            );
+        };
+        $labels = array();
+        $attributes = array();
+        $objects = array();
+        $reports = array();
+        $references = array();
+        foreach ($structure as $el) {
+            if (!is_array($el) || empty($el['type'])) {
+                continue;
+            }
+            $label = isset($el['label']) ? (string)$el['label'] : '';
+            if (!empty($el['id'])) {
+                $labels[$el['id']] = $label;
+            }
+            switch ($el['type']) {
+                case 'attribute_field':
+                    if (!empty($el['misp']['type'])) {
+                        $attributes[] = $attribute(
+                            (string)$el['misp']['type'],
+                            (string)(isset($el['misp']['category']) ? $el['misp']['category'] : ''),
+                            $el
+                        );
+                    }
+                    break;
+                case 'file_field':
+                    $as = isset($el['as']) && $el['as'] === 'malware-sample' ? 'malware-sample' : 'attachment';
+                    $attributes[] = $attribute($as, '', $el);
+                    break;
+                case 'object_field':
+                    $objects[$el['id']] = array(
+                        'uuid' => CakeText::uuid(),
+                        'name' => isset($el['object_template']['name']) ? (string)$el['object_template']['name'] : '',
+                        'template_uuid' => isset($el['object_template']['uuid']) ? (string)$el['object_template']['uuid'] : '',
+                        'comment' => $label,
+                        'distribution' => 5,
+                        'mandatory' => !empty($el['mandatory']),
+                        'repeatable' => !empty($el['repeatable']),
+                        'Attribute' => array(),
+                        'ObjectReference' => array(),
+                    );
+                    break;
+                case 'event_report':
+                    $reports[] = array(
+                        'name' => $label,
+                        'content' => isset($el['default_content']) ? (string)$el['default_content'] : '',
+                    );
+                    break;
+                case 'object_reference':
+                    $references[] = array(
+                        'from' => isset($el['from']) ? (string)$el['from'] : '',
+                        'to' => isset($el['to']) ? (string)$el['to'] : '',
+                        'relationship_type' => isset($el['relationship_type']) ? (string)$el['relationship_type'] : '',
+                    );
+                    break;
+            }
+        }
+        foreach ($references as &$reference) {
+            if (isset($objects[$reference['from']], $objects[$reference['to']])) {
+                $objects[$reference['from']]['ObjectReference'][] = array(
+                    'uuid' => CakeText::uuid(),
+                    'object_uuid' => $objects[$reference['from']]['uuid'],
+                    'referenced_uuid' => $objects[$reference['to']]['uuid'],
+                    'referenced_type' => 1,
+                    'relationship_type' => $reference['relationship_type'],
+                    'comment' => '',
+                );
+            }
+            $reference['from'] = isset($labels[$reference['from']]) ? $labels[$reference['from']] : $reference['from'];
+            $reference['to'] = isset($labels[$reference['to']]) ? $labels[$reference['to']] : $reference['to'];
+        }
+        unset($reference);
+        $objects = array_values($objects);
+        $templateUuids = array_filter(array_column($objects, 'template_uuid'));
+        $metaCategories = empty($templateUuids) ? array() : ClassRegistry::init('ObjectTemplate')->find('list', array(
+            'recursive' => -1,
+            'conditions' => array('ObjectTemplate.uuid' => $templateUuids),
+            'fields' => array('ObjectTemplate.uuid', 'ObjectTemplate.meta-category'),
+        ));
+        foreach ($objects as &$object) {
+            $object['meta-category'] = isset($metaCategories[$object['template_uuid']])
+                ? $metaCategories[$object['template_uuid']]
+                : '';
+        }
+        unset($object);
+
+        if (!empty($template['name'])) {
+            array_unshift($reports, $this->previewInstantiationReport($definition, $template));
+        }
+
+        $threatLevel = Configure::read('MISP.default_event_threat_level');
+        return array(
+            'info' => isset($defaults['info_template'])
+                ? (string)$defaults['info_template']
+                : (string)(isset($definition['name']) ? $definition['name'] : ''),
+            'date' => date('Y-m-d'),
+            'distribution' => isset($defaults['distribution'])
+                ? (int)$defaults['distribution']
+                : (int)Configure::read('MISP.default_event_distribution'),
+            'sharing_group_id' => isset($defaults['sharing_group_id']) ? (int)$defaults['sharing_group_id'] : 0,
+            'analysis' => isset($defaults['analysis']) ? (int)$defaults['analysis'] : 0,
+            'threat_level_id' => isset($defaults['threat_level_id'])
+                ? (int)$defaults['threat_level_id']
+                : ($threatLevel ? (int)$threatLevel : 4),
+            'published' => false,
+            'Tag' => $tags,
+            'Attribute' => $attributes,
+            'Object' => $objects,
+            'EventReport' => $reports,
+            'ObjectReference' => $references,
+        );
+    }
+
+    /**
+     * The report an instantiation writes (EventTemplateInstantiator), each
+     * field's value replaced by what the field takes.
+     *
+     * @param array $definition
+     * @param array $template name, uuid, version
+     * @return array name, content
+     */
+    private function previewInstantiationReport(array $definition, array $template)
+    {
+        App::uses('EventTemplateInstantiator', 'Tools');
+        $name = (string)$template['name'];
+        $version = isset($template['version']) ? (int)$template['version'] : 0;
+        $bullets = array();
+        $first = function ($list, $fallback) {
+            return is_array($list) && !empty($list) ? (string)reset($list) : $fallback;
+        };
+        foreach ((array)(isset($definition['structure']) ? $definition['structure'] : array()) as $el) {
+            if (!is_array($el) || empty($el['type'])) {
+                continue;
+            }
+            switch ($el['type']) {
+                case 'attribute_field':
+                    $takes = __('%s value', isset($el['misp']['type']) ? $el['misp']['type'] : __('attribute'));
+                    break;
+                case 'object_field':
+                    $relations = array_slice(array_filter(array_column(
+                        isset($el['relations']) ? (array)$el['relations'] : array(),
+                        'object_relation'
+                    )), 0, 3);
+                    $takes = __('%s object', isset($el['object_template']['name']) ? $el['object_template']['name'] : '')
+                        . (empty($relations) ? '' : ': ' . implode(', ', $relations) . '…');
+                    break;
+                case 'tag_field':
+                    $takes = __('%s tag', $first(isset($el['restrict_taxonomies']) ? $el['restrict_taxonomies'] : null, __('any')));
+                    break;
+                case 'galaxy_field':
+                    $takes = __('%s cluster', $first(isset($el['restrict_galaxy_types']) ? $el['restrict_galaxy_types'] : null, __('galaxy')));
+                    break;
+                case 'file_field':
+                    $takes = __('file name');
+                    break;
+                default:
+                    continue 2;
+            }
+            $bullets[] = sprintf(
+                '- **%s**: _%s_%s',
+                isset($el['label']) ? $el['label'] : $el['id'],
+                str_replace('_', '\\_', $takes),
+                empty($el['mandatory']) ? ' · ' . __('optional') : ''
+            );
+        }
+        return array(
+            'name' => EventTemplateInstantiator::summaryReportName($name, $version),
+            'content' => EventTemplateInstantiator::summaryIntro(
+                $name,
+                isset($template['uuid']) ? (string)$template['uuid'] : '',
+                $version,
+                gmdate('c')
+            ) . (empty($bullets) ? "_(no fields were filled)_\n" : implode("\n", $bullets) . "\n"),
+        );
+    }
+
+    /**
+     * Sharing group ids only mean something on the instance that wrote the
+     * definition, so one brought in from elsewhere distributes to the org.
+     *
+     * @param array $definition
+     * @return array
+     */
+    public function withoutSharingGroup(array $definition)
+    {
+        if (empty($definition['event_defaults'])
+            || !is_array($definition['event_defaults'])
+        ) {
+            return $definition;
+        }
+        $defaults = &$definition['event_defaults'];
+        if (isset($defaults['distribution'])
+            && (int)$defaults['distribution'] === 4
+        ) {
+            $defaults['distribution'] = 0;
+        }
+        if (array_key_exists('sharing_group_id', $defaults)) {
+            $defaults['sharing_group_id'] = null;
+        }
+        unset($defaults);
+        return $definition;
+    }
+
+    /**
      * Walk the bundled misp-event-templates submodule and reconcile its
      * contents with this instance's `event_templates` table. Each on-disk
      * `definition.json` is parsed, validated against the v1 schema +
@@ -445,6 +741,7 @@ class EventTemplate extends AppModel
                 );
                 continue;
             }
+            $definition = $this->withoutSharingGroup($definition);
 
             $libraryUuid = isset($definition['uuid']) ? strtolower((string)$definition['uuid']) : '';
             if ($libraryUuid === '') {
