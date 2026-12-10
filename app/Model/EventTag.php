@@ -1,5 +1,6 @@
 <?php
 App::uses('AppModel', 'Model');
+App::uses('LegacyStixIngest', 'Tools');
 
 /**
  * @property Event $Event
@@ -175,14 +176,14 @@ class EventTag extends AppModel
     // This function help mirroring the tags at event level. It will delete tags that are not present on the receiving event
     public function pruneOutdatedEventTagsFromSync($newerTags, $originalGlobalEventTags)
     {
-        $newerTagsName = [];
-        foreach ($newerTags as $tag) {
-            $newerTagsName[] = strtolower($tag['name']);
+        $links = [];
+        foreach ($originalGlobalEventTags as $eventTag) {
+            $links[$eventTag['EventTag']['id']] = $eventTag['Tag']['name'];
         }
-        foreach ($originalGlobalEventTags as $k => $eventTag) {
-            if (!in_array(strtolower($eventTag['Tag']['name']), $newerTagsName)) {
-                $this->softDelete($eventTag['EventTag']['id']);
-            }
+        $outdated = LegacyStixIngest::current()
+            ->outdatedLinks($newerTags, $links);
+        foreach ($outdated as $id) {
+            $this->softDelete($id);
         }
     }
 
