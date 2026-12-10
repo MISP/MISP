@@ -34,6 +34,14 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get -y purge 'mysql-server*' 'mysql-client*' mysql-common
           sudo rm -rf /var/lib/mysql /etc/mysql
 
+      # A real server has no Xdebug or PCOV; with Xdebug loaded PHP turns its
+      # JIT off, which hid how 26.04's sandbox treats it
+      - name: Remove the runner's Xdebug and PCOV
+        run: |
+          pkgs=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'php*-xdebug' 'php*-pcov' 2>/dev/null | awk '/^ii/ {print $2}')
+          [ -z "$pkgs" ] || sudo DEBIAN_FRONTEND=noninteractive apt-get -y purge $pkgs
+          sudo find /etc/php \( -name '*xdebug*.ini' -o -name '*pcov*.ini' \) -delete
+
       - name: Run the installer
         env:
           MISP_REPO: ${{ github.workspace }}
