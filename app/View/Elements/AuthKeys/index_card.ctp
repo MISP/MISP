@@ -69,9 +69,10 @@ $label = function ($icon, $text, $n) {
     </div>
 
     <?php if (!empty($showUser) && !empty($user['email'])): ?>
-        <div class="dk-org akk-owner">
-            <i class="fas fa-user" aria-hidden="true"></i>
+        <div class="dk-org akk-owner<?= empty($user['disabled']) ? '' : ' is-off' ?>">
+            <?= $this->UserProfile->avatar($user, 'is-sm') ?>
             <a href="<?= h($baseurl . '/users/view/' . (int)$user['id']) ?>" title="<?= h(__('Belongs to %s', $user['email'])) ?>"><?= h($user['email']) ?></a>
+            <?= $this->UserProfile->states($user, ['status' => true]) ?>
         </div>
     <?php endif; ?>
 

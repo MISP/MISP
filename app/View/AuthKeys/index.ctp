@@ -29,9 +29,10 @@ $fields = [
     [
         'name' => __('User'),
         'sort' => 'User.email',
-        'data_path' => 'User.email',
-        'id_path' => 'User.id',
-        'element' => 'user_link',
+        'data_path' => 'User',
+        'element' => 'user_identity',
+        'url' => $baseurl . '/users/view/%id%',
+        'states' => ['status' => true],
         'requirement' => $showUserColumn,
         'display_in' => ['table'],
     ],
@@ -139,7 +140,7 @@ $filterChildren[] = [
 
 <?php
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'authkeys-index'],
+    'css' => ['events-index-cards', 'user-identity', 'authkeys-index'],
     'js' => ['events-index-cards'],
 ]);
 // The events index's cards and grid (events-index-cards.css) hang off .dk-index

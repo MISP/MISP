@@ -42,13 +42,13 @@
 
 /* owner */
 .akk-owner { font-size: .8rem; color: var(--dk-ink2); }
-.akk-owner > i { flex: none; font-size: .72rem; color: var(--dk-ink3); }
 .akk-owner > a {
     position: relative; z-index: 2; min-width: 0;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     color: var(--dk-ink); font-weight: 600; text-decoration: none;
 }
 .akk-owner > a:hover { color: var(--dk-accent); text-decoration: underline; }
+.akk-owner.is-off > a { color: var(--dk-ink2); }
 
 /* lifetime: how much of it has run, from its creation to its expiration */
 .akk-life { margin-top: 10px; }
@@ -116,13 +116,8 @@ a.akk-key:hover { color: var(--dk-accent); }
 .akk-key-cell.is-over .akk-key { color: var(--dk-ink2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dk-ink2) 50%, transparent); }
 .akk-key-t .om-comment.is-column { max-width: 15rem; }
 
-/* whose key it is */
-.akk-index td.idx-col-user_link a {
-    display: inline-block; max-width: 14rem; vertical-align: bottom;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: var(--dk-ink); font-weight: 600; text-decoration: none;
-}
-.akk-index td.idx-col-user_link a:hover { color: var(--dk-accent); text-decoration: underline; }
+/* whose key it is: the users index's field (user-identity.css), narrower */
+.akk-index { --usk-id-w: 12rem; }
 
 /* lifetime: the bar over when it ends */
 .akk-life.akk-life-cell { margin-top: 0; min-width: 8.5rem; display: flex; flex-direction: column; gap: 5px; }
