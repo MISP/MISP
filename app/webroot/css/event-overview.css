@@ -217,7 +217,10 @@ span.eo-type, span.eo-group-name { cursor: default; }
 button.eo-type:hover, button.eo-type:focus-visible { border-color: var(--eo-tone); color: var(--bs-emphasis-color); }
 .eo-rule { flex-basis: 100%; font-size: .8rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .4rem; }
 .eo-rule .fa-shield-halved { color: var(--eo-tone); }
-.eo-rule-name { font-weight: 600; font-style: italic; }
+.eo-rule-name {
+    font-weight: 600; font-style: italic;
+    min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .eo-inventory[data-eo-focus] .eo-bar-seg:not(.is-focus) { opacity: .25; }
 .eo-bar-seg.is-focus { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--eo-tone) 60%, #000); }
 .eo-group { transition: background-color .15s; border-radius: .35rem; }

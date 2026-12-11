@@ -254,6 +254,15 @@ class EventOverviewToolTest extends TestCase
         $this->assertSame('Loader_Strings', EventOverviewTool::ruleName('yara', "import \"pe\"\nrule Loader_Strings {\n}", ''));
         $this->assertSame('Suspicious PowerShell', EventOverviewTool::ruleName('sigma', "title: Suspicious PowerShell\nstatus: test", ''));
         $this->assertSame('fallback', EventOverviewTool::ruleName('zeek', 'event x() {}', 'fallback'));
+        $this->assertSame('CISA_251186_02', EventOverviewTool::ruleName(
+            'yara',
+            "'namespace'='x.yara' rule_name=CISA_251186_02 rule_content=rule CISA_251186_02 : BRICKSTORM backdoor\n{\n}",
+            ''
+        ));
+        $long = EventOverviewTool::ruleName('zeek', 'event x() {}', str_repeat("A long\ndescription. ", 500));
+        $this->assertSame(80, mb_strlen($long));
+        $this->assertStringEndsWith('…', $long);
+        $this->assertStringNotContainsString("\n", $long);
     }
 
     public function testNarrowerScope(): void

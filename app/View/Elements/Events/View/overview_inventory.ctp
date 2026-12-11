@@ -165,7 +165,7 @@ $chip = function ($class, array $filter, $title, $inner) use ($readOnly) {
                             <?php foreach ($inventory['detection_rules'] as $rule): ?>
                                 <div class="eo-rule">
                                     <i class="fas fa-shield-halved"></i>
-                                    <span class="eo-rule-name"><?= h($rule['name']) ?></span>
+                                    <span class="eo-rule-name" title="<?= h($rule['name']) ?>"><?= h($rule['name']) ?></span>
                                     <span class="eo-muted"><?= h($rule['type']) ?><?= $rule['object'] ? h(' · ' . __('in %s', $rule['object'])) : '' ?></span>
                                     <?= $this->element('Events/View/extension_origin', [
                                         'event_id' => $rule['event_id'] ?? 0,

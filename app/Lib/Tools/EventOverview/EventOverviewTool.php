@@ -159,7 +159,7 @@ class EventOverviewTool
     public function inventory(array $user, array $event, $reference = null)
     {
         $scope = $this->scope($user, $event);
-        $kind = 'inventory-v3';
+        $kind = 'inventory-v4';
         if ($reference !== null) {
             $kind .= sprintf(':n%d-%d', (int)$reference['distribution'], (int)($reference['sharing_group_id'] ?? 0));
         }
@@ -492,18 +492,21 @@ class EventOverviewTool
     {
         $patterns = [
             '/\bmsg\s*:\s*"([^"]+)"/i',
-            '/^\s*(?:private\s+|global\s+)*rule\s+([A-Za-z0-9_]+)/m',
+            '/\brule\s+([A-Za-z_]\w*)\s*[:{]/',
             '/^\s*title\s*:\s*(.+)$/mi',
         ];
         foreach ($patterns as $pattern) {
             if (preg_match($pattern, $value, $m)) {
-                return trim($m[1], " \t\"'");
+                return self::oneLine(trim($m[1], " \t\"'"));
             }
         }
-        if (trim($comment) !== '') {
-            return trim($comment);
-        }
-        return mb_substr(trim(preg_replace('/\s+/', ' ', $value)), 0, 80);
+        return self::oneLine(trim($comment) !== '' ? $comment : $value);
+    }
+
+    private static function oneLine($text)
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+        return mb_strimwidth($text, 0, 80, '…');
     }
 
     /**
