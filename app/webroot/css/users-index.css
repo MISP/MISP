@@ -1,0 +1,120 @@
+/* Users index (Overmind): the card view (Elements/Users/index_card) on the
+   events index's card (events-index-cards.css) and grid, then the table,
+   whose cells draw the same pieces (UserProfile helper). */
+
+.dk-index.usk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.usk-card { height: 100%; }
+.usk-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+
+/* ---------- shared ---------- */
+
+/* states worth flagging */
+.usk-flags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.usk-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; max-width: 11rem; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg);
+}
+.usk-state > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.usk-state i { font-size: .6rem; }
+.usk-state.is-off { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.usk-state.is-self { color: color-mix(in srgb, var(--dk-accent) 80%, var(--dk-ink)); background: color-mix(in srgb, var(--dk-accent) 13%, var(--dk-surface)); }
+.usk-state.is-pw { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.usk-state.is-watch { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+.usk-state.is-sync { flex: 0 1 auto; }
+
+/* the avatar: initials on a tint of the user's own */
+.usk-avatar {
+    flex: none; width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: .86rem; font-weight: 700; letter-spacing: .02em; line-height: 1;
+    color: hsl(var(--uh, 210) 45% 30%); background: hsl(var(--uh, 210) 70% 93%);
+    border: 1px solid hsl(var(--uh, 210) 45% 82%);
+}
+[data-misp-mode="dark"] .usk-avatar {
+    color: hsl(var(--uh, 210) 70% 80%); background: hsl(var(--uh, 210) 28% 22%);
+    border-color: hsl(var(--uh, 210) 25% 32%);
+}
+:is(.usk-card, .usk-id-cell).is-off .usk-avatar { color: var(--dk-ink3); background: var(--bs-tertiary-bg); border-color: var(--dk-line); }
+
+/* when it last happened: a grey badge, as on the user's page; online for
+   the reader's own account alone */
+.usk-when {
+    position: relative; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px;
+    font-size: .72rem; line-height: 1; white-space: nowrap; cursor: default;
+    color: var(--dk-ink); background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.usk-when i { font-size: .62rem; }
+.usk-when.is-never { color: var(--dk-ink3); }
+.usk-when.is-online { color: #fff; background: var(--bs-success); border-color: transparent; font-weight: 600; }
+.usk-when.is-online i { font-size: .42rem; }
+
+/* how it is secured: on in colour, off dashed */
+.usk-secs { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.dk-chip.usk-sec { max-width: none; font-size: .7rem; font-weight: 600; padding: 0 6px; }
+.dk-chip.usk-sec i { font-size: .74em; }
+.dk-chip.usk-sec.is-on {
+    color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+}
+.dk-chip.usk-sec.is-off { color: var(--dk-ink3); background: transparent; border-style: dashed; font-weight: 500; }
+
+/* ---------- card view ---------- */
+
+/* head: avatar, the name its own page is headed with, its email */
+.usk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.usk-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.usk-card .dk-title { margin: 0; height: auto; }
+.usk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usk-card.is-off .dk-title a { color: var(--dk-ink2); }
+.usk-mail {
+    position: relative; z-index: 2; cursor: default;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .76rem; color: var(--dk-ink2);
+}
+
+/* organisation, and its role at the other end */
+.usk-org { gap: 8px; }
+.usk-org .org-id { min-width: 0; }
+.dk-chip.usk-role {
+    margin-left: auto; max-width: 48%; font-weight: 600; text-decoration: none; cursor: pointer;
+    color: var(--dk-ink); background: color-mix(in srgb, var(--rc, var(--dk-ink3)) 11%, var(--dk-surface));
+    border-color: color-mix(in srgb, var(--rc, var(--dk-ink3)) 32%, transparent);
+}
+.dk-chip.usk-role i { color: var(--rc); }
+[data-misp-mode="dark"] .dk-chip.usk-role i { color: color-mix(in srgb, var(--rc) 55%, #fff); }
+.dk-chip.usk-role:hover { border-color: color-mix(in srgb, var(--rc, var(--dk-accent)) 65%, transparent); }
+
+/* rows: sign-in, API, security */
+.dk-rows.usk-rows { grid-template-columns: 6.2rem minmax(0, 1fr); margin: 9px 0 10px; }
+.usk-rows dd { margin: 0; }
+
+/* foot */
+.usk-of { font-size: .72rem; font-weight: 500; color: var(--dk-ink3); margin-left: 1px; }
+.usk-notifs b { margin-right: 0; }
+
+/* ---------- table view ---------- */
+.usk-index td.idx-col-user_identity,
+.usk-index td.idx-col-role,
+.usk-index td.idx-col-custom { white-space: nowrap; }
+
+.usk-id-cell { display: flex; align-items: center; gap: 9px; }
+.usk-id-cell .usk-avatar { width: 30px; height: 30px; font-size: .72rem; }
+.usk-id-t { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.usk-id-mail {
+    display: inline-block; max-width: 16rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--dk-ink); font-weight: 600; text-decoration: none;
+}
+.usk-id-mail:hover { color: var(--dk-accent); text-decoration: underline; }
+.usk-id-cell.is-off .usk-id-mail { color: var(--dk-ink2); }
+
+.usk-status { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.usk-status i { font-size: .78rem; }
+.usk-status.is-on { color: var(--bs-success-text-emphasis); }
+.usk-status.is-off { color: var(--bs-danger-text-emphasis); }
