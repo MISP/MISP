@@ -59,6 +59,32 @@ class RestResponseComponent extends Component
                 'optional' => array('page', 'limit', 'value' , 'type', 'category', 'org', 'tags', 'date', 'last', 'eventid', 'withAttachments', 'uuid', 'publish_timestamp', 'timestamp', 'attribute_timestamp', 'enforceWarninglist', 'to_ids', 'deleted', 'includeEventUuid', 'includeEventTags', 'event_timestamp', 'threat_level_id', 'eventinfo', 'sharinggroup', 'includeProposals', 'includeDecayScore', 'includeFullModel', 'decayingModel', 'excludeDecayed', 'score', 'first_seen', 'last_seen'),
                 'params' => array()
             ),
+            'asyncLookup' => array(
+                'description' => "Queue an asynchronous lookup of a list of IOC values (value, at most MISP.attribute_async_lookup_max_values) against every attribute type except binary and free-text ones, or the attribute types listed in types. Returns 202 with the job id and the status and results URLs. Requires MISP.attribute_async_lookup_enable and background jobs. Matches follow the requesting user's attributes/restSearch visibility when the job runs.",
+                'operationId' => 'asyncLookupAttributes',
+                'method' => 'POST',
+                'mandatory' => array('value'),
+                'optional' => array('types'),
+                'params' => array()
+            ),
+            'asyncLookupStatus' => array(
+                'description' => "Status, progress and counters of an asynchronous lookup job: queued, running, done, partial, failed, cancelled or expired.",
+                'operationId' => 'asyncLookupStatus',
+                'method' => 'GET',
+                'params' => array('job_id')
+            ),
+            'asyncLookupResults' => array(
+                'description' => "NDJSON result lines of an asynchronous lookup job, one per submitted value, from the offset query parameter (limit lines per page). The last page of a finished job ends with an {\"end\": true} line.",
+                'operationId' => 'asyncLookupResults',
+                'method' => 'GET',
+                'params' => array('job_id')
+            ),
+            'asyncLookupCancel' => array(
+                'description' => "Cancel a queued or running asynchronous lookup job, or discard the results of a finished one.",
+                'operationId' => 'asyncLookupCancel',
+                'method' => 'POST',
+                'params' => array('job_id')
+            ),
             'addTag' => array(
                 'description' => "Add a tag or a tag collection to an attribute.",
                 'operationId' => 'tagAttribute',
