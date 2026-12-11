@@ -33,11 +33,8 @@ jobs:
         include:
           - os: ubuntu-24.04
             php: '8.3'
-          # newest Ubuntu LTS with its own PHP: does not fail the run until
-          # it has passed once
           - os: ubuntu-26.04
             php: '8.5'
-            experimental: true
 
     # Run MariaDB as a service container (avoids docker client API mismatch in getong/mariadb-action)
     services:
@@ -174,7 +171,7 @@ jobs:
           # No man page index rebuild, and (below) no needrestart restarting
           # a dozen system services after the install
           sudo rm -f /var/lib/man-db/auto-update
-          time sudo apt-get -y update --allow-releaseinfo-change
+          sudo apt-get -y update --allow-releaseinfo-change
           # setup-php brings its own PHP builds; mod_php for a PHP newer than
           # noble's comes from the ondrej PPA
           from_ppa=false
@@ -182,8 +179,7 @@ jobs:
             sudo add-apt-repository -y ppa:ondrej/php
             from_ppa=true
           fi
-          # Unsafe I/O: no fsync per file (26.04 upgrades the image's whole PHP stack)
-          time sudo NEEDRESTART_SUSPEND=1 apt-get -y -o Dpkg::Options::=--force-unsafe-io install curl python3 python3-pip python3-dev python3-virtualenv libfuzzy-dev apache2 libapache2-mod-php$php_version
+          sudo NEEDRESTART_SUSPEND=1 apt-get -y install curl python3 python3-pip python3-dev python3-virtualenv libfuzzy-dev apache2 libapache2-mod-php$php_version
           if [ "$from_ppa" = true ]; then
             # setup-php enabled its extensions before the apache2 SAPI existed
             for ini in /etc/php/$php_version/cli/conf.d/*.ini; do
@@ -440,8 +436,7 @@ jobs:
           sudo apache2ctl -S
           curl -sS http://${HOST}
 
-      # Compares the jobs' PHP and the latency of everything a request touches:
-      # the 26.04 job's live tests are about three times as slow
+      # Compares the jobs' PHP and the latency of everything a request touches
       - name: PHP diagnostics
         continue-on-error: true
         run: |
