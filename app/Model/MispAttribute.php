@@ -1296,6 +1296,22 @@ class MispAttribute extends AppModel
     }
 
     /**
+     * @return array Threat levels (id, name) keyed by their id
+     */
+    private function __threatLevelsById()
+    {
+        $threatLevels = [];
+        $rows = $this->Event->ThreatLevel->find('all', [
+            'fields' => ['id', 'name'],
+            'recursive' => -1
+        ]);
+        foreach ($rows as $row) {
+            $threatLevels[$row['ThreatLevel']['id']] = $row['ThreatLevel'];
+        }
+        return $threatLevels;
+    }
+
+    /**
      * Tag-only positive filter. OR-ed IN subqueries can't be semi-joined, so
      * a rare tag made the database probe every attribute. When the tags match
      * few attributes, their ids go in as literal lists instead (an index
@@ -2350,10 +2366,7 @@ class MispAttribute extends AppModel
             $all    = [];
             $skipped = 0;
             $eventTags = [];
-            $threat_levels = $this->Event->ThreatLevel->find('all', [
-                'fields' => ['id', 'name'],
-                'recursive' => -1
-            ]);
+            $threat_levels = $this->__threatLevelsById();
 
             do {
                 $batch = $this->find('all', $params);
@@ -2400,7 +2413,7 @@ class MispAttribute extends AppModel
                         }
                         $attr['Event'][$event_org_field] = $this->orgs_cache[$attr['Event'][$org_field]]['Org'];
                     }
-                    $attr['Event']['ThreatLevel'] = $threat_levels[$attr['Event']['threat_level_id']]['ThreatLevel'] ?? '';
+                    $attr['Event']['ThreatLevel'] = $threat_levels[$attr['Event']['threat_level_id']] ?? '';
                     if (!empty($options['includeSightings'])) {
                         $attr['Attribute']['Sighting'] =
                             $sightingsByAttributeId[$attr['Attribute']['id']] ?? [];
