@@ -188,14 +188,16 @@ jobs:
             ls /etc/php/$php_version/apache2/conf.d/
           fi
 
-      # The runner images enable Xdebug and setup-php turns OPcache's JIT on for
-      # every SAPI (99-pecl.ini); production runs neither, and under Ubuntu
-      # 26.04's MemoryDenyWriteExecute the JIT crashes Apache's children
-      - name: Apache's PHP as in production
+      # The runner images enable Xdebug (on 26.04 the CLI keeps it despite
+      # coverage: none) and setup-php turns OPcache's JIT on for every SAPI
+      # (99-pecl.ini); production runs neither, and under Ubuntu 26.04's
+      # MemoryDenyWriteExecute the JIT crashes Apache's children
+      - name: PHP as in production
         env:
           php_version: ${{ matrix.php }}
         run: |
-          sudo phpdismod -v "$php_version" -s apache2 xdebug pcov || true
+          sudo phpdismod -v "$php_version" -s ALL xdebug pcov || true
+          php -v
           printf 'opcache.jit = disable\nopcache.jit_buffer_size = 0\n' | sudo tee /etc/php/$php_version/apache2/conf.d/zz-ci-no-jit.ini
           ls /etc/php/$php_version/apache2/conf.d/
 
