@@ -71,9 +71,15 @@
             __('Too many correlations.')
         );
     }
+    // Not a named param: a value holding a '/' would be split by the router,
+    // and Apache answers 404 to an encoded slash in the path.
     echo $this->Html->link(
         '',
-        ['controller' => 'attributes', 'action' => 'search', 'value' => $object['value']],
+        [
+            'controller' => 'attributes',
+            'action' => 'search',
+            '?' => ['value' => $object['value']],
+        ],
         [
             'class' => 'fa fa-search black',
             'title' => __('Search for value'),

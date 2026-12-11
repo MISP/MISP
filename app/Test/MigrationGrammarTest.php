@@ -237,6 +237,72 @@ class MigrationGrammarTest extends TestCase
     }
 
     /**
+     * Several operations on one table as one ALTER TABLE on MySQL, each clause
+     * the same as its operation renders alone; PostgreSQL renders each on its
+     * own.
+     */
+    public function testAlterTableJoinsClausesOnMysql()
+    {
+        $operations = array(
+            array('operation' => 'dropPrimaryKey', 'arguments' => array('t')),
+            array('operation' => 'dropColumn', 'arguments' => array('t', 'my_row_id')),
+            array('operation' => 'dropIndex', 'arguments' => array('t', 'old')),
+            array('operation' => 'addIndex', 'arguments' => array('t', array('a', 'b'), array('unique' => true))),
+            array('operation' => 'changeColumn', 'arguments' => array('t', 'a', 'integer', array('null' => false, 'default' => 0))),
+            array('operation' => 'renameColumn', 'arguments' => array('t', 'c', 'd', 'string', array('length' => 40, 'null' => true, 'default' => null))),
+            array('operation' => 'addColumn', 'arguments' => array('t', 'id', 'primary_key', array('first' => true))),
+        );
+        $clauses = array();
+        foreach ($operations as $operation) {
+            $alone = call_user_func_array(array($this->mysql, $operation['operation']), $operation['arguments']);
+            $this->assertCount(1, $alone);
+            $clauses[] = substr($alone[0], strlen('ALTER TABLE `t` '), -1);
+        }
+        $this->assertSame(
+            array('ALTER TABLE `t` ' . implode(', ', $clauses) . ';'),
+            $this->mysql->alterTable('t', $operations)
+        );
+        $this->assertSame(
+            'ALTER TABLE `t` DROP PRIMARY KEY, DROP COLUMN `my_row_id`, DROP INDEX `old`, ADD UNIQUE INDEX `a_b` (`a`, `b`),'
+            . ' MODIFY `a` int(11) DEFAULT 0 NOT NULL, CHANGE `c` `d` varchar(40) DEFAULT NULL,'
+            . ' ADD `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;',
+            $this->mysql->alterTable('t', $operations)[0]
+        );
+
+        $separately = array();
+        foreach ($operations as $operation) {
+            $separately = array_merge(
+                $separately,
+                call_user_func_array(array($this->pgsql, $operation['operation']), $operation['arguments'])
+            );
+        }
+        $this->assertSame($separately, $this->pgsql->alterTable('t', $operations));
+    }
+
+    public function testAlterTableKeepsItsClausesComplete()
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->mysql->alterTable('t', array(
+            array('operation' => 'changeColumn', 'arguments' => array('t', 'a', 'integer', array('null' => false))),
+        ));
+    }
+
+    public function testAlterTableTakesOnlyOperationsOnItsOwnTable()
+    {
+        foreach (array(
+            array('operation' => 'addIndex', 'arguments' => array('u', 'a', array())),
+            array('operation' => 'dropTable', 'arguments' => array('t')),
+        ) as $operation) {
+            try {
+                $this->mysql->alterTable('t', array($operation));
+                $this->fail($operation['operation'] . ' was joined');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('cannot be part of an ALTER TABLE on t', $e->getMessage());
+            }
+        }
+    }
+
+    /**
      * charset, collate and unsigned are declared in Mysql::$fieldParameters and
      * nowhere in Postgres, so one engine emits them and the other drops them
      * with no branching in the grammars at all.

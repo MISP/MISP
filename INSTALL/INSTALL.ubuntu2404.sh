@@ -138,6 +138,18 @@ function set_misp_setting() {
     sudo -u "${APACHE_USER}" "${MISP_PATH}/app/Console/cake" Admin setSetting "$1" "$2" &>>$logfile
 }
 
+# pecl and make install do not enable what they build; a missing .so would
+# make PHP warn on every start
+function enable_php_extension() {
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/$1.so" ]; then
+        printf '; priority=20\nextension=%s.so\n' "$1" >"${PHP_ETC_BASE}/mods-available/$1.ini"
+        phpenmod -v "${PHP_ETC_BASE##*/}" "$1"
+        error_check_soft "Enabling the PHP $1 extension"
+    else
+        print_error "The PHP $1 extension was not built, so it is not enabled"
+    fi
+}
+
 BLUE="\033[1;34m"
 NC="\033[0m"
 echo -e "${BLUE}███╗   ███╗${NC}██╗███████╗██████╗ "
@@ -271,6 +283,8 @@ pecl install brotli &>>$logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
 pecl install zstd &>>$logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
+enable_php_extension brotli
+enable_php_extension zstd
 
 if [ "$INSTALL_SSDEEP" == "y" ]; then
     apt install make -y &>>$logfile
@@ -284,6 +298,7 @@ if [ "$INSTALL_SSDEEP" == "y" ]; then
 
     cd /tmp/pecl-text-ssdeep && phpize && ./configure && make && make install
     error_check "Jakub Onderka's PHP8 SSDEEP extension compilation and installation" || echo "Continuing despite error in SSDEEP compilation and installation"
+    enable_php_extension ssdeep
 fi
 
 print_status "Cloning MISP"

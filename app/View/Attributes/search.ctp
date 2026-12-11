@@ -14,7 +14,8 @@
                 'div' => 'clear',
                 'class' => 'input-xxlarge',
                 'required' => false,
-                'value' => isset($this->request->params['named']['value']) ? $this->request->params['named']['value'] : ''
+                'value' => $this->request->query['value']
+                    ?? $this->request->params['named']['value'] ?? ''
             ));
 
             echo $this->Form->input('tags', array(
