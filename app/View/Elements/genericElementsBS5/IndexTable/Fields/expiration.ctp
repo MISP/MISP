@@ -1,25 +1,20 @@
 <?php
-$exp = (int)(Hash::get($row, $field['data_path']) ?? 0);
-
-if ($exp === 0) {
-    echo '<span class="badge text-bg-success">' . __('Indefinite') . '</span>';
+/*
+ * An auth key's lifetime in a table cell, as its card draws it: how much of it
+ * has run, then when it ends. Drawn by the AuthKeyProfile helper
+ * (authkeys-index.css).
+ *
+ * Expected:
+ *   $field['data_path'] => path to the AuthKey array (e.g. 'AuthKey')
+ */
+$key = Hash::get($row, $field['data_path']);
+if (empty($key)) {
     return;
 }
-
-if ($exp <= time()) {
-    printf(
-        '<span class="badge text-bg-danger" title="%s">%s</span>',
-        h(date('Y-m-d H:i:s', $exp)),
-        __('Expired')
-    );
-    return;
-}
-
-$days = (int)floor(($exp - time()) / 86400);
-$cls = $days <= 14 ? 'text-bg-warning' : 'text-bg-success';
-printf(
-    '<span class="badge %s" title="%s">%s</span>',
-    $cls,
-    h(__n('Expires in %s day', 'Expires in %s days', $days, $days)),
-    h(date('Y-m-d', $exp))
-);
+$ak = $this->AuthKeyProfile;
+$life = $ak->lifetime($key);
+?>
+<div class="akk-life akk-life-cell <?= h($life['state']) ?>">
+    <?= $ak->lifeBar($life) ?>
+    <?= $ak->lifeEnd($life) ?>
+</div>
