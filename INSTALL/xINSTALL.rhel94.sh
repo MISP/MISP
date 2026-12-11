@@ -333,6 +333,9 @@ if [ $INSTALL_SSDEEP == "y" ]; then
     error_check "Jakub Onderka's PHP8 SSDEEP extension cloning"
     cd /tmp/pecl-text-ssdeep && phpize && ./configure && make && make install
     error_check_soft "Jakub Onderka's PHP8 SSDEEP extension compilation and installation"
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/ssdeep.so" ]; then
+        echo "extension=ssdeep.so" | sudo tee /etc/php.d/40-ssdeep.ini > /dev/null
+    fi
 fi
 
 sudo service httpd restart &>> $logfile
