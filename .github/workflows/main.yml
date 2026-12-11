@@ -436,8 +436,8 @@ jobs:
           sudo apache2ctl -S
           curl -sS http://${HOST}
 
-      # Compares the jobs' PHP: the 26.04 job's PHP is about twice as slow on the
-      # CLI and three times through Apache
+      # Compares the jobs' PHP and the latency of everything a request touches:
+      # the 26.04 job's live tests are about three times as slow
       - name: PHP diagnostics
         continue-on-error: true
         run: |
@@ -456,6 +456,38 @@ jobs:
           for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' http://${HOST}/users/login; done | awk '{s += $1} END {printf "users/login: %.3f s on average over %d requests\n", s / NR, NR}'
           curl -sS http://${HOST}/ci-php-state.php
           rm -f app/webroot/ci-php-state.php
+          cat > /tmp/ci-latency.php <<'EOF'
+          <?php
+          function t($label, $n, $f) {
+              $s = hrtime(true);
+              for ($i = 0; $i < $n; $i++) {
+                  $f($i);
+              }
+              printf("%-30s %8.3f ms\n", $label, (hrtime(true) - $s) / 1e6 / $n);
+          }
+          $dsn = 'mysql:host=127.0.0.1;port=3306;dbname=misp_legacy';
+          $pdo = new PDO($dsn, 'misp', 'blah');
+          t('mysql connect', 50, fn() => new PDO($dsn, 'misp', 'blah'));
+          t('mysql SELECT 1', 500, fn() => $pdo->query('SELECT 1')->fetchAll());
+          $pdo->exec('CREATE TABLE ci_latency (i INT) ENGINE=InnoDB');
+          t('mysql INSERT, autocommit', 200, fn($i) => $pdo->exec("INSERT INTO ci_latency VALUES ($i)"));
+          $pdo->exec('DROP TABLE ci_latency');
+          t('redis connect', 50, function () { $r = new Redis(); $r->connect('127.0.0.1', 6379); $r->close(); });
+          $r = new Redis();
+          $r->connect('127.0.0.1', 6379);
+          t('redis PING', 500, fn() => $r->ping());
+          EOF
+          php /tmp/ci-latency.php
+          for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' -H "Authorization: $AUTH" -H 'Accept: application/json' http://${HOST}/servers/getVersion; done | awk '{s += $1} END {printf "servers/getVersion, curl: %.3f s on average over %d requests\n", s / NR, NR}'
+          ./venv/bin/python - <<'EOF'
+          import os, time, requests
+          s = requests.Session()
+          h = {'Authorization': os.environ['AUTH'], 'Accept': 'application/json'}
+          t = time.perf_counter()
+          for _ in range(20):
+              s.get('http://%s/servers/getVersion' % os.environ['HOST'], headers=h)
+          print('servers/getVersion, python requests: %.3f s on average over 20 requests' % ((time.perf_counter() - t) / 20))
+          EOF
 
       - name: Check if dependencies working as expected
         run: |
