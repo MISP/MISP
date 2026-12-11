@@ -74,11 +74,37 @@ class ObjectRelationship extends AppModel
         $objectCount = $this->ObjectReference->countForObject();
         $tagCount = $this->Tag->countRelationships();
         $analystRelationshipCount = $this->Relationship->countRelationships();
+        $total = [];
+        foreach ([$objectCount, $tagCount['all'], $analystRelationshipCount] as $counts) {
+            foreach ($counts as $type => $count) {
+                $total[$type] = ($total[$type] ?? 0) + (int)$count;
+            }
+        }
         return [
             'object_reference' => $objectCount,
             'tag_relationship' => $tagCount['all'],
             'analyst_relationship' => $analystRelationshipCount,
-            'total' => $objectCount + $tagCount['all'] + $analystRelationshipCount,
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * The relationships the misp-objects library ships, by name, and the
+     * version of that list.
+     *
+     * @return array version (int|null), names (name => true)
+     */
+    public function library()
+    {
+        $file = APP . 'files/misp-objects/relationships/definition.json';
+        try {
+            $relations = is_readable($file) ? FileAccessTool::readJsonFromFile($file, true) : [];
+        } catch (Exception $e) {
+            $relations = [];
+        }
+        return [
+            'version' => isset($relations['version']) ? (int)$relations['version'] : null,
+            'names' => array_fill_keys(array_column($relations['values'] ?? [], 'name'), true),
         ];
     }
 }
