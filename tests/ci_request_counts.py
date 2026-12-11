@@ -33,7 +33,8 @@ def read_marks(path):
             epoch, _, name = line.strip().partition(' ')
             if epoch:
                 marks.append((int(epoch), name))
-    return sorted(marks)
+    # Suites that start in the same second keep the workflow's order
+    return sorted(marks, key=lambda mark: mark[0])
 
 
 def main():
