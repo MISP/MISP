@@ -57,6 +57,10 @@ jobs:
           misp -H "Authorization: $key" -H 'Accept: application/json' https://misp.local/servers/getVersion | tee /dev/stderr | grep -q '"version"'
           sudo supervisorctl status
           test -z "$(sudo supervisorctl status | grep -v RUNNING)"
+          for ext in brotli zstd; do
+            php -m | grep -qx "$ext"
+            test -e "/etc/php/8.5/apache2/conf.d/20-$ext.ini"
+          done
 
       - name: Installer log
         if: always()
