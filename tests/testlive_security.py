@@ -408,6 +408,19 @@ class TestSecurity(unittest.TestCase):
 
             self.assertErrorResponse(logged_in.get_user())
 
+    def test_advanced_authkeys_revoked_while_cached(self):
+        auth_key = self.__create_advanced_authkey(self.test_usr.id)
+
+        logged_in = CachedPyMISP(url, auth_key["authkey_raw"])
+        self.assertEqual(logged_in._current_user.id, self.test_usr.id)
+        # Served from the cached key check
+        self.assertEqual(logged_in.get_user(pythonify=True).id, self.test_usr.id)
+
+        send(self.admin_misp_connector, "POST", f'authKeys/revoke/{auth_key["id"]}')
+
+        self.assertErrorResponse(logged_in.get_user())
+        self.__delete_advanced_authkey(auth_key["id"])
+
     def test_advanced_authkeys_deleted_keep_session(self):
         with self.__setting({
             "Security": {
