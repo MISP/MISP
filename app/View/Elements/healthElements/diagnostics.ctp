@@ -13,14 +13,14 @@ $humanReadableFilesize = function ($bytes, $dec = 2) {
     <?php endif; ?>
     <h3><?= __('MISP version');?></h3>
     <div class="alert alert-info">
-        <p><?= __(
-            'MISP 3.0 has been released. %s',
-            sprintf(
-                '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>',
+        <p>
+            <b><?= __('MISP 3.0 is finally here - the largest leap in capabilities and usability in a decade.') ?></b>
+            <?= sprintf(
+                '<a href="%s" target="_blank" rel="noopener noreferrer">%s</a>.',
                 'https://www.misp-project.org/2026/12/10/misp.3.0.0.released.html/',
                 __('Read the release announcement')
-            )
-        ) ?></p>
+            ) ?>
+        </p>
         <p style="margin-bottom:0"><?= __('MISP 2.5 remains supported: it receives regular updates until 10 June 2027 and security fixes until 10 December 2027. You can stay on 2.5, but keep it up to date: the version check below compares this instance with the latest 2.5 release, and Update MISP pulls the latest version of the branch this instance is on.') ?></p>
     </div>
     <p><?php
