@@ -220,7 +220,7 @@ $moreFilters[] = [
 
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'users-index'],
+    'css' => ['events-index-cards', 'user-identity', 'users-index'],
     'js' => ['events-index-cards'],
 ]);
 // The events index's cards and grid (events-index-cards.css) hang off .dk-index

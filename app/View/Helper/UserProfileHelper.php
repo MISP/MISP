@@ -4,9 +4,10 @@ App::uses('EventCardTool', 'Tools/EventOverview');
 
 /**
  * The pieces the users index draws in both its card (Users/index_card) and
- * its table: the user's avatar, the states worth flagging, how recently it
- * signed in or called the API, and how it is secured. Styled by
- * users-index.css (.usk-*).
+ * its table: the user's avatar, the states worth flagging, when it last
+ * signed in or called the API, and how it is secured. The avatar and the
+ * states also serve the user's page and the auth keys index. Styled by
+ * user-identity.css and users-index.css (.usk-*).
  */
 class UserProfileHelper extends AppHelper
 {
@@ -44,15 +45,29 @@ class UserProfileHelper extends AppHelper
 
     /**
      * @param array $user
-     * @return string initials on a tint of their own, steady across pages
+     * @return int the hue of the user's tint, steady across pages
      */
-    public function avatar(array $user)
+    public function hue(array $user)
     {
-        $email = (string)($user['email'] ?? '');
+        return crc32(strtolower((string)($user['email'] ?? ''))) % 360;
+    }
+
+    /**
+     * Initials on the user's tint, greyed out once the account is disabled.
+     * Styled by user-identity.css.
+     *
+     * @param array $user
+     * @param string $class e.g. is-lg
+     * @return string
+     */
+    public function avatar(array $user, $class = '')
+    {
         return sprintf(
-            '<span class="usk-avatar" style="--uh: %d;" aria-hidden="true">%s</span>',
-            crc32(strtolower($email)) % 360,
-            h($this->initials($email))
+            '<span class="usk-avatar%s%s" style="--uh: %d;" aria-hidden="true">%s</span>',
+            empty($user['disabled']) ? '' : ' is-off',
+            $class === '' ? '' : ' ' . h($class),
+            $this->hue($user),
+            h($this->initials($user['email'] ?? ''))
         );
     }
 

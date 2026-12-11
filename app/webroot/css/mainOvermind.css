@@ -4768,7 +4768,7 @@ tr.evt-extension-row td:first-child { position: relative; }
     box-shadow: none;
 }
 
-/* The user view's identity card: the role's disc beside the field table, one
+/* The user view's identity card: the user's avatar beside the field table, one
    above the other once the page is too narrow for both. Bootstrap ships no
    responsive border utility, so the rule that separates the two has to move
    from the bottom edge to the right edge here rather than in the markup. */
