@@ -46,7 +46,7 @@ $__count = count($__templates);
 // The header band swaps to a warning tone when the feature can't run, so the
 // modal reads as a diagnostic rather than a broken picker.
 $__accent = $__unavailable ? 'warning' : 'event';
-$__fixCommand = 'cd ' . rtrim(APP, DS) . ' && composer install';
+$__fixCommand = 'cd ' . rtrim(APP, DS) . ' && composer update --no-dev';
 ?>
 <div class="modal fade et-template-picker" id="<?= h($__uid) ?>" tabindex="-1"
      aria-labelledby="<?= h($__uid) ?>-title" aria-hidden="true">
