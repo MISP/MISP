@@ -476,6 +476,18 @@ jobs:
           $r = new Redis();
           $r->connect('127.0.0.1', 6379);
           t('redis PING', 500, fn() => $r->ping());
+          function bcrypt_seconds($options) {
+              password_hash('warm-up', PASSWORD_BCRYPT, $options);
+              $s = hrtime(true);
+              for ($i = 0; $i < 5; $i++) {
+                  $h = password_hash('x', PASSWORD_BCRYPT, $options);
+              }
+              return [password_get_info($h)['options']['cost'], (hrtime(true) - $s) / 1e9 / 5];
+          }
+          [$cost, $default] = bcrypt_seconds([]);
+          [, $cost10] = bcrypt_seconds(['cost' => 10]);
+          printf("bcrypt hash: default cost %d %.3f s, cost 10 %.3f s\n", $cost, $default, $cost10);
+          file_put_contents('/tmp/ci-bcrypt-seconds', sprintf('%.4f', $default));
           EOF
           php /tmp/ci-latency.php
           for i in $(seq 20); do curl -s -o /dev/null -w '%{time_total}\n' -H "Authorization: $AUTH" -H 'Accept: application/json' http://${HOST}/servers/getVersion; done | awk '{s += $1} END {printf "servers/getVersion, curl: %.3f s on average over %d requests\n", s / NR, NR}'
@@ -549,10 +561,13 @@ jobs:
       # skips the rest, as it can leave the instance in a changed state.
       - name: "Run tests: curl"
         working-directory: tests
-        run: ./curl_tests_GH.sh $AUTH $HOST
+        run: |
+          echo "$(date +%s) curl" >> /tmp/ci-suite-marks
+          ./curl_tests_GH.sh $AUTH $HOST
 
       - name: "Run tests: STIX and framing"
         run: |
+          echo "$(date +%s) STIX and framing" >> /tmp/ci-suite-marks
           sudo chmod -R g+ws `pwd`/app/tmp/logs
           . ./venv/bin/activate
           python -m pytest -v -rs tests/test_misp_framing.py tests/test_misp2stix2_wrapper.py tests/test_stix2misp_wrapper.py tests/test_stix1_import_wrapper.py
@@ -560,6 +575,7 @@ jobs:
       - name: "Run tests: PyMISP mispevent"
         working-directory: PyMISP
         run: |
+          echo "$(date +%s) PyMISP mispevent" >> /tmp/ci-suite-marks
           . ../venv/bin/activate
           cp tests/keys.py .
           python -m pytest -v -rs --durations=0 tests/test_mispevent.py
@@ -567,6 +583,7 @@ jobs:
       - name: "Run tests: PyMISP comprehensive"
         working-directory: PyMISP
         run: |
+          echo "$(date +%s) PyMISP comprehensive" >> /tmp/ci-suite-marks
           . ../venv/bin/activate
           cp tests/keys.py .
           # 3.0 has no STIX 1 JSON export
@@ -574,46 +591,55 @@ jobs:
 
       - name: "Run tests: comprehensive local"
         run: |
+          echo "$(date +%s) comprehensive local" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_comprehensive_local.py -v
 
       - name: "Run tests: sync"
         run: |
+          echo "$(date +%s) sync" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_sync.py -v
 
       - name: "Run tests: security"
         run: |
+          echo "$(date +%s) security" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_security.py -v
 
       - name: "Run tests: AI UX"
         run: |
+          echo "$(date +%s) AI UX" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_ai_ux.py -v
 
       - name: "Run tests: regressions"
         run: |
+          echo "$(date +%s) regressions" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           MISP_ERROR_LOG=`pwd`/app/tmp/logs/error.log python tests/testregressions.py -v
 
       - name: "Run tests: event addtag"
         run: |
+          echo "$(date +%s) event addtag" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_event_addtag.py -v
 
       - name: "Run tests: event mass actions"
         run: |
+          echo "$(date +%s) event mass actions" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           python tests/testlive_event_mass_actions.py -v
 
       - name: "Run tests: event templates"
         run: |
+          echo "$(date +%s) event templates" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           DB_HOST=127.0.0.1 DB_PASS=blah python tests/testlive_event_templates.py -v
 
       - name: "Run tests: dummy events and feed validation"
         run: |
+          echo "$(date +%s) dummy events" >> /tmp/ci-suite-marks
           . ./venv/bin/activate
           cp PyMISP/tests/keys.py PyMISP/examples/events/
           pushd PyMISP/examples/events/
@@ -626,6 +652,7 @@ jobs:
       # behaves. Nothing after this point logs in through the web form.
       - name: Run LdapAuth tests
         run: |
+          echo "$(date +%s) LdapAuth" >> /tmp/ci-suite-marks
           # Writing an LdapAuth block is what loads the plugin -- bootstrap
           # does `if (Configure::read('LdapAuth')) CakePlugin::load(...)`.
           # `cake Admin setSetting` cannot be used: LdapAuth.* keys are not in
@@ -679,6 +706,11 @@ jobs:
           # It lets the suite enable the memberof overlay, which bitnami ships
           # but does not turn on; if it is empty the ldapUseMemberOf test
           # skips rather than failing.
+
+      - name: Requests per suite
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 tests/ci_request_counts.py /tmp/ci-suite-marks /tmp/ci-bcrypt-seconds < /var/log/apache2/misp.local_access.log
 
       - name: Check requirements.txt
         run: python tests/check_requirements.py
