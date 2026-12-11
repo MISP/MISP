@@ -20,7 +20,7 @@ class ShadowAttributesController extends AppController
     {
         parent::beforeFilter();
         // Overmind accepts inline via hand-built AJAX carrying X-CSRF-Token.
-        $this->_csrfTokenHeaderOnly(['accept']);
+        $this->_csrfTokenHeaderOnly(['accept', 'discard']);
         $this->set('title_for_layout', 'Proposals');
 
         // convert uuid to id if present in the url, and overwrite id field
@@ -538,14 +538,18 @@ class ShadowAttributesController extends AppController
             unset($this->request->data['ShadowAttribute']['id']);
         }
 
-        // combobox for types
-        $types = $this->ShadowAttribute->Attribute->getNonAttachmentTypes();
+        // combobox for types: an attachment keeps its own, the only one shown
+        if ($attachment) {
+            $types = [$existingAttribute['Attribute']['type'] => $existingAttribute['Attribute']['type']];
+        } else {
+            $types = $this->ShadowAttribute->Attribute->getNonAttachmentTypes();
+            $types = $this->_arrayToValuesIndexArray($types);
+        }
         if ($existingAttribute['Attribute']['object_id']) {
             $this->set('objectAttribute', true);
         } else {
             $this->set('objectAttribute', false);
         }
-        $types = $this->_arrayToValuesIndexArray($types);
         $this->set('types', $types);
         // combobox for categories
         $categories = $this->_arrayToValuesIndexArray(array_keys($this->ShadowAttribute->Attribute->categoryDefinitions));

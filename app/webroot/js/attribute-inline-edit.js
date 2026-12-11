@@ -2,8 +2,8 @@
  * An attribute's value, category or type changed in place, in the event
  * view's Attributes and Objects tabs (Fields/attribute_value, Badges/category
  * and Badges/type given `edit`). attributes/fieldOptions gives what an editor
- * starts from, the values a select allows or the uncut value, and refuses what
- * the edit form locks; attributes/editField saves.
+ * starts from, the values the list under a chip offers or the uncut value,
+ * and refuses what the edit form locks; attributes/editField saves.
  * A new value or type can change how the row reads (rendering, correlations,
  * warning lists), so the tab reloads after it; a new category only rewrites
  * the chip.
@@ -110,17 +110,33 @@
             });
     }
 
-    /* ── Category and type: a select in place of the chip ─────────────── */
+    /* ── Category and type: a list under the chip ─────────────────────── */
 
-    function closeSelect(chip) {
-        if (!chip.classList.contains('is-editing')) {
-            return;
+    // From this many options on, the list gets a filter box.
+    var FILTER_FROM = 7;
+    var NOTES = {
+        category: function (type) {
+            return 'Only the categories that can hold ' + type + '.';
+        },
+        type: function (category) {
+            return 'Only the ' + category + ' types this value fits.';
         }
-        // Dropped first: removing the focused select fires its blur.
-        chip.classList.remove('is-editing', 'is-saving');
-        var select = chip.querySelector('.ai-edit-select');
-        if (select) {
-            select.remove();
+    };
+    var pick = null;
+    var pickSeq = 0;
+
+    function esc(text) {
+        return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+        });
+    }
+
+    function busyHint(chip, on) {
+        var icon = chip.querySelector('.ai-edit-hint');
+        if (icon) {
+            icon.classList.toggle('fa-pen', !on);
+            icon.classList.toggle('fa-circle-notch', on);
+            icon.classList.toggle('fa-spin', on);
         }
     }
 
@@ -130,17 +146,115 @@
         chip.classList.add('is-saved');
     }
 
-    function saveSelect(chip, select, field, value) {
+    function closePick(refocus) {
+        if (!pick) {
+            return;
+        }
+        var state = pick;
+        pick = null;
+        state.pop.remove();
+        state.chip.classList.remove('is-open');
+        state.chip.setAttribute('aria-expanded', 'false');
+        if (refocus && state.chip.isConnected) {
+            state.chip.focus();
+        }
+    }
+
+    // Under the chip, or over it when that leaves more room; the list
+    // shrinks when neither side holds it whole.
+    function placePick() {
+        if (!pick) {
+            return;
+        }
+        var rect = pick.chip.getBoundingClientRect();
+        var vw = document.documentElement.clientWidth;
+        var vh = document.documentElement.clientHeight;
+        if (!pick.chip.isConnected || rect.bottom < 0 || rect.top > vh) {
+            closePick(false);
+            return;
+        }
+        var pop = pick.pop;
+        pick.list.style.maxHeight = '';
+        var height = pop.offsetHeight;
+        var below = vh - rect.bottom - 12;
+        var above = rect.top - 12;
+        var under = height <= below || below >= above;
+        var room = under ? below : above;
+        if (height > room) {
+            var list = pick.list.offsetHeight;
+            pick.list.style.maxHeight = Math.max(96, list - (height - room)) + 'px';
+            height = pop.offsetHeight;
+        }
+        var left = Math.max(8, Math.min(rect.left - 6, vw - pop.offsetWidth - 8));
+        pop.style.left = left + 'px';
+        pop.style.top = (under ? rect.bottom + 4 : rect.top - 4 - height) + 'px';
+        pop.classList.toggle('is-above', !under);
+    }
+
+    function setActive(index, scroll) {
+        var items = pick.list.querySelectorAll('.om-pick-opt');
+        if (!items.length) {
+            pick.active = -1;
+            return;
+        }
+        index = Math.max(0, Math.min(items.length - 1, index));
+        pick.active = index;
+        items.forEach(function (item, i) {
+            item.classList.toggle('is-active', i === index);
+        });
+        var owner = pick.input || pick.list;
+        owner.setAttribute('aria-activedescendant', items[index].id);
+        if (scroll) {
+            items[index].scrollIntoView({block: 'nearest'});
+        }
+    }
+
+    function renderPick() {
+        var query = pick.input ? pick.input.value.trim().toLowerCase() : '';
+        var current = pick.data.current;
+        var shown = pick.data.options.filter(function (option) {
+            return query === ''
+                || option.value.toLowerCase().indexOf(query) !== -1
+                || (option.title || '').toLowerCase().indexOf(query) !== -1;
+        });
+        if (query !== '') {
+            // Matches on the name before matches on the description.
+            shown.sort(function (a, b) {
+                return (a.value.toLowerCase().indexOf(query) === -1 ? 1 : 0)
+                    - (b.value.toLowerCase().indexOf(query) === -1 ? 1 : 0);
+            });
+        }
+        pick.shown = shown;
+        pick.list.innerHTML = shown.length ? shown.map(function (option, i) {
+            var isCurrent = option.value === current;
+            return '<li class="om-pick-opt' + (isCurrent ? ' is-current' : '') + '" role="option"'
+                + ' id="' + pick.id + '-' + i + '" aria-selected="' + isCurrent + '"'
+                + (option.title ? ' title="' + esc(option.title) + '"' : '') + '>'
+                + '<i class="fas fa-check om-pick-check" aria-hidden="true"></i>'
+                + '<span class="om-pick-name">' + esc(option.value) + '</span>'
+                + (option.title ? '<span class="om-pick-desc">' + esc(option.title) + '</span>' : '')
+                + '</li>';
+        }).join('') : '<li class="om-pick-none">No ' + pick.field + ' matches.</li>';
+        var at = -1;
+        shown.forEach(function (option, i) {
+            if (option.value === current && at === -1) {
+                at = i;
+            }
+        });
+        setActive(query === '' && at !== -1 ? at : 0, true);
+    }
+
+    function savePick(chip, field, value) {
         chip.classList.add('is-saving');
-        select.disabled = true;
+        busyHint(chip, true);
         post(chip.dataset.aiId, field, value)
             .then(function (outcome) {
-                closeSelect(chip);
+                chip.classList.remove('is-saving');
+                busyHint(chip, false);
                 if (outcome === 'nochange') {
                     return;
                 }
                 if (outcome !== 'saved') {
-                    chip.focus();
                     toast(outcome, 'danger');
                     return;
                 }
@@ -155,69 +269,162 @@
                 }
             })
             .catch(function () {
-                closeSelect(chip);
+                chip.classList.remove('is-saving');
+                busyHint(chip, false);
                 toast('Could not change the ' + field + '.', 'danger');
             });
     }
 
-    function buildSelect(chip, data) {
-        var field = chip.dataset.aiField;
-        var select = document.createElement('select');
-        select.className = 'form-select form-select-sm ai-edit-select';
-        select.setAttribute('aria-label', LABELS[field]);
-        (data.options || []).forEach(function (option) {
-            var el = new Option(option.value, option.value, false, option.value === data.current);
-            if (option.title) {
-                el.title = option.title;
-            }
-            select.add(el);
-        });
-        chip.classList.add('is-editing');
-        chip.insertBefore(select, chip.firstChild);
-        select.focus();
-        try {
-            select.showPicker();
-        } catch (e) {
-            // Not offered everywhere: the select is open for the keyboard.
+    function choose(index) {
+        var option = pick.shown[index];
+        if (!option) {
+            return;
         }
-        select.addEventListener('change', function () {
-            if (select.value === data.current) {
-                closeSelect(chip);
-                chip.focus();
+        var chip = pick.chip;
+        var field = pick.field;
+        var unchanged = option.value === pick.data.current;
+        closePick(true);
+        if (!unchanged) {
+            savePick(chip, field, option.value);
+        }
+    }
+
+    // Without a filter box, a letter jumps to the next option starting with it.
+    function jump(letter) {
+        var count = pick.shown.length;
+        for (var step = 1; step <= count; step++) {
+            var i = (pick.active + step) % count;
+            if (pick.shown[i].value.charAt(0).toLowerCase() === letter) {
+                setActive(i, true);
                 return;
             }
-            saveSelect(chip, select, field, select.value);
-        });
-        select.addEventListener('blur', function () {
-            if (!chip.classList.contains('is-saving')) {
-                closeSelect(chip);
-            }
-        });
-        select.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
+        }
+    }
+
+    function onPickKey(e) {
+        if (!pick) {
+            return;
+        }
+        var page = Math.max(1, Math.floor(pick.list.clientHeight / 28) - 1);
+        var moves = {ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page};
+        if (moves[e.key]) {
+            e.preventDefault();
+            setActive(pick.active + moves[e.key], true);
+        } else if ((e.key === 'Home' || e.key === 'End') && !pick.input) {
+            e.preventDefault();
+            setActive(e.key === 'Home' ? 0 : pick.shown.length - 1, true);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            choose(pick.active);
+        } else if (e.key === 'Escape' || e.key === 'Tab') {
+            e.preventDefault();
+            e.stopPropagation();
+            closePick(true);
+        } else if (!pick.input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            jump(e.key.toLowerCase());
+        }
+    }
+
+    function buildPick(chip, data) {
+        var field = chip.dataset.aiField;
+        var options = data.options || [];
+        var id = 'ai-pick-' + (++pickSeq);
+        var filter = options.length >= FILTER_FROM;
+        var noun = field === 'type' ? 'types' : 'categories';
+        var pop = document.createElement('div');
+        pop.className = 'ai-pick om-pick is-' + field + (field === 'type' ? ' is-mono' : '');
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Change the ' + field);
+        pop.innerHTML = '<div class="om-pick-head">'
+            + '<span class="om-pick-label">' + LABELS[field] + '</span>'
+            + '<span class="om-pick-count">' + options.length + ' ' + noun + '</span>'
+            + '</div>'
+            + (filter ? '<div class="om-pick-search"><i class="fas fa-search" aria-hidden="true"></i>'
+                + '<input type="search" class="form-control form-control-sm" autocomplete="off" spellcheck="false"'
+                + ' role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="' + id + '"'
+                + ' aria-label="Filter the ' + noun + '" placeholder="Filter ' + noun + '…"></div>' : '')
+            + '<ul class="om-pick-opts" role="listbox" id="' + id + '" aria-label="' + LABELS[field] + '"'
+            + (filter ? '' : ' tabindex="0"') + '></ul>'
+            + (data.context ? '<div class="om-pick-foot"><i class="fas fa-circle-info" aria-hidden="true"></i>'
+                + '<span>' + esc(NOTES[field](data.context)) + '</span></div>' : '');
+        document.body.appendChild(pop);
+
+        pick = {
+            chip: chip,
+            field: field,
+            data: {current: data.current, options: options},
+            pop: pop,
+            id: id,
+            input: pop.querySelector('.om-pick-search input'),
+            list: pop.querySelector('.om-pick-opts'),
+            shown: [],
+            active: -1
+        };
+        chip.classList.add('is-open');
+        chip.setAttribute('aria-expanded', 'true');
+        renderPick();
+        placePick();
+        (pick.input || pick.list).focus({preventScroll: true});
+
+        pop.addEventListener('keydown', onPickKey);
+        // Keeps the focus in the filter box while the mouse picks.
+        pop.addEventListener('mousedown', function (e) {
+            if (!e.target.closest('input')) {
                 e.preventDefault();
-                e.stopPropagation();
-                closeSelect(chip);
-                chip.focus();
             }
         });
+        pop.addEventListener('mousemove', function (e) {
+            var item = e.target.closest('.om-pick-opt');
+            if (item && !item.classList.contains('is-active')) {
+                setActive(Array.prototype.indexOf.call(pick.list.children, item), false);
+            }
+        });
+        pop.addEventListener('click', function (e) {
+            var item = e.target.closest('.om-pick-opt');
+            if (item) {
+                choose(Array.prototype.indexOf.call(pick.list.children, item));
+            }
+        });
+        if (pick.input) {
+            pick.input.addEventListener('input', renderPick);
+        }
     }
 
     function openSelect(chip) {
-        if (chip.classList.contains('is-editing') || chip.classList.contains('is-loading')) {
+        if (pick && pick.chip === chip) {
+            closePick(true);
             return;
         }
+        if (chip.classList.contains('is-loading') || chip.classList.contains('is-saving')) {
+            return;
+        }
+        closePick(false);
         chip.classList.add('is-loading');
+        busyHint(chip, true);
         start(chip.dataset.aiId, chip.dataset.aiField)
             .then(function (data) {
                 chip.classList.remove('is-loading');
-                buildSelect(chip, data);
+                busyHint(chip, false);
+                buildPick(chip, data);
             })
             .catch(function () {
                 chip.classList.remove('is-loading');
+                busyHint(chip, false);
                 toast('Could not load the possible values.', 'danger');
             });
     }
+
+    document.addEventListener('mousedown', function (e) {
+        if (pick && !pick.pop.contains(e.target) && !pick.chip.contains(e.target)) {
+            closePick(false);
+        }
+    }, true);
+    window.addEventListener('scroll', function (e) {
+        if (pick && !(e.target instanceof Node && pick.pop.contains(e.target))) {
+            placePick();
+        }
+    }, true);
+    window.addEventListener('resize', placePick);
 
     /* ── Value: a text box in place of the value and its comment ──────── */
 
@@ -350,7 +557,7 @@
             return;
         }
         var chip = e.target.closest('.ai-edit');
-        if (!chip || e.target.closest('.ai-edit-select')) {
+        if (!chip) {
             return;
         }
         e.preventDefault();
@@ -358,7 +565,7 @@
     });
 
     document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter' && e.key !== ' ') {
+        if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'ArrowDown') {
             return;
         }
         var chip = e.target.classList && e.target.classList.contains('ai-edit') ? e.target : null;

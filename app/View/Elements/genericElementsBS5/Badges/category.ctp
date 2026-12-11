@@ -15,6 +15,7 @@ $edit = (int)($edit ?? 0);
 
 <div class="d-flex align-items-center text-nowrap<?= $edit ? ' ai-edit' : '' ?>"<?php if ($edit): ?>
      data-ai-field="category" data-ai-id="<?= $edit ?>" role="button" tabindex="0"
+     aria-haspopup="listbox" aria-expanded="false"
      title="<?= h(__('Change the category')) ?>"<?php endif; ?>>
     <p class="om-category mb-0"><?= h($category) ?></p>
     <?php if ($edit): ?>
