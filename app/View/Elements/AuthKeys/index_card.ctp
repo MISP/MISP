@@ -6,7 +6,8 @@
  * authkeys-index.css, drawn with the table by the AuthKeyProfile helper.
  *
  * $showUser names whose key it is when the index spans several users;
- * $showSeen and $usageEnabled follow the instance's IP and usage logging.
+ * $showSeen and $usageEnabled follow the instance's IP and usage logging;
+ * $userUrl links the owner, %id% its id.
  */
 App::uses('EventCardTool', 'Tools/EventOverview');
 
@@ -71,7 +72,7 @@ $label = function ($icon, $text, $n) {
     <?php if (!empty($showUser) && !empty($user['email'])): ?>
         <div class="dk-org akk-owner<?= empty($user['disabled']) ? '' : ' is-off' ?>">
             <?= $this->UserProfile->avatar($user, 'is-sm') ?>
-            <a href="<?= h($baseurl . '/users/view/' . (int)$user['id']) ?>" title="<?= h(__('Belongs to %s', $user['email'])) ?>"><?= h($user['email']) ?></a>
+            <a href="<?= h(str_replace('%id%', (int)$user['id'], $userUrl ?? ($baseurl . '/users/view/%id%'))) ?>" title="<?= h(__('Belongs to %s', $user['email'])) ?>"><?= h($user['email']) ?></a>
             <?= $this->UserProfile->states($user, ['status' => true]) ?>
         </div>
     <?php endif; ?>

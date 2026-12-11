@@ -4,6 +4,8 @@ $canModify = !empty($canCreateAuthkey);
 
 // Show the User cloumn only if we are not viewing the main index
 $showUserColumn = empty($user_id) && (!empty($me['Role']['perm_admin']) || !empty($me['Role']['perm_site_admin']));
+// The admin view of a user is the one an org admin may open for its org's users
+$userUrl = $baseurl . (!empty($me['Role']['perm_admin']) || !empty($me['Role']['perm_site_admin']) ? '/admin/users/view/%id%' : '/users/view/%id%');
 
 $fields = [
     [
@@ -31,7 +33,7 @@ $fields = [
         'sort' => 'User.email',
         'data_path' => 'User',
         'element' => 'user_identity',
-        'url' => $baseurl . '/users/view/%id%',
+        'url' => $userUrl,
         'states' => ['status' => true],
         'requirement' => $showUserColumn,
         'display_in' => ['table'],
@@ -153,6 +155,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'card_element' => 'AuthKeys/index_card',
             'card_params' => [
                 'showUser' => $showUserColumn,
+                'userUrl' => $userUrl,
                 'showSeen' => $seenIpsEnabled,
                 'usageEnabled' => !empty($keyUsageEnabled),
             ],
