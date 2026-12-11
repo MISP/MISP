@@ -15,7 +15,6 @@
         /**
          * getTree Creates the relation tree with referencing clusters (left) and referenced clusters (right) for the given cluster
          *
-         * @param  array $cluster
          * @return array
          */
         public function getTree(array $cluster)

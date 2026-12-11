@@ -12,7 +12,6 @@ class EventIndexStatsBehavior extends ModelBehavior
     private $stats = [];
 
     /**
-     * @param Model $model
      * @param array $config lastLogin: the reader's previous login, 0 if none
      */
     public function setup(Model $model, $config = [])
@@ -32,7 +31,6 @@ class EventIndexStatsBehavior extends ModelBehavior
      * The stats of the last pagination; all zero when the paginator found
      * nothing and never asked for a count.
      *
-     * @param Model $model
      * @return array
      */
     public function indexStats(Model $model)
@@ -41,7 +39,6 @@ class EventIndexStatsBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $model
      * @param array|null $conditions
      * @return array
      */
@@ -74,7 +71,6 @@ class EventIndexStatsBehavior extends ModelBehavior
     }
 
     /**
-     * @param array $row
      * @param int $lastLogin
      * @return array
      */

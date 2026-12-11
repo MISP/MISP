@@ -114,7 +114,6 @@ class RoleGlyph
     /**
      * Fills in the one derived key, so the table holds a colour once.
      *
-     * @param array $meta
      * @return array
      */
     private static function expand(array $meta)

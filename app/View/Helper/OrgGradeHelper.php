@@ -116,7 +116,6 @@ class OrgGradeHelper extends AppHelper
 
     /**
      * @param string $grade
-     * @param array $scale
      * @return string more, neutral, less or void
      */
     public function tone($grade, array $scale)

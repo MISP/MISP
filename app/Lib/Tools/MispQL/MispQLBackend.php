@@ -11,7 +11,6 @@ interface MispQLBackend
      * without reading data.
      *
      * @param string $table
-     * @param array $body
      * @return void
      * @throws ComplexQueryException
      */
@@ -21,7 +20,6 @@ interface MispQLBackend
      * Runs the body through restSearch.
      *
      * @param string $table
-     * @param array $body
      * @return array result (a string, or an object with intoString()), count
      *   (restSearch's element counter), filters (as run, with the limit the
      *   role allowed), and whatever the caller needs to send the result as

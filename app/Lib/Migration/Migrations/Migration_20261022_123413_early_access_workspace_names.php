@@ -45,7 +45,6 @@ class Migration_20261022_123413_early_access_workspace_names extends AbstractMig
      * No DDL. The decision is noted, so that it reaches the update log and the
      * dry run.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

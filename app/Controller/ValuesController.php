@@ -2180,7 +2180,6 @@ class ValuesController extends AppController
      * Serve one panel: the fragment only, no layout and no chrome, since
      * it is injected into a page that already has both.
      *
-     * @param array $profile
      * @param string $element Name under Elements/Values/View
      * @return void
      */
@@ -2426,7 +2425,6 @@ class ValuesController extends AppController
     }
 
     /**
-     * @param array $params
      * @return int[] [page, limit]
      */
     private function __paging(array $params)

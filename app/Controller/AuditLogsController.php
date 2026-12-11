@@ -486,7 +486,6 @@ class AuditLogsController extends AppController
      * Org admins read their organisation's rows, but the values of a row only
      * where the record it is about is theirs.
      *
-     * @param array $user
      * @return LogTargetAccess|null Null for site admins and plain users
      */
     private function __orgAdminAccess(array $user)
@@ -524,7 +523,6 @@ class AuditLogsController extends AppController
     }
 
     /**
-     * @param array $params
      * @param array $guard Condition a model title search must also meet
      * @return array
      */
@@ -653,7 +651,6 @@ class AuditLogsController extends AppController
 
     /**
      * Create conditions that will include just events parts that user can see.
-     * @param array $event
      * @return array
      */
     private function __createEventIndexConditions(array $event)
@@ -728,8 +725,6 @@ class AuditLogsController extends AppController
 
     /**
      * Generate link to model view if exists and use has permission to access it.
-     * @param array $user
-     * @param array $auditLogs
      * @return array
      */
     private function __appendModelLinks(array $user, array $auditLogs)

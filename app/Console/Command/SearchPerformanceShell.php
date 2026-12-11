@@ -923,7 +923,6 @@ class SearchPerformanceShell extends AppShell
      * Evaluate filter combinations against collected
      * stats and assign risk ratings.
      *
-     * @param array $stats
      * @return array  List of evaluated combinations
      */
     private function __evaluate(array $stats)
@@ -1647,7 +1646,6 @@ class SearchPerformanceShell extends AppShell
     /**
      * Rate first_seen / last_seen filter.
      *
-     * @param array $stats
      * @return array
      */
     private function __rateSeen(array $stats)
@@ -1720,9 +1718,6 @@ class SearchPerformanceShell extends AppShell
 
     /**
      * Print a human-readable report.
-     *
-     * @param array $stats
-     * @param array $evaluation
      */
     private function __printReport(
         array $stats, array $evaluation

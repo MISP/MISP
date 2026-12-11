@@ -49,7 +49,6 @@ class GalaxyColourHelper extends AppHelper
      * Palette for one member of a small, fixed set of values
      *
      * @param string $value
-     * @param array $list
      * @return array see GalaxyColour::palette()
      */
     public function paletteFromList($value, array $list)

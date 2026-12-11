@@ -13,7 +13,6 @@ class HttpSocketHttpException extends Exception
     private $url;
 
     /**
-     * @param HttpSocketResponseExtended $response
      * @param string|null $url
      */
     public function __construct(HttpSocketResponseExtended $response, $url = null)
@@ -164,7 +163,6 @@ class HttpSocketExtended extends HttpSocket
 
     /**
      * Set callback method, that will be called after connection to remote server is established.
-     * @param callable $callback
      * @return void
      */
     public function onConnectHandler(callable $callback)

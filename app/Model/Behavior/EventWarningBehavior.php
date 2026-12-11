@@ -8,8 +8,6 @@ class EventWarningBehavior extends ModelBehavior
     private $__warningPackages = [];
 
     /**
-     * @param Model $Model
-     * @param array $event
      * @return array
      */
     public function generateWarnings(Model $Model, array $event)

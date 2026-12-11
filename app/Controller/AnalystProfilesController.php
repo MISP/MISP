@@ -186,7 +186,6 @@ class AnalystProfilesController extends AppController
      * fragment, then any of the owners and standings picked.
      *
      * @param array $profiles As indexFor() decorates them
-     * @param array $named
      * @return array
      */
     private function __shownOnIndex(array $profiles, array $named)
@@ -223,8 +222,6 @@ class AnalystProfilesController extends AppController
      * The view and the editor's rail: this profile's row of the index
      * board, for its standing and actions, and what each scope answers.
      *
-     * @param array $user
-     * @param array $profile
      * @return void
      */
     private function __setRail(array $user, array $profile)
@@ -302,7 +299,6 @@ class AnalystProfilesController extends AppController
      * The index's owner filter values: `misp`, `shared`, `mine`, `org`
      * or `other`.
      *
-     * @param array $profile
      * @return string
      */
     private static function __ownerKind(array $profile)
@@ -424,7 +420,6 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * @param array $user
      * @param string $name
      * @return string|null Why it was not saved
      */
@@ -447,7 +442,6 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * @param array $user
      * @param string $namespace Lowercased
      * @return string|null Why it was not saved
      */
@@ -1181,7 +1175,6 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * @param array $row
      * @return CakeResponse
      */
     private function __selectForInstance(array $row)
@@ -1716,7 +1709,6 @@ class AnalystProfilesController extends AppController
      * `edit` is this same computation. One producer, so the pane and
      * the page it expands into cannot disagree.
      *
-     * @param array $user
      * @param array $row The base profile, unwrapped
      * @param array $candidateParameters The document to score
      * @return array
@@ -1972,11 +1964,8 @@ class AnalystProfilesController extends AppController
      * `CONTEXT_SECTIONS` is the list, and it belongs beside
      * `ValueIntelligence::verdictContextFor()`'s reads of `$profile`.
      *
-     * @param ValueVerdictTool $engine
-     * @param array $user
      * @param string $value
      * @param array|null $inForce
-     * @param array $candidate
      * @param int $builds Incremented per context built, so the response
      *                    can report what the run actually cost
      * @return array `before` and `after`
@@ -2029,7 +2018,6 @@ class AnalystProfilesController extends AppController
     /**
      * The values a simulation runs over: the reader's pinned set.
      *
-     * @param array $user
      * @return array
      */
     private function __simulationValues(array $user)
@@ -2038,7 +2026,6 @@ class AnalystProfilesController extends AppController
     }
 
     /**
-     * @param array $user
      * @return array
      */
     private function __comparisonSet(array $user)
@@ -2142,7 +2129,6 @@ class AnalystProfilesController extends AppController
      * with, which is what makes the redrawn figure comparable to the
      * one it replaces.
      *
-     * @param array $user
      * @param array $parameters The candidate document
      * @param array $simulation What `__simulation` answered for it
      * @return array Empty when the relevance section has no curve
@@ -2269,9 +2255,7 @@ class AnalystProfilesController extends AppController
      * the value* badge is what tells an analyst the sign means
      * something different there.
      *
-     * @param array $user
      * @param string $value
-     * @param array $row
      * @return array `ledger` and `not_counted`, keyed by signal id
      */
     private function __contributionsFor(array $user, $value, array $row)
@@ -2312,8 +2296,6 @@ class AnalystProfilesController extends AppController
      * applies to what is *sent*: an instance with 900 organisations
      * would put 900 names into a response about four of them.
      *
-     * @param array $user
-     * @param array $parameters
      * @return array
      */
     private function __sources(array $user, array $parameters)
@@ -2425,7 +2407,6 @@ class AnalystProfilesController extends AppController
      * elsewhere is the case import exists for, and dropping the row
      * would lose the grade.
      *
-     * @param array $parameters
      * @return array uuid => name
      */
     private function __gradedOrgs(array $parameters)
@@ -2500,7 +2481,6 @@ class AnalystProfilesController extends AppController
      * `reachable` says which, because *the service did not answer* and
      * *the service answered with nothing* must not look the same.
      *
-     * @param array $user
      * @return array `reachable`, and `catalogue` as name => facts
      */
     private function __moduleCatalogue(array $user)
@@ -2629,7 +2609,6 @@ class AnalystProfilesController extends AppController
     /**
      * The enabled profile of the owner a fork would land on, or null.
      *
-     * @param array $user
      * @param bool $forOrg
      * @return array|null
      */
@@ -2660,7 +2639,6 @@ class AnalystProfilesController extends AppController
      * confirm has to name (§6). Counting the whole organisation would
      * overstate it and counting nobody would understate it.
      *
-     * @param array $user
      * @return array
      */
     private function __orgReaders(array $user)
@@ -2708,7 +2686,6 @@ class AnalystProfilesController extends AppController
      * The profile or a 404 — never "you may not see this", which would
      * confirm that a profile with that id exists.
      *
-     * @param array $user
      * @param int|string|null $id
      * @return array
      * @throws NotFoundException
@@ -2728,7 +2705,6 @@ class AnalystProfilesController extends AppController
     /**
      * The exportable document: what an import expects to be handed.
      *
-     * @param array $row
      * @return array
      */
     private function __document(array $row)
@@ -2808,7 +2784,6 @@ class AnalystProfilesController extends AppController
     /**
      * CakePHP's per-field error map as a flat list of sentences.
      *
-     * @param array $errors
      * @return array
      */
     private function __flatten(array $errors)
@@ -2846,7 +2821,6 @@ class AnalystProfilesController extends AppController
      * would answer *"no"* and throw away the paste that caused it,
      * which is the one thing an analyst cannot get back.
      *
-     * @param array $errors
      * @param array $extra Carried under `data`, which is where the
      *                     helper puts a caller's own payload
      * @param array|null $html `view` and `vars` — the page to re-render
@@ -2903,7 +2877,6 @@ class AnalystProfilesController extends AppController
      * An action with no view — every write — is JSON either way, and
      * the HTML path is `__wrote()` below.
      *
-     * @param array $data
      * @param string|null $view
      * @return CakeResponse
      */
@@ -2926,7 +2899,6 @@ class AnalystProfilesController extends AppController
      * and the destination is named by the caller rather than guessed
      * from the referer, which lies as soon as a confirm sat in between.
      *
-     * @param array $data
      * @param string $message
      * @param array|string $url
      * @return CakeResponse
@@ -2979,9 +2951,7 @@ class AnalystProfilesController extends AppController
     /**
      * What choosing or switching on $row for $scope would change.
      *
-     * @param array $user
      * @param string $scope `user`, `org` or `instance`
-     * @param array $row
      * @return array
      */
     private function __askUse(array $user, $scope, array $row)

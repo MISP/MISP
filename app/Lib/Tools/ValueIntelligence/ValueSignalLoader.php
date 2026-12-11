@@ -257,7 +257,6 @@ class ValueSignalLoader
      * harness drive it with no framework and no database.
      *
      * @param string $root
-     * @param array $spec
      * @return array Absolute paths, sorted
      */
     private static function listFiles($root, array $spec)
@@ -280,7 +279,6 @@ class ValueSignalLoader
      * Load one file and either keep its instance or record why not.
      *
      * @param string $subject
-     * @param array $spec
      * @param string $path
      * @param string $origin `shipped` or `custom`
      * @param array $loaded By reference — the set being built
@@ -393,7 +391,6 @@ class ValueSignalLoader
      * convention, where a string is the failure and an object is the
      * success.
      *
-     * @param array $spec
      * @param string $path
      * @return object|string
      */

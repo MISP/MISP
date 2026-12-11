@@ -159,7 +159,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param DboSource $db
      * @return SchemaBuilder
      */
     public static function forDataSource(DboSource $db)
@@ -384,7 +383,6 @@ class SchemaBuilder
      * migrations use the named methods.
      *
      * @param string $operation
-     * @param array $arguments
      * @return $this
      */
     public function addOperation($operation, array $arguments)
@@ -495,8 +493,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param array $footprint
-     * @param array $next
      * @return array $footprint with $next's names added.
      */
     private function joinFootprints(array $footprint, array $next)
@@ -508,7 +504,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param array $operation
      * @return bool
      */
     private function isAlter(array $operation)
@@ -523,8 +518,6 @@ class SchemaBuilder
      * cover, the table options it sets, and the columns it defines without a
      * charset of their own.
      *
-     * @param AbstractGrammar $grammar
-     * @param array $operation
      * @return array
      */
     private function footprint(AbstractGrammar $grammar, array $operation)
@@ -614,7 +607,6 @@ class SchemaBuilder
      * Whether the database already has what an operation would do, and if not,
      * the table as it will be once the operation has run.
      *
-     * @param SchemaInspector $inspector
      * @param array $tables Table => tableState().
      * @param array $operation A changeOptions() is narrowed to the options the
      *   table does not have yet.
@@ -725,7 +717,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param SchemaInspector $inspector
      * @param array $options An alterDatabase() declaration.
      * @return string|null Why it is left out: the database already defaults
      *   to what it declares. Never on PostgreSQL, which renders none.
@@ -756,9 +747,7 @@ class SchemaBuilder
      * pair; a charset declared alone is there when the table has it. Nothing
      * is compared on PostgreSQL, which renders none of them.
      *
-     * @param SchemaInspector $inspector
      * @param array $state The table, which then has the options set.
-     * @param array $operation
      * @return string|null The options left out, if any.
      */
     private function presentOptions(SchemaInspector $inspector, array &$state, array &$operation)
@@ -826,8 +815,6 @@ class SchemaBuilder
      * the columns they cover, and its primary key's columns. Names are folded
      * the way the engine compares them.
      *
-     * @param SchemaInspector $inspector
-     * @param array $tables
      * @param string $table
      * @return array|false|null False when the table is not there; null when an
      *   earlier operation created it or moved it in, so its shape is not known.
@@ -860,7 +847,6 @@ class SchemaBuilder
     /**
      * A createTable()'s indexes, each as the addIndex() that adds it alone.
      *
-     * @param array $operation
      * @return array
      */
     private function declaredIndexes(array $operation)
@@ -883,7 +869,6 @@ class SchemaBuilder
      * each engine, so from then on they count as unknown: an operation on one
      * is kept rather than guessed about.
      *
-     * @param array $state
      * @param string $column Folded.
      * @return array
      */
@@ -912,8 +897,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param AbstractGrammar $grammar
-     * @param array $operation
      * @param int $index Position in the declaration, for error messages.
      * @return array
      */
@@ -930,8 +913,6 @@ class SchemaBuilder
     }
 
     /**
-     * @param AbstractGrammar $grammar
-     * @param array $byFlavour
      * @param int $index
      * @return array
      * @throws InvalidArgumentException

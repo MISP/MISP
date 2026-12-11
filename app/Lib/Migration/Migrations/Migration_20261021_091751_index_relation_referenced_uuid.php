@@ -21,7 +21,6 @@ class Migration_20261021_091751_index_relation_referenced_uuid extends AbstractM
      * Inbound relations are found by the UUID they name: the cached target id
      * goes stale when a galaxy update replaces the cluster.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

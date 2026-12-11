@@ -33,7 +33,6 @@ class Migration_20261120_081016_active_workspace_on_a_collection extends Abstrac
      * dry run. Counted afresh: an earlier migration of the same run may write
      * the rows this one converts.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

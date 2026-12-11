@@ -85,7 +85,6 @@ class SyncTool
     }
 
     /**
-     * @param array $params
      * @return HttpSocketExtended
      * @throws Exception
      */
@@ -141,7 +140,6 @@ class SyncTool
     }
 
     /**
-     * @param CakeRequest $request
      * @return string|null Version of the MISP instance making the request, null for any other client
      */
     public static function requesterMispVersion(CakeRequest $request)
@@ -235,7 +233,6 @@ class SyncTool
     }
 
     /**
-     * @param array $server
      * @return array|void
      * @throws Exception
      */
@@ -259,7 +256,6 @@ class SyncTool
     }
 
     /**
-     * @param array $server
      * @return array|void
      * @throws Exception
      */

@@ -150,7 +150,6 @@ class AuthKey extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $authKeyId
      * @return array
      */
@@ -215,7 +214,6 @@ class AuthKey extends AppModel
     }
 
     /**
-     * @param array $authkey
      * @return void
      * @throws Exception
      */
@@ -235,8 +233,6 @@ class AuthKey extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $authkey
      * @return array
      */
     private function setUserData(array $user, array $authkey)
@@ -310,7 +306,6 @@ class AuthKey extends AppModel
      * @param int $userId
      * @param string|null $authKey
      * @param string $comment
-     * @param array $allowedIps
      * @return false|string
      * @throws Exception
      */
@@ -384,7 +379,6 @@ class AuthKey extends AppModel
     }
 
     /**
-     * @param array $ids
      * @return array<DateTime|null>
      * @throws Exception
      */
@@ -428,7 +422,6 @@ class AuthKey extends AppModel
 
     /**
      * Validation
-     * @param array $check
      * @return bool
      */
     public function userExists(array $check)

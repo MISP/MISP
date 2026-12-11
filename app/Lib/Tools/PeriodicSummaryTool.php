@@ -183,7 +183,6 @@ class PeriodicSummaryTool
     }
 
     /**
-     * @param array $digest
      * @param array $seen tag names already counted for this event
      * @param array $relation an EventTag or AttributeTag row with its Tag
      * @return void
@@ -211,10 +210,7 @@ class PeriodicSummaryTool
     }
 
     /**
-     * @param array $digest
-     * @param array $seen
      * @param array $lightAttributes id => timestamp and type, for the correlations
-     * @param array $attribute
      * @return void
      */
     private static function countAttribute(array &$digest, array &$seen, array &$lightAttributes, array $attribute)

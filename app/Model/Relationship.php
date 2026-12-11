@@ -134,7 +134,6 @@ class Relationship extends AnalystData
     }
 
     /**
-     * @param array $relationship
      * @return bool True when both ends name the same uuid or the same SHA-256.
      */
     public static function isSelfReference(array $relationship)
@@ -192,7 +191,6 @@ class Relationship extends AnalystData
     }
 
     /**
-     * @param array $user
      * @param string $type
      * @param string $address A uuid, or a SHA-256 for the SHA256_TARGETS.
      * @return array Empty when the target is missing or not visible to $user.
@@ -302,10 +300,8 @@ class Relationship extends AnalystData
     }
 
     /**
-     * @param array $user
      * @param string $object_type
      * @param string $address A uuid, or a SHA-256 for the SHA256_TARGETS.
-     * @return array
      */
     public function getInboundRelationships(array $user, $object_type, $address): array
     {
@@ -339,9 +335,7 @@ class Relationship extends AnalystData
     }
 
     /**
-     * @param array $user
      * @param string $object_type
-     * @param array $object_uuids
      * @return array Inbound relationships keyed by the uuid they point at
      */
     public function getInboundRelationshipsForUuids(array $user, $object_type, array $object_uuids): array

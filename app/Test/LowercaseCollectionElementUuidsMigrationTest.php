@@ -19,8 +19,6 @@ class LowercaseCollectionElementUuidsMigrationTest extends TestCase
     const U2 = '6d2a1f3e-4c5b-4d6e-9f70-8b9cad0e1f30';
 
     /**
-     * @param array $rows
-     * @param array $held
      * @return array
      */
     private static function plan(array $rows, array $held = array())

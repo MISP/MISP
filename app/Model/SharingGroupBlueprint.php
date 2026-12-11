@@ -323,8 +323,6 @@ class SharingGroupBlueprint extends AppModel
      * top-level condition selects, evaluated as $user, and what each value a
      * filter names stands for.
      *
-     * @param array $sharingGroupBlueprint
-     * @param array $user
      * @return array ['branches' => [key => int|null], 'values' => [filter => [lowercased value => facts]]]
      */
     public function ruleFacts(array $sharingGroupBlueprint, array $user)

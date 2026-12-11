@@ -154,7 +154,6 @@ class CollectionElement extends AppModel
     /**
      * The element addresses of one type that $user may read.
      *
-     * @param array $user
      * @param string $type
      * @param array $uuids uuids, or SHA-256s for AnalystData::SHA256_TARGETS
      * @return array SHA-256s in lower case
@@ -221,7 +220,6 @@ class CollectionElement extends AppModel
      * member shows the text it keeps, `held` saying whether an attribute the
      * user can see carries it; one without text shows it only then.
      *
-     * @param array $user
      * @param array $elements CollectionElement rows, unwrapped
      * @return array
      */
@@ -279,7 +277,6 @@ class CollectionElement extends AppModel
      * kind, the event they come from. Each facet counts what the other
      * filters keep.
      *
-     * @param array $user
      * @param int $collectionId
      * @param string $search
      * @param string $kind An element_type, '' for any
@@ -376,7 +373,6 @@ class CollectionElement extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $type
      * @param array $uuids uuids, or SHA-256s for AnalystData::SHA256_TARGETS
      * @param array $texts A value member's own text, by its SHA-256
@@ -633,7 +629,6 @@ class CollectionElement extends AppModel
      * missing target and an invisible one get the same answer. Any value is
      * accepted: the read side shows its text only to whoever can see it.
      *
-     * @param array $user
      * @param string|null $elementType When empty, deduced per address as
      *      beforeValidate() does on save, so leaving it out skips nothing
      * @param array $addresses uuids, or SHA-256s for AnalystData::SHA256_TARGETS
@@ -674,7 +669,6 @@ class CollectionElement extends AppModel
      * SQLSTATE class 23, integrity constraint violation: MySQL reports a
      * duplicate key as 23000, PostgreSQL as 23505.
      *
-     * @param PDOException $e
      * @return bool
      */
     public static function isDuplicate(PDOException $e)
@@ -843,9 +837,7 @@ class CollectionElement extends AppModel
      * `narrower_origins` the members added whose origin asked about such a
      * value, with that value.
      *
-     * @param array $user
      * @param int $collectionId
-     * @param array $items
      * @param string $description
      * @return array {added: [key], present: [key], refused: [{index, key, error}], narrower: [key],
      *      narrower_origins: {key: asked value}}
@@ -952,7 +944,6 @@ class CollectionElement extends AppModel
      * such attribute shares more narrowly than a collection of this
      * distribution: by its event, its object or itself.
      *
-     * @param array $user
      * @param int $distribution The collection's
      * @param array $hexes SHA-256s
      * @return array The narrower SHA-256s, lowercase
@@ -1046,9 +1037,7 @@ class CollectionElement extends AppModel
      * Values named by their SHA-256 alone take their text from an attribute
      * the user can see; without one there is no text to keep.
      *
-     * @param array $user
      * @param array $wanted itemTargets()'s
-     * @param array $refused
      * @return array
      */
     private function valueTexts(array $user, array $wanted, array &$refused)
@@ -1083,7 +1072,6 @@ class CollectionElement extends AppModel
      * one.
      *
      * @param array $wanted itemTargets()'s
-     * @param array $refused
      * @return array
      */
     private function builtRecords(array $wanted, array &$refused)
@@ -1148,7 +1136,6 @@ class CollectionElement extends AppModel
      * named as addItems() takes them or by the keys it reports.
      *
      * @param int $collectionId
-     * @param array $items
      * @return array {removed: [key], absent: [key], refused: [{index, key, error}]}
      */
     public function removeItems($collectionId, array $items)
@@ -1203,9 +1190,7 @@ class CollectionElement extends AppModel
      * uuid says nothing about the collection. Its values and standalone
      * objects are shown to whoever sees it, so they are answered as held.
      *
-     * @param array $user
      * @param int $collectionId
-     * @param array $items
      * @return array {present: [key], absent: [key]}
      */
     public function heldItems(array $user, $collectionId, array $items)
@@ -1226,9 +1211,7 @@ class CollectionElement extends AppModel
      * appended to $refused. What the request itself brings, a value's text
      * or an object's content, is the adder's to share and is not looked up.
      *
-     * @param array $user
      * @param array $wanted itemTargets()'s
-     * @param array $refused
      * @param array $unchecked Element types let through as they are
      * @return array $wanted without what the user cannot read
      */
@@ -1260,7 +1243,6 @@ class CollectionElement extends AppModel
     }
 
     /**
-     * @param array $items
      * @return array [key => {element_type, column, address, index, text?, origin?, build?}, {refused: [...]}]
      */
     private function itemTargets(array $items)
@@ -1406,7 +1388,6 @@ class CollectionElement extends AppModel
      * one kept without text only when the user can read an attribute
      * holding it.
      *
-     * @param array $user
      * @param int $collectionId
      * @param array $graphNodes The graph's stored nodes
      * @param string|null $since Only the members that joined after it; the
@@ -1519,7 +1500,6 @@ class CollectionElement extends AppModel
     }
 
     /**
-     * @param array $element
      * @return bool Whether a MISP older than 3.0 can hold the element
      */
     public static function heldBefore30(array $element)
@@ -1559,7 +1539,6 @@ class CollectionElement extends AppModel
     }
 
     /**
-     * @param array $element
      * @return string What a unique key on the target holds, with its column,
      *      lowercased; '' when the element names no target.
      */

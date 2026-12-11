@@ -166,7 +166,6 @@ class OnboardingTour
 
     /**
      * @param array $item Section, group or step carrying an optional gate.
-     * @param callable $canAccess
      * @return bool
      */
     private static function passes(array $item, callable $canAccess)
@@ -206,7 +205,6 @@ class OnboardingTour
      * Close the full tour on whichever of its sections survived filtering
      * last, so every role gets a proper ending instead of stopping mid-topic.
      *
-     * @param array $sections
      * @return array
      */
     private static function appendClosingStep(array $sections)
@@ -1566,7 +1564,6 @@ class OnboardingTour
      * open, and the tour must not park on a page nobody can reach.
      *
      * @param string $match Path regex of the record's view.
-     * @param array $step
      * @return array
      */
     private static function onPage($match, array $step)

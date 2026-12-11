@@ -117,7 +117,6 @@ class LogTablesShell extends AppShell
     }
 
     /**
-     * @param LogTableUpgrade $upgrade
      * @param string $table
      * @param int $batch
      * @param int $pause
@@ -233,7 +232,6 @@ class LogTablesShell extends AppShell
     }
 
     /**
-     * @param LogTableUpgrade $upgrade
      * @return void
      */
     private function lock(LogTableUpgrade $upgrade)

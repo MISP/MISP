@@ -16,7 +16,6 @@ class ColourPaletteTool
     }
 
     /**
-     * @param array $hsv
      * @return string
      */
     public function HSVtoRGB(array $hsv)

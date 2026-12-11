@@ -4,7 +4,6 @@ App::uses('ProcessTool', 'Tools');
 class GitTool
 {
     /**
-     * @param HttpSocketExtended $HttpSocket
      * @return array
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -16,7 +15,6 @@ class GitTool
     }
 
     /**
-     * @param HttpSocketExtended $HttpSocket
      * @return string
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -32,7 +30,6 @@ class GitTool
     }
 
     /**
-     * @param HttpSocketExtended $HttpSocket
      * @param string $url
      * @return array
      * @throws HttpSocketHttpException

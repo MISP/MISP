@@ -141,7 +141,6 @@ class AccessLogsController extends AppController
     }
 
     /**
-     * @param array $params
      * @return array
      */
     private function __searchConditions(array $params)

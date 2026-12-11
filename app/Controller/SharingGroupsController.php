@@ -851,8 +851,6 @@ class SharingGroupsController extends AppController
      * The members' profiles (nationality, sector, type) and, when the reader
      * may see the organisation index, how many users each has.
      *
-     * @param array $user
-     * @param array $sg
      * @return array
      */
     private function __memberFacts(array $user, array $sg)
@@ -898,7 +896,6 @@ class SharingGroupsController extends AppController
      * member organisation) with whether a push sends it the group's data, by
      * SharingGroup::checkIfServerInSG()'s rule; anyone else, the listed ones.
      *
-     * @param array $user
      * @param array $sg with SharingGroupOrg and SharingGroupServer
      * @return array
      */

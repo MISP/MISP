@@ -117,7 +117,6 @@ class Warninglist extends AppModel
     /**
      * Attach warninglist matches to attributes or proposals with IDS mark.
      *
-     * @param array $attributes
      * @param bool $withComments Fetch the matched entries' comments
      * @return array Warninglist ID => name
      */
@@ -251,7 +250,6 @@ class Warninglist extends AppModel
 
     /**
      * Assign comments to warninglist hits.
-     * @param array $attributes
      */
     private function assignComments(array &$attributes)
     {
@@ -374,7 +372,6 @@ class Warninglist extends AppModel
 
     /**
      * Import single warninglist
-     * @param array $list
      * @return int Warninglist ID
      * @throws Exception
      */
@@ -403,8 +400,6 @@ class Warninglist extends AppModel
     }
 
     /**
-     * @param array $list
-     * @param array $existing
      * @param bool $default
      * @return int Warninglist ID
      * @throws Exception
@@ -613,7 +608,6 @@ class Warninglist extends AppModel
     /**
      * For 'hostname', 'string' and 'cidr' warninglist type, values are just in keys to save memory.
      *
-     * @param array $warninglist
      * @return array
      */
     public function getFilteredEntries(array $warninglist)
@@ -647,7 +641,6 @@ class Warninglist extends AppModel
     }
 
     /**
-     * @param array $object
      * @param array|null $warninglists If null, all enabled warninglists will be used
      * @return array
      */
@@ -682,7 +675,6 @@ class Warninglist extends AppModel
      * regex). Powers both `warninglists/checkValue` and the value search of
      * the warninglist index, so both stay in sync.
      *
-     * @param array $values
      * @return array [value => [['id' => int, 'name' => string, 'matched' => string], ..]]
      * @throws JsonException
      */
@@ -876,7 +868,6 @@ class Warninglist extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @param array|null $warninglists If null, all enabled warninglists will be used
      * @return bool
      */

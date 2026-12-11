@@ -631,7 +631,6 @@ class UserSetting extends AppModel
     }
 
     /**
-     * @param array $user
      * @return array
      */
     public function settingPlaceholders(array $user)
@@ -687,7 +686,6 @@ class UserSetting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $setting
      * @return bool|string
      */
@@ -715,7 +713,6 @@ class UserSetting extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $setting
      * @return bool|string
      */
@@ -740,7 +737,6 @@ class UserSetting extends AppModel
      * returns true for org admins if setting["User"]["org_id"] === $user["org_id"]
      * returns true for any user if setting["user_id"] === $user["id"]
      * @param array|int $user Current user
-     * @param array $setting
      * @param int $user_id
      * @return bool
      */
@@ -832,8 +828,6 @@ class UserSetting extends AppModel
 
     /**
      * Check whether the event is something the user is interested (to be alerted on)
-     * @param array $user
-     * @param array $event
      * @return bool
      */
     public function checkPublishFilter(array $user, array $event)
@@ -958,8 +952,6 @@ class UserSetting extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $data
      * @return bool
      * @throws Exception
      */

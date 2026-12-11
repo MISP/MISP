@@ -820,7 +820,6 @@ class ShadowAttributesController extends AppController
     }
 
     /**
-     * @param array $named
      * @return array|null The order the sort parameter asks for, if it names a sort key.
      */
     private function __indexOrder(array $named)

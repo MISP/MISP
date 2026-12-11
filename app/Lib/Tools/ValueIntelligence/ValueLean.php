@@ -206,7 +206,6 @@ class ValueLean
      * and reads them positionally, so the lean alone does not qualify a
      * value for it.
      *
-     * @param array $assessment
      * @return bool
      */
     public static function hasConflictedLayout(array $assessment)

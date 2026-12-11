@@ -765,7 +765,6 @@ class MispAttribute extends AppModel
 
     /**
      * Append extension to filename if no extension provided. This is typical for attachments imported from STIX file.
-     * @param array $attribute
      * @return void
      */
     private function checkAttachmentExtension(array &$attribute)
@@ -1278,7 +1277,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @param string $path_suffix
      * @return File
      * @throws Exception
@@ -1289,7 +1287,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @return bool
      * @throws Exception
      */
@@ -1313,7 +1310,6 @@ class MispAttribute extends AppModel
     /**
      * Returns attribute attachment content as base64 encoded string. If file doesn't exists, empty string is returned.
      *
-     * @param array $attribute
      * @return string
      */
     public function base64EncodeAttachment(array $attribute)
@@ -1328,7 +1324,6 @@ class MispAttribute extends AppModel
 
     /**
      * Currently, as image are considered files with JPG (JPEG), PNG, GIF or WEBP extension.
-     * @param array $attribute
      * @return bool
      */
     public function isImage(array $attribute)
@@ -1338,7 +1333,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @return File
      * @throws Exception
      */
@@ -1348,7 +1342,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @param string $outputFormat Can be 'png' or 'webp'
      * @param int|null $maxWidth
      * @param int|null $maxHeight
@@ -1401,8 +1394,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $resultArray
      * @throws Exception
      */
     public function fetchRelated(array $user, array &$resultArray)
@@ -1471,8 +1462,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param $data
-     * @param $alias
      * @return array
      * @deprecated
      */
@@ -1797,9 +1786,6 @@ class MispAttribute extends AppModel
 
 
     /**
-     * @param $jobId
-     * @param $eventId
-     * @param $attributeId
      * @return void
      * @throws Exception
      * @deprecated Use Correlation::generateCorrelation directly
@@ -1810,7 +1796,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param $eventId
      * @return void
      * @deprecated Use Correlation::purgeCorrelations directly
      */
@@ -1821,8 +1806,6 @@ class MispAttribute extends AppModel
 
     /**
      * This method is useful if you want to iterate all attributes sorted by ID
-     * @param array $conditions
-     * @param array $fields
      * @param bool|string $callbacks
      * @param int $chunk_size
      * @return Generator<array>|void
@@ -1854,8 +1837,6 @@ class MispAttribute extends AppModel
 
         /**
      * This method is useful if you want something semi compatible to fetchAttributesInChunks, but with single iterations
-     * @param array $conditions
-     * @param array $fields
      * @param bool|string $callbacks
      * @param int $chunk_size
      * @param int $last_id
@@ -2021,7 +2002,6 @@ class MispAttribute extends AppModel
      * same set the analyst data column counts. $objectType and $uuidField
      * point it at another kind of parent, an object for instance.
      *
-     * @param array $user
      * @param bool $has
      * @param string $objectType the analyst data's object_type
      * @param string|null $uuidField column holding that object's uuid
@@ -2196,8 +2176,6 @@ class MispAttribute extends AppModel
      * The values that at least one attribute the user can see holds, as
      * value1 or value2, by the rules of fetchAttributes().
      *
-     * @param array $user
-     * @param array $valueIds
      * @param int $limit Stop once this many are found.
      * @param array|null $reach Only attributes shared at one of these levels,
      *      by their event, their object and themselves (inherit passes)
@@ -2349,8 +2327,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $options
      * @return array
      */
     public function fetchAttributeSimple(array $user, array $options = [])
@@ -2375,8 +2351,6 @@ class MispAttribute extends AppModel
     /**
      * Fetches attributes that $user can see.
      *
-     * @param array $user
-     * @param array $options
      * @return array
      */
     public function fetchAttributesSimple(array $user, array $options = array())
@@ -2416,8 +2390,6 @@ class MispAttribute extends AppModel
      * Live attributes the user may read, shaped as
      * MispObject::fetchGraphObjects() shapes an object's.
      *
-     * @param array $user
-     * @param array $conditions
      * @return array
      */
     public function fetchGraphAttributes(array $user, array $conditions)
@@ -2474,8 +2446,6 @@ class MispAttribute extends AppModel
      *  - count: return the number of matching attributes instead, counted before any
      *    filter that drops rows after the fetch (warninglists, decay, proposals)
      *
-     * @param array $user
-     * @param array $options
      * @param int|false $result_count If false, count is not fetched
      * @param bool $real_count
      * @param int|false $skipped_item_count Rows read but not returned (warninglists, decay, proposals)
@@ -2861,8 +2831,6 @@ class MispAttribute extends AppModel
      * the related values read from the dictionary at once rather than per
      * attribute.
      *
-     * @param array $user
-     * @param array $sgids
      * @param array $batch Rows as find('all') returns them.
      * @param array $fields The related attributes' fields, [] for every column.
      * @return array
@@ -2881,8 +2849,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $eventIds
      * @param bool $includeAllTags
      * @return array
      * @throws Exception
@@ -2927,9 +2893,6 @@ class MispAttribute extends AppModel
     /**
      * Options:
      *  - includeAllTags - if true, include also exportable tags
-     *
-     * @param array $attributes
-     * @param array $options
      */
     public function attachTagsToAttributes(array &$attributes, array $options)
     {
@@ -3249,7 +3212,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @param bool $context
      * @return array|true
      */
@@ -3324,7 +3286,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $attribute
      * @return array
      */
     public function onDemandEncrypt(array $attribute)
@@ -3937,7 +3898,6 @@ class MispAttribute extends AppModel
 
     /**
      * @param int $id Attribute ID
-     * @param array $user
      * @param bool $hard
      * @return bool
      * @throws Exception
@@ -4107,7 +4067,6 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $returnFormat
      * @param array $filters
      * @param bool $paramsOnly
@@ -4300,12 +4259,8 @@ class MispAttribute extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $params
      * @param bool $loop If true, data are fetched in loop to keep memory usage low
-     * @param TmpFileTool $tmpfile
      * @param object $exportTool
-     * @param array $exportToolParams
      * @return int Number of all attributes that matches given conditions
      * @throws Exception
      */
@@ -4592,9 +4547,6 @@ class MispAttribute extends AppModel
         return $conditions;
     }
 
-    /**
-     * @param array $attribute
-     */
     public function removeGalaxyClusterTags(array &$attribute)
     {
         $galaxyTagIds = array();
@@ -4650,8 +4602,6 @@ class MispAttribute extends AppModel
     /**
      * Log when attribute was dropped due to validation errors.
      *
-     * @param array $user
-     * @param array $attribute
      * @param string $action
      * @throws JsonException
      */

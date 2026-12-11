@@ -383,7 +383,6 @@ class ComplexQueryTool
     }
 
     /**
-     * @param array $def
      * @param mixed $op unchecked user input, never part of the message
      * @return string
      */

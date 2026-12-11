@@ -16,7 +16,6 @@ class AttributeLanes
 
     /**
      * @param array $rows attribute rows, flat or under $model
-     * @param array $user
      * @param string|null $model the key holding each row's attribute
      * @return array $rows, each with its EventCard
      */
@@ -35,7 +34,6 @@ class AttributeLanes
     /**
      * @param array $attributes each with AttributeTag (each with its Tag) and
      *  Galaxy (each with its GalaxyCluster)
-     * @param array $user
      * @return array keyed as $attributes: rows, markings, subject
      */
     public static function cards(array $attributes, array $user)

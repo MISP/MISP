@@ -22,7 +22,6 @@ class Migration_20261112_105309_galaxy_org_text_case_insensitive extends Abstrac
      * organisations.name stays case-sensitive: it carries a unique index, and
      * sync captures organisations without a uuid by name.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

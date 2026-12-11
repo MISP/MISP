@@ -28,7 +28,6 @@ class ColumnLimits
     private static $memo = [];
 
     /**
-     * @param Model $Model
      * @return array field => ['limit' => int, 'unit' => 'chars'|'bytes']
      */
     public static function of(Model $Model)

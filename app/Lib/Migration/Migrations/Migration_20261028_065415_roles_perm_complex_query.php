@@ -21,7 +21,6 @@ class Migration_20261028_065415_roles_perm_complex_query extends AbstractMigrati
      * roles.perm_complex_query gates the boolean `query` tree of restSearch.
      * No role is granted it, admin roles included; it is opted in by hand.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

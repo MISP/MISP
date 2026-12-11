@@ -105,7 +105,6 @@ class UsersController extends AppController
     }
 
     /**
-     * @param array $user
      * @return array
      */
     private function __massageUserObject(array $user)
@@ -131,7 +130,6 @@ class UsersController extends AppController
      * external_auth_key is usually an SSO name: shown to site admins and to its
      * user in a session, masked for org admins and for the user's own API keys.
      *
-     * @param array $user
      * @return bool
      */
     private function __mayReadExternalAuthKey(array $user)
@@ -145,7 +143,6 @@ class UsersController extends AppController
     }
 
     /**
-     * @param array $user
      * @return array
      */
     private function __maskExternalAuthKey(array $user)
@@ -159,7 +156,6 @@ class UsersController extends AppController
     /**
      * A masked key posted back, or the form's empty field for a masked key, keeps the stored one.
      *
-     * @param array $data
      * @param bool $mayRead
      * @return array
      */
@@ -3668,8 +3664,6 @@ class UsersController extends AppController
     /**
      * One tab of the periodic summary's ATT&CK matrix, which the matrix
      * fetches when another tab is picked.
-     *
-     * @param string $period
      */
     public function periodicSummaryMatrix(string $period = 'daily')
     {
@@ -3696,8 +3690,6 @@ class UsersController extends AppController
      * The ATT&CK techniques the summary's events carry, on the event or on an
      * attribute, as the galaxy's full matrix. Null without a technique.
      *
-     * @param array $user
-     * @param array $eventIds
      * @param string|null $tab
      * @return array|null
      */
@@ -3759,7 +3751,6 @@ class UsersController extends AppController
     /**
      * Names for the ids a periodic summary's settings hold.
      *
-     * @param array $user
      * @param array $settings fetchPeriodicSettingForUser(), decoded
      * @return array orgs and sharingGroups, id => name
      */

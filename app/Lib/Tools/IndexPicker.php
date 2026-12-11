@@ -18,7 +18,6 @@ class IndexPicker
      * enough, unordered contains matches fill the rest. An empty term is
      * allowed when $minTerm is 0: the first $limit rows in query order.
      *
-     * @param Model $model
      * @param array $query find('all') options without the match condition
      * @param string $field the matched column, e.g. 'LOWER(Tag.name)'
      * @param string $term
@@ -76,7 +75,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @return bool whether this reader may pick creator organisations
      */
     public static function canPickOrgs(array $user)
@@ -89,7 +87,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @param string $term
      * @return array
      */
@@ -111,7 +108,6 @@ class IndexPicker
      * The org picker's rows before anything is typed: the reader's own org,
      * then the creator orgs of the rows on the page, most frequent first.
      *
-     * @param array $user
      * @param array $orgs one Organisation (id, name, uuid) per row on the page
      * @param int $limit
      * @return array groups of {label, rows, more}
@@ -155,7 +151,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @param string $term
      * @param array $options scope (a namespace, `-` for none), predicate,
      *  limit, attach, for a picker attaching tags: it offers none of the
@@ -321,7 +316,6 @@ class IndexPicker
      * here), tag namespaces with no taxonomy behind them, and how many tags
      * carry no namespace. Sizes are rows in `tags`, never event counts.
      *
-     * @param array $user
      * @param bool $attach for a picker attaching tags: enabled taxonomies only
      * @param string|array|null $only the namespaces a field is held to
      * @return array
@@ -405,7 +399,6 @@ class IndexPicker
      * Tags per namespace the reader may see, cached for a few minutes: on
      * feed-heavy instances this is a scan of the whole `tags` table.
      *
-     * @param array $user
      * @return array {namespaces: lowercased ns => [as written, count], none: count}
      */
     private static function namespaceCounts(array $user)
@@ -452,7 +445,6 @@ class IndexPicker
      * One taxonomy's predicates and entries, each with its tag name and
      * whether that tag exists for the reader.
      *
-     * @param array $user
      * @param string $namespace
      * @param bool $attach for a picker attaching tags: null for a taxonomy not enabled
      * @return array|null
@@ -529,8 +521,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
-     * @param array $names
      * @return array lowercased name => {id, colour (null when none), local_only}, for the tags the reader may see
      */
     private static function existingTags(array $user, array $names)
@@ -690,7 +680,6 @@ class IndexPicker
      * reader may see. `clusters` and `in_use` (clusters whose tag exists)
      * are rows in the galaxy tables, never event counts.
      *
-     * @param array $user
      * @param string|array|null $only the galaxy types a field is held to
      * @return array
      */
@@ -756,7 +745,6 @@ class IndexPicker
     /**
      * Clusters are counted by tag name, as the search lists them.
      *
-     * @param array $user
      * @return array galaxy id => [clusters, clusters whose tag exists]
      */
     private static function clusterCounts(array $user)
@@ -792,8 +780,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $conditions
-     * @param array $user
      * @return array the same, restricted to clusters attached somewhere (their tag exists for the reader)
      */
     private static function withInUse(array $conditions, array $user)
@@ -811,7 +797,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @param string $term
      * @param string $valueField 'tag_name', or 'uuid' to name one cluster among same-named ones
      * @param array $options galaxy (type), kill_chain (tactic or matrix:tactic), in_use, limit,
@@ -939,7 +924,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @param array $rows cluster picker rows
      * @param string $valueField
      * @return array the rows, each with `in_use`: whether its tag exists
@@ -965,7 +949,6 @@ class IndexPicker
      * The sharing groups the reader may see, by name; the picker narrows the
      * whole list itself.
      *
-     * @param array $user
      * @param array|null $ids only these
      * @return array
      */
@@ -998,7 +981,6 @@ class IndexPicker
      * The chips' labels for the values a URL carries, under the same ACL as
      * the searches; a value the reader may not resolve stays as given.
      *
-     * @param array $user
      * @param array $values kind (org, tag, galaxy, sharinggroup) => raw values, `!` stripped
      * @return array kind => value => {value, label, style}
      */
@@ -1148,7 +1130,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @return array the reader's analyst profile plan
      */
     private static function plan(array $user)
@@ -1167,7 +1148,6 @@ class IndexPicker
     }
 
     /**
-     * @param array $user
      * @return string the part of a cache key the reader's ACL depends on
      */
     private static function cacheScope(array $user)

@@ -569,7 +569,6 @@ class CryptographicKey extends AppModel
      * Signatures cover the data with all whitespace removed, so whitespace added to a key (renaming the field)
      * or to an identifier or timestamp goes unnoticed. Galaxy cluster meta keys may legitimately contain it.
      *
-     * @param array $data
      * @param int|string|null $parentKey
      * @return bool
      */
@@ -596,8 +595,6 @@ class CryptographicKey extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $cryptographicKeys
      * @param int $parent_id
      * @param string $type
      * @return void

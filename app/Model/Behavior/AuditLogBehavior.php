@@ -237,7 +237,6 @@ class AuditLogBehavior extends ModelBehavior
      * The stored row, read with callbacks off, with the value text of the
      * ids it references filled in.
      *
-     * @param Model $model
      * @param array $fields Empty for every column.
      * @return array
      */
@@ -330,7 +329,6 @@ class AuditLogBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $model
      * @param int $tagId
      * @return array|null
      */
@@ -369,7 +367,6 @@ class AuditLogBehavior extends ModelBehavior
     }
 
     /**
-     * @param Model $model
      * @param array|null $oldData Array with alias
      * @param array|null $fieldsToSave
      * @return array

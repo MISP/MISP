@@ -100,7 +100,6 @@ class Graph extends AnalystData
     /**
      * Validates the document and stores it in its normalised, encoded form.
      *
-     * @param array $check
      * @return bool|string
      */
     public function validDocument(array $check)
@@ -118,7 +117,6 @@ class Graph extends AnalystData
      * A document that does not validate is returned as given, for validation
      * to report.
      *
-     * @param array $user
      * @param array|string|null $content
      * @param array|null $stored The stored document, decoded; null on create
      * @return mixed
@@ -136,7 +134,6 @@ class Graph extends AnalystData
      * The saved row as the after-save workflow receives it: workflow modules
      * can forward data out, so answers go as their keys.
      *
-     * @param array $data
      * @return array
      */
     protected function workflowTriggerData(array $data)
@@ -338,8 +335,6 @@ class Graph extends AnalystData
 
     /**
      * Every column but the document: what a push collects of each graph.
-     *
-     * @return array
      */
     public function metadataFields(): array
     {
@@ -356,7 +351,6 @@ class Graph extends AnalystData
      * Reads the document, and the modified time that goes with it, into a
      * graph collected without them.
      *
-     * @param array $graph
      * @return array|null null when the graph is gone
      */
     public function attachContent(array $graph)
@@ -390,8 +384,6 @@ class Graph extends AnalystData
     /**
      * Graphs as a list shows them: no document, newest first.
      *
-     * @param array $user
-     * @param array $conditions
      * @param array $options `limit`; `targets` (default true) labels each
      *                       target as the user sees it; `parents` (default
      *                       false) adds `forked_from`, see withParents();
@@ -429,7 +421,6 @@ class Graph extends AnalystData
      * A fork's original, `forked_from` {uuid, name}, when the user may read
      * it; null when they may not, or it is gone.
      *
-     * @param array $user
      * @param array $graphs Unwrapped
      * @return array
      */
@@ -458,7 +449,6 @@ class Graph extends AnalystData
     /**
      * The stored count includes nodes the user may not read.
      *
-     * @param array $user
      * @param array $graphs Unwrapped, with `id`
      * @return array
      */
@@ -479,7 +469,6 @@ class Graph extends AnalystData
     }
 
     /**
-     * @param array $ids
      * @return array id => stored document, encoded
      */
     public function storedContents(array $ids)
@@ -544,7 +533,6 @@ class Graph extends AnalystData
     /**
      * The graphs the user may edit that their organisation created.
      *
-     * @param array $user
      * @param bool $mine Only those naming the user's e-mail among their authors
      * @return array
      */

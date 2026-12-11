@@ -191,7 +191,6 @@ class BinaryFileEngine extends FileEngine
     }
 
     /**
-     * @param SplFileInfo $fileInfo
      * @return false|resource
      */
     private function createFile(SplFileInfo $fileInfo)
@@ -211,7 +210,6 @@ class BinaryFileEngine extends FileEngine
     }
 
     /**
-     * @param SplFileInfo $fileInfo
      * @param string $mode
      * @return false|resource
      */
@@ -220,10 +218,6 @@ class BinaryFileEngine extends FileEngine
         return fopen($fileInfo->getPathname(), $mode);
     }
 
-    /**
-     * @param string $key
-     * @return SplFileInfo
-     */
     private function cacheFilePath(string $key): SplFileInfo
     {
         $groups = null;
@@ -245,7 +239,6 @@ class BinaryFileEngine extends FileEngine
     }
 
     /**
-     * @param SplFileInfo $fileInfo
      * @return void
      */
     private function handleWriteError(SplFileInfo $fileInfo)

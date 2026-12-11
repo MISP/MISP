@@ -74,8 +74,6 @@ class ValueFindingsTool
      *
      * @param array $runs As build() takes them
      * @param string $subject
-     * @param array $byTemplate
-     * @param array $shapeOrder
      * @return array `rows`, `topics`, `modules`, `total`, and `pairs`:
      *     template => [near, far], the relations its spans were read from
      */
@@ -179,7 +177,6 @@ class ValueFindingsTool
      *
      * @param array $runs As build() takes them
      * @param string $subject
-     * @param array $byTemplate
      * @param string $rowId A row's `id`
      * @return array [`fp`, `module`, `type`, `kind`], or empty when no row
      *     has that id
@@ -202,9 +199,7 @@ class ValueFindingsTool
     }
 
     /**
-     * @param array $runs
      * @param string $subject
-     * @param array $byTemplate
      * @param array $modules Filled: module => `module`, `type`, `objects`,
      *     `rows`
      * @param array $pairs Filled: template => the pair its spans came from
@@ -281,7 +276,6 @@ class ValueFindingsTool
      *
      * @param array $object A shaped object, attributes in template order
      * @param string $subject
-     * @param array $byTemplate
      * @return array
      */
     public static function objectRow(array $object, $subject,
@@ -326,7 +320,6 @@ class ValueFindingsTool
      * object with none is named by its first value that is neither the
      * value itself nor a date, marked as such.
      *
-     * @param array $attributes
      * @param string $subject
      * @return array|null `value`, `type`, `relation`, `label`, `weak`
      */
@@ -365,7 +358,6 @@ class ValueFindingsTool
      * The record type a DNS-shaped object carries: passive DNS states it,
      * a dns-record names it in the key's relation.
      *
-     * @param array $attributes
      * @param array|null $key
      * @return string|null
      */
@@ -389,7 +381,6 @@ class ValueFindingsTool
      * When an object says it was true: the earliest near end and the
      * latest far end of its paired dates, and its other dates apart.
      *
-     * @param array $attributes
      * @return array [first|null, last|null, dates, pair|null], the pair
      *     being the two relations the first paired date was read from
      */
@@ -428,7 +419,6 @@ class ValueFindingsTool
     /**
      * An object's or attribute's own first_seen and last_seen.
      *
-     * @param array $item
      * @return array [first|null, last|null]
      */
     public static function ownSpan(array $item)
@@ -443,7 +433,6 @@ class ValueFindingsTool
      * The object's other values worth opening: those MISP would correlate
      * on, not free text, not dates, not the key and not the value itself.
      *
-     * @param array $attributes
      * @param string $subject
      * @param array|null $key
      * @return array [`value`, `type`, `relation`]
@@ -514,7 +503,6 @@ class ValueFindingsTool
      * and key value. The object picked for a merged row is the fullest.
      *
      * @param array $rows By merge key
-     * @param array $row
      * @param string $module
      * @param string $asked The type the module was asked as
      * @param array $source `item`, `kind`, `size`
@@ -587,7 +575,6 @@ class ValueFindingsTool
     /**
      * A merged row as the page reads it.
      *
-     * @param array $row
      * @return array
      */
     private static function finish(array $row)
@@ -634,7 +621,6 @@ class ValueFindingsTool
      * values by type.
      *
      * @param array $rows Finished rows
-     * @param array $shapeOrder
      * @return array [`id`, `kind`, `name`, `label`, `total`, `modules`]
      */
     private static function topics(array $rows, array $shapeOrder)
@@ -679,7 +665,6 @@ class ValueFindingsTool
     }
 
     /**
-     * @param array $attribute
      * @param bool $weak Named by a value MISP would not correlate on
      * @return array
      */
@@ -726,7 +711,6 @@ class ValueFindingsTool
     }
 
     /**
-     * @param array $types
      * @return bool
      */
     private static function elementCorrelates(array $types)
@@ -794,7 +778,6 @@ class ValueFindingsTool
     }
 
     /**
-     * @param array $run
      * @param string $key
      * @return array
      */

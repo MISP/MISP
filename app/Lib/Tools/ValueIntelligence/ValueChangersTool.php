@@ -118,8 +118,6 @@ class ValueChangersTool
      * organisations — and it is the one place where the lean axis and
      * the signal-strength axis are the same sentence.
      *
-     * @param array $verdict
-     * @param array $context
      * @param array|null $profile
      * @return array|null
      */
@@ -206,8 +204,6 @@ class ValueChangersTool
      * value — which is also what makes it usually the cheapest thing
      * on the card.
      *
-     * @param array $verdict
-     * @param array $context
      * @param array|null $profile
      * @return array
      */
@@ -259,7 +255,6 @@ class ValueChangersTool
      * exactly that because it ran the same rules the page did.
      *
      * @param string $lean The lean the rules reached
-     * @param array $context
      * @param array|null $profile
      * @param string $stance `threat` or `benign`
      * @return array|null `cost`, `lean`, `phrase`
@@ -321,8 +316,6 @@ class ValueChangersTool
      * would lose it, because *nothing will change this* is not a
      * falsifier.
      *
-     * @param array $verdict
-     * @param array $context
      * @param array|null $profile
      * @return array|null
      */
@@ -360,8 +353,6 @@ class ValueChangersTool
      * edits the clamp out of their profile stops seeing this line
      * without anything here changing.
      *
-     * @param array $verdict
-     * @param array $context
      * @param array|null $profile
      * @return array|null
      */
@@ -437,7 +428,6 @@ class ValueChangersTool
      * Whether the profile grades any enrichment module, so that an
      * agreeing verdict would count as outside corroboration.
      *
-     * @param array $context
      * @return bool
      */
     private function gradesAModule(array $context)
@@ -460,7 +450,6 @@ class ValueChangersTool
      * sightings fact could not be read and is carried in `missing`.
      * Either way the falsifiability card must not offer one.
      *
-     * @param array $context
      * @return bool
      */
     private function sightingsReadable(array $context)
@@ -474,7 +463,6 @@ class ValueChangersTool
     /**
      * The line for a band that could climb.
      *
-     * @param array $verdict
      * @param array|null $profile
      * @return array|null
      */
@@ -525,7 +513,6 @@ class ValueChangersTool
      * detached. The count is exact — the rows are removed from the sum
      * one at a time until the band drops.
      *
-     * @param array $verdict
      * @param array|null $profile
      * @return array|null
      */
@@ -578,7 +565,6 @@ class ValueChangersTool
      * The line for a band held back by the minimum number of signals
      * that must agree.
      *
-     * @param array $verdict
      * @param array|null $profile
      * @param string $target
      * @return array|null
@@ -617,7 +603,6 @@ class ValueChangersTool
      * not run, and a budget or policy note — and only the first has an
      * id that matches a profile entry. The others simply never match.
      *
-     * @param array $verdict
      * @return array id => true
      */
     private function setAsideIds(array $verdict)
@@ -646,7 +631,6 @@ class ValueChangersTool
      * that penalty and adds its own points, and the arithmetic here
      * accounts for it rather than understating the change.
      *
-     * @param array $verdict
      * @param array|null $profile
      * @param int $gap
      * @return string|null
@@ -728,7 +712,6 @@ class ValueChangersTool
      * when this signal is the wrong one to name.
      *
      * @param object $signal
-     * @param array $entry
      * @param int $held The signal's anchored contribution today
      * @param int $polarity
      * @param int $gap
@@ -764,7 +747,6 @@ class ValueChangersTool
      * replaces the row instead of adding to it.
      *
      * @param object $signal
-     * @param array $entry
      * @param int $held The row's anchored contribution
      * @param int $polarity
      * @return bool
@@ -785,7 +767,6 @@ class ValueChangersTool
      * them define it.
      *
      * @param object $signal
-     * @param array $entry
      * @param string $key
      * @return int|float
      */
@@ -805,7 +786,6 @@ class ValueChangersTool
     /**
      * The anchored contribution of each signal that fired, by id.
      *
-     * @param array $verdict
      * @return array id => int
      */
     private function contributions(array $verdict)
@@ -825,7 +805,6 @@ class ValueChangersTool
     /**
      * The rows carrying the band, heaviest first.
      *
-     * @param array $verdict
      * @return array
      */
     private function supportingRows(array $verdict)
@@ -862,7 +841,6 @@ class ValueChangersTool
      * where the stance probe then reports a change into the state the
      * value is already in.
      *
-     * @param array $verdict
      * @return bool
      */
     private function disputedByLedger(array $verdict)

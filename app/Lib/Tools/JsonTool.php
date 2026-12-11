@@ -36,7 +36,6 @@ class JsonTool
     }
 
     /**
-     * @param string $value
      * @return string
      */
     public static function base64Encode(string $value)
@@ -47,7 +46,6 @@ class JsonTool
     /**
      * Encode big array to tmp file to reduce memory usage
      *
-     * @param array $list
      * @return TmpFileTool
      * @throws JsonException
      * @throws Exception

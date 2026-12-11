@@ -662,8 +662,6 @@ class DecayingModel extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $event
      * @param int|bool $modelId
      * @param array $modelOverrides
      * @param bool $includeFullModel

@@ -200,7 +200,6 @@ class CollectionElementsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param mixed $ref An event's id or uuid
      * @return array [{event: row}, rights]
      * @throws NotFoundException|ForbiddenException
@@ -219,7 +218,6 @@ class CollectionElementsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param array|null $event null for a new event of the user's
      * @return array {tag, link}
      */
@@ -239,8 +237,6 @@ class CollectionElementsController extends AppController
      * The workspace graph to lay the new records out on, when the user may
      * write it.
      *
-     * @param array $user
-     * @param array $collection
      * @param mixed $uuid
      * @return array|null {id, uuid}
      * @throws BadRequestException
@@ -279,8 +275,6 @@ class CollectionElementsController extends AppController
     /**
      * What the new event's form offers, at the instance's defaults.
      *
-     * @param array $user
-     * @param array $collection
      * @return array
      */
     private function __newEventForm(array $user, array $collection)
@@ -336,7 +330,6 @@ class CollectionElementsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param string $ref A collection's uuid or id
      * @return array Collection::workspaceSummaries()'s
      * @throws NotFoundException|ForbiddenException
@@ -377,8 +370,6 @@ class CollectionElementsController extends AppController
     }
 
     /**
-     * @param array $collection
-     * @param array $report
      * @param bool $changed
      * @return array With `Collection` as it stands after the change, so a
      *               chip can say how many members it has and what partners
@@ -579,9 +570,6 @@ class CollectionElementsController extends AppController
      * AnalystData/target_ref draws it, and who added it where the user may
      * see that.
      *
-     * @param array $user
-     * @param array $collection
-     * @param array $rows
      * @return array
      */
     private function __indexRows(array $user, array $collection, array $rows)

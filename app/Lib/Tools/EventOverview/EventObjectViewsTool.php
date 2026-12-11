@@ -58,7 +58,6 @@ class EventObjectViewsTool
     /**
      * The view model for one event page.
      *
-     * @param array $user
      * @param array $events Event rows (id, org_id, timestamp), the viewed
      *        event first, then any events extending it
      * @return array
@@ -321,7 +320,6 @@ class EventObjectViewsTool
     }
 
     /**
-     * @param array $user
      * @param array $ids Object ids
      * @return array id => object_id, event_id, template, label (visible ones only)
      */

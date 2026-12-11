@@ -179,7 +179,6 @@ class ValueContestedTool
     /**
      * Every ledger row, ungrouped.
      *
-     * @param array $verdict
      * @return array
      */
     private static function rowsOf(array $verdict)
@@ -209,7 +208,6 @@ class ValueContestedTool
     /**
      * Organisations whose own occurrences disagree about `to_ids`.
      *
-     * @param array $context
      * @return array Their names, widest reporter first
      */
     private static function splitOrgs(array $context)
@@ -231,7 +229,6 @@ class ValueContestedTool
      * summary is the *settled* answer and the disagreement is precisely
      * what settling threw away.
      *
-     * @param array $context
      * @return array
      */
     private static function listCategories(array $context)

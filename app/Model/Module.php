@@ -562,7 +562,6 @@ class Module extends AppModel
     /**
      * Send request to `/query` module endpoint.
      *
-     * @param array $postData
      * @param bool $hover
      * @param string $moduleFamily
      * @param bool $throwException
@@ -761,7 +760,6 @@ class Module extends AppModel
      * A module's settings, keyed by the names getModuleSettings() defines,
      * as the modules server expects them in a query's `config`.
      *
-     * @param array $module
      * @param string $moduleFamily
      * @return array
      */
@@ -788,9 +786,7 @@ class Module extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $moduleFamily
-     * @param array $module
      * @return bool
      */
     public function canUse(array $user, $moduleFamily, array $module)

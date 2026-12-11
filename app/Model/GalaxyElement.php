@@ -97,7 +97,6 @@ class GalaxyElement extends AppModel
     /**
      * How each element key is used across a galaxy's clusters the user can see.
      *
-     * @param array $user
      * @param int $galaxyId
      * @return array key => ['rows' => int, 'clusters' => int, 'values' => int]
      */
@@ -125,7 +124,6 @@ class GalaxyElement extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $galaxyId
      * @return array find() options over the elements of the galaxy's live
      *               clusters the user can see
@@ -154,7 +152,6 @@ class GalaxyElement extends AppModel
      * The element keys a galaxy's clusters can be filtered on, with the values
      * offered for each, most used first. Only clusters the user can see count.
      *
-     * @param array $user
      * @param int $galaxyId
      * @return array key => ['label' => string, 'values' => string[]]
      */
@@ -237,10 +234,8 @@ class GalaxyElement extends AppModel
     /**
      * getClusterIDsFromMatchingElements
      *
-     * @param array $user
      * @param array $elements an associative array containing the elements to search for
      *  Example: {"synonyms": "apt42"}
-     * @return array
      */
     public function getClusterIDsFromMatchingElements(array $user, array $elements): array
     {

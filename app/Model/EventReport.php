@@ -179,8 +179,6 @@ class EventReport extends AppModel
     /**
      * captureReport Gets a report then save it
      *
-     * @param array $user
-     * @param array $report
      * @param int $eventId
      * @return array Any errors preventing the capture
      * @throws Exception
@@ -244,8 +242,6 @@ class EventReport extends AppModel
     /**
      * addReport Add a report
      *
-     * @param  array $user
-     * @param  array $report
      * @param  int|string $eventId
      * @return array Any errors preventing the addition
      */
@@ -261,8 +257,6 @@ class EventReport extends AppModel
     /**
      * editReport Edit a report
      *
-     * @param  array $user
-     * @param  array $report
      * @param  int|string $eventId
      * @param  bool  $fromPull
      * @param  bool  $nothingToChange
@@ -351,7 +345,6 @@ class EventReport extends AppModel
     /**
      * deleteReport ACL-aware method to delete the report.
      *
-     * @param  array $user
      * @param  int|string $id
      * @param  bool $hard
      * @return array Any errors preventing the deletion
@@ -378,7 +371,6 @@ class EventReport extends AppModel
     /**
      * restoreReport ACL-aware method to restore a report.
      *
-     * @param  array $user
      * @param  int|string $id
      * @return array Any errors preventing the restoration
      */
@@ -466,7 +458,6 @@ class EventReport extends AppModel
      * extractReport <report> <job>), inline otherwise. The report is only
      * read; the review flow of the browser lives in the controller.
      *
-     * @param array $user
      * @param int $reportId
      * @return array {job_id} or the result of Event::aiExtractAndApply()
      * @throws NotFoundException|ForbiddenException|MethodNotAllowedException|Exception
@@ -502,7 +493,6 @@ class EventReport extends AppModel
      * Summarise an event report with the AI module: queued as a background
      * job, or run at once when background jobs are off.
      *
-     * @param array $user
      * @param int $reportId
      * @return array ['job_id' => int] when queued, else what aiSummarize() returns
      * @throws Exception see aiSummarize()
@@ -538,7 +528,6 @@ class EventReport extends AppModel
      * module's revised content replaces the stored one (re-run replaces),
      * through the same edit path as the UI, so the event is unpublished.
      *
-     * @param array $user
      * @param int $reportId
      * @return array ['report_id' => int, 'name' => string]
      * @throws NotFoundException|UnauthorizedException|ForbiddenException|Exception with a user-facing message
@@ -594,7 +583,6 @@ class EventReport extends AppModel
     /**
      * buildACLConditions Generate ACL conditions for viewing the report
      *
-     * @param  array $user
      * @return array
      */
     public function buildACLConditions(array $user)
@@ -632,7 +620,6 @@ class EventReport extends AppModel
     /**
      * buildACLConditions Generate ACL conditions for viewing the report
      *
-     * @param  array $user
      * @param  array $events
      * @return array
      */
@@ -677,7 +664,6 @@ class EventReport extends AppModel
     /**
      * Fetch the number of reports per event for the given event IDs in a single grouped query.
      *
-     * @param array $eventIds
      * @param array $extraConditions Additional ACL conditions to apply
      * @return array Event ID => report count
      */
@@ -729,7 +715,6 @@ class EventReport extends AppModel
     /**
      * fetchById Simple ACL-aware method to fetch a report by Id or UUID
      *
-     * @param  array $user
      * @param  int|string $reportId
      * @param  bool  $throwErrors
      * @param  bool  $full
@@ -770,9 +755,7 @@ class EventReport extends AppModel
      *   ['EventReport' => [...], 'total' => int,
      *    'page' => int, 'limit' => int]
      *
-     * @param  array      $user
      * @param  int|string $eventId
-     * @param  array      $options
      * @return array
      */
     public function fetchPaginatedReports(
@@ -855,8 +838,6 @@ class EventReport extends AppModel
     /**
      * fetchReports ACL-aware method. Basically find with ACL
      *
-     * @param  array $user
-     * @param  array $options
      * @param  bool  $full
      * @return array
      */
@@ -1006,7 +987,6 @@ class EventReport extends AppModel
     /**
      * fetchIfAuthorized Fetches a report and checks if the user has the authorization to perform the requested operation
      *
-     * @param  array $user
      * @param  int|string|array $report
      * @param  mixed $authorizations the requested actions to be performed on the report
      * @param  bool  $throwErrors Should the function throws exception if users is not allowed to perform the action
@@ -1111,7 +1091,6 @@ class EventReport extends AppModel
     /**
      * getProxyMISPElements Extract MISP Elements from an event and make them accessible by their UUID
      *
-     * @param array $user
      * @param int|string $eventid
      * @return array
      * @throws Exception
@@ -1570,8 +1549,6 @@ class EventReport extends AppModel
     /**
      * transformFreeTextIntoReplacement
      *
-     * @param  array $user
-     * @param  array $report
      * @param  array $complexTypeToolResult Uses the complex type tool output to support import regex replacements.
      *                                      Another solution would be to run the regex replacement on each token of the report which is too heavy
      * @return array
@@ -1687,9 +1664,6 @@ class EventReport extends AppModel
     /**
      * extractWithReplacements Extract context information from report with special care for ATT&CK
      *
-     * @param  array $user
-     * @param  array $report
-     * @param  array $options
      * @return array
      */
     public function extractWithReplacements(array $user, array $report, array $options = [])
@@ -1947,7 +1921,6 @@ class EventReport extends AppModel
      * A literal needs no pin - there was no lookup to race.
      *
      * @param CurlClient $client
-     * @param array $target
      * @return void
      */
     private function pinValidatedTarget($client, array $target)

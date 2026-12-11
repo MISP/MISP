@@ -146,7 +146,6 @@ class BackgroundJobsTool
      *           'supervisor_password' => '',
      *      ]
      *
-     * @param array $settings
      * @throws Exception
      */
     public function __construct(array $settings)
@@ -169,7 +168,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @param array $data
      * @return string Full path to data file or `redis:UUID` when data are stored in Redis
      * @throws JsonException
      * @throws RedisException
@@ -289,8 +287,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @param Worker $worker
-     * @param BackgroundJob $job
      * @param int|null $pid
      * @return void
      * @throws RedisException
@@ -305,8 +301,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @param Worker $worker
-     * @param BackgroundJob $job
      * @return void
      * @throws RedisException
      */
@@ -318,7 +312,6 @@ class BackgroundJobsTool
 
     /**
      * Return current running jobs
-     * @return array
      * @throws RedisException
      */
     public function runningJobs(): array
@@ -466,7 +459,6 @@ class BackgroundJobsTool
     /**
      * Update job
      *
-     * @param BackgroundJob $job
      *
      * @return void
      */
@@ -484,7 +476,6 @@ class BackgroundJobsTool
     /**
      * Start worker by name
      *
-     * @param string $name
      * @param boolean $waitForRestart
      * @return boolean
      */
@@ -647,7 +638,6 @@ class BackgroundJobsTool
     /**
      * Validate queue
      *
-     * @param string $queue
      * @return boolean
      */
     private function validateQueue(string $queue): bool
@@ -668,7 +658,6 @@ class BackgroundJobsTool
     /**
      * Validate command
      *
-     * @param string $command
      * @return boolean
      */
     private function validateCommand(string $command): bool
@@ -693,7 +682,6 @@ class BackgroundJobsTool
      * argument carrying user input move the application root of the process
      * that runs the job. See RESERVED_ARGUMENTS.
      *
-     * @param array $args
      * @return boolean
      * @throws InvalidArgumentException
      */
@@ -718,7 +706,6 @@ class BackgroundJobsTool
     /**
      * Validate worker name
      *
-     * @param string $name
      * @return boolean
      * @throws InvalidArgumentException
      */
@@ -736,7 +723,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @return Redis
      * @throws Exception
      */
     private function createRedisConnection(): Redis
@@ -780,7 +766,6 @@ class BackgroundJobsTool
     }
 
     /**
-     * @return \Supervisor\Supervisor
      * @throws Exception
      */
     private function createSupervisorConnection(): \Supervisor\Supervisor
@@ -840,7 +825,6 @@ class BackgroundJobsTool
      * Get Supervisor process by PID
      *
      * @param integer $pid
-     * @return \Supervisor\Process
      * @throws NotFoundException|Exception
      */
     private function getProcessByPid(int $pid): \Supervisor\Process
@@ -879,7 +863,6 @@ class BackgroundJobsTool
 
     /**
      * Get effective user name
-     * @param int $pid
      * @return string
      */
     private function processUser(int $pid)

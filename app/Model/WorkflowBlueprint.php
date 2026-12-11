@@ -93,7 +93,6 @@ class WorkflowBlueprint extends AppModel
     /**
      * __readBlueprintsFromRepo Reads blueprints from the misp-workflow-blueprints repository
      *
-     * @return array
      * @throws Exception
      */
     private function __readBlueprintsFromRepo(): array

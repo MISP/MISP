@@ -117,7 +117,6 @@ class CidrTool
 
     /**
      * Filter out invalid IPv4 or IPv4 CIDR and append maximum netmask if no netmask is given.
-     * @param array $list
      */
     private function filterInputList(array $list)
     {

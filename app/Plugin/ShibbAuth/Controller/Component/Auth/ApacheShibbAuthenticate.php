@@ -56,7 +56,6 @@ class ApacheShibbAuthenticate extends BaseAuthenticate
     }
 
     /**
-     * @param CakeRequest $request
      * @return array|bool
      * @throws Exception
      */
@@ -224,9 +223,7 @@ class ApacheShibbAuthenticate extends BaseAuthenticate
 
     /**
      * @param bool $roleChanged
-     * @param array $user
      * @param int $roleId
-     * @param User $userModel
      * @return array
      * @throws Exception
      */
@@ -242,8 +239,6 @@ class ApacheShibbAuthenticate extends BaseAuthenticate
 
     /**
      * @param int $orgId
-     * @param array $user
-     * @param User $userModel
      * @return array
      * @throws Exception
      */

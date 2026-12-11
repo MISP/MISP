@@ -36,7 +36,6 @@ class News extends AppModel
     }
 
     /**
-     * @param array $user
      * @return int News created since the user last read them
      */
     public function unreadCount(array $user)

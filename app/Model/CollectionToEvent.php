@@ -47,7 +47,6 @@ class CollectionToEvent extends AppModel
     /**
      * What each item would become.
      *
-     * @param array $user
      * @param array $collection Collection::workspaceSummaries()'s
      * @param array $items As addItems takes them, or {key, ...edits}
      * @param array $target {event: an event row the user may modify} or a new
@@ -71,9 +70,7 @@ class CollectionToEvent extends AppModel
      * Make the event, or fill one, then put what was made in the places of
      * the members MISP did not hold, in the collection and on its graph.
      *
-     * @param array $user
      * @param array $collection Collection::workspaceSummaries()'s
-     * @param array $items
      * @param array $target {event: a row the user may modify} or {fields:
      *   a new event's, as NewEventFormTool::fields() gives them}
      * @param array $rights {tag, link}
@@ -146,8 +143,6 @@ class CollectionToEvent extends AppModel
      * the order their first member joined; then the newest, or those matching
      * $q by id, uuid or info.
      *
-     * @param array $user
-     * @param array $collection
      * @param string $q
      * @param int $limit
      * @return array {tied, found}
@@ -192,11 +187,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $collection
-     * @param array $items
-     * @param array $target
-     * @param array $rights
      * @return array One row per item, in order; private fields start with _
      */
     private function rows(array $user, array $collection, array $items, array $target, array $rights)
@@ -258,8 +248,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $rows
      * @param array $keys key => row index
      * @param array $members key => element
      */
@@ -302,11 +290,6 @@ class CollectionToEvent extends AppModel
         }
     }
 
-    /**
-     * @param array $rows
-     * @param array $keys
-     * @param array $members
-     */
     private function standaloneRows(array &$rows, array $keys, array $members)
     {
         $StandaloneObject = $this->model('StandaloneObject');
@@ -339,11 +322,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $rows
-     * @param array $keys
-     * @param array $members
-     * @param array $level
      * @param int|null $eventId
      */
     private function attributeRows(array $user, array &$rows, array $keys, array $members, array $level, $eventId)
@@ -394,11 +372,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $rows
-     * @param array $keys
-     * @param array $members
-     * @param array $level
      * @param int|null $eventId
      */
     private function objectRows(array $user, array &$rows, array $keys, array $members, array $level, $eventId)
@@ -487,10 +460,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $rows
-     * @param array $keys
-     * @param array $members
      * @param int|null $eventId
      * @param bool $mayTag
      */
@@ -552,11 +521,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $rows
-     * @param array $keys
-     * @param array $members
-     * @param array $level
      * @param string|null $eventUuid
      * @param bool $mayLink
      */
@@ -625,7 +589,6 @@ class CollectionToEvent extends AppModel
      * Value rows take the type, category, IDS flag and comment their item
      * names; an edit that does not fit fails the row.
      *
-     * @param array $rows
      * @return array
      */
     private function withEdits(array $rows)
@@ -676,9 +639,6 @@ class CollectionToEvent extends AppModel
      * Attributes and objects through saveEnrichmentResults(): a copy capped at
      * its source's sharing.
      *
-     * @param array $user
-     * @param array $event
-     * @param array $rows
      * @return string What the save said
      */
     private function saveRecords(array $user, array $event, array &$rows)
@@ -741,11 +701,6 @@ class CollectionToEvent extends AppModel
         return (string)($saved['message'] ?? '');
     }
 
-    /**
-     * @param array $user
-     * @param array $event
-     * @param array $rows
-     */
     private function attachClusters(array $user, array $event, array &$rows)
     {
         $Galaxy = null;
@@ -773,10 +728,6 @@ class CollectionToEvent extends AppModel
     /**
      * A related-to relationship from the event to each event linked, shared
      * as the event, and no wider than the event it names.
-     *
-     * @param array $user
-     * @param array $event
-     * @param array $rows
      */
     private function linkEvents(array $user, array $event, array &$rows)
     {
@@ -816,9 +767,6 @@ class CollectionToEvent extends AppModel
      * record joins with the member's why and origin, the member leaves. A
      * record made for an answer joins with the answer's origin.
      *
-     * @param array $user
-     * @param array $collection
-     * @param array $rows
      * @return array [old key => new key, graph node key => the record's node]
      */
     private function swap(array $user, array $collection, array &$rows)
@@ -892,7 +840,6 @@ class CollectionToEvent extends AppModel
      * Where a row's item may sit on the graph: the node the client names,
      * and the ones the member or answer is drawn as.
      *
-     * @param array $row
      * @return string[]
      */
     private static function nodeKeysOf(array $row)
@@ -918,7 +865,6 @@ class CollectionToEvent extends AppModel
      *
      * @param int $collectionId
      * @param array $wanted key => row index
-     * @param array $rows
      * @return array key => element row
      */
     private function members($collectionId, array $wanted, array &$rows)
@@ -955,7 +901,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $collectionId
      * @return int[] Event ids, in the order their first member joined
      */
@@ -1011,7 +956,6 @@ class CollectionToEvent extends AppModel
     /**
      * `ACLComponent::canModifyEvent` as SQL.
      *
-     * @param array $user
      * @return array|null Conditions, [] for any event, null for none
      */
     private function modifiableConditions(array $user)
@@ -1030,9 +974,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $modify
-     * @param array $conditions
      * @param array|null $order
      * @param int $limit
      * @return array As the picker lists them
@@ -1125,7 +1066,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $rows
      * @return array type => {categories, to_ids}
      */
     private function typeInfo(array $rows)
@@ -1145,9 +1085,6 @@ class CollectionToEvent extends AppModel
      * The value rows whose value MISP holds only in events shared more
      * narrowly than the event, for this user.
      *
-     * @param array $user
-     * @param array $rows
-     * @param array $target
      * @return string[] Row keys
      */
     private function narrower(array $user, array $rows, array $target)
@@ -1169,7 +1106,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $target
      * @return array [distribution, sharing_group_id]
      */
     private function levelOf(array $target)
@@ -1182,7 +1118,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $target
      * @return array
      */
     private function targetSummary(array $target)
@@ -1251,8 +1186,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $reach
-     * @param array $groups
      * @return array {distribution, sharing_group}
      */
     private static function reachOut(array $reach, array $groups)
@@ -1266,7 +1199,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $reach
      * @return array {distribution, sharing_group_id}
      */
     private static function capOf(array $reach)
@@ -1279,7 +1211,6 @@ class CollectionToEvent extends AppModel
      * @param array|null $template
      * @param string $metaCategory
      * @param string $comment
-     * @param array $attributes
      * @return array
      */
     private static function objectFields($name, $template, $metaCategory, $comment, array $attributes)
@@ -1300,9 +1231,7 @@ class CollectionToEvent extends AppModel
     /**
      * A member MISP did not hold gives way; an answer joins.
      *
-     * @param array $row
      * @param array|null $member
-     * @param array $target
      * @return array
      */
     private static function placed(array $row, $member, array $target)
@@ -1350,7 +1279,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $row
      * @return array Without the fields that start with _
      */
     private function publicRow(array $row)
@@ -1369,7 +1297,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $rows
      * @return array
      */
     private static function counts(array $rows)
@@ -1391,7 +1318,6 @@ class CollectionToEvent extends AppModel
     }
 
     /**
-     * @param array $rows
      * @return array
      */
     private static function states(array $rows)

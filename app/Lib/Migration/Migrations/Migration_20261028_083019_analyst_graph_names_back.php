@@ -40,7 +40,6 @@ class Migration_20261028_083019_analyst_graph_names_back extends AbstractMigrati
      * dry run. Counted afresh: the migration before this one writes the very
      * references it renames.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

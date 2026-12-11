@@ -277,7 +277,6 @@ class Server extends AppModel
 
     /**
      * @param int|string $technique 'full', 'update', remote event ID or remote event UUID
-     * @param ServerSyncTool $serverSync
      * @param bool $force
      * @return array Event UUIDSs or IDs
      * @throws HttpSocketHttpException
@@ -306,10 +305,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $event
-     * @param array $server
-     * @param array $user
-     * @param array $pullRules
      * @return bool Return true if event was emptied by pull rules
      */
     private function __updatePulledEventBeforeInsert(array &$event, array $server, array $user, array $pullRules, $remoteUser = false)
@@ -441,7 +436,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $event
      * @return bool True if event is not empty
      */
     private function __checkIfEventSaveAble(array $event)
@@ -482,7 +476,6 @@ class Server extends AppModel
      * @param int|string $eventId
      * @param array $successes
      * @param array $fails
-     * @param Event $eventModel
      * @param array $server
      * @param array $user
      * @param int $jobId
@@ -557,10 +550,6 @@ class Server extends AppModel
 
     /**
      * @param int|string $eventId Event ID or UUID
-     * @param array $successes
-     * @param array $fails
-     * @param Event $eventModel
-     * @param ServerSyncTool $serverSync
      * @param array $user
      * @param int $jobId
      * @param bool $force
@@ -613,9 +602,7 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string $technique
-     * @param array $server
      * @param int|false $jobId
      * @param bool $force
      * @return array|string
@@ -803,8 +790,6 @@ class Server extends AppModel
     /**
      * fetchCustomClusterIdsFromServer Fetch custom-published remote clusters' UUIDs and versions
      *
-     * @param ServerSyncTool $serverSync
-     * @param array $conditions
      * @return array The list of clusters
      * @throws JsonException|HttpSocketHttpException|HttpSocketJsonException
      */
@@ -826,8 +811,6 @@ class Server extends AppModel
     /**
      * fetchUUIDsFromServer Fetch remote analyst datas' UUIDs and timestamp
      *
-     * @param ServerSyncTool $serverSync
-     * @param array $conditions
      * @return array The list of analyst data
      * @throws JsonException|HttpSocketHttpException|HttpSocketJsonException
      */
@@ -844,7 +827,6 @@ class Server extends AppModel
     /**
      * filterAnalystDataForPush Send a candidate data to be pushed and returns the list of accepted entries
      *
-     * @param ServerSyncTool $serverSync
      * @param array $conditions
      * @return array The list of analyst data
      * @throws JsonException|HttpSocketHttpException|HttpSocketJsonException
@@ -861,7 +843,6 @@ class Server extends AppModel
     /**
      * Get a list of cluster IDs that are present on the remote server and returns clusters that should be pulled
      *
-     * @param ServerSyncTool $serverSync
      * @param bool $onlyUpdateLocalCluster If set to true, only cluster present locally will be returned
      * @param array $eligibleClusters Array of cluster present locally that could potentially be updated. Linked to $onlyUpdateLocalCluster
      * @param array $conditions Conditions to be sent to the remote server while fetching accessible clusters IDs
@@ -918,9 +899,6 @@ class Server extends AppModel
 
     /**
      * Get an array of cluster_ids that are present on the remote server and returns clusters that should be pushed.
-     * @param ServerSyncTool $serverSync
-     * @param array $localClusters
-     * @param array $conditions
      * @return array
      * @throws HttpSocketHttpException
      * @throws HttpSocketJsonException
@@ -945,7 +923,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param ServerSyncTool $serverSync
      * @param bool $ignoreFilterRules Ignore defined server pull rules
      * @param array $pagination Optional ['page' => int, 'limit' => int]. When set,
      *                          a single ordered page is requested instead of the
@@ -1044,7 +1021,6 @@ class Server extends AppModel
      * keep for an hour its event UUIDs and those of them this instance holds
      * published (`:here`), for overlapSummary().
      *
-     * @param array $server
      * @return array ['events' => index size, 'local' => how many of them this
      *               instance holds published]
      * @throws Exception when the remote cannot be reached or refuses
@@ -1179,7 +1155,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $events
      * @return void
      */
     private function removeOlderEvents(array &$events, $server=null)
@@ -1255,7 +1230,6 @@ class Server extends AppModel
 
     /**
      * @param int $serverId
-     * @param array $event
      * @return void
      * @throws RedisException
      */
@@ -1270,7 +1244,6 @@ class Server extends AppModel
     /**
      * Remove from $events array events, that was already fetched before and was empty.
      * @param int $serverId
-     * @param array $events
      * @return void
      */
     private function removeEmptyEvents($serverId, array &$events)
@@ -1294,7 +1267,6 @@ class Server extends AppModel
     /**
      * Get an array of event UUIDs that are present on the remote server.
      *
-     * @param ServerSyncTool $serverSync
      * @param bool $all
      * @param bool $ignoreFilterRules Ignore defined server pull rules
      * @param bool $force If true, returns all events regardless their update timestamp
@@ -1391,7 +1363,6 @@ class Server extends AppModel
      * @param string|int $technique Can be 'full', 'incremental' or event ID
      * @param int|false $jobId
      * @param HttpSocket $HttpSocket
-     * @param array $user
      * @return array|bool
      * @throws Exception
      */
@@ -1637,9 +1608,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $server
-     * @param ServerSyncTool $serverSync
-     * @param array $events
      * @return array|false
      */
     private function getEventIdsForPush(array $server, ServerSyncTool $serverSync, array $events, $ignoreFilterRules = false)
@@ -1683,9 +1651,6 @@ class Server extends AppModel
     /**
      * syncGalaxyClusters Push eligible clusters depending on the provided technique
      *
-     * @param  ServerSyncTool $serverSync
-     * @param  array $server
-     * @param  array $user
      * @param  string|int $technique Either the 'full' string or the event id
      * @param  array|bool  $event
      * @return array List of successfully pushed clusters
@@ -1841,8 +1806,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $serverSettings
-     * @param array $moduleTypes
      * @return array
      */
     private function readModuleSettings(array $serverSettings, array $moduleTypes)
@@ -2008,7 +1971,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $leafValue
      * @param string $leafKey
      * @param mixed $setting
      * @return array
@@ -3047,7 +3009,6 @@ class Server extends AppModel
 
     /**
      * @param array|string $user
-     * @param array $setting
      * @param mixed $value
      * @param bool $forceSave
      * @return mixed|string|true|null
@@ -3275,7 +3236,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $server
      * @param bool $withPostTest
      * @return array
      * @throws JsonException
@@ -3352,7 +3312,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param ServerSyncTool $serverSync
      * @return array
      * @throws Exception
      */
@@ -3402,7 +3361,6 @@ class Server extends AppModel
     /**
      * @param string $id
      * @param string $method
-     * @return array
      * @throws Exception
      */
     public function runTestSyncRules($id, $method): array
@@ -3495,9 +3453,7 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $server
      * @param array $user
-     * @param ServerSyncTool|null $serverSync
      * @return array|string
      * @throws JsonException
      */
@@ -3754,8 +3710,6 @@ class Server extends AppModel
      * branch used to return by hand. The SESSION_VARIABLES / session_variables
      * key-casing dance is gone too; that existed only because Model::query()
      * nests a raw row under a driver-dependent table name.
-     *
-     * @return array
      */
     public function dbConfiguration(): array
     {
@@ -4338,9 +4292,7 @@ class Server extends AppModel
 
     /**
      * Returns an array with the events
-     * @param array $server
      * @param $user - not used
-     * @param array $passedArgs
      * @return array
      * @throws Exception
      */
@@ -4379,7 +4331,6 @@ class Server extends AppModel
      * How many attributes and objects these events of a remote instance hold,
      * for its preview index: the remote event index counts attributes only.
      *
-     * @param array $server
      * @param array $events remote event id => timestamp
      * @param bool $download false answers from the cache alone
      * @return array as RemoteEventCounts::read()
@@ -4398,7 +4349,6 @@ class Server extends AppModel
 
     /**
      * Returns an array with the event.
-     * @param array $server
      * @param int $eventId
      * @return array
      * @throws Exception
@@ -5118,7 +5068,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $servers
      * @return array
      */
     public function attachServerCacheTimestamps(array $servers)
@@ -5140,10 +5089,6 @@ class Server extends AppModel
 
 
 
-    /**
-     * @param array $servers
-     * @return array
-     */
     public function attachRuleDescriptions(array $servers, array $collection): array
     {
         $syncOptions = ['pull', 'push'];
@@ -5302,7 +5247,6 @@ class Server extends AppModel
     }
 
     /**
-     * @param array $server
      * @param string $relativeUri
      * @return HttpSocketResponseExtended
      * @throws Exception
@@ -9001,8 +8945,6 @@ class Server extends AppModel
 
     /**
      * Get workers
-     *
-     * @return array
      */
     private function getWorkers(): array
     {

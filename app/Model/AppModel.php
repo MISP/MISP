@@ -233,7 +233,6 @@ class AppModel extends Model
      * @param string $table
      * @param string $column_name
      * @param bool $is_unique Match unique indexes rather than non-unique ones.
-     * @return bool
      */
     public function checkIndexExists($table, $column_name, $is_unique = false): bool
     {
@@ -244,7 +243,6 @@ class AppModel extends Model
     /**
      * @param string $table
      * @param string $index_name
-     * @return bool
      */
     public function checkNamedIndexExists($table, $index_name): bool
     {
@@ -1113,9 +1111,6 @@ class AppModel extends Model
         return self::$loadedPubSubTool;
     }
 
-    /**
-     * @return BackgroundJobsTool
-     */
     public function getBackgroundJobsTool(): BackgroundJobsTool
     {
         if (!self::$loadedBackgroundJobsTool) {
@@ -1249,7 +1244,6 @@ class AppModel extends Model
     }
     
     /**
-     * @param array $server
      * @param string $model
      * @return array[]
      * @throws JsonException
@@ -1509,8 +1503,6 @@ class AppModel extends Model
 
     /**
      * Find method that allows to fetch just one column from database.
-     * @param $state
-     * @param $query
      * @param array $results
      * @return array
      * @throws InvalidArgumentException
@@ -1551,8 +1543,6 @@ class AppModel extends Model
 
     /**
      * @param string $field
-     * @param AppModel $model
-     * @param array $conditions
      */
     public function addCountField($field, AppModel $model, array $conditions)
     {
@@ -1573,7 +1563,6 @@ class AppModel extends Model
      * Log exception with backtrace and with nested exceptions.
      *
      * @param string $message
-     * @param Exception $exception
      * @param int $type
      * @return bool
      */
@@ -1921,7 +1910,6 @@ class AppModel extends Model
      * The row a restSearch page starts at: page wins over the offset filter, as in
      * RestSearchComponent::offset, which only checks requests that come through the controller.
      *
-     * @param array $filters
      * @param int $limit
      * @return int
      */

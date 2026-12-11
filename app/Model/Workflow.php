@@ -373,7 +373,6 @@ class Workflow extends AppModel
     /**
      * __getTriggersIDPerWorkflow Get list of trigger name running to the specified workflow
      *
-     * @param  int $workflow_id
      * @return bool|array
      */
     private function __getTriggersIDPerWorkflow(int $workflow_id)
@@ -395,9 +394,6 @@ class Workflow extends AppModel
 
     /**
      * attachWorkflowToTriggers Collect the workflows listening to this trigger
-     *
-     * @param  array $triggers
-     * @return array
      */
     public function attachWorkflowToTriggers(array $triggers): array
     {
@@ -418,9 +414,6 @@ class Workflow extends AppModel
 
     /**
      * attachTriggerConfig Attach the configuration of the trigger to the workflow object
-     *
-     * @param  array $triggers
-     * @return array
      */
     public function attachTriggerParamsToWorkflow(array $triggers): array
     {
@@ -488,9 +481,6 @@ class Workflow extends AppModel
      * executeWorkflow
      *
      * @param int $workflow_id
-     * @param array $data
-     * @param array $blockingErrors
-     * @return array
      */
     public function executeWorkflow($workflow_id, array $data, array &$blockingErrors=[], array $env_vars=[]): array
     {
@@ -550,8 +540,6 @@ class Workflow extends AppModel
      * executeWorkflowForTrigger
      *
      * @param string $trigger_id
-     * @param array $data
-     * @return bool
      * @throws TriggerNotFoundException
      */
     public function executeWorkflowForTriggerRouter($trigger_id, array $data, array &$blockingErrors=[], array $logging=[]): bool
@@ -603,7 +591,6 @@ class Workflow extends AppModel
      * executeWorkflowForTrigger
      *
      * @param string $trigger_id
-     * @param array $data
      * @param array $errors
      * @return boolean True if the execution for the blocking path was a success
      * @throws TriggerNotFoundException
@@ -635,11 +622,7 @@ class Workflow extends AppModel
     /**
      * runWorkflow
      *
-     * @param array $workflow
-     * @param $triggerModule
-     * @param array $data
      * @param int $startNodeID
-     * @return array
      */
     private function __runWorkflow(array $workflow, $triggerModule, array $data, $startNodeID, &$blockingErrors=[], $env_vars=[]): array
     {
@@ -725,8 +708,6 @@ class Workflow extends AppModel
      * @param array $workflow The workflow to walk
      * @param int $startNode The ID of the trigger to start from
      * @param string|null $for_path If provided, execute the workflow for the provided path. If not provided, execute the workflow regardless of the path
-     * @param array $data
-     * @param array $errors
      * @return boolean If all module returned a successful response
      */
     public function walkGraph(array $workflow, int $startNode, $for_path=null, array $data=[], array &$errors=[], array &$walkResult=[]): bool
@@ -1176,7 +1157,6 @@ class Workflow extends AppModel
      * __listPHPModuleFiles List all PHP modules files
      *
      * @param boolean|array $targetDir If provided, will only collect files from that directory
-     * @return array
      */
     private static function __listPHPModuleFiles($targetDir=false): array
     {
@@ -1351,7 +1331,6 @@ class Workflow extends AppModel
      * getModules Return the module from the provided ID
      *
      * @param string|array $module_ids
-     * @return array
      */
     public function getModuleByID($module_ids): array
     {
@@ -1383,7 +1362,6 @@ class Workflow extends AppModel
     /**
      * fetchWorkflows
      *
-     * @param  array $options
      * @param  bool  $full
      * @return array
      */
@@ -1426,9 +1404,7 @@ class Workflow extends AppModel
      * fetchWorkflow
      *
      * @param  int|string $id
-     * @param  bool $throwErrors
      * @throws NotFoundException
-     * @return array
      */
     public function fetchWorkflow($id, bool $throwErrors = true): array
     {
@@ -1488,9 +1464,7 @@ class Workflow extends AppModel
      * fetchWorkflowByTrigger
      *
      * @param  int|string $trigger_id
-     * @param  bool $throwErrors
      * @throws NotFoundException
-     * @return array
      */
     public function fetchWorkflowByTrigger($trigger_id, bool $throwErrors = true): array
     {
@@ -1535,7 +1509,6 @@ class Workflow extends AppModel
     /**
      * editWorkflow Edit a workflow
      *
-     * @param  array $workflow
      * @return array Any errors preventing the edition
      */
     public function editWorkflow(array $workflow): array
@@ -1584,7 +1557,6 @@ class Workflow extends AppModel
      * genGraphDataForTrigger Generate fake graph data under the drawflow format
      *
      * @param string $trigger_id
-     * @return array
      */
     public function genGraphDataForTrigger($trigger_id): array
     {
@@ -1699,10 +1671,7 @@ class Workflow extends AppModel
     /**
      * moduleStatelessExecution Executes a module using the provided configuration and returns back the result
      *
-     * @param string $module_id
      * @param string|array $input_data
-     * @param array $param_data
-     * @return array
      */
     public function moduleStatelessExecution(string $module_id, $input_data=[], array $param_data=[], bool $convert_data=true): array
     {
@@ -1761,8 +1730,6 @@ class Workflow extends AppModel
     /**
      * hasPathWarnings
      *
-     * @param array $graphData
-     * @param array $edges
      * @return boolean
      */
     public function hasPathWarnings(array $graphData, array &$edges=[])

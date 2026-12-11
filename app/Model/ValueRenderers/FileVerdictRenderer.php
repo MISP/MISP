@@ -118,7 +118,6 @@ class FileVerdictRenderer extends ValueRendererBase
      * its own.
      *
      * @param array $report A row from `prepare()`
-     * @param array $thresholds
      * @return string|null `threat`, `benign`, or null
      */
     public static function readingOf(array $report, array $thresholds)
@@ -144,7 +143,6 @@ class FileVerdictRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function reportOf(array $object)

@@ -320,7 +320,6 @@ class CorrelationsController extends AppController
      * Type and object template of the event's own correlating attributes,
      * keyed by attribute ID. An attribute the user cannot see is left out.
      *
-     * @param array $attributeIds
      * @return array
      */
     private function __parentAttributes(array $attributeIds)
@@ -350,7 +349,6 @@ class CorrelationsController extends AppController
      *
      * Only to_ids attributes are checked, as everywhere else in MISP.
      *
-     * @param array $attributeIds
      * @return array [attribute_id => [warninglist name, ..]]
      */
     private function __warninglistHits(array $attributeIds)

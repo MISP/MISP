@@ -189,7 +189,6 @@ class ReputationRenderer extends ValueRendererBase
      * function decides what a word means on both surfaces.
      *
      * @param array $verdict A row from `prepare()`
-     * @param array $thresholds
      * @return string|null `threat`, `benign`, or null
      */
     public static function readingOf(array $verdict, array $thresholds)
@@ -241,7 +240,6 @@ class ReputationRenderer extends ValueRendererBase
      * rather than either ignoring the hedge or treating it as
      * certainty.
      *
-     * @param array $verdict
      * @return bool
      */
     public static function isHedged(array $verdict)
@@ -254,7 +252,6 @@ class ReputationRenderer extends ValueRendererBase
      * One object's verdict, in the shape both surfaces read, or null
      * where the object carries no opinion at all.
      *
-     * @param array $object
      * @return array|null
      */
     private function verdictOf(array $object)
@@ -333,8 +330,6 @@ class ReputationRenderer extends ValueRendererBase
     /**
      * The relations worth showing under the verdict, as they came.
      *
-     * @param array $object
-     * @param array $relations
      * @return array
      */
     private function detail(array $object, array $relations)

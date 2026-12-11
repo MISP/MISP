@@ -176,7 +176,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     /**
      * Every resolution one object states, whatever template it is.
      *
-     * @param array $object
      * @return array
      */
     private function resolutionsOf(array $object)
@@ -195,7 +194,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function passiveDns(array $object)
@@ -226,7 +224,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function domainIp(array $object)
@@ -248,7 +245,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function dnsRecord(array $object)
@@ -280,7 +276,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @param string $from
      * @param string $to
      * @param string $type
@@ -315,7 +310,6 @@ class ResolutionTimelineRenderer extends ValueRendererBase
      * reading of *it was current then* when the middle was never
      * observed.
      *
-     * @param array $row
      * @return array
      */
     private function monthsBetween(array $row)

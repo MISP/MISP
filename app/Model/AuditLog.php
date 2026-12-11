@@ -133,7 +133,6 @@ class AuditLog extends AppModel
     }
 
     /**
-     * @param array $auditLog
      * @return string
      */
     private function generateUserFriendlyTitle(array $auditLog)
@@ -283,7 +282,6 @@ class AuditLog extends AppModel
     }
 
     /**
-     * @param array $data
      * @return bool
      */
     private function logData(array $data)

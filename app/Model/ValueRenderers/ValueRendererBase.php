@@ -264,7 +264,6 @@ abstract class ValueRendererBase
      * name several (a transaction names every address it moved value
      * between); an empty list makes the object its own subject.
      *
-     * @param array $object
      * @return array
      */
     public function subjectsOf(array $object)
@@ -459,7 +458,6 @@ abstract class ValueRendererBase
     /**
      * The first value of a relation on one object, or null.
      *
-     * @param array $object
      * @param string $relation
      * @return string|null
      */
@@ -484,7 +482,6 @@ abstract class ValueRendererBase
      * `subnet-announced` per prefix — so taking the first would drop
      * most of the answer.
      *
-     * @param array $object
      * @param string $relation
      * @return array
      */
@@ -510,7 +507,6 @@ abstract class ValueRendererBase
      * wrote the template — and a renderer claiming a set of them needs
      * to ask for all the spellings at once.
      *
-     * @param array $object
      * @param array $relations In preference order
      * @return string|null
      */
@@ -532,8 +528,6 @@ abstract class ValueRendererBase
      * that does not carry the field the widget is about cannot be
      * drawn, and a template's relations are all optional.
      *
-     * @param array $objects
-     * @param array $relations
      * @return array
      */
     protected function carrying(array $objects, array $relations)
@@ -554,7 +548,6 @@ abstract class ValueRendererBase
      * reader sees is the most recent one — so a re-run visibly wins
      * rather than being averaged into what it replaced.
      *
-     * @param array $objects
      * @return array|null
      */
     protected function newest(array $objects)
@@ -573,7 +566,6 @@ abstract class ValueRendererBase
     /**
      * Which modules answered, in the order they are drawn, each once.
      *
-     * @param array $objects
      * @return array
      */
     protected function sources(array $objects)
@@ -634,7 +626,6 @@ abstract class ValueRendererBase
      * fact, and `"false"` is a non-empty string — so the naive test
      * reads every explicit denial as an assertion.
      *
-     * @param array $object
      * @param string $relation
      * @return bool
      */
@@ -649,7 +640,6 @@ abstract class ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array
      */
     private function attributesOf(array $object)

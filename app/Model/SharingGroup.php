@@ -127,7 +127,6 @@ class SharingGroup extends AppModel
      *  - name: array in ID => name format
      *  - uuid: array in ID => uuid format
      *
-     * @param array $user
      * @param string|false $scope
      * @param bool $active If true, return only active sharing groups
      * @param int|array|false $id
@@ -212,7 +211,6 @@ class SharingGroup extends AppModel
     }
 
     /**
-     * @param array $sharingGroups
      * @param array|null $orgFields
      * @param array|null $serverFields
      * @return array
@@ -292,8 +290,6 @@ class SharingGroup extends AppModel
      * 3. Sync users
      *  a. as long as they are at least users of the SG (they can circumvent the extend rule to
      *     avoid situations where no one can create / edit an SG on an instance after a push)
-     * @param array $user
-     * @param array $sg
      * @return bool
      */
     private function checkIfAuthorisedToSave(array $user, array $sg)
@@ -470,7 +466,6 @@ class SharingGroup extends AppModel
     /**
      * The id under which data from request may be stored in the sharing group it names, or false
      *
-     * @param array $user
      * @param mixed $id
      * @return int|false
      */
@@ -484,8 +479,6 @@ class SharingGroup extends AppModel
      * An element shared with a sharing group the user may not use falls back to distribution 0,
      * as Event::captureSGForElement() does for imports
      *
-     * @param array $user
-     * @param array $element
      * @return array
      */
     public function restrictElementToUsableGroup(array $user, array $element)
@@ -519,7 +512,6 @@ class SharingGroup extends AppModel
      * belongs to any sharing group at all. That is a fail-open answer to a
      * question nobody asked; callers that have no id do not have authorisation.
      *
-     * @param array $user
      * @param int|string|null $id
      * @return bool
      */
@@ -567,7 +559,6 @@ class SharingGroup extends AppModel
 
     /**
      * Returns sharing groups IDs that the user is allowed to see it
-     * @param array $user
      * @param bool $useCache
      * @return int[]
      */
@@ -599,7 +590,6 @@ class SharingGroup extends AppModel
     }
 
     /**
-     * @param array $user
      * @param string|int $id Sharing group ID or UUID
      * @return bool False if sharing group doesn't exists or user org is not sharing group owner
      */
@@ -743,7 +733,6 @@ class SharingGroup extends AppModel
      * admin's own: they capture through here.
      *
      * @param array|null $server The server pulled from, null for a feed
-     * @param callable $capture
      * @return mixed What $capture returns
      */
     public static function captureRemote($server, callable $capture)
@@ -765,7 +754,6 @@ class SharingGroup extends AppModel
      * organisations only for internal sync and site admins; regular sync, other pulls and feeds only
      * reference them.
      *
-     * @param array $user
      * @return bool
      */
     private function __mayUpdateOrgDetails(array $user)
@@ -781,7 +769,6 @@ class SharingGroup extends AppModel
      * not local and the pulled-from server's organisation belongs to it, as for a push by its sync
      * user; a feed only attaches to existing groups.
      *
-     * @param array $existingSG
      * @return bool
      */
     private function __remoteMayUpdate(array $existingSG)
@@ -850,7 +837,6 @@ class SharingGroup extends AppModel
     /**
      * Who may change an existing sharing group's own fields (name, releasability, ...)
      *
-     * @param array $user
      * @param array $sharingGroup with the SharingGroup row
      * @return bool
      */
@@ -873,8 +859,6 @@ class SharingGroup extends AppModel
     /**
      * Capture a new sharing group, rather than update an existing one
      *
-     * @param array $user
-     * @param array $sg
      * @param boolean $syncLocal
      * @param bool $createLocal
      * @return int|false
@@ -1220,8 +1204,6 @@ class SharingGroup extends AppModel
 
     /**
      * fetchAllSharingGroup collect all saved sharing group ignore ACL checks
-     *
-     * @return array
      */
     public function fetchAllSharingGroup(): array
     {

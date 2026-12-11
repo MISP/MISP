@@ -479,9 +479,7 @@ class DashboardsController extends AppController
      * clean: the render path surfaces the underlying error, and
      * refusing the save would strand a layout the user cannot repair.
      *
-     * @param array $user
      * @param string|null $className
-     * @param array $config
      * @return array|null Per-key errors, or null when the config is fine
      */
     private function __validateWidgetConfig(array $user, $className, array $config)

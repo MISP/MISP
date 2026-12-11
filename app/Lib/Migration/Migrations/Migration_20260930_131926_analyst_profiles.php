@@ -22,7 +22,6 @@ class Migration_20260930_131926_analyst_profiles extends AbstractMigration
      * update 160 on the personas branches; an instance that ran it has the
      * table and declares nothing.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

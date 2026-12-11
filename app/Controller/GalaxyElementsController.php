@@ -123,7 +123,6 @@ class GalaxyElementsController extends AppController
     }
 
     /**
-     * @param array $user
      * @param array $cluster as fetchIfAuthorized() returns it
      * @param array $elements normalised ['key' =>, 'value' =>] rows
      * @return string[] errors, empty on success

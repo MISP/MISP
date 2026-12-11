@@ -242,7 +242,6 @@ class Feed extends AppModel
      * Returns an array with the UUIDs of events that are new or that need updating.
      *
      * @param array $feed
-     * @param HttpSocket|null $HttpSocket
      * @return array
      * @throws Exception
      */
@@ -281,7 +280,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param HttpSocket|null $HttpSocket Null can be for local feed
      * @return Generator<string>
      * @throws Exception
@@ -341,8 +339,6 @@ class Feed extends AppModel
 
     /**
      * Get remote manifest for feed with etag checking.
-     * @param array $feed
-     * @param HttpSocketExtended $HttpSocket
      * @return array
      * @throws HttpSocketHttpException
      * @throws JsonException
@@ -389,7 +385,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param HttpSocket|null $HttpSocket Null can be for local feed
      * @return array
      * @throws Exception
@@ -407,9 +402,6 @@ class Feed extends AppModel
      * own file, or a remote feed's cached manifest. Nothing is requested, so a
      * remote feed without a cached manifest answers with no events.
      *
-     * @param array $user
-     * @param array $feed
-     * @param array $uuids
      * @return array keyed by event uuid
      */
     public function manifestEventCards(array $user, array $feed, array $uuids)
@@ -497,8 +489,6 @@ class Feed extends AppModel
 
     /**
      * Load remote file with cache support and etag checking.
-     * @param array $feed
-     * @param HttpSocket $HttpSocket
      * @return string
      * @throws HttpSocketHttpException
      */
@@ -597,7 +587,6 @@ class Feed extends AppModel
      * feed, everyone else sees only the ones flagged lookup_visible. An
      * empty array means "no restriction".
      *
-     * @param array $user
      * @return array
      */
     public function visibleConditions(array $user)
@@ -707,9 +696,6 @@ class Feed extends AppModel
     /**
      * Attach correlations from cached servers or feeds.
      *
-     * @param array $attributes
-     * @param array $user
-     * @param array $event
      * @param bool $overrideLimit Override hardcoded limit for 10 000 correlations.
      * @param string $scope `Feed` or `Server`
      * @return array
@@ -895,7 +881,6 @@ class Feed extends AppModel
 
     /**
      * Return just feeds or servers that has some data in Redis cache.
-     * @param array $user
      * @param string $scope 'Feed' or 'Server'
      * @return array
      */
@@ -942,10 +927,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $actions
-     * @param array $feed
-     * @param HttpSocket|null $HttpSocket
-     * @param array $user
      * @param int|false $jobId
      * @return array
      * @throws Exception
@@ -1179,9 +1160,7 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param string $uuid
-     * @param array $user
      * @return array|bool
      * @throws Exception
      */
@@ -1203,7 +1182,6 @@ class Feed extends AppModel
      * event preview counts them, for the preview index: a manifest carries no
      * counts.
      *
-     * @param array $feed
      * @param array $events uuid => manifest timestamp
      * @param bool $download false answers from the cache alone
      * @return array as RemoteEventCounts::read()
@@ -1221,7 +1199,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param string $uuid
      * @return bool|string|array
      * @throws Exception
@@ -1238,8 +1215,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $event
-     * @param array $user
      * @param string|false $fingerprint Of the key that verified a protected event's signature
      * @param array|null $feed
      * @return array
@@ -1271,7 +1246,6 @@ class Feed extends AppModel
 
     /**
      * @param array $event
-     * @param array $feed
      * @param array $filterRules
      * @return array|string
      */
@@ -1421,7 +1395,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param HttpSocket|null $HttpSocket
      * @param array $feed
      * @param string $uuid
      * @param array $user
@@ -1448,7 +1421,6 @@ class Feed extends AppModel
      * @param HttpSocket|null $HttpSocket Null can be for local feed
      * @param array $feed
      * @param string $uuid
-     * @param $user
      * @param array|bool $filterRules
      * @return mixed
      * @throws Exception
@@ -1595,9 +1567,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
-     * @param array $data
-     * @param array $user
      * @param int|bool $jobId
      * @return bool
      * @throws Exception
@@ -1792,7 +1761,6 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feeds
      * @return array
      */
     public function attachFeedCacheTimestamps(array $feeds)
@@ -1839,9 +1807,7 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param Redis $redis
-     * @param HttpSocket|null $HttpSocket
      * @param int|false $jobId
      * @return bool
      */
@@ -1883,7 +1849,6 @@ class Feed extends AppModel
     /**
      * @param array $feed
      * @param Redis $redis
-     * @param HttpSocket|null $HttpSocket
      * @param false $jobId
      * @return bool
      */
@@ -1945,7 +1910,6 @@ class Feed extends AppModel
     /**
      * @param array $feed
      * @param Redis $redis
-     * @param HttpSocket|null $HttpSocket
      * @param false $jobId
      * @return bool
      */
@@ -2328,8 +2292,6 @@ class Feed extends AppModel
      *
      * @param mixed $redis
      * @param string $prefix
-     * @param array $sourceIds
-     * @param array $hashes
      * @param bool $matchAll Bypass the membership test, for the empty-value
      *                       call that returns every source.
      * @return array [id => true], [id => [uuid => true]]
@@ -2652,9 +2614,7 @@ class Feed extends AppModel
     }
 
     /**
-     * @param array $feed
      * @param string $uri
-     * @param HttpSocket $HttpSocket
      * @param string|null $etag
      * @return false|HttpSocketResponse
      * @throws HttpSocketHttpException
@@ -2697,7 +2657,6 @@ class Feed extends AppModel
      * It should be possible to use 'redirect' $request attribute, but because HttpSocket contains bug that require
      * certificate for first domain even when redirect to another domain, we need to use own solution.
      *
-     * @param HttpSocket $HttpSocket
      * @param string $url
      * @param array $request
      * @param int $iterations

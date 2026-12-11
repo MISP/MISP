@@ -21,7 +21,6 @@ class Migration_20261018_174227_analyst_profiles_shipped_revision extends Abstra
      * The revision MISP last wrote to a shipped profile, so "edited here"
      * stops being true of every shipped profile once MISP has updated it.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

@@ -50,7 +50,6 @@ class TagNameMerger
     private $Log;
 
     /**
-     * @param SchemaInspector $inspector
      * @param string $collate What tags.name compares under afterwards: a
      *   Collation token or a MySQL collation name. Unused on PostgreSQL.
      * @throws MigrationDeferredException When a token cannot be resolved for

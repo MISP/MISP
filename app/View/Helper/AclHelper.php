@@ -35,7 +35,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $event
      * @return bool
      */
     public function canModifyEvent(array $event)
@@ -44,7 +43,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $event
      * @return bool
      */
     public function canPublishEvent(array $event)
@@ -53,7 +51,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $event
      * @param bool $isTagLocal
      * @return bool
      */
@@ -63,7 +60,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $event
      * @return bool
      */
     public function canDisableCorrelation(array $event)
@@ -72,7 +68,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $tagCollection
      * @return bool
      */
     public function canModifyTagCollection(array $tagCollection)
@@ -81,7 +76,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $sighting
      * @return bool
      */
     public function canDeleteSighting(array $sighting)
@@ -90,7 +84,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $eventReport
      * @return bool
      */
     public function canEditEventReport(array $eventReport)
@@ -99,7 +92,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $cluster
      * @return bool
      */
     public function canModifyGalaxyCluster(array $cluster)
@@ -117,7 +109,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $cluster
      * @return bool
      */
     public function canPublishGalaxyCluster(array $cluster)
@@ -127,7 +118,6 @@ class AclHelper extends Helper
 
     /**
      * @param array $cluster
-     * @return bool
      */
     public function canEditAnalystData(array $analystData, $modelType): bool
     {
@@ -136,7 +126,6 @@ class AclHelper extends Helper
 
 
     /**
-     * @param array $collection
      * @return bool
      */
     public function canModifyCollection(array $collection)
@@ -145,7 +134,6 @@ class AclHelper extends Helper
     }
 
     /**
-     * @param array $warninglist
      * @return bool
      */
     public function canModifyWarninglist(array $warninglist)

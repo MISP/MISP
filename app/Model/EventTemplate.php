@@ -360,7 +360,6 @@ class EventTemplate extends AppModel
      * how many of them are mandatory. Every count of a template's fields
      * reads it.
      *
-     * @param array $structure
      * @return array sections, fields, mandatory
      */
     public static function shape(array $structure)
@@ -386,7 +385,6 @@ class EventTemplate extends AppModel
      * The lead report is the one an instantiation writes, its filled values
      * standing in as what each field takes.
      *
-     * @param array $definition
      * @param array $template the EventTemplate row: name, uuid, version
      * @return array Event row with Tag, Attribute, Object (each carrying its
      *               ObjectReference), EventReport and ObjectReference (field
@@ -554,7 +552,6 @@ class EventTemplate extends AppModel
      * The report an instantiation writes (EventTemplateInstantiator), each
      * field's value replaced by what the field takes.
      *
-     * @param array $definition
      * @param array $template name, uuid, version
      * @return array name, content
      */
@@ -617,7 +614,6 @@ class EventTemplate extends AppModel
      * Sharing group ids only mean something on the instance that wrote the
      * definition, so one brought in from elsewhere distributes to the org.
      *
-     * @param array $definition
      * @return array
      */
     public function withoutSharingGroup(array $definition)

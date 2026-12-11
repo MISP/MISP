@@ -235,7 +235,6 @@ class DbFixture
 
     /**
      * @param string $name
-     * @param array $data
      * @return int
      */
     private function save($name, array $data)

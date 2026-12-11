@@ -373,8 +373,6 @@ class GalaxyCluster extends AppModel
     /**
      * saveCluster Respecting ACL saves a cluster, its elements, relations and set correct fields where applicable
      *
-     * @param  array $user
-     * @param  array $cluster
      * @param  bool $allowEdit redirects to the edit function
      * @return array The errors if any
      */
@@ -491,8 +489,6 @@ class GalaxyCluster extends AppModel
     /**
      * editCluster Respecting ACL edits a cluster, its elements, relations and set correct fields where applicable
      *
-     * @param  array $user
-     * @param  array $cluster
      * @param  array $fieldList Only edit the fields provided
      * @param  bool  $deleteOldElements Should already existing element be deleted or not
      * @return array The errors if any
@@ -571,7 +567,6 @@ class GalaxyCluster extends AppModel
     /**
      * publishRouter
      *
-     * @param  array $user
      * @param  mixed $cluster
      * @param  int|null $passAlong The server id from which the publish is issued
      * @return mixed The process id or the publish result depending on background jobs
@@ -848,7 +843,6 @@ class GalaxyCluster extends AppModel
     /**
      * Gets a cluster then save it.
      *
-     * @param array $user
      * @param array $cluster Cluster to be saved
      * @param bool  $fromPull If the current capture is performed from a PULL sync
      * @param int   $orgId The organisation id that should own the cluster
@@ -1020,8 +1014,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $clusters
      * @return void
      */
     public function attachExtendByInfo(array $user, array &$clusters)
@@ -1050,8 +1042,6 @@ class GalaxyCluster extends AppModel
      * external ids and kill chain phases, the relations it holds to clusters
      * the user can see and how many such clusters point to it.
      *
-     * @param array $user
-     * @param array $clusterIds
      * @param int $sample relations kept per cluster
      * @return array cluster id => ['external_id' => [], 'kill_chain' => [],
      *               'out' => [[type, id, value]], 'out_count' => int, 'in_count' => int]
@@ -1150,7 +1140,6 @@ class GalaxyCluster extends AppModel
      * keep: where it comes from, who made it, its relations to and from
      * clusters the user can see, and whether events the user can see carry it.
      *
-     * @param array $user
      * @param int $galaxyId
      * @param array $conditions on GalaxyCluster: ACL, context, search
      * @return array ['rows' => cluster id => facet => string[],
@@ -1381,7 +1370,6 @@ class GalaxyCluster extends AppModel
 
     /**
      * @param array $tagNames Cluster tag names with tag ID in key
-     * @param array $user
      * @param bool $postProcess If true, self::postprocess method will be called.
      * @param bool $fetchFullCluster
      * @return array
@@ -1920,7 +1908,6 @@ class GalaxyCluster extends AppModel
     /**
      * getClusterUUIDsFromAttachedTags Extract UUIDs from clusters contained in the provided event
      *
-     * @param  array $user
      * @param  int $eventId
      * @return array list of cluster UUIDs
      */
@@ -1978,7 +1965,6 @@ class GalaxyCluster extends AppModel
     /**
      * Simple ACL-aware method to fetch a cluster by Id or UUID
      *
-     * @param array $user
      * @param int|string $clusterId Cluster ID or UUID
      * @param bool $throwErrors
      * @param bool $full
@@ -2005,7 +1991,6 @@ class GalaxyCluster extends AppModel
     /**
      * Fetches a cluster and checks if the user has the authorization to perform the requested operation
      *
-     * @param  array $user
      * @param  int|string|array $cluster
      * @param  mixed $authorizations the requested actions to be performed on the cluster
      * @param  bool  $throwErrors Should the function throws exception if users is not allowed to perform the action
@@ -2081,8 +2066,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $user
-     * @param array $events
      * @param bool $replace Remove galaxy cluster tags
      * @return array
      */
@@ -2133,7 +2116,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $cluster
      * @param int|null $tagId
      * @return array
      */
@@ -2267,8 +2249,6 @@ class GalaxyCluster extends AppModel
     /**
      * __prepareForPushToServer Check distribution and alter the cluster for sync
      *
-     * @param  array $cluster
-     * @param  array $server
      * @return array|int The cluster ready to be pushed
      */
     private function __prepareForPushToServer(array $cluster, array $server)
@@ -2298,8 +2278,6 @@ class GalaxyCluster extends AppModel
     /**
      * __updateClusterForSync Cleanup the cluster and adapt data for sync
      *
-     * @param  array $cluster
-     * @param  array $server
      * @return array The cluster ready do be sync
      */
     private function __updateClusterForSync(array $cluster, array $server)
@@ -2404,8 +2382,6 @@ class GalaxyCluster extends AppModel
     /**
      * pullGalaxyClusters
      *
-     * @param array $user
-     * @param ServerSyncTool $serverSync
      * @param string|int $technique The technique strategy used for pulling
      *      allowed:
      *          - int <event id>                    event containing the clusters to pulled
@@ -2442,9 +2418,7 @@ class GalaxyCluster extends AppModel
     /**
      * Collect the list of remote cluster IDs to be pulled based on the technique
      *
-     * @param  array $user
      * @param  string|int $technique
-     * @param  ServerSyncTool $serverSync
      * @return array cluster ID list to be pulled
      */
     private function getClusterIdListBasedOnPullTechnique(array $user, $technique, ServerSyncTool $serverSync)
@@ -2549,7 +2523,6 @@ class GalaxyCluster extends AppModel
      * galaxies. A relation the user may not see, or whose far end they may
      * not see or this instance lacks, is left out.
      *
-     * @param array $user
      * @param int|string $clusterId ID or UUID
      * @param bool $inbound
      * @return array list of ['relation' => string, 'cluster' => array]
@@ -2565,7 +2538,6 @@ class GalaxyCluster extends AppModel
      * elements and analyst data, and its galaxy relations both ways, each
      * direction capped at GRAPH_RELATION_BUDGET, newest first.
      *
-     * @param array $user
      * @param int|string $clusterId ID or UUID
      * @return array
      */
@@ -2599,7 +2571,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $clusterId
      * @param bool $inbound
      * @return array
@@ -2616,7 +2587,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $clusterId
      * @param bool $inbound
      * @return int
@@ -2630,7 +2600,6 @@ class GalaxyCluster extends AppModel
     }
 
     /**
-     * @param array $user
      * @param int $clusterId
      * @param bool $inbound
      * @param int|null $limit

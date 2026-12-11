@@ -100,7 +100,6 @@ class Migration_20260915_131521_tags_name_case_insensitive extends AbstractMigra
      * MySQL instance the PostgreSQL half shows the collation change as that
      * grammar drops it, and only a PostgreSQL instance shows its own index.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

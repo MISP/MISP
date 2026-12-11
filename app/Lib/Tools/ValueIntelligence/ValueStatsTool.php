@@ -260,8 +260,6 @@ class ValueStatsTool
      * Whether the stated constraints narrow each other in a way one
      * level cannot express. See `effectiveDistribution()`.
      *
-     * @param array $stated
-     * @param array $winner
      * @return bool
      */
     private static function intersects(array $stated, array $winner)
@@ -630,7 +628,6 @@ class ValueStatsTool
     /**
      * Add one to a facet, creating it on first sight.
      *
-     * @param array $group
      * @param string $token
      * @param string|null $label
      * @param array $extra Keys the rail renders a component from
@@ -662,7 +659,6 @@ class ValueStatsTool
      * Count descending, then label, so redrawing the same rows cannot
      * reorder the rail.
      *
-     * @param array $group
      * @return array
      */
     private static function rank(array $group)
@@ -700,7 +696,6 @@ class ValueStatsTool
      * already applied, and "no bound" and "the widest bound" should not
      * render identically.
      *
-     * @param array $rows
      * @return array `time_spans`, `time_buckets`, `published_unset`,
      *     `created_unset`
      */
@@ -911,7 +906,6 @@ class ValueStatsTool
      * over a frequently-empty column has to say how much it would
      * silently drop.
      *
-     * @param array $rows
      * @return array `seen_span`, `seen_buckets`, `seen_unset`
      */
     private static function seenDensity(array $rows)

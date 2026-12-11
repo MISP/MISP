@@ -13,7 +13,6 @@ class NoticelistRailCards
      * What makes the list speak up: the attribute types and categories its
      * entries match, and the tags they suggest.
      *
-     * @param array $noticelist
      * @return array
      */
     public function fires(array $noticelist)
@@ -77,7 +76,6 @@ class NoticelistRailCards
      * @param string $icon
      * @param string|null $colour
      * @param array $counts value => rules naming it
-     * @param array $entries
      * @param string|null $field count only the rules on this field
      * @return array
      */

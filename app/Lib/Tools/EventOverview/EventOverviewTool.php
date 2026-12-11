@@ -71,7 +71,6 @@ class EventOverviewTool
     /**
      * Who may see what, for this one event.
      *
-     * @param array $user
      * @param array $event Event row carrying org_id
      * @return array full, sgids, key (the cache scope)
      */
@@ -97,7 +96,6 @@ class EventOverviewTool
      * conditions read the attribute's `Object` too, so a query using them
      * left-joins it.
      *
-     * @param array $user
      * @param string $model 'Attribute' or 'Object'
      * @return string
      */
@@ -150,7 +148,6 @@ class EventOverviewTool
      * how many indicators are shared more narrowly than the event and the
      * objects by template name.
      *
-     * @param array $user
      * @param array $event Event row: id, org_id, timestamp, distribution, sharing_group_id
      * @param array|null $reference Event row "narrower" is judged against,
      *        when that is not $event itself (an extension view's viewed event)
@@ -511,7 +508,6 @@ class EventOverviewTool
      * carrying it. Null when the event is past ROLLUP_LIMIT and nobody has
      * asked yet — a cached answer is still served.
      *
-     * @param array $user
      * @param array $event Event row: id, org_id, timestamp, attribute_count
      * @param bool $force
      * @return array|null
@@ -530,8 +526,6 @@ class EventOverviewTool
     /**
      * rollup(), split by where the indicators sit.
      *
-     * @param array $user
-     * @param array $event
      * @param bool $force
      * @return array|null tag id => [loose attributes, attributes in objects]
      */
@@ -576,7 +570,6 @@ class EventOverviewTool
      * count map with one count per element, and the earliest recorded
      * change — an attribute's creation where it has one.
      *
-     * @param array $user
      * @param array $event Event row: id, org_id, timestamp
      * @return array first (int|null), days
      */
@@ -640,7 +633,6 @@ class EventOverviewTool
     }
 
     /**
-     * @param array $eventIds
      * @return bool whether any of the events has an object reference
      */
     public function hasReferences(array $eventIds)
@@ -656,8 +648,6 @@ class EventOverviewTool
     }
 
     /**
-     * @param array $user
-     * @param array $eventIds
      * @return bool whether an analyst relationship the user can see has an end
      *         in one of the events
      */
@@ -674,8 +664,6 @@ class EventOverviewTool
      * the planner walks either the event's rows or the relationships, and
      * both are indexed on the uuid they meet on.
      *
-     * @param array $user
-     * @param array $eventIds
      * @param int $limit 0 for all of them
      * @return array 'Attribute' => [id => object id, 0 when loose], 'Object' => [id => true]
      */
@@ -732,7 +720,6 @@ class EventOverviewTool
      * Relationship and RelationshipInbound on each drawn record, as the event
      * payload carries them, for the records an analyst relationship touches.
      *
-     * @param array $user
      * @param array $records event-level attributes, then objects with theirs
      * @param array $touched uuid => true
      * @return array the records, decorated
@@ -782,7 +769,6 @@ class EventOverviewTool
      * shaped as the Pivot Explorer's builder reads an event, or a summary
      * when there are too many to draw.
      *
-     * @param array $user
      * @param array $event Event row with Orgc/Org alongside
      * @param array|null $eventIds an extension set to draw instead of the event alone
      * @return array graph (event-shaped payload or null), total, drawn
@@ -931,10 +917,7 @@ class EventOverviewTool
      * Which of the given live attributes or objects of the events the user
      * may read.
      *
-     * @param array $user
      * @param string $model 'Attribute' or 'Object'
-     * @param array $ids
-     * @param array $eventIds
      * @return array id => object id (attributes, 0 when loose) or true (objects)
      */
     private function readableIds(array $user, $model, array $ids, array $eventIds)

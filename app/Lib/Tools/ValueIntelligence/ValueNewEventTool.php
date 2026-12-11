@@ -94,7 +94,6 @@ class ValueNewEventTool
     /**
      * Modules echo the value they were asked about back as an attribute.
      *
-     * @param array $item
      * @param string $kind
      * @param string $value
      * @return bool
@@ -166,8 +165,6 @@ class ValueNewEventTool
      * The categories a type may be saved under, its default first.
      *
      * @param string $type
-     * @param array $typeDefinitions
-     * @param array $categoryDefinitions
      * @return array
      */
     public static function categoriesFor($type, array $typeDefinitions, array $categoryDefinitions)
@@ -193,8 +190,6 @@ class ValueNewEventTool
      * @param array $findings fp => resolved finding (see index())
      * @param array $edits fp => `category`, `to_ids`, `type`, `relationship`
      * @param string $valueUuid
-     * @param array $typeDefinitions
-     * @param array $categoryDefinitions
      * @return array
      */
     public static function payload(array $findings, array $edits, $valueUuid,

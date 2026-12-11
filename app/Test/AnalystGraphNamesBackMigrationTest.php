@@ -26,7 +26,6 @@ class AnalystGraphNamesBackMigrationTest extends TestCase
     );
 
     /**
-     * @param array $targets
      * @return array
      */
     private static function decide(array $targets = array())

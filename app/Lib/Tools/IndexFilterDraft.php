@@ -42,7 +42,6 @@ class IndexFilterDraft
     /**
      * The same wording as a JSON literal, ready to drop into a <script>.
      *
-     * @param array $overrides
      * @return string
      */
     public static function stringsJson(array $overrides = [])

@@ -18,7 +18,6 @@ class ActiveWorkspaceTool
     const SCOPES = ['mine', 'org'];
 
     /**
-     * @param array $user
      * @return array{collection_uuid: string, graph_uuid: string|null}|null
      */
     public static function stored(array $user)
@@ -40,7 +39,6 @@ class ActiveWorkspaceTool
      * that is no longer their organisation's on that collection leaves the
      * collection without one. Either is written back.
      *
-     * @param array $user
      * @return array{Collection: array|null, Graph: array|null}
      */
     public static function forUser(array $user)
@@ -61,7 +59,6 @@ class ActiveWorkspaceTool
     }
 
     /**
-     * @param array $user
      * @param string $collectionUuid
      * @param string|null $graphUuid
      * @return array [collection|null, graph|null, refusal|null]: 'collection'
@@ -95,7 +92,6 @@ class ActiveWorkspaceTool
      * Make it the workspace, or end it with a null collection. Refusals are
      * lookUp()'s; nothing is written then.
      *
-     * @param array $user
      * @param string|null $collectionUuid
      * @param string|null $graphUuid
      * @param bool $graphNamed False when the caller named no graph: the
@@ -124,7 +120,6 @@ class ActiveWorkspaceTool
     }
 
     /**
-     * @param array $user
      * @return array lowercase collection uuid => when last used, newest first
      */
     public static function recent(array $user)
@@ -150,7 +145,6 @@ class ActiveWorkspaceTool
      * Put the collection first among those used last. A failed write is
      * dropped: the list is a convenience, never worth failing the request.
      *
-     * @param array $user
      * @param string $collectionUuid
      * @return void
      */
@@ -175,7 +169,6 @@ class ActiveWorkspaceTool
      * edit, the ones used last first, newest use first, then the rest,
      * newest first. Each carries `used`, when it was last used, or null.
      *
-     * @param array $user
      * @param string $scope 'mine', created by the user, or 'org', by their
      *                      organisation
      * @return array
@@ -221,7 +214,6 @@ class ActiveWorkspaceTool
     }
 
     /**
-     * @param array $user
      * @param string $collectionUuid
      * @return string|null The newest of the organisation's graphs on it
      */
@@ -238,7 +230,6 @@ class ActiveWorkspaceTool
     /**
      * A graph of the user's organisation on this collection, that they may read.
      *
-     * @param array $user
      * @param array $collection workspaceSummaries()'s
      * @param string $graphUuid
      * @return array|null The graph's summary
@@ -265,7 +256,6 @@ class ActiveWorkspaceTool
      * The legacy log is suppressed: its full-change entry would record the
      * choice.
      *
-     * @param array $user
      * @param string $setting
      * @param mixed $value
      * @return bool

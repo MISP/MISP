@@ -20,7 +20,6 @@ class TagIndexFilters extends IndexFacetFilters
     ];
 
     /**
-     * @param Model $Tag
      * @param array $context namespaces: the taxonomies' namespaces;
      *              favourites: the reader's favourite tag ids; usage: whether
      *              the usage facet is offered (it reads every event, so it is
@@ -104,7 +103,6 @@ class TagIndexFilters extends IndexFacetFilters
      * Each facet's values with the tags they keep beside the other filters,
      * counted in one query for the facets not set and one per facet set.
      *
-     * @param Model $Tag
      * @param array $base the conditions every count keeps (the search)
      * @param array $filters facet => value, as fromParams()
      * @param array $predicates as predicates()

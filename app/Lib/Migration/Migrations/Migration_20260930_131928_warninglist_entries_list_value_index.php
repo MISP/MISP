@@ -28,7 +28,6 @@ class Migration_20260930_131928_warninglist_entries_list_value_index extends Abs
      * The index is part of the warninglist_entries 3.0 target, built in that
      * table's schema v3 rebuild rather than in a pass of its own.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

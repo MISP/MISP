@@ -317,7 +317,6 @@ class LogsController extends AppController
     }
 
     /**
-     * @param LogTargetAccess $access
      * @param array $condition A search on the values of a row
      * @return array The search, matching only rows whose values are readable
      */

@@ -259,9 +259,6 @@ class ValueEnrichmentKnownTool
     /**
      * @param int $asked
      * @param int $of
-     * @param array $counted
-     * @param array $common
-     * @param array $listed
      * @return string|null
      */
     private static function line($asked, $of, array $counted, array $common,
@@ -411,8 +408,6 @@ class ValueEnrichmentKnownTool
     }
 
     /**
-     * @param array $values
-     * @param array $labelOf
      * @return array The values as their Findings rows name them
      */
     private static function labelled(array $values, array $labelOf)
@@ -423,9 +418,6 @@ class ValueEnrichmentKnownTool
     }
 
     /**
-     * @param array $labels
-     * @param array $events
-     * @param array $labelOf
      * @return string
      */
     private static function sharedLine(array $labels, array $events,
@@ -484,7 +476,6 @@ class ValueEnrichmentKnownTool
     }
 
     /**
-     * @param array $values
      * @param int $total
      * @return string `a`, `a and b`, `a, b and c`, or `a, b, c and 2 more`
      */

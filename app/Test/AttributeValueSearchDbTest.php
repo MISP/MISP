@@ -176,7 +176,6 @@ class AttributeValueSearchDbTest extends TestCase
     /**
      * Committed, so that the FULLTEXT index holds the values.
      *
-     * @param array $fixture
      * @return void
      */
     private function intern(array $fixture)
@@ -196,7 +195,6 @@ class AttributeValueSearchDbTest extends TestCase
     /**
      * Attributes saved without correlating, inside the transaction.
      *
-     * @param array $fixture
      * @return void
      */
     private function add(array $fixture)

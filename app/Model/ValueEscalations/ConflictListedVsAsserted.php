@@ -197,7 +197,6 @@ class ConflictListedVsAsserted extends ValueEscalationBase
      * null when the entry does not guard a false-positive list. Below
      * it the lean derivation lets the list decide.
      *
-     * @param array $config
      * @return int|null
      */
     public function floor(array $config)

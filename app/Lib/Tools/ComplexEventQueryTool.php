@@ -54,8 +54,6 @@ class ComplexEventQueryTool extends ComplexQueryTool
 
     /**
      * @param object $model the Attribute model: set_filter_* handlers, subqueries and associations
-     * @param array $user
-     * @param array $limits
      */
     public function __construct($model, array $user, array $limits = [])
     {
@@ -178,7 +176,6 @@ class ComplexEventQueryTool extends ComplexQueryTool
     }
 
     /**
-     * @param array $tagIds
      * @return array events holding a visible attribute that carries one of the tags
      */
     protected function attributeTagged(array $tagIds)

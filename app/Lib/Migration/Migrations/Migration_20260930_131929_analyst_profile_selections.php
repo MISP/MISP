@@ -26,7 +26,6 @@ class Migration_20260930_131929_analyst_profile_selections extends AbstractMigra
      * `org_id` is unique because each scope has one answer. Was legacy update
      * 163 on the personas branches.
      *
-     * @param SchemaBuilder $schema
      * @return void
      */
     public function up(SchemaBuilder $schema)

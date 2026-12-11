@@ -23,7 +23,6 @@ class EarlyAccessWorkspaceNamesMigrationTest extends TestCase
     );
 
     /**
-     * @param array $targets
      * @param int $settings
      * @return array
      */

@@ -28,7 +28,6 @@ class ValueNewEvent extends AppModel
     /**
      * What the dialog draws.
      *
-     * @param array $user
      * @param string $value
      * @param array $picks As ValueNewEventTool::picks() returns them
      * @return array `value`, `groups`, `count`, `missing`, `relationships`, `org`
@@ -110,7 +109,6 @@ class ValueNewEvent extends AppModel
     /**
      * Create the event, then land the findings in it.
      *
-     * @param array $user
      * @param string $value
      * @param array $data The dialog's form: `Event`, `Value`, `Finding`
      * @return array `errors` (field => message) on a refusal; otherwise
@@ -190,9 +188,7 @@ class ValueNewEvent extends AppModel
      * The picked findings, read from the organisation's stored answers
      * through the path the Enrichment tab draws them with.
      *
-     * @param array $user
      * @param string $value
-     * @param array $picks
      * @return array [fp => finding (+ `type`, the run's), number not found]
      */
     private function resolve(array $user, $value, array $picks)
@@ -223,9 +219,7 @@ class ValueNewEvent extends AppModel
      * already has here and those it was enriched as — and each one's
      * categories.
      *
-     * @param array $user
      * @param string $value
-     * @param array $picks
      * @return array `value`, `types`, `type`
      */
     private function valueBlock(array $user, $value, array $picks)

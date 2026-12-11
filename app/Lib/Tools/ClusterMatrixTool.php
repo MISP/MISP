@@ -34,7 +34,6 @@ class ClusterMatrixTool
     private $skeletonTags = [];
 
     /**
-     * @param array $user
      * @param array $cluster GalaxyCluster row the user may view
      */
     public function __construct(array $user, array $cluster)
@@ -585,7 +584,6 @@ class ClusterMatrixTool
     }
 
     /**
-     * @param array $uuids
      * @param array|null $galaxyIds only clusters of these galaxies
      * @return array cluster id => member()
      */

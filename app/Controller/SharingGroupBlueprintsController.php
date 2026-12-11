@@ -230,7 +230,6 @@ class SharingGroupBlueprintsController extends AppController
      * The organisations the blueprint selects, evaluated as its creator org so
      * an admin looking at it sees what its owner would get.
      *
-     * @param array $sharingGroupBlueprint
      * @return array organisation ids
      */
     private function __matchingOrgIds(array $sharingGroupBlueprint)
@@ -246,7 +245,6 @@ class SharingGroupBlueprintsController extends AppController
      * The blueprint's owner organisation as a plain user, the way a run
      * evaluates its rules.
      *
-     * @param array $sharingGroupBlueprint
      * @return array
      */
     private function __ownerUser(array $sharingGroupBlueprint)

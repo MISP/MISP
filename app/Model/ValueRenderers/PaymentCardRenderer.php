@@ -70,7 +70,6 @@ class PaymentCardRenderer extends ValueRendererBase
     }
 
     /**
-     * @param array $object
      * @return array|null
      */
     private function cardOf(array $object)
