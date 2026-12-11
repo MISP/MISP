@@ -373,7 +373,8 @@ html[data-misp-mode] .oml-title {
 
 // Unicorns frolic behind the panel: one gallops and leaps along the bottom,
 // a smaller one runs the other way further off, and now and then one flies
-// over on a rainbow. Under reduced motion two of them stand still.
+// over on a rainbow, or a tipsy one staggers by. Under reduced motion two of
+// them stand still.
 $uni-fly-height: clamp(44px, 5.2vw, 72px);
 
 html[data-misp-mode] .oml {
@@ -468,6 +469,131 @@ html[data-misp-mode] .oml::after {
   to { transform: translateY(12%) rotate(2deg); }
 }
 
+// Once every 100s a tipsy one staggers along the floor, twice stopping to
+// bring up a rainbow, and leaves the puddles behind. One full-width strip
+// holds it all as background layers, so its timeline runs 0-100s and the
+// keyframe percentages below are seconds. The layers are moved and sized
+// through registered custom properties, which animate one by one.
+@property --uni-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@each $name in (walk, queasy, hurl, pool-1, pool-2) {
+  @property --uni-#{$name} {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+  }
+}
+
+// Where it stops, as the left edge of its layer.
+$uni-stop-1: 20vw;
+$uni-stop-2: 56vw;
+// Each walk: from, to (each "vw, unicorn widths"), start and end in seconds.
+$uni-route: (
+  (0vw -1, $uni-stop-1 0, 0, 8),
+  ($uni-stop-1 0, $uni-stop-2 0, 12.9, 22.4),
+  ($uni-stop-2 0, 100vw 0, 27.3, 39),
+);
+// A walk lurches ahead and sways back twice: (share of time, share of way).
+$uni-lurch: (0 0, .28 .32, .4 .27, .68 .72, .78 .66, 1 1);
+// When each frame comes up, in seconds; none once it has gone.
+$uni-beats: (0 walk, 8 queasy, 9.3 hurl, 12.6 walk, 22.4 queasy, 23.7 hurl, 27 walk,
+  39.5 none, 100 none);
+
+// A pool $n's size and place: it spreads from the middle of where the stream
+// lands, 86% of the way across the layer, on the hooves' floor line.
+@function uni-pool-size($n) {
+  $k: var(--uni-pool-#{$n});
+  @return calc(#{$k} * var(--uni-dw) * .5) calc(#{$k} * var(--uni-dw) * .1375);
+}
+@function uni-pool-place($n, $stop) {
+  $k: var(--uni-pool-#{$n});
+  @return left calc(#{$stop} + var(--uni-dw) * (.86 - .25 * #{$k}))
+    bottom calc(var(--uni-lift) + var(--uni-dh) * .0458 - var(--uni-dw) * .0688 * #{$k});
+}
+
+html[data-misp-mode] .oml-stage::after {
+  --uni-dw: clamp(100px, 11.4vw, 168px);
+  --uni-dh: calc(var(--uni-dw) * .6977);
+  --uni-lift: 8px;
+  content: "";
+  position: fixed;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: clamp(10px, 3.5vh, 36px);
+  height: calc(var(--uni-dh) + var(--uni-lift));
+  pointer-events: none;
+  background-image:
+    url("#{uni-drunk(walk)}"),
+    url("#{uni-drunk(queasy)}"),
+    url("#{uni-drunk(hurl)}"),
+    url("#{uni-puddle()}"),
+    url("#{uni-puddle()}");
+  background-repeat: no-repeat;
+  background-size:
+    calc(var(--uni-walk) * var(--uni-dw)) calc(var(--uni-walk) * var(--uni-dh)),
+    calc(var(--uni-queasy) * var(--uni-dw)) calc(var(--uni-queasy) * var(--uni-dh)),
+    calc(var(--uni-hurl) * var(--uni-dw)) calc(var(--uni-hurl) * var(--uni-dh)),
+    uni-pool-size(1),
+    uni-pool-size(2);
+  background-position:
+    left var(--uni-x) bottom var(--uni-lift),
+    left var(--uni-x) bottom var(--uni-lift),
+    left var(--uni-x) bottom var(--uni-lift),
+    uni-pool-place(1, $uni-stop-1),
+    uni-pool-place(2, $uni-stop-2);
+  animation:
+    uni-stagger 100s ease-in-out 5s infinite backwards,
+    uni-retch 100s step-end 5s infinite backwards,
+    uni-pools 100s ease-in-out 5s infinite backwards;
+}
+
+@keyframes uni-stagger {
+  @each $from, $to, $start, $end in $uni-route {
+    @each $time, $way in $uni-lurch {
+      $vw: nth($from, 1) + (nth($to, 1) - nth($from, 1)) * $way;
+      $widths: nth($from, 2) + (nth($to, 2) - nth($from, 2)) * $way;
+      #{($start + ($end - $start) * $time) * 1%} {
+        @if $widths == 0 {
+          --uni-x: #{$vw};
+        } @else {
+          --uni-x: calc(#{$vw} + #{$widths} * var(--uni-dw));
+        }
+      }
+    }
+  }
+  100% { --uni-x: 100vw; }
+}
+
+@keyframes uni-retch {
+  @each $time, $frame in $uni-beats {
+    #{$time * 1%} {
+      @each $name in (walk, queasy, hurl) {
+        @if $name == $frame {
+          --uni-#{$name}: 1;
+        } @else {
+          --uni-#{$name}: 0;
+        }
+      }
+    }
+  }
+}
+
+// Each pool spreads while the rainbow pours, and both soak away once the
+// unicorn is gone.
+@keyframes uni-pools {
+  0% { --uni-pool-1: 0; --uni-pool-2: 0; }
+  9.6% { --uni-pool-1: 0; }
+  12.4% { --uni-pool-1: 1; }
+  24% { --uni-pool-2: 0; }
+  26.8% { --uni-pool-2: 1; }
+  44% { --uni-pool-1: 1; --uni-pool-2: 1; }
+  52%, 100% { --uni-pool-1: 0; --uni-pool-2: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-misp-mode] .oml {
     --uni-unicorn: url("#{uni-unicorn(false)}");
@@ -483,7 +609,8 @@ html[data-misp-mode] .oml::after {
     left: auto;
     right: clamp(12px, 7vw, 110px);
   }
-  html[data-misp-mode] .oml::after {
+  html[data-misp-mode] .oml::after,
+  html[data-misp-mode] .oml-stage::after {
     display: none;
   }
 }

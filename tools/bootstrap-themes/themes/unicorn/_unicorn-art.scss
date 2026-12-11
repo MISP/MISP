@@ -21,11 +21,74 @@ $uni-rail-sparkles: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg
   @return "data:image/svg+xml," + $svg;
 }
 
+// The parts both sign-in unicorns share, in uni-unicorn()'s coordinates.
+@function uni-part($name) {
+  $line: $uni-line-strong;
+  $horn-line: #e0a400;
+  $parts: (
+    body: "<ellipse cx='58' cy='66' rx='30' ry='17'/>",
+    // Neck, head and muzzle: the drunk one turns them down about the neck.
+    head: "<path d='M72 62C74 50 82 38 92 32L102 42C96 48 90 58 86 68Z'/>"
+      + "<circle cx='98' cy='32' r='13'/>"
+      + "<ellipse cx='110' cy='39' rx='10' ry='8' transform='rotate(15 110 39)'/>",
+    tail: "<g class='t' fill='none' stroke-width='6' stroke-linecap='round'>"
+      + "<path stroke='#{$uni-rainbow-1}' d='M31 58C20 52 13 58 11 68'/>"
+      + "<path stroke='#{$uni-rainbow-3}' d='M31 61C21 58 15 66 15 76'/>"
+      + "<path stroke='#{$uni-rainbow-5}' d='M31 64C23 64 19 72 20 82'/>"
+      + "<path stroke='#{$uni-rainbow-6}' d='M32 66C27 70 25 78 27 86'/>"
+      + "</g>",
+    mane: "<g fill='none' stroke-width='6' stroke-linecap='round'>"
+      + "<path stroke='#{$uni-rainbow-1}' d='M93 18Q85 15 82 25'/>"
+      + "<path stroke='#{$uni-rainbow-2}' d='M90 24Q80 23 77 33'/>"
+      + "<path stroke='#{$uni-rainbow-3}' d='M86 31Q76 32 73 42'/>"
+      + "<path stroke='#{$uni-rainbow-4}' d='M82 39Q72 41 70 50'/>"
+      + "<path stroke='#{$uni-rainbow-5}' d='M78 46Q69 50 68 58'/>"
+      + "<path stroke='#{$uni-rainbow-6}' d='M75 53Q67 58 67 65'/>"
+      + "</g>",
+    // The ear over the mane, open along its base so it grows out of the head.
+    ear: "<path d='M89 25L91 8L100 21Z' fill='#{$uni-cloud}'/>"
+      + "<path d='M89 25L91 8L100 21' fill='none' stroke='#{$line}' stroke-width='2.5'"
+      + " stroke-linejoin='round'/>"
+      + "<path d='M91.2 21.6L92.2 12.5L97 19.8Z' fill='#{$uni-rainbow-1}' fill-opacity='.45'/>",
+    horn: "<path d='M102 21.5L114 3L107 23.5Z' fill='#{$uni-sun}' stroke='#{$horn-line}'"
+      + " stroke-width='1.2' stroke-linejoin='round'/>"
+      + "<path d='M104.4 17.8L109.1 16.4M107.4 13.2L110.9 11.6M110.4 8.6L112.5 7.5'"
+      + " fill='none' stroke='#{$horn-line}' stroke-width='1.1' stroke-linecap='round'/>"
+      + "<path d='M96 21Q101 14 106 19' fill='none' stroke='#{$uni-rainbow-1}'"
+      + " stroke-width='5' stroke-linecap='round'/>",
+  );
+  @return map-get($parts, $name);
+}
+
+// The far pair first, shaded, then the near pair. $turns splays them about
+// their tops, in degrees.
+@function uni-legs($classes, $turns: 0 0 0 0) {
+  $legs: "";
+  @for $i from 1 through 4 {
+    $x: nth(44 66 34 76, $i);
+    $fill: $uni-cloud;
+    @if $i <= 2 {
+      $fill: $gray-200;
+    }
+    $attr: "";
+    @if nth($classes, $i) != "" {
+      $attr: " class='#{nth($classes, $i)}'";
+    }
+    @if nth($turns, $i) != 0 {
+      $attr: $attr + " transform='rotate(#{nth($turns, $i)} #{$x + 4.5} 68)'";
+    }
+    $legs: $legs + "<g#{$attr} fill='#{$fill}'>"
+      + "<rect x='#{$x}' y='68' width='9' height='36' rx='4.5'/>"
+      + "<rect x='#{$x}' y='99' width='9' height='7.5' rx='3.5' fill='#{$uni-rainbow-6}'/>"
+      + "</g>";
+  }
+  @return $legs;
+}
+
 // The sign-in unicorn, facing right: galloping, or standing when $motion is
 // false. The gallop is the SVG's own CSS, so it runs inside a background.
 @function uni-unicorn($motion: true) {
   $line: $uni-line-strong;
-  $horn-line: #e0a400;
   $style: "";
   @if $motion {
     $style: "<style>"
@@ -42,56 +105,6 @@ $uni-rail-sparkles: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg
       + "</style>";
   }
 
-  // The far pair first, shaded, then the near pair.
-  $legs: "";
-  @each $x, $swing, $far in (44 "b" true, 66 "f" true, 34 "b" false, 76 "f" false) {
-    $class: "l #{$swing}";
-    $fill: $uni-cloud;
-    @if $far {
-      $class: $class + " k";
-      $fill: $gray-200;
-    }
-    $legs: $legs + "<g class='#{$class}' fill='#{$fill}'>"
-      + "<rect x='#{$x}' y='68' width='9' height='36' rx='4.5'/>"
-      + "<rect x='#{$x}' y='99' width='9' height='7.5' rx='3.5' fill='#{$uni-rainbow-6}'/>"
-      + "</g>";
-  }
-
-  // Body, neck, head and muzzle, outlined as one silhouette.
-  $shape: "<ellipse cx='58' cy='66' rx='30' ry='17'/>"
-    + "<path d='M72 62C74 50 82 38 92 32L102 42C96 48 90 58 86 68Z'/>"
-    + "<circle cx='98' cy='32' r='13'/>"
-    + "<ellipse cx='110' cy='39' rx='10' ry='8' transform='rotate(15 110 39)'/>";
-
-  $tail: "<g class='t' fill='none' stroke-width='6' stroke-linecap='round'>"
-    + "<path stroke='#{$uni-rainbow-1}' d='M31 58C20 52 13 58 11 68'/>"
-    + "<path stroke='#{$uni-rainbow-3}' d='M31 61C21 58 15 66 15 76'/>"
-    + "<path stroke='#{$uni-rainbow-5}' d='M31 64C23 64 19 72 20 82'/>"
-    + "<path stroke='#{$uni-rainbow-6}' d='M32 66C27 70 25 78 27 86'/>"
-    + "</g>";
-
-  $mane: "<g fill='none' stroke-width='6' stroke-linecap='round'>"
-    + "<path stroke='#{$uni-rainbow-1}' d='M93 18Q85 15 82 25'/>"
-    + "<path stroke='#{$uni-rainbow-2}' d='M90 24Q80 23 77 33'/>"
-    + "<path stroke='#{$uni-rainbow-3}' d='M86 31Q76 32 73 42'/>"
-    + "<path stroke='#{$uni-rainbow-4}' d='M82 39Q72 41 70 50'/>"
-    + "<path stroke='#{$uni-rainbow-5}' d='M78 46Q69 50 68 58'/>"
-    + "<path stroke='#{$uni-rainbow-6}' d='M75 53Q67 58 67 65'/>"
-    + "</g>";
-
-  // The ear over the mane, open along its base so it grows out of the head.
-  $ear: "<path d='M89 25L91 8L100 21Z' fill='#{$uni-cloud}'/>"
-    + "<path d='M89 25L91 8L100 21' fill='none' stroke='#{$line}' stroke-width='2.5'"
-    + " stroke-linejoin='round'/>"
-    + "<path d='M91.2 21.6L92.2 12.5L97 19.8Z' fill='#{$uni-rainbow-1}' fill-opacity='.45'/>";
-
-  $horn: "<path d='M102 21.5L114 3L107 23.5Z' fill='#{$uni-sun}' stroke='#{$horn-line}'"
-    + " stroke-width='1.2' stroke-linejoin='round'/>"
-    + "<path d='M104.4 17.8L109.1 16.4M107.4 13.2L110.9 11.6M110.4 8.6L112.5 7.5'"
-    + " fill='none' stroke='#{$horn-line}' stroke-width='1.1' stroke-linecap='round'/>"
-    + "<path d='M96 21Q101 14 106 19' fill='none' stroke='#{$uni-rainbow-1}'"
-    + " stroke-width='5' stroke-linecap='round'/>";
-
   $face: "<ellipse cx='97' cy='29' rx='3' ry='3.8' fill='#{$uni-ink}'/>"
     + "<circle cx='98' cy='27.6' r='1.1' fill='#fff'/>"
     + "<path d='M94.2 27L92.4 25.6M94.4 29.2L92.3 29' stroke='#{$uni-ink}'"
@@ -103,13 +116,223 @@ $uni-rail-sparkles: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg
 
   @return uni-svg-data(
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 136 120'>" + $style
-    + "<defs><g id='s'>" + $shape + "</g></defs>"
-    + "<g class='u'>" + $tail
-    + "<g stroke='#{$line}' stroke-width='2.2'>" + $legs + "</g>"
+    + "<defs><g id='s'>" + uni-part(body) + uni-part(head) + "</g></defs>"
+    + "<g class='u'>" + uni-part(tail)
+    + "<g stroke='#{$line}' stroke-width='2.2'>"
+    + uni-legs(("l b k", "l f k", "l b", "l f")) + "</g>"
     + "<use href='#s' fill='none' stroke='#{$line}' stroke-width='5' stroke-linejoin='round'/>"
     + "<use href='#s' fill='#{$uni-cloud}'/>"
     + "<ellipse cx='110' cy='39' rx='10' ry='8' transform='rotate(15 110 39)' fill='#{$uni-candy}'/>"
-    + $mane + $ear + $horn + $face
+    + uni-part(mane) + uni-part(ear) + uni-part(horn) + $face
     + "</g></svg>"
   );
+}
+
+// ---------------------------------------------------------------- the tipsy one
+
+// uni-unicorn()'s drawing on a wider canvas, for the lowered head and the
+// stream. Its floor, the hooves' foot, is 5.5 units above the bottom.
+$uni-drunk-width: 172;
+$uni-drunk-nausea: #bfe9b0;
+
+@function uni-round($n) {
+  @return round($n * 10) * .1;
+}
+
+// A point between $a and $b, as "x y".
+@function uni-lerp($a, $b, $f) {
+  $x: nth($a, 1) + (nth($b, 1) - nth($a, 1)) * $f;
+  $y: nth($a, 2) + (nth($b, 2) - nth($a, 2)) * $f;
+  @return "#{uni-round($x)} #{uni-round($y)}";
+}
+
+// The curve $f of the way from the stream's outer edge to its inner one,
+// as a path from the mouth to the floor.
+@function uni-stream-curve($f) {
+  // Start in the open mouth, control point, end on the floor.
+  $outer: (124.1 59.4) (146 66) (164 106.5);
+  $inner: (120.5 63) (128 78) (132 106.5);
+  @return (
+    uni-lerp(nth($outer, 1), nth($inner, 1), $f),
+    uni-lerp(nth($outer, 2), nth($inner, 2), $f),
+    uni-lerp(nth($outer, 3), nth($inner, 3), $f)
+  );
+}
+
+// The rainbow fans out of the open mouth onto the floor, red outermost,
+// with white streaks running down it and drops splashing where it lands.
+@function uni-stream() {
+  $line: $uni-line-strong;
+  $bands: $uni-rainbow-1, $uni-rainbow-2, $uni-rainbow-3,
+    $uni-rainbow-4, $uni-rainbow-5, $uni-rainbow-6;
+  $edges: 0 .1667 .3333 .5 .6667 .8333 1;
+  $out: "<g class='s'>";
+  @for $i from 1 through 6 {
+    $a: uni-stream-curve(nth($edges, $i));
+    $b: uni-stream-curve(nth($edges, $i + 1));
+    $out: $out + "<path fill='#{nth($bands, $i)}' d='M#{nth($a, 1)}Q#{nth($a, 2)} #{nth($a, 3)}"
+      + "L#{nth($b, 3)}Q#{nth($b, 2)} #{nth($b, 1)}Z'/>";
+  }
+  $o: uni-stream-curve(0);
+  $n: uni-stream-curve(1);
+  $out: $out + "<path d='M#{nth($o, 1)}Q#{nth($o, 2)} #{nth($o, 3)}"
+    + "M#{nth($n, 1)}Q#{nth($n, 2)} #{nth($n, 3)}' fill='none' stroke='#{$line}'"
+    + " stroke-width='1.4'/>";
+  $out: $out + "<g class='d' fill='none' stroke='#fff' stroke-opacity='.7' stroke-width='1.2'"
+    + " stroke-linecap='round'>";
+  @each $f, $delay in (.0833 0, .4167 -.1, .75 -.2) {
+    $c: uni-stream-curve($f);
+    $out: $out + "<path style='animation-delay:#{$delay}s'"
+      + " d='M#{nth($c, 1)}Q#{nth($c, 2)} #{nth($c, 3)}'/>";
+  }
+  $out: $out + "</g></g>";
+  @each $class, $x, $y, $r, $fill, $delay in (
+    p 136 104 1.6 $uni-rainbow-5 0,
+    r 161 104 1.5 $uni-rainbow-1 -.3,
+    p 144 103 1.2 $uni-rainbow-3 -.2,
+    r 153 103 1.3 $uni-rainbow-4 -.45
+  ) {
+    $out: $out + "<circle class='#{$class}' cx='#{$x}' cy='#{$y}' r='#{$r}' fill='#{$fill}'"
+      + " style='animation-delay:#{$delay}s'/>";
+  }
+  @return $out;
+}
+
+// Three little stars circling over its head; each runs a sideways and an
+// up-and-down swing a quarter turn apart, so the path is an ellipse.
+@function uni-dizzy() {
+  $out: "<g transform='translate(96 0)'>";
+  @each $fill, $delay in ($uni-sun -.0, $uni-rainbow-1 -.47, $uni-rainbow-5 -.93) {
+    $out: $out + "<g class='x' style='animation-delay:#{$delay}s'>"
+      + "<g class='z' style='animation-delay:#{$delay - .35}s'>"
+      + "<path d='M0-3.4Q0 0 3.4 0Q0 0 0 3.4Q0 0-3.4 0Q0 0 0-3.4Z' fill='#{$fill}'"
+      + " stroke='#e0a400' stroke-width='.5'/></g></g>";
+  }
+  @return $out + "</g>";
+}
+
+// $frame: "walk" staggers along with half-shut eyes, flushed cheeks and its
+// tongue out; "queasy" stops, trembling, cheeks puffed and green; "hurl"
+// braces and brings up a rainbow onto the floor.
+@function uni-drunk($frame) {
+  $line: $uni-line-strong;
+  $ink: $uni-ink;
+  $tilt: map-get((walk: 10, queasy: 16, hurl: 24), $frame);
+  $head: "rotate(#{$tilt} 80 64)";
+  $muzzle: $uni-candy;
+  $squeeze: "<path d='M94.6 26.4L98.8 29L94.6 31.6' fill='none' stroke='#{$ink}'"
+    + " stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/>";
+  $nostril: "<circle cx='115' cy='38' r='1.1' fill='#{$line}'/>";
+  $style: "";
+  $legs: "";
+  $face: "";
+  $after: "";
+
+  @if $frame == walk {
+    $style: ".v{animation:v .45s ease-in-out infinite alternate}"
+      + ".u{animation:y 1.7s ease-in-out infinite alternate;transform-origin:60px 106px}"
+      + ".t{animation:w 1.1s ease-in-out infinite alternate;transform-box:fill-box;"
+      + "transform-origin:95% 20%}"
+      + ".l{animation:ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 10%}"
+      + ".a{animation-name:b;animation-duration:.9s}.b{animation-name:f;animation-duration:1.2s}"
+      + ".c{animation-name:b;animation-duration:.75s}.d{animation-name:f;animation-duration:1.35s}"
+      + ".x,.z{animation:x .7s ease-in-out infinite alternate}.z{animation-name:z}"
+      + "@keyframes v{to{transform:translateY(-2.5px)}}"
+      + "@keyframes y{from{transform:rotate(-6deg)}to{transform:rotate(5deg)}}"
+      + "@keyframes w{from{transform:rotate(4deg)}to{transform:rotate(14deg)}}"
+      + "@keyframes f{from{transform:rotate(-14deg)}to{transform:rotate(10deg)}}"
+      + "@keyframes b{from{transform:rotate(12deg)}to{transform:rotate(-12deg)}}"
+      + "@keyframes x{from{transform:translateX(-13px)}to{transform:translateX(13px)}}"
+      + "@keyframes z{from{transform:translateY(-3.5px)}to{transform:translateY(3.5px)}}";
+    $legs: uni-legs(("l a", "l b", "l c", "l d"));
+    $face: "<ellipse cx='97' cy='29' rx='3' ry='3.8' fill='#{$ink}'/>"
+      + "<circle cx='97.8' cy='30.6' r='.9' fill='#fff'/>"
+      + "<path d='M93.6 28.8Q97 26 100.4 28.8V24.4H93.6Z' fill='#{$uni-cloud}'/>"
+      + "<path d='M93.3 28.9Q97 26 100.7 28.9' fill='none' stroke='#{$ink}'"
+      + " stroke-width='1.4' stroke-linecap='round'/>"
+      + "<ellipse cx='98.5' cy='37' rx='4.6' ry='2.7' fill='#{$uni-pink-bright}' fill-opacity='.6'/>"
+      + $nostril
+      + "<path d='M110.6 45.3Q110.4 49.6 112.6 49.4Q114.6 49.1 113.9 45' fill='#{$uni-rainbow-1}'"
+      + " stroke='#{$line}' stroke-width='.9'/>"
+      + "<path d='M107.6 43.6Q112 47.4 116.2 42.8' fill='none' stroke='#{$line}'"
+      + " stroke-width='1.3' stroke-linecap='round'/>"
+      + uni-dizzy();
+  } @else if $frame == queasy {
+    $style: ".u{animation:q .1s linear infinite alternate}"
+      + ".c{animation:c .45s ease-in-out infinite alternate;transform-box:fill-box;"
+      + "transform-origin:50% 50%}"
+      + "@keyframes q{from{transform:translateX(-.7px)}to{transform:translateX(.7px)}}"
+      + "@keyframes c{from{transform:scale(.8)}to{transform:scale(1.1)}}";
+    $legs: uni-legs(("", "", "", ""), 3 -4 -5 7);
+    $muzzle: $uni-drunk-nausea;
+    $face: $squeeze
+      + "<ellipse cx='99' cy='37' rx='5' ry='3.2' fill='#{$uni-drunk-nausea}'/>"
+      + "<circle class='c' cx='104' cy='43' r='5.6' fill='#{$uni-drunk-nausea}'"
+      + " stroke='#{$line}' stroke-width='1.8'/>"
+      + $nostril
+      + "<path d='M108.6 44.6q1.4-1.6 2.8 0t2.8 0t2.4-.4' fill='none' stroke='#{$line}'"
+      + " stroke-width='1.3' stroke-linecap='round'/>"
+      + "<path d='M103.6 22.4q-2.2 3.2 0 4.6q2.2-1.4 0-4.6Z' fill='#{$uni-rainbow-5}'"
+      + " fill-opacity='.85'/>";
+  } @else {
+    $style: ".u{animation:h .4s ease-in-out infinite alternate}"
+      + ".s{animation:s .32s ease-in-out infinite alternate;transform-origin:122px 61px}"
+      + ".d path{stroke-dasharray:3 8;animation:d .3s linear infinite}"
+      + ".p,.r{animation:p .6s ease-out infinite}.r{animation-name:r}"
+      + "@keyframes h{to{transform:translate(1.4px,1px)}}"
+      + "@keyframes s{from{transform:skewX(-5deg)}to{transform:skewX(3deg)}}"
+      + "@keyframes d{to{stroke-dashoffset:-11}}"
+      + "@keyframes p{to{transform:translate(-7px,-9px);opacity:0}}"
+      + "@keyframes r{to{transform:translate(8px,-8px);opacity:0}}";
+    $legs: uni-legs(("", "", "", ""), 0 -7 5 -11);
+    $muzzle: $uni-drunk-nausea;
+    $face: $squeeze
+      + "<ellipse cx='99' cy='37' rx='5' ry='3.2' fill='#{$uni-drunk-nausea}'/>"
+      + $nostril
+      + "<ellipse cx='117.5' cy='44.2' rx='3.6' ry='3' transform='rotate(15 117.5 44.2)'"
+      + " fill='#{$ink}' stroke='#{$line}' stroke-width='1'/>";
+    $after: uni-stream();
+  }
+
+  @return uni-svg-data(
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -8 #{$uni-drunk-width} 120'>"
+    + "<style>" + $style + "</style>"
+    + "<defs><g id='s'>" + uni-part(body)
+    + "<g transform='#{$head}'>" + uni-part(head) + "</g></g></defs>"
+    + "<g class='v'><g class='u'>" + uni-part(tail)
+    + "<g stroke='#{$line}' stroke-width='2.2'>" + $legs + "</g>"
+    + "<use href='#s' fill='none' stroke='#{$line}' stroke-width='5' stroke-linejoin='round'/>"
+    + "<use href='#s' fill='#{$uni-cloud}'/>"
+    + "<g transform='#{$head}'>"
+    + "<ellipse cx='110' cy='39' rx='10' ry='8' transform='rotate(15 110 39)' fill='#{$muzzle}'/>"
+    + uni-part(mane) + uni-part(ear) + uni-part(horn) + $face
+    + "</g>" + $after
+    + "</g></g></svg>"
+  );
+}
+
+// What it leaves on the floor: a flat rainbow pool with a few drops round it.
+@function uni-puddle() {
+  $line: $uni-line-strong;
+  $out: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 22'>"
+    + "<defs><g id='o'><ellipse cx='40' cy='11.5' rx='36' ry='8.6'/>"
+    + "<ellipse cx='16' cy='13.5' rx='12' ry='6'/><ellipse cx='61' cy='9.5' rx='14' ry='6.2'/>"
+    + "</g></defs>"
+    + "<use href='#o' fill='none' stroke='#{$line}' stroke-width='2'/>"
+    + "<use href='#o' fill='#{$uni-rainbow-6}'/>";
+  @each $rx, $ry, $fill in (
+    29.5 7 $uni-rainbow-5,
+    23 5.5 $uni-rainbow-4,
+    16.5 4 $uni-rainbow-3,
+    10.5 2.6 $uni-rainbow-2,
+    5 1.3 $uni-rainbow-1
+  ) {
+    $out: $out + "<ellipse cx='40' cy='11.5' rx='#{$rx}' ry='#{$ry}' fill='#{$fill}'/>";
+  }
+  @return uni-svg-data($out
+    + "<ellipse cx='30' cy='8.6' rx='8' ry='1.3' fill='#fff' fill-opacity='.55'/>"
+    + "<ellipse cx='4' cy='19' rx='2.4' ry='1.1' fill='#{$uni-rainbow-1}'/>"
+    + "<ellipse cx='76' cy='4.6' rx='2' ry='.9' fill='#{$uni-rainbow-3}'/>"
+    + "<ellipse cx='73' cy='19.6' rx='1.4' ry='.7' fill='#{$uni-rainbow-5}'/>"
+    + "</svg>");
 }
