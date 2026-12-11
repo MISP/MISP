@@ -24,7 +24,7 @@ class UserSettingsController extends AppController
         ),
         'contain' => array(
             'User' => array(
-                'fields' => array('id', 'email', 'org_id', 'role_id'),
+                'fields' => array('id', 'email', 'org_id', 'role_id', 'disabled'),
                 'Organisation' => array(
                     'fields' => array('id', 'name', 'uuid')
                 ),
@@ -166,6 +166,8 @@ class UserSettingsController extends AppController
                     $this->UserSetting->checkAccess($authUser, $v)
                     && $this->UserSetting->checkSettingAccess($authUser, $v['UserSetting']['setting']) === true
                 );
+                $data[$k]['UserSetting']['_internal'] = (bool)$this->UserSetting->isInternal($v['UserSetting']['setting']);
+                $data[$k]['UserSetting']['_known'] = $this->UserSetting->checkSettingValidity($v['UserSetting']['setting']);
             }
             $this->set('data', $data);
             $this->set('settingDescriptions', $this->UserSetting->settingDescriptions());
