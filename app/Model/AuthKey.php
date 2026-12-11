@@ -9,8 +9,6 @@ App::uses('AuthKeyCheckCache', 'Tools');
  */
 class AuthKey extends AppModel
 {
-    private const CHECK_CACHE_TTL = 180;
-
     public $recursive = -1;
 
     public $actsAs = array(
@@ -467,15 +465,23 @@ class AuthKey extends AppModel
      */
     private function getCheckCache()
     {
-        try {
-            $redis = RedisTool::init();
-        } catch (Exception) {
-            $redis = null;
+        $redis = null;
+        $enabled = AuthKeyCheckCache::isEnabled(
+            Configure::read('Security.api_key_quick_lookup')
+        );
+        if ($enabled) {
+            try {
+                $redis = RedisTool::init();
+            } catch (Exception) {
+                $redis = null;
+            }
         }
         return new AuthKeyCheckCache(
             $redis,
             Configure::read('Security.salt'),
-            self::CHECK_CACHE_TTL
+            AuthKeyCheckCache::ttl(
+                Configure::read('Security.api_key_quick_lookup_expiration')
+            )
         );
     }
 

@@ -143,6 +143,32 @@ class AuthKeyCheckCacheTest extends TestCase
         $this->assertSame(3, $this->bcryptCalls);
     }
 
+    public function testOnUnlessExplicitlySetToAFalsyValue(): void
+    {
+        $this->assertTrue(AuthKeyCheckCache::isEnabled(null));
+        $this->assertTrue(AuthKeyCheckCache::isEnabled(true));
+        $this->assertTrue(AuthKeyCheckCache::isEnabled(1));
+        // setSetting, the settings page and REST store a PHP false
+        $this->assertFalse(AuthKeyCheckCache::isEnabled(false));
+        // An env var 0 arrives as int 0, a hand-edited one may be a string
+        $this->assertFalse(AuthKeyCheckCache::isEnabled(0));
+        $this->assertFalse(AuthKeyCheckCache::isEnabled('0'));
+        $this->assertFalse(AuthKeyCheckCache::isEnabled(''));
+    }
+
+    public function testTtlFallsBackToTheDefault(): void
+    {
+        $this->assertSame(600, AuthKeyCheckCache::ttl(600));
+        $this->assertSame(600, AuthKeyCheckCache::ttl('600'));
+        foreach ([null, false, 0, '0', -5, '', 'soon'] as $setting) {
+            $this->assertSame(
+                AuthKeyCheckCache::DEFAULT_TTL,
+                AuthKeyCheckCache::ttl($setting),
+                var_export($setting, true)
+            );
+        }
+    }
+
     public function testRedisFailingMidwayFallsBackToBcrypt(): void
     {
         $redis = new AuthKeyCheckCacheFakeRedis();

@@ -9,6 +9,8 @@ class AuthKeyCheckCache
 {
     const PREFIX = 'misp:authkey_check:';
 
+    const DEFAULT_TTL = 180;
+
     /** @var Redis|null */
     private $redis;
 
@@ -33,6 +35,29 @@ class AuthKeyCheckCache
             true
         );
         $this->ttl = (int)$ttl;
+    }
+
+    /**
+     * On unless explicitly set to a falsy value: unset and null mean on.
+     *
+     * @param mixed $setting Security.api_key_quick_lookup
+     * @return bool
+     */
+    public static function isEnabled($setting)
+    {
+        return $setting === null || (bool)$setting;
+    }
+
+    /**
+     * @param mixed $setting Security.api_key_quick_lookup_expiration
+     * @return int
+     */
+    public static function ttl($setting)
+    {
+        if (is_numeric($setting) && (int)$setting > 0) {
+            return (int)$setting;
+        }
+        return self::DEFAULT_TTL;
     }
 
     /**
