@@ -2,8 +2,6 @@
 
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/../Lib/Tools/RedisTool.php';
-
 /**
  * Standalone configuration for the Redis service used by CI. The alias is
  * installed only in the isolated test process, not in the rest of the suite.
@@ -54,7 +52,14 @@ class RedisConnectionIsolationTest extends TestCase
         }
         $probe->close();
 
-        class_alias(RedisConnectionIsolationTestConfig::class, 'Configure');
+        // Other tests define RedisTool and Configure stubs at file scope.
+        // Load the real implementation only in this isolated child process.
+        $this->assertFalse(class_exists('RedisTool', false), 'RedisTool must not be loaded before the integration test.');
+        $this->assertFalse(class_exists('Configure', false), 'Configure must not be loaded before the integration test.');
+        $this->assertTrue(class_alias(RedisConnectionIsolationTestConfig::class, 'Configure'));
+        require_once __DIR__ . '/../Vendor/autoload.php';
+        require_once __DIR__ . '/../Lib/Tools/RedisTool.php';
+
         $shared = RedisTool::init();
         $cache = RedisTool::connect();
         $reader = RedisTool::connect();
