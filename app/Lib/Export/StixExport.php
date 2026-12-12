@@ -244,7 +244,7 @@ abstract class StixExport
     {
         $attribute = json_encode($this->__addMetadataToAttribute($attribute));
         if ($this->__n_attributes < $this->__attributes_limit) {
-            $this->__tmp_file->append($this->__n_attributes == 0 ? $attribute : ', ' . $attribute);
+            $this->__tmp_file->append($this->__empty_file ? $attribute : ', ' . $attribute);
             $this->__n_attributes += 1;
             $this->__empty_file = false;
         } else {
@@ -369,6 +369,7 @@ abstract class StixExport
         $this->__filenames[] = $this->__tmp_file->path;
         $this->__initialize_misp_file();
         $this->__tmp_file->append($content);
+        $this->__empty_file = false;
     }
 
     private function __write_event_galaxies()
@@ -385,7 +386,7 @@ abstract class StixExport
     private function __write_misp_content($json_content, $attributes_count)
     {
         if ($this->__n_attributes + $attributes_count <= $this->__attributes_limit) {
-            $this->__tmp_file->append($this->__n_attributes == 0 ? $json_content : ', ' . $json_content);
+            $this->__tmp_file->append($this->__empty_file ? $json_content : ', ' . $json_content);
             $this->__n_attributes += $attributes_count;
             $this->__empty_file = false;
         } elseif ($attributes_count > $this->__attributes_limit) {
