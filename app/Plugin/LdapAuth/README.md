@@ -22,7 +22,7 @@ This plugin allows MISP to authenticate against an LDAP server.
        ]
     ]
     ``` 
-3. Log in with your LDAP credentials using the MISP Login form, if the user doesn't exist on MISP it will be created on the first log in.
+3. Log in with your LDAP credentials using the MISP Login form, if the user doesn't exist on MISP it will be created on the first log in (unless `createUser` is set to `false`, see below).
 
 ## Settings
 Each setting is stored in the `LdapAuth` configuration array and can be customized as per your LDAP server and application requirements.
@@ -176,6 +176,12 @@ Each setting is stored in the `LdapAuth` configuration array and can be customiz
 - **Type**: `boolean`
 - **Default**: `true`
 - **Example**: `true`
+
+### `createUser`
+- **Description**: Whether a directory user who has no MISP account yet is created on first login. When `false`, only users that an administrator has already created in MISP (with the same email as the LDAP `ldapEmailField`) can log in; everybody else is refused, nothing is created, and a warning naming the user is logged. Useful when LDAP should only verify passwords while access, organisation and role are decided in MISP, typically together with `updateUser` set to `false`. Applies to form logins and to header authentication alike.
+- **Type**: `boolean`
+- **Default**: `true`
+- **Example**: `false`
 
 ### `unblock`
 - **Description**: Whether a successful login re-enables a MISP user that is disabled, including one this plugin disabled itself. When `false`, a disabled user is refused after the update.

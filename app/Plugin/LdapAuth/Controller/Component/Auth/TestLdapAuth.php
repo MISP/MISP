@@ -37,6 +37,7 @@ $config['LdapAuth'] = [
     'ldapDefaultOrgId' => $config['LdapAuth']['ldapDefaultOrgId'] ?? 1,
     'ldapDefaultRoleId' => $config['LdapAuth']['ldapDefaultRoleId'] ?? 3,
     'updateUser' => $config['LdapAuth']['updateUser'] ?? true,
+    'createUser' => $config['LdapAuth']['createUser'] ?? true,
     'debug' => $config['LdapAuth']['debug'] ?? false,
     'ldapTlsRequireCert' => $config['LdapAuth']['ldapTlsRequireCert'] ?? LDAP_OPT_X_TLS_DEMAND,
     'ldapTlsCustomCaCert' => $config['LdapAuth']['ldapTlsCustomCaCert'] ?? false,
