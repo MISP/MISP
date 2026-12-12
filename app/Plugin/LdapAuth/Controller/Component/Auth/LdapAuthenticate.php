@@ -53,6 +53,7 @@ class LdapAuthenticate extends BaseAuthenticate
             'ldapRoleField' => Configure::read('LdapAuth.ldapRoleField') ?? null,
             'ldapRoleGroupMapping' => Configure::read('LdapAuth.ldapRoleGroupMapping') ?? null,
             'updateUser' => Configure::read('LdapAuth.updateUser') ?? true,
+            'createUser' => Configure::read('LdapAuth.createUser') ?? true,
             'unblock' => Configure::read('LdapAuth.unblock') ?? false,
             'debug' => Configure::read('LdapAuth.debug') ?? false,
             'ldapTlsRequireCert' => Configure::read('LdapAuth.ldapTlsRequireCert') ?? LDAP_OPT_X_TLS_DEMAND,
@@ -801,6 +802,14 @@ class LdapAuthenticate extends BaseAuthenticate
 
         // Find user with real username (mail)
         $user = $this->_findUser($mispUsername);
+
+        // With createUser disabled, only accounts that already exist in MISP
+        // may log in: a directory user without one is refused, not provisioned.
+        // Checked before any group lookup so a refused login costs no extra bind.
+        if (!$user && !self::$conf['createUser']) {
+            CakeLog::warning("[LdapAuth] Login refused: $mispUsername authenticated against LDAP but has no MISP account, and createUser is disabled.");
+            throw new UnauthorizedException(__('User could not be authenticated by LDAP.'));
+        }
 
         if ($user && !self::$conf['updateUser']) {
             return $user;
