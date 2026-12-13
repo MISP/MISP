@@ -618,7 +618,7 @@ class AttributeValidationTool
                 return true;*/
             case 'integer':
                 if (is_numeric($value)) {
-                    if (filter_var($value, FILTER_VALIDATE_INT)) {
+                    if (filter_var($value, FILTER_VALIDATE_INT) !== false) {
                         return true;
                     }
                 }
