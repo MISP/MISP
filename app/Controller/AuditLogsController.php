@@ -71,6 +71,12 @@ class AuditLogsController extends AppController
         'WorkflowBlueprint',
     ];
 
+    /** Columns an org admin may sort on: none of them holds a value */
+    const SORTABLE_FOR_ORG_ADMIN = [
+        'id', 'created', 'user_id', 'ip', 'org_id', 'action', 'model',
+        'model_id', 'event_id', 'request_type', 'authkey_id', 'request_id',
+    ];
+
     public $paginate = [
         'recursive' => -1,
         'limit' => 60,
@@ -119,6 +125,7 @@ class AuditLogsController extends AppController
         if (!Configure::read('MISP.log_new_audit')) {
             $this->Flash->warning(__("Audit log is not enabled. See 'MISP.log_new_audit' in the Server Settings. (Administration -> Server Settings -> MISP tab)"));
         }
+        $exception = null;
         $params = $this->IndexFilter->harvestParameters([
             'ip',
             'user',
@@ -132,10 +139,55 @@ class AuditLogsController extends AppController
             'org',
             'created',
             'request_type',
-        ]);
+        ], $exception, ['fromQuery' => true]);
 
-        $this->paginate['conditions'] = $this->__searchConditions($params);
         $user = $this->Auth->user();
+        $access = $this->__orgAdminAccess($user);
+        $quickFilter = $this->IndexFilter->quickFilterTerm();
+        $guard = [];
+        if ($access) {
+            $this->AuditLog->restrictValuesTo($access);
+            $this->__restrictSort(self::SORTABLE_FOR_ORG_ADMIN);
+            if (isset($params['model_title']) || $quickFilter !== '') {
+                $guard = $access->readableCondition('AuditLog');
+            }
+        }
+
+        $this->paginate['conditions'] = $this->__searchConditions(
+            $params,
+            $guard
+        );
+
+        // Free-text search box: one term, run against the whole index rather
+        // than against the rows of the current page. `change` is left out —
+        // it is brotli-compressed in the table, so LIKE cannot reach it.
+        $like = ['model', 'action', 'request_id'];
+        if (!$guard) {
+            $like[] = 'model_title';
+        }
+        $quickFilterConditions = $this->IndexFilter->quickFilterConditions($quickFilter, 'AuditLog', [
+            'like' => $like,
+            'numeric' => ['model_id', 'event_id'],
+            'ip' => 'ip',
+            'user' => 'user_id',
+            'org' => 'org_id',
+        ]);
+        if ($guard && !empty($quickFilterConditions)) {
+            $titleConditions = $this->IndexFilter->quickFilterConditions(
+                $quickFilter,
+                'AuditLog',
+                ['like' => ['model_title']]
+            );
+            $quickFilterConditions = ['OR' => [
+                $quickFilterConditions,
+                ['AND' => [$titleConditions, $guard]],
+            ]];
+        }
+        if (!empty($quickFilterConditions)) {
+            $this->paginate['conditions']['AND'][] = $quickFilterConditions;
+        }
+        $this->set('quickFilter', $quickFilter);
+
         $acl = $this->__applyAuditAcl($user);
         if ($acl) {
             $this->paginate['conditions']['AND'][] = $acl;
@@ -152,7 +204,7 @@ class AuditLogsController extends AppController
         }
 
         // Free-text fields use partial matching (LIKE) for the search
-        if (!empty($params)) {
+        if (!empty($params) || $quickFilter !== '') {
             $this->set('headerCount', (int)$this->AuditLog->find('count', [
                 'conditions' => $this->paginate['conditions'],
                 'recursive' => -1,
@@ -323,7 +375,12 @@ class AuditLogsController extends AppController
 
     public function fullChange($id)
     {
-        $acl = $this->__applyAuditAcl($this->Auth->user());
+        $user = $this->Auth->user();
+        $acl = $this->__applyAuditAcl($user);
+        $access = $this->__orgAdminAccess($user);
+        if ($access) {
+            $this->AuditLog->restrictValuesTo($access);
+        }
         $log = $this->AuditLog->find('first', [
             'conditions' => [
                 'AND' => [
@@ -332,7 +389,7 @@ class AuditLogsController extends AppController
                 ]
             ],
             'recursive' => -1,
-            'fields' => ['change', 'action'],
+            'fields' => ['change', 'action', 'model', 'model_id', 'event_id'],
         ]);
         if (empty($log)) {
             throw new NotFoundException('Log not found.');
@@ -344,8 +401,12 @@ class AuditLogsController extends AppController
     {
         $user = $this->_closeSession();
         if (!$user['Role']['perm_sharing_group'] && !empty(Configure::read('Security.hide_organisation_index_from_users'))) {
-            if ($org !== 'all' && $org !== $user['Organisation']['name']) {
-                throw new MethodNotAllowedException('Invalid organisation.');
+            if ($org !== 'all') {
+                $this->loadModel('Organisation');
+                $requested = $this->Organisation->fetchOrg($org);
+                if (empty($requested) || (int)$requested['id'] !== (int)$user['org_id']) {
+                    throw new MethodNotAllowedException('Invalid organisation.');
+                }
             }
         }
 
@@ -369,9 +430,52 @@ class AuditLogsController extends AppController
     }
 
     /**
+     * Org admins read their organisation's rows, but the values of a row only
+     * where the record it is about is theirs.
+     *
+     * @param array $user
+     * @return LogTargetAccess|null Null for site admins and plain users
+     */
+    private function __orgAdminAccess(array $user)
+    {
+        if (
+            !empty($user['Role']['perm_site_admin']) ||
+            empty($user['Role']['perm_admin'])
+        ) {
+            return null;
+        }
+        App::uses('LogTargetAccess', 'Tools');
+        return new LogTargetAccess($user, true);
+    }
+
+    /**
+     * Drop a requested sort on any other column: the order of the rows
+     * would otherwise tell what a hidden value sorts next to.
+     *
+     * @param string[] $columns
+     * @return void
+     */
+    private function __restrictSort(array $columns)
+    {
+        $named = $this->request->params['named'] ?? [];
+        if (!isset($named['sort'])) {
+            return;
+        }
+        $sort = preg_replace('/^AuditLog\./', '', (string)$named['sort']);
+        if (!in_array($sort, $columns, true)) {
+            unset(
+                $this->request->params['named']['sort'],
+                $this->request->params['named']['direction']
+            );
+        }
+    }
+
+    /**
+     * @param array $params
+     * @param array $guard Condition a model title search must also meet
      * @return array
      */
-    private function __searchConditions(array $params)
+    private function __searchConditions(array $params, array $guard = [])
     {
         $conditions = [];
         $qbRules = [];
@@ -443,7 +547,14 @@ class AuditLogsController extends AppController
             $conditions['AuditLog.event_id'] = $params['event_id'];
         }
         if (isset($params['model_title'])) {
-            $conditions['AuditLog.model_title LIKE'] = '%' . $params['model_title'] . '%';
+            $titleCondition = [
+                'AuditLog.model_title LIKE' => '%' . $params['model_title'] . '%',
+            ];
+            if ($guard) {
+                $conditions['AND'][] = ['AND' => [$titleCondition, $guard]];
+            } else {
+                $conditions += $titleCondition;
+            }
         }
         if (isset($params['action'])) {
             $conditions['AuditLog.action'] = $params['action'];
@@ -487,7 +598,7 @@ class AuditLogsController extends AppController
      */
     private function __createEventIndexConditions(array $event)
     {
-        if ($this->_isSiteAdmin() || $event['Event']['orgc_id'] == $this->Auth->user('org_id')) {
+        if ($this->_isSiteAdmin() || $event['Event']['org_id'] == $this->Auth->user('org_id')) {
             // Site admins and event owners can see all changes
             return ['event_id' => $event['Event']['id']];
         }

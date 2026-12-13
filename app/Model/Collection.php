@@ -101,6 +101,12 @@ class Collection extends AppModel
                 $this->data['Collection']['locked'] = 0;
             }
         }
+        // A partial update that leaves the distribution alone keeps the group
+        if (isset($this->data['Collection']['distribution']) || empty($this->id)) {
+            if (($this->data['Collection']['distribution'] ?? null) != 4) {
+                $this->data['Collection']['sharing_group_id'] = null;
+            }
+        }
         return true;
     }
 
@@ -509,10 +515,25 @@ class Collection extends AppModel
                 $results['failed']++;
                 return $results;
             }
+            if (
+                !$user['Role']['perm_site_admin'] &&
+                !$this->hasAny(array_merge(
+                    ['Collection.id' => $existing['Collection']['id']],
+                    $this->buildConditions($user['id'])
+                ))
+            ) {
+                $results['errors'][] = __('Blocked an update to collection (%s) that this sync user cannot see.', $collection['Collection']['uuid']);
+                $results['failed']++;
+                return $results;
+            }
             // Last-writer-wins: only a strictly-newer remote version wins.
             if (isset($collection['Collection']['modified']) && $collection['Collection']['modified'] > $existing['Collection']['modified']) {
                 $collection['Collection']['id'] = $existing['Collection']['id'];
-                $saveSuccess = $this->save($collection, true, $fieldList);
+                // An update keeps the stored owner and creator, as an event edit does
+                $saveSuccess = $this->save($collection, true, array_values(array_diff(
+                    $fieldList,
+                    ['org_id', 'orgc_id', 'user_id']
+                )));
             } else {
                 $results['errors'][] = __('Remote version is not newer than local one for collection (%s)', $collection['Collection']['uuid']);
                 $results['ignored']++;
@@ -661,6 +682,9 @@ class Collection extends AppModel
         $sgStore = [];
         $dataForPush = [];
         foreach ($rows as $row) {
+            if ($row['Collection']['distribution'] != 4) {
+                unset($row['SharingGroup']);
+            }
             // Enrich the dist=4 sharing group with the full org/server structure the remote
             // captureSG needs to create it if missing (mirrors the AnalystData $sgStore cache).
             if (!empty($row['SharingGroup']['id'])) {

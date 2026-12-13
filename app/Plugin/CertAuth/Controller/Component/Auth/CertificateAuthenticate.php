@@ -53,7 +53,9 @@ class CertificateAuthenticate extends BaseAuthenticate
     {
         self::$ca = self::$client = false;
 
-        if (isset($_SERVER['SSL_CLIENT_I_DN'])) {
+        $verified = !isset($_SERVER['SSL_CLIENT_VERIFY']) || $_SERVER['SSL_CLIENT_VERIFY'] === 'SUCCESS';
+
+        if ($verified && isset($_SERVER['SSL_CLIENT_I_DN'])) {
             $CA = self::parse($_SERVER['SSL_CLIENT_I_DN'], Configure::read('CertAuth.mapCa'));
             // only valid CAs, if this was configured
             if ($ca=Configure::read('CertAuth.ca')) {
@@ -78,6 +80,9 @@ class CertificateAuthenticate extends BaseAuthenticate
             $map = Configure::read('CertAuth.map');
             if(isset($_SERVER['SSL_CLIENT_S_DN'])) {
                 self::$client = self::parse($_SERVER['SSL_CLIENT_S_DN'], $map);
+                if (self::$client === false) {
+                    return;
+                }
             } else {
                 self::$client = array();
             }
@@ -95,31 +100,62 @@ class CertificateAuthenticate extends BaseAuthenticate
     }
 
     /**
-     * Parse certificate extensions
+     * Parse a DN in the RFC 2253 format Apache and nginx print by default.
      *
-     * @TODO    this should properly address the RFC
-     * @param   string            $s    text to be parsed
+     * The legacy slash format is refused: a '/' inside a value is not escaped
+     * there, so a requester-chosen CN could inject attributes.
+     *
+     * @param   string            $s    DN to be parsed
      * @param   (optional) array  $map  array of mapping extension to User fields
-     * @return  array             parsed values
+     * @return  array|false       parsed values, false if the DN is ambiguous
      */
     private static function parse($s, $map=null)
     {
-        $r=array();
-        if (preg_match_all('#(^/?|\/|\,)([a-zA-Z]+)\=([^\/\,]+)#', $s, $m)) {
-            foreach ($m[2] as $i=>$k) {
-                if ($map) {
-                    if (isset($map[$k])) {
-                        $k = $map[$k];
-                    } else {
-                        $k = null;
-                    }
+        if (substr($s, 0, 1) === '/') {
+            CakeLog::write(
+                'warning',
+                'CertAuth: refusing a certificate DN in the legacy slash'
+                . ' format, use the RFC 2253 format (the web server default).'
+            );
+            return false;
+        }
+        $parts = array();
+        $current = '';
+        $length = strlen($s);
+        for ($i = 0; $i < $length; $i++) {
+            if ($s[$i] === '\\') {
+                if ($i + 1 === $length) {
+                    return false;
                 }
-                if ($k) {
-                    $v = $m[3][$i];
-                    $r[$k] = $v;
-                }
-                unset($m[0][$i], $m[1][$i], $m[2][$i], $m[3][$i], $k, $v, $i);
+                $current .= $s[$i] . $s[++$i];
+            } else if ($s[$i] === ',' || $s[$i] === '+') {
+                $parts[] = $current;
+                $current = '';
+            } else {
+                $current .= $s[$i];
             }
+        }
+        $parts[] = $current;
+
+        $r = array();
+        foreach ($parts as $part) {
+            $pos = strpos($part, '=');
+            if ($pos === false) {
+                return false;
+            }
+            $k = trim(substr($part, 0, $pos));
+            if ($map) {
+                $k = isset($map[$k]) ? $map[$k] : null;
+            }
+            if (!$k) {
+                continue;
+            }
+            if ($map && isset($r[$k])) {
+                return false;
+            }
+            $r[$k] = preg_replace_callback('/\\\\([0-9a-fA-F]{2}|.)/s', function ($m) {
+                return strlen($m[1]) === 2 ? chr(hexdec($m[1])) : $m[1];
+            }, substr($part, $pos + 1));
         }
         return $r;
     }
@@ -141,6 +177,7 @@ class CertificateAuthenticate extends BaseAuthenticate
                 $userModelKey = empty(Configure::read('CertAuth.userModelKey')) ? 'email' : Configure::read('CertAuth.userModelKey');
                 $userDefaults = Configure::read('CertAuth.userDefaults');
                 $this->User = ClassRegistry::init('User');
+                $existingUser = false;
                 if (!empty(self::$user[$userModelKey])) {
                     $existingUser = $this->User->find('first', array(
                         'conditions' => array($userModelKey => self::$user[$userModelKey]),

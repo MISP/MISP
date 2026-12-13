@@ -43,7 +43,7 @@ class Module_generic_filter_reset extends WorkflowFilteringLogicModule
         } else if ($filteringLabel === 'all') {
             $newRData['enabledFilters'] = [];
         }
-        $roamingData->setData($newRData);
+        $roamingData->replaceData($newRData);
         return true;
     }
 }

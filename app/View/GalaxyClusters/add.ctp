@@ -5,7 +5,7 @@
     if (isset($forkedClusterMeta)) {
         foreach ($forkedClusterMeta as $key => $value) {
             if (is_array($value)) {
-                $forkedClusterHtmlPreview .= sprintf('<div><b>%s: </b><div data-toggle="json" class="large-left-margin">%s</div></div>', h($key), json_encode(h($value)));
+                $forkedClusterHtmlPreview .= sprintf('<div><b>%s: </b><div data-toggle="json" class="large-left-margin">%s</div></div>', h($key), h(json_encode($value)));
             } else {
                 $forkedClusterHtmlPreview .= sprintf('<div><b>%s: </b>%s</div>', h($key), h($value));
             }
@@ -99,7 +99,7 @@
 ?>
 
 <script type="text/javascript">
-    var forkedCluster = <?php echo json_encode($forkedCluster); ?>;
+    var forkedCluster = <?= JsonTool::encodeForScript($forkedCluster) ?>;
     $('#GalaxyClusterDistribution').change(function() {
         checkSharingGroup('GalaxyCluster');
     });

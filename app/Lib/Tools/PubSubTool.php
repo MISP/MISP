@@ -34,11 +34,8 @@ class PubSubTool
     public function checkIfRunning($pidFilePath = null)
     {
         $pidFile = $pidFilePath ?: self::SCRIPTS_TMP . 'mispzmq.pid';
-        clearstatcache(false, $pidFile);
-        if (!file_exists($pidFile)) {
-            return false;
-        }
-        $pid = file_get_contents($pidFile);
+        // mispzmq.py deletes a stale pid file, so it can go between any check and the read
+        $pid = @file_get_contents($pidFile);
         if ($pid === false || $pid === '') {
             return false;
         }
@@ -59,7 +56,7 @@ class PubSubTool
         $redis = $this->createRedisConnection($settings);
         $redis->rPush( 'command', 'status');
         $response = $redis->blPop('status', 5);
-        if ($response === null) {
+        if (empty($response)) {
             throw new Exception("No response from status command returned after 5 seconds.");
         }
         return JsonTool::decode(trim($response[1]));
@@ -108,11 +105,6 @@ class PubSubTool
             $object_reference['action'] = $action;
         }
         return $this->pushToRedis('data:misp_json_object_reference', $object_reference);
-    }
-
-    public function publishConversation(array $message)
-    {
-        return $this->pushToRedis('data:misp_json_conversation', $message);
     }
 
     public function attribute_save(array $attribute, $action = false)
@@ -206,7 +198,7 @@ class PubSubTool
         $settings = $this->getSetSettings();
         $this->saveSettingToFile($settings);
 
-        if ($this->checkIfRunning()) {
+        if ($settings['supervisor_managed'] || $this->checkIfRunning()) {
             $redis = $this->createRedisConnection($settings);
             $redis->rPush( 'command', 'reload');
         } else {

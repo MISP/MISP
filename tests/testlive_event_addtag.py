@@ -2,9 +2,9 @@
 """
 Regression guard for the single-event `/events/addTag/{id}` contract.
 
-T1 of docs/dev/event-index-mass-actions-prd.md (§9.1): locks the current
+Locks the current
 behavior of EventsController::addTag BEFORE the 'selected' bulk-tagging
-refactor (T2). Run against the unmodified instance first, then re-run
+refactor. Run against the unmodified instance first, then re-run
 after the refactor — message wording may change consciously, semantics
 must not.
 
@@ -116,11 +116,11 @@ class TestEventAddTag(unittest.TestCase):
         data.update(extra or {})
         return send(cls.admin, 'POST', 'tags/add', data)['Tag']
 
-    def _create_event(self, api: PyMISP = None) -> dict:
+    def _create_event(self, api: PyMISP = None, distribution: int = 0) -> dict:
         api = api or self.org_a['api']
         event = send(api, 'POST', 'events/add', {
             'info': 'addTag regression ' + random(),
-            'distribution': 0,
+            'distribution': distribution,
             'analysis': 0,
             'threat_level_id': 4,
         })['Event']
@@ -267,15 +267,22 @@ class TestEventAddTag(unittest.TestCase):
         self.assertTrue(bool(tags[self.tag_local_only['name']]['local']))
 
     def test_no_permission_foreign_event(self):
-        # org-B tagger on an org-A event: refused globally AND locally
-        # (org B is neither owner nor host org)
-        event = self._create_event()
+        # org-B tagger on org-A events: refused globally AND locally
+        # (org B is neither owner nor host org); an event it cannot see is
+        # invalid, one it can see but not modify is a permission error
+        hidden = self._create_event()
+        visible = self._create_event(distribution=1)
         for local in (False, True):
-            response = self._add_tag(self.org_b['api'], event['id'],
+            response = self._add_tag(self.org_b['api'], hidden['id'],
+                                     {'tag': self.tag_a['id']}, local=local)
+            self.assertFalse(response['saved'], response)
+            self.assertEqual('Invalid event.', response['errors'])
+            response = self._add_tag(self.org_b['api'], visible['id'],
                                      {'tag': self.tag_a['id']}, local=local)
             self.assertFalse(response['saved'], response)
             self.assertEqual("You don't have permission to do that.", response['errors'])
-        self.assertEqual({}, self._event_tags(event['id']))
+        self.assertEqual({}, self._event_tags(hidden['id']))
+        self.assertEqual({}, self._event_tags(visible['id']))
 
     def test_event_by_uuid(self):
         event = self._create_event()
@@ -289,6 +296,43 @@ class TestEventAddTag(unittest.TestCase):
                         {'event': event['id'], 'tag': self.tag_a['id']}, check_errors=False)
         self.assertTrue(response['saved'], response)
         self.assertIn(self.tag_a['name'], self._event_tags(event['id']))
+
+    def test_malformed_tag_list(self):
+        # An empty tag list, or one holding anything but tag ids and names, is
+        # refused by every addTag endpoint, not answered with a server error
+        api = self.org_a['api']
+        event = self._create_event()
+        attribute = send(api, 'POST', f"attributes/add/{event['id']}",
+                         {'type': 'ip-dst', 'value': '198.51.100.7'})['Attribute']
+        report = send(api, 'POST', f"event_reports/add/{event['id']}",
+                      {'name': 'addTag regression ' + random(),
+                       'content': 'addTag regression'})['EventReport']
+        collection = send(api, 'POST', 'tagCollections/add', {
+            'name': 'addTag regression collection ' + random(),
+            'description': 'malformed tag list',
+        })['TagCollection']
+        self.collections.append(collection['id'])
+        tag_id = int(self.tag_a['id'])
+        endpoints = {
+            'events': (f"events/addTag/{event['id']}", lambda tag: {'tag': tag}),
+            'attributes': (f"attributes/addTag/{attribute['id']}",
+                           lambda tag: {'tag': tag}),
+            'event_reports': (f"event_reports/addTag/{report['id']}",
+                              lambda tag: {'EventReport': {'tag': tag}}),
+            'tag_collections': (f"tagCollections/addTag/{collection['id']}",
+                                lambda tag: {'tag': tag}),
+        }
+        for tag in (json.dumps([{'id': tag_id}]), json.dumps([[tag_id]]),
+                    json.dumps([tag_id, None]), json.dumps([])):
+            for name, (path, payload) in endpoints.items():
+                with self.subTest(endpoint=name, tag=tag):
+                    response = send(api, 'POST', path, payload(tag), check_errors=False)
+                    self.assertFalse(response.get('saved'), response)
+                    self.assertEqual('Invalid Tag.', response.get('errors'), response)
+        self.assertEqual({}, self._event_tags(event['id']))
+        collection = send(self.admin, 'GET', f"tagCollections/view/{collection['id']}")
+        self.assertIn('TagCollection', collection)
+        self.assertEqual([], collection.get('TagCollectionTag', []))
 
 
 if __name__ == '__main__':

@@ -128,17 +128,26 @@ class SharingGroupBlueprint extends AppModel
                 ]
             ]);
             $existingOrgs = [];
-            $editors = [
-                $sg['SharingGroup']['org_id']
-            ];
-            foreach ($sg['SharingGroupOrg'] as $sgo) {
-                $existingOrgs[] = $sgo['org_id'];
-                if (!empty($sgo['extend'])) {
-                    $editors[] = $sgo['org_id'];
+            $id = $sharingGroupBlueprint['SharingGroupBlueprint']['sharing_group_id'];
+            if (empty($sg)) {
+                $failed++;
+            } else {
+                $editors = [
+                    $sg['SharingGroup']['org_id']
+                ];
+                foreach ($sg['SharingGroupOrg'] as $sgo) {
+                    $existingOrgs[] = $sgo['org_id'];
+                    if (!empty($sgo['extend'])) {
+                        $editors[] = $sgo['org_id'];
+                    }
+                }
+                $existingOrgs = array_unique($existingOrgs);
+                $id = $sg['SharingGroup']['id'];
+                // the blueprint's organisation may have lost its right to extend the group since it was added
+                if (!in_array($sharingGroupBlueprint['SharingGroupBlueprint']['org_id'], $editors)) {
+                    $failed++;
                 }
             }
-            $existingOrgs = array_unique($existingOrgs);
-            $id = $sg['SharingGroup']['id'];
         }
         return [
             'id' => $id,
@@ -203,8 +212,8 @@ class SharingGroupBlueprint extends AppModel
 
     private function __recursiveEvaluate($user, $rules, $operand)
     {
+        $data = [];
         if (!empty($rules)) {
-            $data = [];
             foreach ($rules as $key => $value) {
                 if (in_array($key, $this->operands)) {
                     if ($operand === 'NOT') {
@@ -215,19 +224,17 @@ class SharingGroupBlueprint extends AppModel
                     $negation = $operand === 'NOT';
                     $temp = $this->__evaluateLeaf($user, $key, $value, $negation);
                 }
+                $tempOrgs = $temp['orgs'] ?? [];
                 if ($operand === 'OR') {
                     if (!isset($data['orgs'])) {
                         $data['orgs'] = [];
                     }
-                    $data['orgs'] = array_merge(
-                        $data['orgs'],
-                        isset($temp['orgs']) ? $temp['orgs'] : []
-                    );
+                    $data['orgs'] = array_merge($data['orgs'], $tempOrgs);
                 } else if ($operand === 'AND' || $operand === 'NOT') {
                     if (!isset($data['orgs'])) {
-                        $data['orgs'] = $temp['orgs'];
+                        $data['orgs'] = $tempOrgs;
                     } else {
-                        $data['orgs'] = array_intersect($data['orgs'], $temp['orgs']);
+                        $data['orgs'] = array_intersect($data['orgs'], $tempOrgs);
                     }
                 }
             }

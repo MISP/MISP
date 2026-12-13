@@ -69,7 +69,15 @@ OPENSSL_EMAILADDRESS='misp@'${MISP_DOMAIN}
 # Some helper functions shamelessly copied from @da667's automisp install script.
 
 logfile=/var/log/misp_install.log
-mkfifo ${logfile}.pipe
+# Everything this script prints and every setting it writes ends up in here -
+# the generated admin password, the database passwords, the GPG passphrase and
+# the supervisor password among them - so the log gets the same treatment as
+# /root/misp_settings.txt: root only, from the moment it exists. The file is
+# removed first so the mode is never applied through a symlink left in /var/log,
+# and the FIFO is created restricted too, since it carries the same stream.
+rm -f "$logfile"
+install -m 0600 /dev/null "$logfile"
+mkfifo -m 0600 ${logfile}.pipe
 tee < ${logfile}.pipe $logfile &
 exec &> ${logfile}.pipe
 rm ${logfile}.pipe
@@ -131,6 +139,19 @@ function os_version_check ()
     if [[ "$DEBIAN_VERSION" != "12" ]]; then
         print_error "This upgrade tool expects you to be running Debian 12. If you are on a prior upgrade of Debian, please make sure that you upgrade your distribution first, then execute this script again."
         exit 1
+    fi
+}
+
+# pecl and make install do not enable what they build; a missing .so would
+# make PHP warn on every start
+function enable_php_extension ()
+{
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/$1.so" ]; then
+        printf '; priority=20\nextension=%s.so\n' "$1" | sudo tee "${PHP_ETC_BASE}/mods-available/$1.ini" > /dev/null
+        sudo phpenmod -v "${PHP_ETC_BASE##*/}" "$1"
+        error_check_soft "Enabling the PHP $1 extension"
+    else
+        print_error "The PHP $1 extension was not built, so it is not enabled"
     fi
 }
 
@@ -267,10 +288,10 @@ print_status "Installing PECL extensions..."
 sudo pecl channel-update pecl.php.net &>> $logfile || echo "Continuing despite error in updating PECL channel"
 sudo pecl install brotli &>> $logfile
 error_check_soft "PECL brotli extension installation" || echo "Continuing despite error in installing PECL brotli extension"
-sudo pecl install simdjson &>> $logfile
-error_check_soft "PECL simdjson extension installation" || echo "Continuing despite error in installing PECL simdjson extension"
 sudo pecl install zstd &>> $logfile
 error_check_soft "PECL zstd extension installation" || echo "Continuing despite error in installing PECL zstd extension"
+enable_php_extension brotli
+enable_php_extension zstd
 
 if [ $INSTALL_SSDEEP == "y" ]; then
     sudo apt install make -y &>> $logfile
@@ -284,6 +305,7 @@ if [ $INSTALL_SSDEEP == "y" ]; then
 
     cd /tmp/pecl-text-ssdeep && phpize && ./configure && make && make install
     error_check "Jakub Onderka's PHP8 SSDEEP extension compilation and installation" || echo "Continuing despite error in SSDEEP compilation and installation"
+    enable_php_extension ssdeep
 fi
 
 

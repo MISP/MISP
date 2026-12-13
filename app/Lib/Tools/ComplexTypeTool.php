@@ -12,7 +12,10 @@ class ComplexTypeTool
         array(
             'from' => '/(\[\.\]|\[dot\]|\(dot\))/',
             'to' => '.',
-            'types' => array('link', 'url', 'ip-dst', 'ip-src', 'domain|ip', 'domain', 'hostname', 'email', 'email-src', 'email-dst')
+            'types' => array(
+                'link', 'url', 'ip-dst', 'ip-src', 'ip-dst|port', 'ip-src|port',
+                'domain|ip', 'domain', 'hostname', 'email', 'email-src', 'email-dst'
+            )
         ),
         array(
             'from' => '/\[hxxp:\/\/\]/',
@@ -27,7 +30,10 @@ class ComplexTypeTool
         array(
             'from' => '/\[:\]/',
             'to' => ':',
-            'types' => array('url', 'link')
+            'types' => array(
+                'url', 'link', 'ip-dst', 'ip-src', 'ip-dst|port', 'ip-src|port',
+                'domain|ip'
+            )
         )
     );
 

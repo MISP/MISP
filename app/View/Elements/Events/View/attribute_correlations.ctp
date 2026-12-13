@@ -70,10 +70,12 @@
             __('Too many correlations.')
         );
     }
+    // Not a named param: a value holding a '/' would be split by the router,
+    // and Apache answers 404 to an encoded slash in the path.
     $searchTitle = __('Search for value');
     echo sprintf(
         '<a href="%s" class="fa fa-search black" title="%s" aria-label="%s"></a>',
-        h($baseurl) . '/attributes/search/value:' . rawurlencode($object['value']),
+        h($baseurl . '/attributes/search?' . http_build_query(['value' => $object['value']])),
         $searchTitle,
         $searchTitle
     );

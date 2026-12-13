@@ -24,8 +24,17 @@ class CryptographicKey extends AppModel
 
     const ERROR_MALFORMED_SIGNATURE = 'Malformed signature',
         ERROR_INVALID_SIGNATURE = 'Invalid signature',
+        ERROR_EXPIRED_SIGNATURE = 'Expired signature',
+        ERROR_EXPIRED_KEY = 'Expired key',
+        ERROR_REVOKED_KEY = 'Revoked key',
         ERROR_WRONG_KEY = 'Wrong key',
         ERROR_INVALID_KEY = 'Invalid key';
+
+    const SIGNATURE_STATUS_ERRORS = [
+        'EXPSIG' => self::ERROR_EXPIRED_SIGNATURE,
+        'EXPKEYSIG' => self::ERROR_EXPIRED_KEY,
+        'REVKEYSIG' => self::ERROR_REVOKED_KEY,
+    ];
 
     const VALID_TYPES = [
         'pgp'
@@ -129,20 +138,13 @@ class CryptographicKey extends AppModel
     }
 
     /**
-     * Check if given events are protected by instance key, returns array of Event IDs
-     * @param array $events
-     * @return array Event ID that is protected in key
+     * IDs of the protected events that the instance key is allowed to sign
+     * @return array
      */
-    public function protectedEventsByInstanceKey(array $events)
+    public function eventIdsSignableByInstanceKey()
     {
-        $eventIds = [];
-        foreach ($events as $event) {
-            if ($event['Event']['protected']) {
-                $eventIds[] = $event['Event']['id'];
-            }
-        }
-
-        if (empty($eventIds)) {
+        // Skips GPG entirely on instances without protected events
+        if (!$this->hasAny(['CryptographicKey.parent_type' => 'Event'])) {
             return [];
         }
 
@@ -152,11 +154,13 @@ class CryptographicKey extends AppModel
             // could not fetch instance key
             return [];
         }
+        if (!$instanceKey) {
+            return [];
+        }
 
         return $this->find('column', [
             'conditions' => [
                 'CryptographicKey.parent_type' => 'Event',
-                'CryptographicKey.parent_id' => $eventIds,
                 'CryptographicKey.fingerprint' => $instanceKey,
             ],
             'fields' => ['CryptographicKey.parent_id'],
@@ -166,25 +170,62 @@ class CryptographicKey extends AppModel
 
     /**
      * @param string $data
+     * @param bool $exact Sign the bytes as they are instead of the data with
+     *  all whitespace removed
      * @return false|string Signature
      * @throws Crypt_GPG_BadPassphraseException
      * @throws Crypt_GPG_Exception
      * @throws Crypt_GPG_KeyNotFoundException
      */
-    public function signWithInstanceKey($data)
+    public function signWithInstanceKey($data, $exact = false)
     {
         if (!$this->ingestInstanceKey()) {
             return false;
         }
-        $data = preg_replace("/\s+/", "", $data);
+        if (!$exact) {
+            $data = preg_replace("/\s+/", "", $data);
+        }
         $signature = $this->getGpg()->sign($data, Crypt_GPG::SIGN_MODE_DETACHED, Crypt_GPG::ARMOR_BINARY);
         return $signature;
     }
 
-    public function verifySignatureAndGetFingerprint($data, $signature)
+    /**
+     * Signs data for a receiver: over the exact bytes when it verifies those,
+     * over the data without whitespace when it does not, both ways when that
+     * is unknown (API responses).
+     *
+     * @param string $data
+     * @param bool|null $exactPeer Whether the receiver verifies
+     *  x-pgp-signature-v2, null when unknown
+     * @return array|false Signature headers, base64 encoded
+     * @throws Crypt_GPG_BadPassphraseException
+     * @throws Crypt_GPG_Exception
+     * @throws Crypt_GPG_KeyNotFoundException
+     */
+    public function signatureHeaders($data, $exactPeer)
+    {
+        $headers = [];
+        if ($exactPeer !== true) {
+            $headers['x-pgp-signature'] = $this->signWithInstanceKey($data);
+        }
+        if ($exactPeer !== false) {
+            $headers['x-pgp-signature-v2'] = $this->signWithInstanceKey($data, true);
+        }
+        foreach ($headers as $name => $signature) {
+            if (empty($signature)) {
+                return false;
+            }
+            $headers[$name] = base64_encode($signature);
+        }
+        return $headers;
+    }
+
+    public function verifySignatureAndGetFingerprint($data, $signature, $exact = false)
     {
         $this->error = false;
-        $data = preg_replace("/\s+/", "", $data);
+        if (!$exact) {
+            $data = preg_replace("/\s+/", "", $data);
+        }
         try {
             $verifiedSignature = $this->getGpg()->verify($data, $signature);
         } catch (Exception $e) {
@@ -196,7 +237,7 @@ class CryptographicKey extends AppModel
             return false;
         }
         if (!$verifiedSignature[0]->isValid()) {
-            $this->error = self::ERROR_INVALID_SIGNATURE;
+            $this->error = $this->__invalidSignatureError();
             return false;
         }
         return $verifiedSignature[0]->getKeyFingerprint();
@@ -206,9 +247,11 @@ class CryptographicKey extends AppModel
      * @param string $data
      * @param string $signature
      * @param string $key
-     * @return bool
+     * @param bool $exact Verify the bytes as they are instead of the data
+     *  with all whitespace removed
+     * @return string|false Fingerprint of $key when it made the signature
      */
-    public function verifySignature($data, $signature, $key)
+    public function verifySignature($data, $signature, $key, $exact = false)
     {
         $this->error = false;
         $fingerprint = $this->__extractPGPKeyData($key);
@@ -216,7 +259,9 @@ class CryptographicKey extends AppModel
             $this->error = self::ERROR_INVALID_KEY;
             return false;
         }
-        $data = preg_replace("/\s+/", "", $data);
+        if (!$exact) {
+            $data = preg_replace("/\s+/", "", $data);
+        }
         try {
             $verifiedSignature = $this->getGpg()->verify($data, $signature);
         } catch (Exception $e) {
@@ -228,15 +273,29 @@ class CryptographicKey extends AppModel
             return false;
         }
         if (!$verifiedSignature[0]->isValid()) {
-            $this->error = self::ERROR_INVALID_SIGNATURE;
+            $this->error = $this->__invalidSignatureError();
             return false;
         }
         if ($verifiedSignature[0]->getKeyFingerprint() === $fingerprint) {
-            return true;
+            return $fingerprint;
         } else {
             $this->error = self::ERROR_WRONG_KEY;
             return false;
         }
+    }
+
+    /**
+     * @return string Why GnuPG did not report the first signature of the last
+     *                verification as good
+     */
+    private function __invalidSignatureError()
+    {
+        $statuses = $this->getGpg()->getLastSignatureStatuses();
+        $status = isset($statuses[0]) ? $statuses[0] : '';
+        if (isset(self::SIGNATURE_STATUS_ERRORS[$status])) {
+            return self::SIGNATURE_STATUS_ERRORS[$status];
+        }
+        return self::ERROR_INVALID_SIGNATURE;
     }
 
     public function extractKeyData($type, $data)
@@ -251,9 +310,11 @@ class CryptographicKey extends AppModel
 
     /**
      * @param string $data
+     * @param bool $usableOnly Refuse a revoked or expired key
      * @return string|false Primary key fingerprint or false of key is invalid
+     * @throws GpgKeyUnusableException
      */
-    private function __extractPGPKeyData($data)
+    private function __extractPGPKeyData($data, $usableOnly = false)
     {
         try {
             $gpgTool = new GpgTool($this->getGpg());
@@ -262,7 +323,9 @@ class CryptographicKey extends AppModel
             return false;
         }
         try {
-            return $gpgTool->validateGpgKey($data);
+            return $gpgTool->validateGpgKey($data, $usableOnly);
+        } catch (GpgKeyUnusableException $e) {
+            throw $e;
         } catch (Exception $e) {
             return false;
         }
@@ -276,9 +339,25 @@ class CryptographicKey extends AppModel
         return true;
     }
 
+    /**
+     * A key stored as revoked is never trusted, so its GnuPG state does not
+     * matter; refusing it would lose the revocation a push carries.
+     *
+     * @param array $data
+     * @return bool|string
+     */
     public function validateGpgKey($data)
     {
-        return !empty($this->__extractPGPKeyData($data['key_data']));
+        $usableOnly = empty($this->data['CryptographicKey']['revoked']);
+        try {
+            $fingerprint = $this->__extractPGPKeyData(
+                $data['key_data'],
+                $usableOnly
+            );
+        } catch (GpgKeyUnusableException $e) {
+            return $e->getMessage();
+        }
+        return !empty($fingerprint);
     }
 
     public function uniqueKeyForElement($data)
@@ -291,19 +370,50 @@ class CryptographicKey extends AppModel
         ]);
     }
 
-    public function validateString($data, $pgp_signature, $user = null)
+    /**
+     * A signature over the exact bytes is tried first, then one over the data
+     * without whitespace, held to the same rules as for a protected event.
+     *
+     * @param string $data
+     * @param string $pgp_signature base64 encoded
+     * @param array|null $user
+     * @param bool $isXml
+     * @return string|false Fingerprint of the key that made the signature
+     */
+    public function validateString($data, $pgp_signature, $user = null, $isXml = false)
     {
         $pgp_signature = base64_decode($pgp_signature);
-        $fingerprint = $this->verifySignatureAndGetFingerprint($data, $pgp_signature);
+        $fingerprint = $this->verifySignatureAndGetFingerprint(
+            $data,
+            $pgp_signature,
+            true
+        );
         if ($fingerprint) {
             return $fingerprint;
         }
-        $message = __('Could not validate the signature.');
+        $exactError = $this->error;
+        $fingerprint = $this->verifySignatureAndGetFingerprint(
+            $data,
+            $pgp_signature
+        );
+        if ($fingerprint) {
+            $message = $this->__legacySignatureProblem($data, !$isXml);
+            if ($message === null) {
+                $this->__logLegacySignature('an uploaded MISP export', $user);
+                return $fingerprint;
+            }
+        } else {
+            $reason = $this->error;
+            if (in_array($exactError, self::SIGNATURE_STATUS_ERRORS, true)) {
+                $reason = $exactError;
+            }
+            $message = $this->__signatureFailureMessage($reason);
+        }
         $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
         return false;
     }
 
-    public function validateAndCheckLocalProtectedEvent($raw_data, array $user, $pgp_signature, array $event)
+    public function validateAndCheckLocalProtectedEvent($raw_data, array $user, $pgp_signature, array $event, $exact_signature = null, $peer = null)
     {
         $eventModel = ClassRegistry::init('Event');
         $existingEvent = $eventModel->find('first', [
@@ -313,14 +423,24 @@ class CryptographicKey extends AppModel
         ]);
         if (empty($existingEvent)) {
             // No existing event found, simply validate the signatures provided
-            return $this->validateProtectedEvent($raw_data, $user, $pgp_signature, $event);
+            return $this->validateProtectedEvent($raw_data, $user, $pgp_signature, $event, $exact_signature, $peer);
         } else {
             // Existing event found, check if the user has the right to update the event
-            return $this->validateProtectedEvent($raw_data, $user, $pgp_signature, $existingEvent);
+            return $this->validateProtectedEvent($raw_data, $user, $pgp_signature, $existingEvent, $exact_signature, $peer);
         }
     }
 
-    public function validateProtectedEvent($raw_data, array $user, $pgp_signature, array $event)
+    /**
+     * An exact-byte signature, when given, is the only one checked. Without
+     * it, the signature over the data without whitespace is held to
+     * __legacySignatureProblem().
+     *
+     * @param string|null $exact_signature base64 signature over the exact
+     *  bytes (x-pgp-signature-v2)
+     * @param string|null $peer Who sent the event, for the log
+     * @return string|false Fingerprint of the event's key that made the signature
+     */
+    public function validateProtectedEvent($raw_data, array $user, $pgp_signature, array $event, $exact_signature = null, $peer = null)
     {
         if (empty($user)) {
             $user = 'SYSTEM';
@@ -332,18 +452,146 @@ class CryptographicKey extends AppModel
             $eventCryptoGraphicKey = $event['CryptographicKey'];
         }
         if (empty($eventCryptoGraphicKey)) {
-            $message = __('No valid signatures found for validating the signature.');
-            $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', $event['Event']['uuid'], $message);
+            $message = __('No valid signatures found for validating the signature of event %s.', $event['Event']['uuid']);
+            $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
             return false;
         }
-        $pgp_signature = base64_decode($pgp_signature);
+        $exact = !empty($exact_signature);
+        $signature = $exact ? $exact_signature : $pgp_signature;
+        $signature = base64_decode((string)$signature);
+        $reason = false;
         foreach ($eventCryptoGraphicKey as $supplied_key) {
-            if ($this->verifySignature($raw_data, $pgp_signature, $supplied_key['key_data'])) {
+            if (!empty($supplied_key['revoked'])) {
+                continue;
+            }
+            $fingerprint = $this->verifySignature($raw_data, $signature, $supplied_key['key_data'], $exact);
+            if ($fingerprint) {
+                if ($exact) {
+                    return $fingerprint;
+                }
+                $message = $this->__legacySignatureProblem($raw_data);
+                if ($message === null) {
+                    $uuid = $event['Event']['uuid'] ?? '';
+                    $this->__logLegacySignature(
+                        "protected event $uuid",
+                        $user,
+                        $peer
+                    );
+                    return $fingerprint;
+                }
+                $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
+                return false;
+            }
+            if (!in_array($reason, self::SIGNATURE_STATUS_ERRORS, true)) {
+                $reason = $this->error;
+            }
+        }
+        $message = $this->__signatureFailureMessage($reason);
+        $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
+        return false;
+    }
+
+    /**
+     * @param string|false $reason
+     * @return string
+     */
+    private function __signatureFailureMessage($reason)
+    {
+        if (empty($reason)) {
+            return __('Could not validate the signature.');
+        }
+        return __('Could not validate the signature: %s.', $reason);
+    }
+
+    /**
+     * @return bool Whether signatures over the data without whitespace are
+     *  refused altogether
+     */
+    public function requiresExactSignature()
+    {
+        return (bool)Configure::read(
+            'Security.protected_event_require_exact_signature'
+        );
+    }
+
+    /**
+     * A signature over the data without whitespace leaves whitespace inside
+     * values unsigned.
+     *
+     * @param string $data Signed data
+     * @param bool $json
+     * @return string|null Why the signature is refused, null if it is not
+     */
+    private function __legacySignatureProblem($data, $json = true)
+    {
+        if ($json) {
+            // A quote inside a JSON string is escaped, so this matches a key
+            $marker = '"signature_version":';
+            if (strpos(preg_replace("/\s+/", "", $data), $marker) !== false) {
+                return __('The event was signed over its exact bytes, but that signature is missing.');
+            }
+            try {
+                $decoded = JsonTool::decodeArray($data);
+                $unsigned = $this->__hasUnsignedWhitespace($decoded);
+            } catch (Exception $e) {
+                $unsigned = true;
+            }
+            if ($unsigned) {
+                return __('The signed data has whitespace in a key or an identifier, which the signature does not cover.');
+            }
+        }
+        if ($this->requiresExactSignature()) {
+            return __('Only signatures over the exact bytes are accepted (Security.protected_event_require_exact_signature).');
+        }
+        return null;
+    }
+
+    /**
+     * @param string $subject
+     * @param array|string|null $user
+     * @param string|null $peer
+     * @return void
+     */
+    private function __logLegacySignature($subject, $user, $peer = null)
+    {
+        if ($peer === null && is_array($user) && isset($user['email'])) {
+            $peer = 'user ' . $user['email'];
+        }
+        $this->log(sprintf(
+            'Accepted a legacy signature for %s from %s; it leaves '
+                . 'whitespace inside values unsigned.',
+            $subject,
+            $peer ?: 'an unknown peer'
+        ), LOG_NOTICE);
+    }
+
+    /**
+     * Signatures cover the data with all whitespace removed, so whitespace added to a key (renaming the field)
+     * or to an identifier or timestamp goes unnoticed. Galaxy cluster meta keys may legitimately contain it.
+     *
+     * @param array $data
+     * @param int|string|null $parentKey
+     * @return bool
+     */
+    private function __hasUnsignedWhitespace(array $data, $parentKey = null)
+    {
+        foreach ($data as $key => $value) {
+            if (is_string($key) && $parentKey !== 'meta' && strpbrk($key, " \t\n\r\v\f") !== false) {
+                return true;
+            }
+            if (is_array($value)) {
+                if ($this->__hasUnsignedWhitespace($value, $key)) {
+                    return true;
+                }
+            } else if (
+                is_string($value) &&
+                is_string($key) &&
+                strpbrk($value, " \t\n\r\v\f") !== false &&
+                preg_match('/^(?:uuid|id|timestamp|distribution|date)$|_(?:uuid|id|timestamp)$/', $key)
+            ) {
                 return true;
             }
         }
-        $message = __('Could not validate the signature.');
-        $this->loadLog()->createLogEntry($user, 'validateSig', 'Event', 0, $message);
         return false;
     }
 
@@ -357,7 +605,7 @@ class CryptographicKey extends AppModel
      */
     public function captureCryptographicKeyUpdate(array $user, array $cryptographicKeys, $parent_id, $type)
     {
-        $existingKeys = $this->find('first', [
+        $existingKeys = $this->find('all', [
             'recursive' => -1,
             'conditions' => [
                 'parent_type' => $type,
@@ -372,36 +620,62 @@ class CryptographicKey extends AppModel
                 'fingerprint',
             ]
         ]);
+        foreach ($cryptographicKeys as $k => $cryptographicKey) {
+            // Match on the key sent, not on the fingerprint claimed next to it: a revoked key re-sent under another
+            // fingerprint string would otherwise be removed and stored again as a new, unrevoked key
+            if (isset($cryptographicKey['type'], $cryptographicKey['key_data'])) {
+                $fingerprint = $this->extractKeyData($cryptographicKey['type'], $cryptographicKey['key_data']);
+                if (!empty($fingerprint)) {
+                    $cryptographicKeys[$k]['fingerprint'] = $fingerprint;
+                }
+            }
+        }
         $toRemove = [];
         $results = ['add' => [], 'remove' => []];
         foreach ($existingKeys as $existingKey) {
+            $existingKey = $existingKey['CryptographicKey'];
             foreach ($cryptographicKeys as $k2 => $cryptographicKey) {
-                if ($existingKey['fingerprint'] === $cryptographicKey['fingerprint']) {
-                    if ($cryptographicKey['revoked'] && !$existingKey['CryptographicKey']['revoked']) {
-                        $existingKey['CryptographicKey']['revoked'] = 1;
-                        $this->save($existingKey['CryptographicKey']);
+                if (!empty($cryptographicKey['fingerprint']) && $existingKey['fingerprint'] === $cryptographicKey['fingerprint']) {
+                    // A revocation is never lifted by the pushed data
+                    if (!empty($cryptographicKey['revoked']) && empty($existingKey['revoked'])) {
+                        $this->save(['id' => $existingKey['id'], 'revoked' => 1]);
                     }
                     unset($cryptographicKeys[$k2]);
                     continue 2;
                 }
             }
-            $toRemove[] = $existingKey['CryptographicKey']['id'];
-            $results['remove'][$existingKey['CryptographicKey']['id']] = $existingKey['CryptographicKey']['fingerprint'];
+            $toRemove[] = $existingKey['id'];
+            $results['remove'][$existingKey['id']] = $existingKey['fingerprint'];
         }
         foreach ($cryptographicKeys as $cryptographicKey) {
             $this->create();
-            $this->save(
+            // beforeSave() sets uuid and fingerprint; an entry built by hand has only type and key_data
+            $saved = $this->save(
                 [
-                    'uuid' => $cryptographicKey['uuid'],
                     'key_data' => $cryptographicKey['key_data'],
-                    'fingerprint' => $cryptographicKey['fingerprint'],
-                    'revoked' => $cryptographicKey['revoked'],
-                    'parent_type' => $cryptographicKey['parent_type'],
+                    'revoked' => empty($cryptographicKey['revoked']) ? 0 : 1,
+                    'parent_type' => $type,
                     'parent_id' => $parent_id,
                     'type' => $cryptographicKey['type']
                 ]
             );
-            $results['add'][$cryptographicKey['id']] = $cryptographicKey['fingerprint'];
+            if ($saved) {
+                $results['add'][$this->id] = $saved['CryptographicKey']['fingerprint'];
+            } else {
+                $this->loadLog()->createLogEntry(
+                    $user,
+                    'updateCryptoKeys',
+                    $type,
+                    $parent_id,
+                    __(
+                        'Skipped key %s for %s #%s.',
+                        $cryptographicKey['fingerprint'] ?? '',
+                        $type,
+                        $parent_id
+                    ),
+                    json_encode($this->validationErrors)
+                );
+            }
         }
         $message = __(
             'Added %s (%s) and removed %s (%s) keys for %s #%s.',
@@ -409,11 +683,13 @@ class CryptographicKey extends AppModel
             implode (',', $results['add']),
             count($results['remove']),
             implode (',', $results['remove']),
-            $cryptographicKey['parent_type'],
+            $type,
             $parent_id
         );
-        $this->deleteAll(['CryptographicKey.id' => $toRemove]);
-        $this->loadLog()->createLogEntry($user, 'updateCryptoKeys', $cryptographicKey['parent_type'], $cryptographicKey['parent_id'], $message);
+        if (!empty($toRemove)) {
+            $this->deleteAll(['CryptographicKey.id' => $toRemove]);
+        }
+        $this->loadLog()->createLogEntry($user, 'updateCryptoKeys', $type, $parent_id, $message);
     }
 
     /**
