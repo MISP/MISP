@@ -899,12 +899,23 @@ class AnalystData extends AppModel
             $saveSuccess = $analystModel->save($analystData);
         } else {
             // A regular caller may only overwrite a record it could edit directly, judged on the
-            // stored record; sync keeps the locked + timestamp rules below.
+            // stored record; a sync user only one it can see, then the locked + timestamp rules below.
             if (
                 !$user['Role']['perm_sync'] && !$user['Role']['perm_site_admin'] &&
                 !$analystModel->canEditAnalystData($user, $existingAnalystData, $type)
             ) {
                 $results['errors'][] = __('Cannot edit analyst data (%s) created by another organisation.', $analystData[$type]['uuid']);
+                $results['failed']++;
+                return $results;
+            }
+            if (
+                $user['Role']['perm_sync'] && !$user['Role']['perm_site_admin'] &&
+                !$analystModel->hasAny(array_merge(
+                    ["{$type}.id" => $existingAnalystData[$type]['id']],
+                    $analystModel->buildConditions($user)
+                ))
+            ) {
+                $results['errors'][] = __('Blocked an update to analyst data (%s) that this sync user cannot see.', $analystData[$type]['uuid']);
                 $results['failed']++;
                 return $results;
             }
@@ -915,6 +926,8 @@ class AnalystData extends AppModel
             }
             if ($analystData[$type]['modified'] > $existingAnalystData[$type]['modified']) {
                 $analystData[$type]['id'] = $existingAnalystData[$type]['id'];
+                // An update keeps the stored owner and creator, as an event edit does
+                unset($analystData[$type]['org_uuid'], $analystData[$type]['orgc_uuid']);
                 $saveSuccess = $analystModel->save($analystData);
             } else {
                 $results['errors'][] = __('Remote version is not newer than local one for analyst data (%s)', $analystData[$type]['uuid']);

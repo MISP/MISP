@@ -26,6 +26,14 @@ App::uses('SchemaTableBuilder', 'Migration');
  * sequence, because SchemaTableBuilder pushes its operations back into this
  * object as they are called rather than batching them per table.
  *
+ * ## Replacing a primary key
+ *
+ * Each operation renders on its own, with one exception: a dropPrimaryKey()
+ * shares one ALTER TABLE with the operations that follow it on the same table,
+ * up to the addColumn() that brings the new key. MySQL with
+ * sql_require_primary_key or sql_generate_invisible_primary_key refuses any
+ * statement that leaves a table without a primary key.
+ *
  * ## The escape hatch
  *
  * rawSql() exists because the alternative is worse. The first irreducible case -
@@ -68,6 +76,21 @@ class SchemaBuilder
         'dropIndex',
         'dropPrimaryKey',
         'rawSql',
+    );
+
+    /**
+     * What may sit between a dropPrimaryKey() and the addColumn() that brings
+     * the new key, in the one ALTER TABLE they render as.
+     *
+     * @var array
+     */
+    private static $keySwapOperations = array(
+        'addColumn',
+        'changeColumn',
+        'renameColumn',
+        'dropColumn',
+        'addIndex',
+        'dropIndex',
     );
 
     /**
@@ -189,11 +212,19 @@ class SchemaBuilder
     {
         $grammar = $grammar === null ? $this->grammar : $grammar;
         $statements = array();
-        foreach ($this->operations as $index => $operation) {
-            $statements = array_merge(
-                $statements,
-                $this->render($grammar, $operation, $index)
-            );
+        $count = count($this->operations);
+        for ($index = 0; $index < $count; $index++) {
+            $end = $this->keySwapEnd($index);
+            if ($end === $index) {
+                $rendered = $this->render($grammar, $this->operations[$index], $index);
+            } else {
+                $rendered = $grammar->alterTable(
+                    $this->operations[$index]['arguments'][0],
+                    array_slice($this->operations, $index, $end - $index + 1)
+                );
+                $index = $end;
+            }
+            $statements = array_merge($statements, $rendered);
         }
         return $statements;
     }
@@ -233,6 +264,46 @@ class SchemaBuilder
         }
         $this->operations[] = array('operation' => $operation, 'arguments' => $arguments);
         return $this;
+    }
+
+    /**
+     * Where the key swap that starts at an operation ends.
+     *
+     * @param int $start
+     * @return int The position of the addColumn() that brings the new key, or
+     *   $start itself when the operation does not start a key swap.
+     */
+    private function keySwapEnd($start)
+    {
+        if ($this->operations[$start]['operation'] !== 'dropPrimaryKey') {
+            return $start;
+        }
+        $table = $this->operations[$start]['arguments'][0];
+        $count = count($this->operations);
+        for ($index = $start + 1; $index < $count; $index++) {
+            $operation = $this->operations[$index];
+            if (
+                !in_array($operation['operation'], self::$keySwapOperations, true) ||
+                $operation['arguments'][0] !== $table
+            ) {
+                return $start;
+            }
+            if ($operation['operation'] === 'addColumn' && $this->bringsPrimaryKey($operation)) {
+                return $index;
+            }
+        }
+        return $start;
+    }
+
+    /**
+     * @param array $operation An addColumn().
+     * @return bool
+     */
+    private function bringsPrimaryKey(array $operation)
+    {
+        $type = $operation['arguments'][2];
+        $options = isset($operation['arguments'][3]) ? $operation['arguments'][3] : array();
+        return $type === 'primary_key' || (isset($options['key']) && $options['key'] === 'primary');
     }
 
     /**

@@ -225,6 +225,10 @@
                 "default_category": "External analysis",
                 "to_ids": 0
             },
+            "purl": {
+                "default_category": "External analysis",
+                "to_ids": 0
+            },
             "weakness": {
                 "default_category": "External analysis",
                 "to_ids": 0
@@ -835,6 +839,7 @@
             "cookie",
             "vulnerability",
             "cpe",
+            "purl",
             "weakness",
             "attachment",
             "malware-sample",
@@ -1096,6 +1101,7 @@
                 "hex",
                 "vulnerability",
                 "cpe",
+                "purl",
                 "weakness",
                 "x509-fingerprint-sha1",
                 "x509-fingerprint-md5",
@@ -1245,6 +1251,7 @@
                 "sigma",
                 "vulnerability",
                 "cpe",
+                "purl",
                 "weakness",
                 "attachment",
                 "malware-sample",
@@ -1391,6 +1398,7 @@
                 "filename-pattern",
                 "vulnerability",
                 "cpe",
+                "purl",
                 "weakness",
                 "attachment",
                 "malware-sample",
@@ -1501,6 +1509,7 @@
                 "integer",
                 "datetime",
                 "cpe",
+                "purl",
                 "port",
                 "float",
                 "hex",

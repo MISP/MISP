@@ -2,6 +2,7 @@
 App::uses('AppModel', 'Model');
 App::uses('CidrTool', 'Tools');
 App::uses('BlowfishConstantPasswordHasher', 'Controller/Component/Auth');
+App::uses('AuthKeyCheckCache', 'Tools');
 
 /**
  * @property User $User
@@ -194,11 +195,16 @@ class AuthKey extends AppModel
             'fields' => ['id', 'authkey', 'user_id', 'expiration', 'allowed_ips', 'read_only', 'unique_ips'],
             'conditions' => $conditions,
         ]);
-        $passwordHasher = $this->getHasher();
+        if (empty($possibleAuthkeys)) {
+            return false;
+        }
+        $checkCache = $this->getCheckCache();
+        $verify = [$this->getHasher(), 'check'];
         foreach ($possibleAuthkeys as $possibleAuthkey) {
-            if ($passwordHasher->check($authkey, $possibleAuthkey['AuthKey']['authkey'])) {
+            $candidate = $possibleAuthkey['AuthKey'];
+            if ($checkCache->check($candidate['id'], $candidate['authkey'], $authkey, $verify)) {
                 $this->updateUniqueIp($possibleAuthkey);
-                $user = $this->User->getAuthUser($possibleAuthkey['AuthKey']['user_id']);
+                $user = $this->User->getAuthUser($candidate['user_id']);
                 if ($user) {
                     $user = $this->setUserData($user, $possibleAuthkey);
                 }
@@ -432,6 +438,31 @@ class AuthKey extends AppModel
     private function getHasher()
     {
         return new BlowfishConstantPasswordHasher();
+    }
+
+    /**
+     * @return AuthKeyCheckCache
+     */
+    private function getCheckCache()
+    {
+        $redis = null;
+        $enabled = AuthKeyCheckCache::isEnabled(
+            Configure::read('Security.api_key_quick_lookup')
+        );
+        if ($enabled) {
+            try {
+                $redis = RedisTool::init();
+            } catch (Exception) {
+                $redis = null;
+            }
+        }
+        return new AuthKeyCheckCache(
+            $redis,
+            Configure::read('Security.salt'),
+            AuthKeyCheckCache::ttl(
+                Configure::read('Security.api_key_quick_lookup_expiration')
+            )
+        );
     }
 
     public function canCreateAuthKeyForUser($currentUser, $user_id)

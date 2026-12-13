@@ -1,5 +1,6 @@
 <?php
 App::uses('SecurityComponent', 'Controller/Component');
+App::uses('DecompressTool', 'Tools');
 
 /**
  * @property SessionComponent $Session
@@ -64,9 +65,56 @@ class BetterSecurityComponent extends SecurityComponent
         throw new BadRequestException(__('Unsupported HTTP method override.'));
     }
 
+    /**
+     * PHP leaves $_POST and $_FILES empty for a form body larger than
+     * post_max_size, form token included, so without this an oversized upload
+     * is reported as a CSRF failure. Other bodies (JSON, XML) still reach
+     * php://input whole and are left alone.
+     *
+     * @return void
+     * @throws HttpException
+     */
+    private function __rejectBodyOverPostMaxSize()
+    {
+        $length = (int)env('CONTENT_LENGTH');
+        if ($length <= 0 || !self::__isFormBody()) {
+            return;
+        }
+        $limit = $this->_postMaxSize();
+        if ($limit === null || $length <= $limit) {
+            return;
+        }
+        throw new HttpException(__(
+            'The request is too large: %s MB, while this instance accepts at most %s (PHP post_max_size).',
+            round($length / 1048576, 1),
+            ini_get('post_max_size')
+        ), 413);
+    }
+
+    /**
+     * @return bool true for the two body types PHP parses into $_POST/$_FILES
+     */
+    private static function __isFormBody()
+    {
+        $type = explode(';', (string)env('CONTENT_TYPE'), 2)[0];
+        return in_array(strtolower(trim($type)), array(
+            'multipart/form-data',
+            'application/x-www-form-urlencoded',
+        ), true);
+    }
+
+    /**
+     * @return int|null post_max_size in bytes, null for no limit
+     */
+    protected function _postMaxSize()
+    {
+        return DecompressTool::iniToBytes(ini_get('post_max_size'));
+    }
+
     public function startup(Controller $controller)
     {
         $this->__rejectUnsafeMethodOverride($controller);
+        $this->__rejectBodyOverPostMaxSize();
         return parent::startup($controller);
     }
 

@@ -303,11 +303,10 @@ class MigrationManagerTest extends TestCase
             array(
                 'ALTER TABLE `schema_migrations` CHANGE `id` `migration_id` varchar(191) NOT NULL;',
                 'ALTER TABLE `schema_migrations` ADD UNIQUE INDEX `migration_id` (`migration_id`);',
-                'ALTER TABLE `schema_migrations` DROP PRIMARY KEY;',
-                'ALTER TABLE `schema_migrations` ADD `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;',
+                'ALTER TABLE `schema_migrations` DROP PRIMARY KEY, ADD `id` int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST;',
             ),
             $manager->ledgerSchema()->toSql(),
-            'the earlier shape is reshaped in place, rows kept'
+            'the earlier shape is reshaped in place, rows kept, never without a key'
         );
 
         $manager->inspector->tables = array('schema_migrations' => array('id', 'migration_id', 'applied_at', 'duration_ms', 'status', 'error'));

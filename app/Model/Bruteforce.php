@@ -105,4 +105,33 @@ class Bruteforce extends AppModel
             return false;
         }
     }
+
+    /**
+     * Counts a second-factor attempt against the account, whatever address it
+     * comes from. False once the account's budget for the window is spent.
+     *
+     * @param int $userId
+     * @return bool
+     */
+    public function claimOtpAttempt($userId)
+    {
+        $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+        $amount = Configure::check('SecureAuth.amount') ? Configure::read('SecureAuth.amount') : 5;
+        $redis = RedisTool::init();
+        $key = 'misp:otp:attempts:' . $userId;
+        // Counted before the code is checked, so parallel guesses cannot overrun the budget.
+        $count = $redis->incr($key);
+        if ($redis->ttl($key) < 0) {
+            $redis->expire($key, (int)$expire);
+        }
+        return $count <= $amount;
+    }
+
+    /**
+     * @param int $userId
+     */
+    public function clearOtpAttempts($userId)
+    {
+        RedisTool::init()->del('misp:otp:attempts:' . $userId);
+    }
 }

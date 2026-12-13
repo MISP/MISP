@@ -43,6 +43,23 @@ if (!class_exists('Configure', false)) {
     }
 }
 
+if (!class_exists('CakeLog', false)) {
+    class CakeLog
+    {
+        public static $lines = array();
+
+        public static function write($level, $message)
+        {
+            self::$lines[] = array($level, $message);
+        }
+
+        public static function __callStatic($name, $args)
+        {
+            self::$lines[] = array($name, $args[0] ?? '');
+        }
+    }
+}
+
 if (!class_exists('BaseAuthenticate', false)) {
     class BaseAuthenticate
     {
@@ -72,8 +89,8 @@ class CertificateAuthenticateVerifyTest extends TestCase
             $this->configBackup[$key] = Configure::read($key);
         }
         unset($_SERVER['SSL_CLIENT_VERIFY']);
-        $_SERVER['SSL_CLIENT_I_DN'] = '/O=Trusted CA/CN=issuer';
-        $_SERVER['SSL_CLIENT_S_DN'] = '/O=Org/emailAddress=user@example.com';
+        $_SERVER['SSL_CLIENT_I_DN'] = 'CN=issuer,O=Trusted CA';
+        $_SERVER['SSL_CLIENT_S_DN'] = 'emailAddress=user@example.com,O=Org';
         Configure::write('CertAuth.ca', array('Trusted CA'));
         Configure::write('CertAuth.caId', 'O');
         Configure::write('CertAuth.map', array('O' => 'org', 'emailAddress' => 'email'));
@@ -134,7 +151,7 @@ class CertificateAuthenticateVerifyTest extends TestCase
     public function testCaMismatchYieldsNoClient()
     {
         $_SERVER['SSL_CLIENT_VERIFY'] = 'SUCCESS';
-        $_SERVER['SSL_CLIENT_I_DN'] = '/O=Rogue CA/CN=issuer';
+        $_SERVER['SSL_CLIENT_I_DN'] = 'CN=issuer,O=Rogue CA';
         $this->assertFalse($this->client());
     }
 }

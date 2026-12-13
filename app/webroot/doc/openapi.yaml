@@ -3353,6 +3353,7 @@ components:
         - "cookie"
         - "vulnerability"
         - "cpe"
+        - "purl"
         - "weakness"
         - "attachment"
         - "malware-sample"
