@@ -50,13 +50,13 @@ class CidrTool
                 foreach ($lv as $l) {
                     if ($this->ipv6InCidr($value, $l, $netmask)) {
                         $match = inet_ntop($l) . "/$netmask";
-                        break;
+                        break 2;
                     }
                 }
             }
         }
 
-        if ($match && $valueMask) {
+        if ($match && $valueMask !== null) {
             $matchMask = explode('/', $match)[1];
             if ($valueMask < $matchMask) {
                 return false;
@@ -139,13 +139,13 @@ class CidrTool
                 if ($mask < $this->minimumIpv4Mask) {
                     $this->minimumIpv4Mask = (int)$mask;
                 }
-                if (!isset($parts[1])) {
-                    $v = "$v/$maximumNetmask"; // If CIDR doesnt contains '/', we will consider CIDR as /32
-                }
-                $this->ipv4[$v] = true;
+                // Remove host bits, because `contains` searches for the network address (192.168.1.10/24 is 192.168.1.0/24)
+                $network = long2ip(ip2long($parts[0]) & (-1 << (32 - (int)$mask)));
+                $this->ipv4["$network/" . (int)$mask] = true;
             } else {
                 $this->ipv6[$mask][] = $ipBytes;
             }
         }
+        ksort($this->ipv6); // Check the largest networks first
     }
 }
