@@ -434,6 +434,21 @@ EOT;
         $this->assertEquals('btc', $results[0]['default_type']);
     }
 
+    public function testCheckFreeTextNotBtc(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+
+        // Starts like an address, but is a SHA-256 hash
+        $results = $complexTypeTool->checkFreeText('3d4f2bf27dc1ab73cd5aba23f7bc59dd78ed8d1ff47fcd4e2ad25b55ad2de8e6');
+        $this->assertCount(1, $results);
+        $this->assertEquals('sha256', $results[0]['default_type']);
+        $this->assertNotContains('btc', $results[0]['types']);
+
+        $this->assertCount(0, $complexTypeTool->checkFreeText('3abcdefghijkmnopqrstuvwxyzz_is_not_an_address'));
+        $this->assertCount(0, $complexTypeTool->checkFreeText('this_is_not_an_address_tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce'));
+        $this->assertCount(0, $complexTypeTool->checkFreeText('1A1zP1eP5QGefi2DMPTfTL5SLmv7Divf0O'));
+    }
+
     public function testCheckFreeTextBtcBech32(): void
     {
         $complexTypeTool = new ComplexTypeTool();

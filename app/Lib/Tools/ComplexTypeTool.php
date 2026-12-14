@@ -379,7 +379,8 @@ class ComplexTypeTool
 
     private function __checkForBTC($input)
     {
-        if (preg_match("#^([13][a-km-zA-HJ-NP-Z1-9]{25,34})|(bc|tb)1([023456789acdefghjklmnpqrstuvwxyz]{11,71})$#i", $input['raw'])) {
+        // Base58 is case-sensitive and has no 0, O, I and l, Bech32 can be in uppercase
+        if (preg_match('#^([13][a-km-zA-HJ-NP-Z1-9]{25,34}|(?i:(bc|tb)1[023456789acdefghjklmnpqrstuvwxyz]{11,71}))$#', $input['raw'])) {
             return [
                 'types' => ['btc'],
                 'default_type' => 'btc',
