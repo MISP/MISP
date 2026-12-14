@@ -21,3 +21,41 @@
 .ci-index .te-st.te-faint { cursor: default; }
 .ci-index .ci-tally { font-size: .8rem; color: var(--bs-secondary-color); white-space: nowrap; }
 .ci-index .ci-tally.te-zero { color: var(--bs-tertiary-color); }
+
+/* ---------- card view ---------- */
+/* Elements/Collections/index_card on the events index's card
+   (events-index-cards.css) and grid, with the CollectionProfile helper's
+   pieces. events-index-cards.css may load again further down the page,
+   hence the doubled class. */
+.dk-index.ci-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.dk-card.cok-card { height: 100%; }
+.cok-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+.cok-card .dk-title { height: auto; }
+.cok-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cok-desc {
+    margin: 2px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cok-desc .dk-none { font-size: inherit; }
+
+.cok-type, .cok-analysis { position: relative; z-index: 2; cursor: default; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cok-analysis { flex: none; }
+.cok-analysis::before {
+    content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cok-tone); margin-right: 5px; vertical-align: 1px;
+}
+
+/* six kinds at most: they wrap rather than hide */
+.cok-card .dk-rows { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
+.cok-kinds { flex-wrap: wrap; gap: 4px 5px; height: auto; min-height: 21px; }
+.cok-kind {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; border-radius: 5px;
+    font-size: .72rem; font-variant-numeric: tabular-nums; color: var(--dk-ink);
+    background: color-mix(in srgb, var(--cok-k) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cok-k) 28%, var(--dk-line));
+}
+.cok-kind .misp-icon { width: 13px; height: 13px; flex: none; color: var(--cok-k); }
+.cok-kind b { font-weight: 650; }
+[data-misp-mode="dark"] .cok-kind .misp-icon { color: color-mix(in srgb, var(--cok-k) 70%, #fff); }

@@ -1012,6 +1012,34 @@ class CollectionElement extends AppModel
     }
 
     /**
+     * How many members of each kind the given collections hold, as stored:
+     * their targets' ACL is not applied.
+     *
+     * @param array $collectionIds
+     * @return array collection id => [element_type => count]
+     */
+    public function kindCounts(array $collectionIds)
+    {
+        $collectionIds = array_values(array_unique(array_map('intval', $collectionIds)));
+        if (empty($collectionIds)) {
+            return [];
+        }
+        $rows = $this->find('all', [
+            'recursive' => -1,
+            'callbacks' => false,
+            'fields' => ['CollectionElement.collection_id', 'CollectionElement.element_type', 'COUNT(*) AS n'],
+            'conditions' => ['CollectionElement.collection_id' => $collectionIds],
+            'group' => ['CollectionElement.collection_id', 'CollectionElement.element_type'],
+        ]);
+        $counts = [];
+        foreach ($rows as $row) {
+            $element = $row['CollectionElement'];
+            $counts[(int)$element['collection_id']][$element['element_type']] = (int)$row[0]['n'];
+        }
+        return $counts;
+    }
+
+    /**
      * Elements as sync carries them: their origin decoded, a standalone
      * object with its record.
      *
