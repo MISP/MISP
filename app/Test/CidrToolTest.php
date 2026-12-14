@@ -49,4 +49,23 @@ class CidrToolTest extends TestCase
         $this->assertEquals('2001:db8:1234::/48', $cidrTool->contains('2001:0db8:1234:ffff:ffff:ffff:ffff:ffff'));
         $this->assertFalse($cidrTool->contains('2002:0db8:1234:ffff:ffff:ffff:ffff:ffff'));
     }
+
+    public function testIpv4WithHostBits(): void
+    {
+        $cidrTool = new CidrTool(['192.168.1.10/24']);
+        $this->assertEquals('192.168.1.0/24', $cidrTool->contains('192.168.1.10'));
+        $this->assertEquals('192.168.1.0/24', $cidrTool->contains('192.168.1.200'));
+        $this->assertEquals('192.168.1.0/24', $cidrTool->contains('192.168.1.0/25'));
+        $this->assertFalse($cidrTool->contains('192.168.2.10'));
+        $this->assertFalse($cidrTool->contains('192.168.1.0/0'));
+    }
+
+    public function testIpv6NetworkInNestedNetworks(): void
+    {
+        $cidrTool = new CidrTool(['2001:db8::/32', '2001:db8:1::/48']);
+        $this->assertEquals('2001:db8::/32', $cidrTool->contains('2001:db8:1::/40'));
+
+        $cidrTool = new CidrTool(['2001:db8:1::/48', '2001:db8::/32']);
+        $this->assertEquals('2001:db8::/32', $cidrTool->contains('2001:db8:1::/40'));
+    }
 }

@@ -246,6 +246,18 @@ class TestableCollection extends Collection
     public $saveCallCount = 0;
     private $findCallCount = 0;
 
+    public $visible = true;       // what the sync user's visibility check answers
+
+    public function buildConditions($user_id)
+    {
+        return array();
+    }
+
+    public function hasAny($conditions = null)
+    {
+        return $this->visible;
+    }
+
     public function find($type, $options = array())
     {
         $this->findCallCount++;
@@ -406,6 +418,41 @@ class CollectionCaptureTest extends TestCase
 
         $this->assertSame(1, $res['imported']);
         $this->assertSame(50, $this->collection->savedData['Collection']['id'], 'updates the existing row id');
+    }
+
+    public function testUpdateRefusedWhenTheSyncUserCannotSeeIt(): void
+    {
+        $this->collection->existingRow = array('Collection' => array(
+            'id' => 50, 'locked' => 1, 'modified' => '2000-01-01 00:00:00'
+        ));
+        $this->collection->visible = false;
+
+        $res = $this->collection->captureCollection(
+            $this->syncUser(),
+            $this->incoming(array('modified' => '2030-01-01 00:00:00')),
+            $this->externalServer()
+        );
+
+        $this->assertSame(1, $res['failed']);
+        $this->assertSame(0, $this->collection->saveCallCount);
+    }
+
+    public function testUpdateKeepsOwnerAndCreator(): void
+    {
+        $this->collection->existingRow = array('Collection' => array(
+            'id' => 50, 'locked' => 1, 'modified' => '2000-01-01 00:00:00'
+        ));
+
+        $res = $this->collection->captureCollection(
+            $this->syncUser(),
+            $this->incoming(array('modified' => '2030-01-01 00:00:00')),
+            $this->externalServer()
+        );
+
+        $this->assertSame(1, $res['imported']);
+        foreach (array('org_id', 'orgc_id', 'user_id') as $field) {
+            $this->assertNotContains($field, $this->collection->savedFieldList, $field);
+        }
     }
 
     public function testSkipWhenRemoteOlder(): void

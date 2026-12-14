@@ -3841,7 +3841,7 @@ msgid "Invalid event template id."
 msgstr ""
 
 #: Controller/EventTemplatesController.php:1484
-msgid "Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer install` on the MISP host."
+msgid "Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer update --no-dev` on the MISP host."
 msgstr ""
 
 #: Controller/EventTemplatesController.php:1501

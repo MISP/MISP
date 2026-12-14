@@ -61,9 +61,10 @@ Run the commands from `app/` as the web server user
    (`Console/cake AttributeValue backfill`), builds the IP index used by CIDR
    correlation and the `value_cidr` filter (`rebuildFacets`), and checks that
    every attribute and proposal gives back its exact text from the value table
-   before the last migration drops the old text columns. Then it starts the
-   background workers again and brings the instance back. It shows its
-   progress as it goes.
+   before the last migration drops the old text columns. It also moves the log
+   tables to their 3.0 layout (see [The log tables](#the-log-tables)). Then it
+   starts the background workers again and brings the instance back. It shows
+   its progress as it goes.
    If anything fails, it stops and leaves the instance offline; fix what it
    names and run it again, and it carries on where it stopped.
    Run it inside `screen` or `tmux`: on a large instance it runs for hours,
@@ -97,10 +98,12 @@ Run the commands from `app/` as the web server user
      page.
 5. **Optional cleanup**: Redis no longer uses `misp:cidr_cache_list` or
    `misp:correlation_exclusions`, so both keys can be deleted.
-6. **Optional, whenever you choose: the log tables.** `logs` and
-   `audit_logs` keep their 2.5 layout through the upgrade;
-   `Console/cake LogTables upgrade` moves them with the instance online. See
-   [The log tables](#the-log-tables-optional).
+6. **Let the log history fill in.** The upgrade gives `logs` and
+   `audit_logs` their 3.0 layout without copying a large history while the
+   instance is offline: on a large instance a background job copies the old
+   rows back once the instance is live, newest first. Without background jobs,
+   run `Console/cake LogTables upgrade` and then `Console/cake LogTables
+   finish` yourself. See [The log tables](#the-log-tables).
 
 !!! note
     If the web interface answers "too many redirects" after an update, an
@@ -164,12 +167,10 @@ nodes' schemas equal.
 with the new table or can be run again, but a full disk or a killed server can
 leave you restoring from the backup.
 
-### The log tables (optional)
+### The log tables
 
-`runUpgrade` leaves `logs` and `audit_logs` as they are: on a large instance
-they are the biggest tables, and rewriting them offline would take hours.
-`Console/cake LogTables upgrade` brings them to the 3.0 layout while MISP keeps
-running, whenever you choose. New installations start with this layout.
+`runUpgrade` brings `logs` and `audit_logs` to their 3.0 layout. New
+installations start with it.
 
 - **Indexes for the log views**: an organisation's log page, an event's or
   object's history, a user's login history and the logins widget, and the
@@ -179,41 +180,63 @@ running, whenever you choose. New installations start with this layout.
   the old `logs` table stores as `�`.
 - **64-bit ids.**
 
+On a large instance these are the biggest tables, and rewriting them in place
+would keep the instance offline for hours. Instead, the upgrade replaces each
+table with an empty one at the new layout in a single step, so new entries go
+there at once, keeps the old rows in `logs_legacy` and `audit_logs_legacy`, and
+copies them back, newest first:
+
+- **Up to a million rows** in a table: during the run, before the instance
+  comes back.
+- **More than that**: by a background job the run queues (`log tables
+  upgrade`), which the workers start once they are back, with the instance
+  live. The log views show the recent history straight away and the older
+  history as the copy proceeds. The job drops the old table once every row is
+  copied.
+- **Background jobs off**: the run says so and copies nothing more. Run
+  `Console/cake LogTables upgrade`, then `Console/cake LogTables finish`; until
+  then the log views show only the newer entries.
+- **Not enough disk**: when the database server's data directory lacks the
+  free space for the copy, the old rows stay in the `_legacy` table and the
+  log views show only the newer entries. Once there is room,
+  `Console/cake LogTables upgrade` copies them.
+
+`Console/cake LogTables` watches the copy, resumes it after an interruption,
+and lets you copy only part of the history:
+
 ```bash
 sudo -u www-data Console/cake LogTables status    # where each table stands, and the disk it needs
-sudo -u www-data Console/cake LogTables upgrade   # swap, then copy the old rows; run it again to resume
+sudo -u www-data Console/cake LogTables upgrade   # copy the old rows back; run it again to resume
 sudo -u www-data Console/cake LogTables finish    # drop the old tables once everything is copied
 ```
 
-`upgrade` replaces each table with an empty one at the new layout in a single
-step, so new entries go there at once, and then copies the old rows back,
-newest first. The log views show the recent history straight away and the
-older history as the copy proceeds. If it is interrupted, run it again: it
-carries on where it stopped. The old rows stay in `logs_legacy` and
-`audit_logs_legacy` until `finish` drops them, which it only does once every
-row is copied.
+Only one of the background job and a `LogTables` run works on the tables at a
+time; whichever comes second leaves the copy to the other. If the job stops,
+its status says why, and `Console/cake LogTables upgrade` carries on from
+there.
 
 - **Time**: about 35,000 to 50,000 rows per second on the test laptop
   (MariaDB 10.11), so 3.5 to 5 minutes per 10 million rows; a 200 GB `logs`
-  table holds roughly 450 million rows, about 2.5 hours. MISP stays online
+  table holds roughly 450 million rows, about 2.5 hours. MISP is online
   throughout.
-- **Disk**: about 1.7 times the table's current size, free, until `finish`
-  drops the old table. The new table is roughly 40 % (`logs`) to 65 %
+- **Disk**: about 1.7 times the table's current size, free, until the old
+  table is dropped. The new table is roughly 40 % (`logs`) to 65 %
   (`audit_logs`) larger than the old one, for its indexes and 64-bit ids.
 - **Load**: the copy runs in batches of 10,000 rows, and on MariaDB a log
   entry written during a batch can wait for it (up to 0.7 s in the tests). On
-  a busy server, pause between batches with `--sleep 200` (milliseconds) or
-  make them smaller with `--batch 2000`. On Galera, each batch is one write
-  set.
-- **One table at a time**: `--tables logs` or `--tables audit_logs`.
-  `MISP.log_new_audit` decides which of the two an instance fills, so the
-  other is usually small.
-- **Dropping old history**: `--since 2024-01-01` stops the copy at that date,
-  and `finish --force` then drops the older rows. This deletes them for good:
-  back them up first if you may need them.
-- **Restart PHP-FPM or Apache** after the upgrade has started. Until then the
-  web server, which caches the table layout, keeps replacing emoji in new log
-  entries.
+  a busy server, copy with `Console/cake LogTables upgrade` and pause between
+  batches with `--sleep 200` (milliseconds), or make them smaller with
+  `--batch 2000`. On Galera, each batch is one write set.
+- **One table at a time**, when you run the copy yourself: `--tables logs` or
+  `--tables audit_logs`. `MISP.log_new_audit` decides which of the two an
+  instance fills, so the other is usually small.
+- **Dropping old history**, when you run the copy yourself: `--since
+  2024-01-01` stops the copy at that date, and `finish --force` then drops the
+  older rows. This deletes them for good: back them up first if you may need
+  them.
+- **Restart PHP-FPM or Apache** once the upgrade has finished (step 2 above).
+  Until then the web server, which caches the table layout, keeps replacing
+  emoji in new log entries.
 - `Console/cake Admin runDBScript indexLogs` is retired: these indexes come
   with the upgrade.
 

@@ -20,7 +20,7 @@ $this->set('headerActions', [
         'icon' => 'terminal',
     ],
     [
-        'url' => 'https://github.com/MISP/MISP/blob/3.0_wip/docs/mispql.md',
+        'url' => 'https://github.com/MISP/MISP/blob/3.0/docs/mispql.md',
         'label' => __('Language guide'),
         'type' => 'navigate',
         'icon' => 'book',
