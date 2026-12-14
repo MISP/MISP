@@ -159,6 +159,32 @@ EOT;
         $this->assertEquals('On port 8001', $results[0]['comment']);
     }
 
+    public function testCheckFreeTextIpv6WithPortThatIsPartOfAddress(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('[2001:db8:443::1]:443');
+        $this->assertCount(1, $results);
+        $this->assertEquals('2001:db8:443::1|443', $results[0]['value']);
+        $this->assertEquals('ip-dst|port', $results[0]['default_type']);
+    }
+
+    public function testCheckFreeTextIpv6Defanged(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('2001[:]db8[:]85a3[:][:]8a2e[:]370[:]7334');
+        $this->assertCount(1, $results);
+        $this->assertEquals('2001:db8:85a3::8a2e:370:7334', $results[0]['value']);
+        $this->assertEquals('ip-dst', $results[0]['default_type']);
+    }
+
+    public function testCheckFreeTextUrlEndingLikeItsPort(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        $results = $complexTypeTool->checkFreeText('hxxp://example[.]com:8080/path:8080');
+        $this->assertCount(1, $results);
+        $this->assertEquals('http://example.com:8080/path', $results[0]['value']);
+    }
+
     public function testCheckFreeTextDomain(): void
     {
         $complexTypeTool = new ComplexTypeTool();
