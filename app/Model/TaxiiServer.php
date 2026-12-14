@@ -68,26 +68,7 @@ class TaxiiServer extends AppModel
      */
     public function ownerOrgs(array $servers)
     {
-        $names = [];
-        foreach ($servers as $server) {
-            $name = trim((string)($server['TaxiiServer']['owner'] ?? ''));
-            if ($name !== '') {
-                $names[mb_strtolower($name)] = $name;
-            }
-        }
-        if (empty($names)) {
-            return [];
-        }
-        $orgs = ClassRegistry::init('Organisation')->find('all', [
-            'recursive' => -1,
-            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
-            'conditions' => ['Organisation.name' => array_values($names)],
-        ]);
-        $owners = [];
-        foreach ($orgs as $org) {
-            $owners[mb_strtolower($org['Organisation']['name'])] = $org['Organisation'];
-        }
-        return $owners;
+        return ClassRegistry::init('Organisation')->namedOrgs(Hash::extract($servers, '{n}.TaxiiServer.owner'));
     }
 
     public function pushRouter($id, $user)

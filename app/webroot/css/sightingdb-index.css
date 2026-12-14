@@ -1,0 +1,94 @@
+/* SightingDB index (Overmind): the card view
+   (Elements/Sightingdb/index_card) on the events index's card
+   (events-index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (SightingdbProfile helper). */
+
+/* three per row at most, fewer once a card would drop under 340px */
+.dk-index.sdk-index .idx-card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(max(340px, calc((100% - 2 * var(--dk-gap)) / 3)), 1fr));
+}
+
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.sdk-card { height: 100%; }
+.sdk-card .dk-lead > .misp-icon { color: var(--bs-sighting, var(--dk-accent)); }
+.sdk-card.is-off .dk-lead > .misp-icon { color: var(--dk-ink3); }
+
+/* ---------- shared ---------- */
+
+.sdk-state {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; white-space: nowrap;
+}
+.sdk-state i { font-size: .58rem; }
+.sdk-state.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.sdk-state.is-off { color: var(--dk-ink3); background: transparent; box-shadow: inset 0 0 0 1px var(--dk-line); }
+
+.sdk-url {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; cursor: default;
+    font-family: var(--bs-font-monospace); font-size: .8rem; color: var(--dk-ink);
+}
+.sdk-url > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-url > i { flex: none; font-size: .68rem; color: var(--dk-ink3); }
+.sdk-url.is-weak > i, .sdk-weak { color: var(--dk-amber-line); }
+
+.sdk-ns {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; cursor: default;
+    font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--dk-ink2);
+}
+.sdk-ns > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-ns > i { flex: none; font-size: .66rem; color: var(--dk-ink3); }
+
+.sdk-everyone { display: inline-flex; align-items: center; gap: 5px; cursor: default; font-size: .78rem; color: var(--dk-ink2); white-space: nowrap; }
+.sdk-everyone > i { font-size: .7rem; color: var(--dk-ink3); }
+.sdk-tiles { display: inline-flex; align-items: center; gap: 3px; cursor: default; }
+.sdk-tile { position: relative; z-index: 2; display: inline-flex; }
+.sdk-tile .dk-logo { width: 20px; height: 20px; font-size: .5rem; }
+.sdk-more {
+    position: relative; z-index: 2; display: inline-flex; align-items: center; height: 20px; padding: 0 5px; border-radius: 4px;
+    font-size: .68rem; font-weight: 600; color: var(--dk-ink2); border: 1px dashed var(--dk-line);
+}
+
+/* the test and the search side by side, their answers full width under them */
+.sdk-probe {
+    position: relative; z-index: 2;
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; row-gap: 4px; align-items: start;
+}
+/* the field wraps itself in .d-flex, an !important display */
+.sdk-probe > [data-on-demand] { display: contents !important; }
+.sdk-probe > [data-on-demand]:first-child > div:first-child { grid-column: 1; grid-row: 1; }
+.sdk-probe > [data-on-demand]:last-child > div:first-child { grid-column: 2; grid-row: 1; }
+.sdk-probe [data-on-demand-result] { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-size: .74rem; }
+.sdk-probe [data-on-demand-result]:empty { display: none; }
+.sdk-probe .btn { --bs-btn-padding-y: .12rem; --bs-btn-font-size: .76rem; }
+.sdk-probe .form-control { font-size: .78rem; padding-top: .12rem; padding-bottom: .12rem; min-width: 0; }
+
+/* ---------- card view ---------- */
+
+.sdk-card .dk-title { height: auto; }
+.sdk-card .dk-title > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdk-desc {
+    margin: 2px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.sdk-desc .dk-none { font-size: inherit; }
+.sdk-card .dk-org > .dk-none { font-size: .8rem; }
+.sdk-card .dk-rows { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; margin-top: 10px; }
+.sdk-card .dk-rows .org-id { position: relative; z-index: 2; font-size: .78rem; }
+.sdk-card .dk-rl i { width: 16px; }
+.sdk-card .dk-rows .sdk-ns > i { display: none; }
+.sdk-card .sdk-probe { margin: 10px 0; }
+.sdk-card .dk-foot { gap: 10px; }
+.sdk-card .sdk-url { font-size: .76rem; color: var(--dk-ink2); }
+.sdk-flag { position: relative; z-index: 2; flex: none; margin-left: auto; cursor: default; font-size: .74rem; color: var(--dk-ink3); }
+
+/* ---------- table ---------- */
+
+.sdk-index td.sdk-c-name { min-width: 14rem; }
+.sdk-index td.sdk-c-dest { max-width: 16rem; }
+.sdk-dest { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sdk-index td.sdk-c-probe .sdk-probe { width: 12rem; }
+.sdk-index th.sdk-c-flag, .sdk-index td.sdk-c-flag { width: 1%; text-align: center; white-space: nowrap; }
+.sdk-index td.sdk-c-flag > .d-flex { justify-content: center; }
