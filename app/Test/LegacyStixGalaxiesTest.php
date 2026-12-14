@@ -348,7 +348,7 @@ class LegacyStixGalaxiesTest extends \PHPUnit\Framework\TestCase
         $this->table('tags', 'Tag', ['id', 'name', 'colour', 'exportable', 'org_id', 'is_galaxy', 'is_custom_galaxy']);
         $this->table('servers', 'Server', ['id', 'name', 'push_rules', 'pull_rules']);
         $this->table('events', 'Event', ['id', 'info', 'published', 'timestamp']);
-        $this->table('attributes', 'Attribute', ['id', 'event_id', 'value1', 'timestamp']);
+        $this->table('attributes', 'Attribute', ['id', 'event_id', 'timestamp']);
         $this->table('event_tags', 'EventTag', ['id', 'event_id', 'tag_id', 'local', 'relationship_type']);
         $this->table('attribute_tags', 'AttributeTag', [
             'id', 'attribute_id', 'event_id', 'tag_id', 'local', 'relationship_type',
@@ -555,7 +555,7 @@ class LegacyStixGalaxiesTest extends \PHPUnit\Framework\TestCase
         $this->insert('event_tags', ['event_id' => 1, 'tag_id' => 50, 'local' => 0]);
         $this->insert('attribute_tags', ['attribute_id' => 5, 'event_id' => 1, 'tag_id' => 50, 'local' => 0]);
         $this->insert('events', ['id' => 1, 'info' => 'e', 'published' => true, 'timestamp' => 1765000000]);
-        $this->insert('attributes', ['id' => 5, 'event_id' => 1, 'value1' => 'x', 'timestamp' => 1765000001]);
+        $this->insert('attributes', ['id' => 5, 'event_id' => 1, 'timestamp' => 1765000001]);
         // a sector galaxy, a cluster of another galaxy and tags of other forms
         $this->legacyGalaxy(439, '2.1', 'sector');
         $this->cluster(9003, 439, self::U3, 'stix-2.1-sector');
