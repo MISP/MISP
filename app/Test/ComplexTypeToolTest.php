@@ -231,6 +231,26 @@ EOT;
         $this->assertEquals('filename', $results[0]['default_type']);
     }
 
+    // see #10230
+    public function testCheckFreeTextAbbreviationIsNotFilename(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        foreach (['U.S.', 'A.F.', 'U.S.A.', 'The U.S. and D.E. said'] as $text) {
+            $this->assertSame([], $complexTypeTool->checkFreeText($text), $text);
+        }
+    }
+
+    public function testCheckFreeTextShortFilename(): void
+    {
+        $complexTypeTool = new ComplexTypeTool();
+        foreach (['a.c', 'x.h', 'A.c', 'AB.C', 'C:\temp\A.B'] as $text) {
+            $results = $complexTypeTool->checkFreeText($text);
+            $this->assertCount(1, $results, $text);
+            $this->assertEquals($text, $results[0]['value']);
+            $this->assertEquals('filename', $results[0]['default_type']);
+        }
+    }
+
     public function testCheckFreeTextFilenameWithPathUnix(): void
     {
         $complexTypeTool = new ComplexTypeTool();
