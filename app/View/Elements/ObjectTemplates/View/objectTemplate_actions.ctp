@@ -14,10 +14,9 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/objectTemplates/toggleActive/$objectTemplateId",
             'id' => $objectTemplateId,
             'icon' => 'fas fa-toggle-on',
-            'entity' => 'object',
+            'entity' => 'success',
             'label' => __('Activate Object Template'),
             'short' => __('Activate'),
-            'class' => 'text-success'
         ];
     } else {
         $actions[] = [
@@ -25,10 +24,9 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/objectTemplates/toggleActive/$objectTemplateId",
             'id' => $objectTemplateId,
             'icon' => 'fas fa-toggle-off',
-            'entity' => 'object',
+            'entity' => 'warning',
             'label' => __('Deactivate Object Template'),
             'short' => __('Deactivate'),
-            'class' => 'text-warning'
         ];
     }
 
@@ -38,7 +36,7 @@ if ($isSiteAdmin) {
             'url' => $updateUrl,
             'onclick' => "event.preventDefault(); openModal('" . h($updateUrl) . "', 'md');",
             'icon' => 'fas fa-arrows-rotate',
-            'entity' => 'object',
+            'entity' => 'event',
             'label' => __('Update Object Template'),
             'short' => __('Update')
         ];

@@ -148,7 +148,7 @@ $folding = count($predicates) > $rowLimit + 1;
                             <span class="<?= $states[$key] ? '' : 'is-zero' ?>" title="<?= h($title) ?>"><i class="cmp-dot <?= $class ?>" aria-hidden="true"></i><?= h($label) ?> <b><?= h(number_format($states[$key])) ?></b></span>
                         <?php endforeach; ?>
                     </div>
-                    <ul class="txv-rules">
+                    <ul class="cmp-rules">
                         <?php foreach ($rules as [$icon, $text, $title]): ?>
                             <li title="<?= h($title) ?>"><i class="<?= h($icon) ?>" aria-hidden="true"></i><?= h($text) ?></li>
                         <?php endforeach; ?>
