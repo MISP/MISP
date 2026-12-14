@@ -125,6 +125,7 @@ class WarninglistsController extends AppController
         $this->set('typeOptions', ['' => ''] + $types);
 
         $this->set('warninglists', $warninglists);
+        $this->set('warninglistFacts', $this->Warninglist->indexFacts($warninglists));
         $this->set('matchValues', $matchValues);
         $this->set('matchCounts', $matchCounts);
         $this->set('passedArgsArray', $filters);

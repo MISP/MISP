@@ -1047,4 +1047,29 @@ class Warninglist extends AppModel
             self::CATEGORY_KNOWN => __('Known identifier'),
         ];
     }
+
+    /**
+     * A few entries of each warninglist of one index page, read from the
+     * (warninglist_id, value) index: one short query per list, whatever the
+     * list's size.
+     *
+     * @param array $warninglists Warninglist rows, one page of the index
+     * @param int $sampleSize
+     * @return array warninglist id => ['sample' => string[]]
+     */
+    public function indexFacts(array $warninglists, $sampleSize = 6)
+    {
+        $facts = [];
+        foreach ($warninglists as $warninglist) {
+            $id = (int)$warninglist['Warninglist']['id'];
+            $facts[$id] = [
+                'sample' => $this->WarninglistEntry->find('column', [
+                    'fields' => ['WarninglistEntry.value'],
+                    'conditions' => ['WarninglistEntry.warninglist_id' => $id],
+                    'limit' => $sampleSize,
+                ]),
+            ];
+        }
+        return $facts;
+    }
 }
