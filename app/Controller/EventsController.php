@@ -8465,32 +8465,24 @@ class EventsController extends AppController
                 }
             }
             if (isset($module['mispattributes']['userConfig'])) {
-                foreach ($module['mispattributes']['userConfig'] as $configName => $config) {
-                    if (!$fail) {
-                        if (empty($requestData['config'][$configName]) && empty($config['required'])) {
-                            continue;
-                        }
-                        if (isset($config['validation'])) {
-                            if ($config['validation'] === '0' && $config['type'] == 'String') {
-                                $validation = true;
-                            }
-                        } else {
-                            $validationMethod = Module::CONFIG_TYPES[$config['type']]['validation'];
-                            $validation = $this->Module->{$validationMethod}($requestData['config'][$configName]);
-                        }
-                        if ($validation !== true) {
-                            $fail = ucfirst($configName) . ': ' . $validation;
-                        } else {
-                            if (isset($config['regex']) && !empty($config['regex'])) {
-                                $fail = preg_match($config['regex'], $requestData['config'][$configName]) ? false : ucfirst($configName) . ': ' . 'Invalid setting' . ($config['errorMessage'] ? ' - ' . $config['errorMessage'] : '');
-                                if (!empty($fail)) {
-                                    $modulePayload['config'][$configName] = $requestData['config'][$configName];
-                                }
-                            } else {
-                                $modulePayload['config'][$configName] = $requestData['config'][$configName];
-                            }
+                foreach ($module['mispattributes']['userConfig'] as $configName => $fieldConfig) {
+                    if (empty($requestData['config'][$configName]) && empty($fieldConfig['required'])) {
+                        continue;
+                    }
+                    $value = $requestData['config'][$configName];
+                    if (!(($fieldConfig['validation'] ?? null) === '0' && $fieldConfig['type'] == 'String')) {
+                        $validationMethod = Module::CONFIG_TYPES[$fieldConfig['type']]['validation'];
+                        $validationResult = $this->Module->{$validationMethod}($value);
+                        if ($validationResult !== true) {
+                            $fail = ucfirst($configName) . ': ' . $validationResult;
+                            break;
                         }
                     }
+                    if (!empty($fieldConfig['regex']) && !preg_match($fieldConfig['regex'], $value)) {
+                        $fail = ucfirst($configName) . ': Invalid setting' . (!empty($fieldConfig['errorMessage']) ? ' - ' . $fieldConfig['errorMessage'] : '');
+                        break;
+                    }
+                    $modulePayload['config'][$configName] = $value;
                 }
             }
             if (!$fail) {
