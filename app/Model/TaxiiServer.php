@@ -59,6 +59,37 @@ class TaxiiServer extends AppModel
         return true;
     }
 
+    /**
+     * The organisations of this instance whose name the given servers give
+     * as their owner, a free text.
+     *
+     * @param array $servers TaxiiServer rows
+     * @return array lowercase name => Organisation id, uuid, name
+     */
+    public function ownerOrgs(array $servers)
+    {
+        $names = [];
+        foreach ($servers as $server) {
+            $name = trim((string)($server['TaxiiServer']['owner'] ?? ''));
+            if ($name !== '') {
+                $names[mb_strtolower($name)] = $name;
+            }
+        }
+        if (empty($names)) {
+            return [];
+        }
+        $orgs = ClassRegistry::init('Organisation')->find('all', [
+            'recursive' => -1,
+            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+            'conditions' => ['Organisation.name' => array_values($names)],
+        ]);
+        $owners = [];
+        foreach ($orgs as $org) {
+            $owners[mb_strtolower($org['Organisation']['name'])] = $org['Organisation'];
+        }
+        return $owners;
+    }
+
     public function pushRouter($id, $user)
     {
         if (Configure::read('MISP.background_jobs')) {

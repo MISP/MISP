@@ -1,0 +1,98 @@
+/* Linked TAXII servers index (Overmind): the card view
+   (Elements/TaxiiServers/index_card) on the events index's card
+   (events-index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (TaxiiServerProfile helper). */
+
+/* three per row at most, fewer once a card would drop under 340px */
+.dk-index.txk-index .idx-card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(max(340px, calc((100% - 2 * var(--dk-gap)) / 3)), 1fr));
+}
+
+/* events-index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.txk-card { height: 100%; }
+.txk-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+.txk-card.is-off .dk-lead > i { color: var(--dk-ink3); }
+
+/* ---------- shared ---------- */
+
+.txk-state {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; white-space: nowrap;
+}
+.txk-state i { font-size: .58rem; }
+.txk-state.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.txk-state.is-off { color: var(--dk-ink3); background: transparent; box-shadow: inset 0 0 0 1px var(--dk-line); }
+
+.txk-url {
+    display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+    font-family: var(--bs-font-monospace); font-size: .8rem; color: var(--dk-ink); text-decoration: none;
+}
+.txk-url > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txk-url > i { flex: none; font-size: .68rem; color: var(--dk-ink3); }
+a.txk-url:hover { color: var(--dk-accent); }
+.txk-url.is-plain > i { color: var(--dk-amber-line); }
+.txk-url.is-missing { font-family: inherit; font-weight: 600; color: var(--dk-amber-ink); cursor: default; }
+.txk-url.is-missing > i { color: var(--dk-amber-line); }
+
+.txk-coll {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; cursor: default;
+    font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--dk-ink2);
+}
+.txk-coll > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txk-coll > i { flex: none; font-size: .66rem; color: var(--dk-ink3); }
+.txk-coll.is-missing { font-family: inherit; font-weight: 600; color: var(--dk-amber-ink); }
+.txk-coll.is-missing > i { color: var(--dk-amber-line); }
+
+/* a filter rule: its key small, then its values; they shrink before the
+   count of the folded ones does */
+.txk-filters { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.txk-f {
+    position: relative; z-index: 2; flex: 0 1 auto; min-width: 0; cursor: default;
+    display: inline-flex; align-items: baseline; gap: 4px; height: 20px; line-height: 18px; padding: 0 6px; border-radius: 4px;
+    font-family: var(--bs-font-monospace); font-size: .69rem; white-space: nowrap; color: var(--dk-ink);
+    background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.txk-f small { flex: none; font-family: var(--bs-body-font-family); font-size: .64rem; font-weight: 600; color: var(--dk-ink2); }
+.txk-f > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.txk-f.is-not { border-color: color-mix(in srgb, var(--bs-danger) 35%, var(--dk-line)); }
+.txk-f.is-not small { color: var(--bs-danger-text-emphasis); }
+.txk-f.is-short { flex: none; }
+.txk-f.is-fold { flex: none; font-family: var(--bs-body-font-family); font-weight: 600; color: var(--dk-ink2); border-style: dashed; background: transparent; }
+
+.txk-auth {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .78rem; color: var(--dk-ink2);
+}
+.txk-auth i { font-size: .72rem; color: var(--dk-ink3); }
+.txk-auth.is-missing { font-weight: 600; color: var(--dk-amber-ink); }
+.txk-auth.is-missing i { color: var(--dk-amber-line); }
+
+/* ---------- card view ---------- */
+
+.txk-card .dk-title { height: auto; }
+.txk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txk-desc {
+    margin: 2px 0 0; min-height: 2.7em;
+    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.txk-desc .dk-none { font-size: inherit; }
+.txk-card .dk-org > .dk-none { font-size: .8rem; }
+.txk-card .dk-rows { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; margin-top: 10px; }
+.txk-card .dk-foot { gap: 10px; }
+.txk-card .txk-url { position: relative; z-index: 2; font-size: .76rem; color: var(--dk-ink2); }
+.txk-card .txk-auth { margin-left: auto; height: 22px; padding: 0 8px; border-radius: 6px; font-size: .7rem; font-weight: 600; }
+.txk-card .txk-auth.is-set { width: 22px; padding: 0; justify-content: center; }
+.txk-card .txk-auth.is-missing { color: var(--dk-amber-ink); background: var(--dk-amber-bg); border: 1px solid var(--dk-amber-line); }
+.txk-card .txk-auth.is-missing i { color: inherit; font-size: .66rem; }
+
+/* ---------- table ---------- */
+
+.txk-index td.txk-c-name { min-width: 15rem; }
+.txk-index td.txk-c-dest { max-width: 16rem; }
+.txk-dest { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.txk-index td.txk-c-filters .txk-filters { width: 15rem; }
+.txk-index th.txk-c-flag, .txk-index td.txk-c-flag { width: 1%; text-align: center; white-space: nowrap; }
+.txk-index td.txk-c-flag > .d-flex { justify-content: center; }
