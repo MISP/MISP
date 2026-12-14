@@ -1,0 +1,95 @@
+/* Warninglist view (Overmind): what only a warninglist's Contents card draws
+   (Warninglists/Rail/contents) and its Entries tab (Warninglists/ajax/entries,
+   Warninglists/entry_card). The frame, the bar, the rules and the chart are
+   the shared Composition (rail-cards.css, .cmp-*), the index the shared card
+   kit (index-cards.css, .dk-*). An entry's kind, detail and value come from
+   the WarninglistProfile helper. */
+
+.cmp-wrap.wlc { --cmp-accent: var(--warninglist); --cmp-first: 12.5rem; }
+.wlc .cmp-num { white-space: nowrap; }
+
+/* the most common kinds of value, each a shade of the list colour */
+.cmp-obar .wlc-t1, .cmp-dot.wlc-t1 { background: var(--cmp-accent); }
+.cmp-obar .wlc-t2, .cmp-dot.wlc-t2 { background: color-mix(in srgb, var(--cmp-accent) 58%, var(--bs-body-bg)); }
+.cmp-obar .wlc-t3, .cmp-dot.wlc-t3 { background: color-mix(in srgb, var(--cmp-accent) 32%, var(--bs-body-bg)); }
+
+/* chart labels are top-level domains or prefix lengths */
+.wlc .cmp-clabels span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--bs-font-monospace); }
+.wlc .cmp-clabels small { font-family: var(--bs-body-font-family); font-size: .62rem; color: var(--bs-tertiary-color); }
+
+/* first entries */
+.wlc-rows { list-style: none; margin: 0; padding: 0; }
+.wlc-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+    min-height: 36px; padding: 4px 0; cursor: default;
+}
+.wlc-row + .wlc-row { border-top: 1px solid var(--bs-border-color-translucent); }
+.wlc-main { min-width: 0; }
+.wlc-value {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--bs-font-monospace); font-size: .8rem; color: var(--bs-emphasis-color);
+}
+.wlc-sub {
+    margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .74rem; color: var(--bs-tertiary-color);
+}
+.wlc-all {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
+    font-size: .76rem; font-weight: 600; text-decoration: none;
+}
+.wlc-all:hover { text-decoration: underline; text-underline-offset: 2px; }
+.wlc-all i { font-size: .64rem; }
+
+/* ---------- an entry: its kind, what its shape tells, its value ---------- */
+
+.wle-kind {
+    flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
+    font-size: .66rem; cursor: default;
+    color: var(--warninglist); background: color-mix(in srgb, var(--warninglist) 12%, transparent);
+}
+.wle-kind.is-other { color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); }
+.wle-detail {
+    flex: none; display: inline-flex; align-items: baseline; gap: 5px; cursor: default; white-space: nowrap;
+    font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--bs-secondary-color);
+}
+.wle-detail small { font-family: var(--bs-body-font-family); font-size: .68rem; color: var(--bs-tertiary-color); }
+.wle-detail sup { font-size: .72em; top: -.5em; }
+
+.wle-value { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wle-text {
+    min-width: 0; overflow-wrap: anywhere;
+    font-family: var(--bs-font-monospace); font-size: .82rem; color: var(--bs-emphasis-color);
+}
+.wle-copy {
+    flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0;
+    border: 0; border-radius: 5px; background: transparent; color: var(--bs-tertiary-color);
+    font-size: .72rem; opacity: 0; transition: opacity .12s;
+}
+.wle-copy:hover { color: var(--bs-emphasis-color); background: var(--bs-tertiary-bg); }
+.wle-copy:focus-visible { opacity: 1; outline: 2px solid var(--bs-link-color); outline-offset: 1px; }
+tr:hover .wle-copy, .wle-card:hover .wle-copy, .wle-card:focus-within .wle-copy { opacity: 1; }
+@media (hover: none) { .wle-copy { opacity: 1; } }
+.wle-comment { font-size: .8rem; color: var(--bs-secondary-color); }
+
+/* ---------- Entries tab: table ---------- */
+
+.wle-index td.wle-c-value { min-width: 16rem; }
+.wle-index :is(th, td).wle-c-detail { width: 1%; white-space: nowrap; text-align: right; }
+.wle-index td.wle-c-detail .wle-detail { justify-content: flex-end; min-width: 9.5rem; }
+.wle-index td.wle-c-detail .wle-detail small { min-width: 7.5rem; font-size: .74rem; font-variant-numeric: tabular-nums; }
+.wle-index td.wle-c-comment { max-width: 36rem; }
+
+/* ---------- Entries tab: cards ---------- */
+
+.dk-index.wle-index { --dk-card-min: 240px; }
+.wle-card { padding-bottom: 10px; }
+.wle-card .dk-lead > i { color: var(--warninglist); }
+.wle-kick-kind { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wle-kick-end { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+.wle-card .wle-copy { width: 20px; height: 20px; }
+.wle-title {
+    margin: 6px 0 0; font-family: var(--bs-font-monospace); font-size: .88rem; font-weight: 600; line-height: 1.35;
+    color: var(--bs-emphasis-color); overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.wle-card .wle-note { margin-top: 4px; }

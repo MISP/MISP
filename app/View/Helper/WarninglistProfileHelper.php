@@ -1,12 +1,14 @@
 <?php
 App::uses('AppHelper', 'View/Helper');
 App::uses('EventCardTool', 'Tools/EventOverview');
+App::uses('WarninglistValueKind', 'Tools');
 
 /**
  * How a warninglist matches and what a hit on it means (its page reads
  * these too), and the pieces the warninglists index draws in both its card
  * (Warninglists/index_card) and its table. Styled by warninglists-index.css
- * (.wlk-*), on the events index's card tokens.
+ * (.wlk-*), on the events index's card tokens. An entry's kind and detail
+ * are drawn on the list's page (warninglist-view.css, .wle-*).
  */
 class WarninglistProfileHelper extends AppHelper
 {
@@ -279,5 +281,78 @@ class WarninglistProfileHelper extends AppHelper
         return $url
             ? sprintf('<a class="wlk-count" href="%s" title="%s">%s</a>', h($url), h($title), $text)
             : sprintf('<span title="%s">%s</span>', h($title), $text);
+    }
+
+    /**
+     * An entry's kind as a glyph in a tile, its name as a tooltip.
+     *
+     * @param string $kind WarninglistValueKind::of()
+     * @return string
+     */
+    public function kindTile($kind)
+    {
+        return sprintf(
+            '<span class="wle-kind is-%s" title="%s"><i class="%s" aria-hidden="true"></i><span class="visually-hidden">%s</span></span>',
+            h($kind),
+            h(WarninglistValueKind::label($kind)),
+            h(WarninglistValueKind::icon($kind)),
+            h(WarninglistValueKind::label($kind))
+        );
+    }
+
+    /**
+     * What an entry's shape tells: a range's size, a domain's top-level domain.
+     *
+     * @param string $value
+     * @param string $kind WarninglistValueKind::of()
+     * @param bool $long a range's size in words rather than as a short count
+     * @return string empty when its shape tells nothing more
+     */
+    public function entryDetail($value, $kind, $long = false)
+    {
+        if ($kind === 'domain') {
+            $tld = WarninglistValueKind::tld($value);
+            return sprintf('<span class="wle-detail" title="%s">.%s</span>', h(__('Its top-level domain')), h($tld));
+        }
+        $prefix = WarninglistValueKind::prefix($value, $kind);
+        if ($prefix === null) {
+            return '';
+        }
+        if ($kind === 'ipv6') {
+            // Too many addresses to write out: a power of two
+            $bits = 128 - $prefix;
+            $size = $bits === 0 ? '1' : '2<sup>' . $bits . '</sup>';
+            return sprintf(
+                '<span class="wle-detail" title="%s">/%s<small>%s</small></span>',
+                h($bits === 0 ? __('1 address') : __('2^%s addresses', $bits)),
+                h($prefix),
+                $long ? ($bits === 0 ? h(__('1 address')) : str_replace('%s', $size, h(__('%s addresses')))) : $size
+            );
+        }
+        $size = WarninglistValueKind::ipv4Size($prefix);
+        $words = __n('%s address', '%s addresses', $size, number_format($size));
+        return sprintf(
+            '<span class="wle-detail" title="%s">/%s<small>%s</small></span>',
+            h($words),
+            h($prefix),
+            h($long ? $words : EventCardTool::compactCount($size))
+        );
+    }
+
+    /**
+     * An entry's value, in full, with a button that copies it.
+     *
+     * @param string $value
+     * @return string
+     */
+    public function entryValue($value)
+    {
+        return sprintf(
+            '<span class="wle-value"><span class="wle-text">%s</span><button type="button" class="wle-copy" data-value="%s" onclick="copyValueToClipboard(this.dataset.value)" title="%s" aria-label="%s"><i class="far fa-copy" aria-hidden="true"></i></button></span>',
+            h($value),
+            h($value),
+            h(__('Copy the value')),
+            h(__('Copy the value'))
+        );
     }
 }
