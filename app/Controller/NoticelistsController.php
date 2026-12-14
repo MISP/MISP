@@ -29,6 +29,7 @@ class NoticelistsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('noticelistFacts', $this->Noticelist->indexFacts($this->viewVars['data'] ?? []));
         $this->set('menuData', array('menuList' => 'noticelist', 'menuItem' => 'list_noticelists'));
     }
 
