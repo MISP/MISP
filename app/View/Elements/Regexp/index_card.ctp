@@ -23,7 +23,7 @@ $label = function ($icon, $text) {
 <article class="dk-card rxk-card<?= $blocks ? ' is-block' : '' ?><?= $issues === '' ? '' : ' is-flawed' ?>" data-regexp-id="<?= $id ?>">
     <div class="dk-kick">
         <span class="dk-lead">
-            <i class="fas fa-filter" aria-hidden="true"></i>
+            <i class="fas fa-code" aria-hidden="true"></i>
             <?php if (!empty($sections['selector'])): ?>
                 <span class="dk-sel"><?= implode('', $sections['selector']) ?></span>
             <?php endif; ?>
