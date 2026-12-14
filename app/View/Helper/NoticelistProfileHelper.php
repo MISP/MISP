@@ -6,10 +6,13 @@ App::uses('AppHelper', 'View/Helper');
  * (Noticelists/index_card) and its table, from a noticelist and what
  * Noticelist::indexFacts() read of its rules. Styled by
  * noticelists-index.css (.nlk-*), on the events index's card tokens.
+ * A rule's pieces are drawn by a noticelist's Notices tab, in both its
+ * table and its card (Noticelists/notice_card), styled by
+ * noticelist-view.css (.nlr-*).
  */
 class NoticelistProfileHelper extends AppHelper
 {
-    public $helpers = ['Icon'];
+    public $helpers = ['Icon', 'TagChip'];
 
     /** The fields Noticelist::getTriggerData() raises notices on. */
     const FIELDS = ['category', 'type'];
@@ -317,5 +320,133 @@ class NoticelistProfileHelper extends AppHelper
         return $url
             ? sprintf('<a class="nlk-count" href="%s" title="%s">%s</a>', h($url), h($title), h($count))
             : sprintf('<span title="%s">%s</span>', h($title), h($count));
+    }
+
+    /**
+     * The fields a rule names: those the attribute form checks, then the
+     * others, muted.
+     *
+     * @param array $rule a row of NoticelistsController::notices()
+     * @return string
+     */
+    public function ruleFields(array $rule)
+    {
+        $labels = [
+            'category' => [__('Category'), 'fas fa-layer-group'],
+            'type' => [__('Type'), 'fas fa-shapes'],
+        ];
+        $out = '';
+        foreach ($rule['fields'] as $field => $checked) {
+            if ($checked) {
+                [$label, $icon] = $labels[$field] ?? [Inflector::humanize($field), 'fas fa-filter'];
+                $out .= sprintf('<span class="nlr-field"><i class="%s" aria-hidden="true"></i>%s</span>', h($icon), h($label));
+            } else {
+                $out .= sprintf(
+                    '<span class="nlr-field is-unchecked" title="%s"><i class="fas fa-eye-slash" aria-hidden="true"></i>%s</span>',
+                    h(__('MISP does not check this field')),
+                    h($field)
+                );
+            }
+        }
+        return '<span class="nlr-fields">' . $out . '</span>';
+    }
+
+    /**
+     * The values a rule fires on; one this instance does not know never
+     * matches, and shows what it was likely meant as.
+     *
+     * @param array $rule a row of NoticelistsController::notices()
+     * @return string
+     */
+    public function ruleValues(array $rule)
+    {
+        $out = '';
+        foreach ($rule['values'] as $value) {
+            if ($value['known']) {
+                $out .= sprintf('<span class="nlr-value">%s</span>', h($value['value']));
+                continue;
+            }
+            $title = $value['near'] === null
+                ? __('Nothing on this instance is called "%s": it never matches', $value['value'])
+                : __('Nothing on this instance is called "%s": it never matches. It was likely meant as "%s".', $value['value'], $value['near']);
+            $out .= sprintf(
+                '<span class="nlr-value is-never" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s%s</span>',
+                h($title),
+                h($value['value']),
+                $value['near'] === null ? '' : '<small>→ ' . h($value['near']) . '</small>'
+            );
+        }
+        return '<span class="nlr-values">' . $out . '</span>';
+    }
+
+    /**
+     * Whether a rule's values all match, as a pill; empty when they do.
+     */
+    public function ruleIssue(array $rule)
+    {
+        $never = count(array_filter($rule['values'], function ($value) {
+            return !$value['known'];
+        }));
+        if (!$never) {
+            return '';
+        }
+        $title = $rule['shown']
+            ? __n('%s of its values never matches', '%s of its values never match', $never, $never)
+            : __('None of its values matches: the form never shows it');
+        return sprintf(
+            '<span class="nlr-issue%s" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s</span>',
+            $rule['shown'] ? '' : ' is-never',
+            h($title),
+            h($rule['shown'] ? __n('%s never matches', '%s never match', $never, $never) : __('Never shown'))
+        );
+    }
+
+    /**
+     * A rule's notice, as the form shows it: in English, else its first
+     * language, named when it has several or is not in English.
+     *
+     * @param array $rule a row of NoticelistsController::notices()
+     * @param string $class
+     * @return string
+     */
+    public function ruleMessage(array $rule, $class = 'nlr-message')
+    {
+        $message = (string)$rule['message'];
+        if ($message === '') {
+            return sprintf('<span class="%s is-none">%s</span>', h($class), h(__('No notice text')));
+        }
+        $langs = array_keys($rule['messages']);
+        $badge = '';
+        if (count($langs) > 1 || $langs !== ['en']) {
+            $badge = sprintf(
+                '<span class="nlr-lang" title="%s">%s</span>',
+                h(__('Written in %s', strtoupper(implode(', ', array_filter($langs, 'strlen'))))),
+                h(strtoupper(implode(' · ', array_filter($langs, 'strlen'))) ?: '—')
+            );
+        }
+        return sprintf('<p class="%s" title="%s">%s%s</p>', h($class), h($message), $badge, h($message));
+    }
+
+    /**
+     * The tags a rule suggests, as MISP draws them.
+     *
+     * @param array $rule a row of NoticelistsController::notices()
+     * @param bool $compact their values only, the full names as tooltips
+     * @return string
+     */
+    public function ruleTags(array $rule, $compact = false)
+    {
+        if (empty($rule['tags'])) {
+            return sprintf('<span class="nlr-none">%s</span>', h(__('No tag')));
+        }
+        $tags = [];
+        foreach ($rule['tags'] as $name => $colour) {
+            $tags[] = ['name' => $name, 'colour' => $colour];
+        }
+        $options = ['searchUrl' => '', 'class' => 'nlr-tags'];
+        if ($compact) {
+            $options += ['display' => 'leaf', 'group' => false];
+        }
+        return $this->TagChip->collection($tags, $options);
     }
 }

@@ -684,6 +684,7 @@ class ACLComponent extends Component
             'toggleEnable' => array(),
             'update' => array(),
             'view' => array('*'),
+            'notices' => array('*'),
             'preview_entries' => array('*')
         ),
         'objects' => array(

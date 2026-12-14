@@ -1,108 +1,136 @@
 <?php
 App::uses('RailCard', 'Tools/RailCards');
+App::uses('NoticelistRules', 'Tools');
 
 /**
- * Rail cards for a noticelist, from its entries as NoticelistsController::view
- * loads them.
+ * Cards for a noticelist's page, from its entries as NoticelistsController::view
+ * loads them, read against this instance's categories and types.
  */
 class NoticelistRailCards
 {
-    const FACET_LIMIT = 6;
+    /** @var array|null NoticelistRules::read() of the list last read */
+    private $read;
+
+    /** @var int|null */
+    private $readId;
 
     /**
-     * What makes the list speak up: the attribute types and categories its
-     * entries match, and the tags they suggest.
+     * @param array $noticelist
+     * @return array NoticelistRules::read()
+     */
+    public function read(array $noticelist)
+    {
+        $id = (int)$noticelist['Noticelist']['id'];
+        if ($this->readId !== $id) {
+            $Attribute = ClassRegistry::init('MispAttribute');
+            $this->read = NoticelistRules::read(
+                $noticelist['Noticelist']['NoticelistEntry'] ?? [],
+                array_keys($Attribute->categoryDefinitions),
+                array_keys($Attribute->typeDefinitions)
+            );
+            $this->readId = $id;
+        }
+        return $this->read;
+    }
+
+    /**
+     * Which of this instance's categories and types make it speak up on the
+     * attribute form, and which of its values never can
+     * (Noticelists/Rail/coverage).
      *
      * @param array $noticelist
      * @return array
      */
-    public function fires(array $noticelist)
+    public function coverage(array $noticelist)
     {
-        $entries = $noticelist['Noticelist']['NoticelistEntry'] ?? [];
-        $byField = [];
-        $tags = [];
-        foreach ($entries as $entry) {
-            $data = $entry['data'] ?? [];
-            $fields = $this->fields($data);
-            foreach (array_unique((array)($data['value'] ?? [])) as $value) {
-                foreach ($fields as $field) {
-                    $byField[$field][$value] = ($byField[$field][$value] ?? 0) + 1;
-                }
-            }
-            foreach (array_unique((array)($data['tags'] ?? [])) as $tag) {
-                $tags[$tag] = ($tags[$tag] ?? 0) + 1;
-            }
-        }
-        $labels = [
-            'type' => [__('Attribute types'), 'attribute', 'fas fa-cube'],
-            'category' => [__('Categories'), 'category', 'fas fa-folder'],
-        ];
-        $groups = [];
-        foreach ($byField as $field => $values) {
-            list($label, $colour, $icon) = $labels[$field] ?? [Inflector::humanize($field), null, 'fas fa-filter'];
-            $groups[] = $this->group($field, $label, $icon, $colour, $values, $entries, $field);
-        }
-        if (!empty($tags)) {
-            $groups[] = $this->group('tags', __('Suggested tags'), 'fas fa-tag', 'tag', $tags, $entries);
-        }
-        $total = count($entries);
-        return RailCard::inventory(
-            'noticelist-fires',
-            __('Where it fires'),
-            'fas fa-bell',
-            ['count' => $total, 'label' => __n('rule', 'rules', $total)],
-            $groups,
-            false,
-            ['empty' => __('This noticelist has no rule.')]
+        $read = $this->read($noticelist);
+        $rules = $read['rules'];
+        return RailCard::element(
+            'noticelist-coverage',
+            __('Coverage'),
+            'fas fa-bullseye',
+            'Noticelists/Rail/coverage',
+            [
+                'enabled' => !empty($noticelist['Noticelist']['enabled']),
+                'rules' => $rules,
+                'categories' => $read['categories'],
+                'types' => $read['types'],
+                'typeTotal' => count(ClassRegistry::init('MispAttribute')->typeDefinitions),
+                'unknown' => $read['unknown'],
+            ],
+            empty($rules),
+            [
+                'link' => ['label' => __('Notices'), 'href' => '#tab-notices'],
+                'empty' => __('This noticelist has no rule.'),
+            ]
         );
     }
 
     /**
-     * An object's meta-category is matched against the same values as an
-     * attribute's category, so the two count as one field.
+     * The tags its notices suggest, by taxonomy, with what this instance has
+     * of them (Noticelists/Rail/tags).
      *
-     * @param array $data an entry's data
+     * @param array $noticelist
      * @return array
      */
-    private function fields(array $data)
+    public function tags(array $noticelist)
     {
-        return array_values(array_unique(array_map(function ($field) {
-            return $field === 'meta-category' ? 'category' : $field;
-        }, (array)($data['field'] ?? []))));
+        $tags = $written = [];
+        foreach ($this->read($noticelist)['rules'] as $rule) {
+            foreach ($rule['tags'] as $tag) {
+                $name = self::tagName($tag);
+                $tags[$name][] = $rule['position'];
+                $written[$name][$tag] = true;
+            }
+        }
+        $colours = empty($tags) ? [] : ClassRegistry::init('Tag')->find('list', [
+            'fields' => ['Tag.name', 'Tag.colour'],
+            'conditions' => ['Tag.name' => array_map('strval', array_keys($tags))],
+        ]);
+        $namespaces = [];
+        foreach ($tags as $name => $positions) {
+            $name = (string)$name;
+            $namespace = strpos($name, ':') === false ? '' : strstr($name, ':', true);
+            $namespaces[$namespace]['tags'][$name] = [
+                'colour' => $colours[$name] ?? null,
+                'rules' => array_values(array_unique($positions)),
+                'written' => array_keys($written[$name]),
+            ];
+        }
+        $taxonomies = [];
+        $named = array_filter(array_map('strval', array_keys($namespaces)), 'strlen');
+        if (!empty($named)) {
+            $taxonomies = array_column(array_column(ClassRegistry::init('Taxonomy')->find('all', [
+                'recursive' => -1,
+                'fields' => ['Taxonomy.id', 'Taxonomy.namespace', 'Taxonomy.enabled'],
+                'conditions' => ['Taxonomy.namespace' => $named],
+            ]), 'Taxonomy'), null, 'namespace');
+        }
+        foreach ($namespaces as $namespace => &$group) {
+            $group['taxonomy'] = $taxonomies[$namespace] ?? null;
+        }
+        unset($group);
+        ksort($namespaces);
+        return RailCard::element(
+            'noticelist-tags',
+            __('Suggested tags'),
+            'fas fa-tags',
+            'Noticelists/Rail/tags',
+            ['namespaces' => $namespaces, 'total' => count($tags)],
+            empty($tags),
+            ['empty' => __('Its notices suggest no tag.')]
+        );
     }
 
     /**
-     * @param string $key
-     * @param string $label
-     * @param string $icon
-     * @param string|null $colour
-     * @param array $counts value => rules naming it
-     * @param array $entries
-     * @param string|null $field count only the rules on this field
-     * @return array
+     * A tag as a taxonomy names it: the lists write some values in single
+     * quotes, MISP's tags in double ones.
+     *
+     * @param string $tag
+     * @return string
      */
-    private function group($key, $label, $icon, $colour, array $counts, array $entries, $field = null)
+    public static function tagName($tag)
     {
-        $rules = 0;
-        foreach ($entries as $entry) {
-            $data = $entry['data'] ?? [];
-            if ($field === null ? !empty($data['tags']) : in_array($field, $this->fields($data), true)) {
-                $rules++;
-            }
-        }
-        arsort($counts);
-        $facets = [];
-        foreach (array_slice($counts, 0, self::FACET_LIMIT, true) as $value => $count) {
-            $facets[] = ['label' => (string)$value, 'count' => $count];
-        }
-        return [
-            'key' => $key,
-            'label' => $label,
-            'icon' => $icon,
-            'color' => $colour,
-            'count' => $rules,
-            'facets' => $facets,
-            'more' => max(0, count($counts) - self::FACET_LIMIT),
-        ];
+        return preg_replace("/^([^='\"]+)='(.*)'$/s", '$1="$2"', (string)$tag);
     }
 }
