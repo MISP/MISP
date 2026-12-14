@@ -532,7 +532,7 @@ class NavbarHelper extends AppHelper {
                         'controller' => 'cerebrates',
                         'action' => 'index',
                         'requirement' => $this->Acl->canAccess('cerebrates', 'index'),
-                        'icon' => 'fas fa-network-wired'
+                        'icon' => 'fas fa-brain'
                     ],
                     [
                         'label' => __('TAXII Servers'),
