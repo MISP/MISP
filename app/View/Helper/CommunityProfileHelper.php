@@ -3,8 +3,8 @@ App::uses('AppHelper', 'View/Helper');
 
 /**
  * A community from the MISP project's list (files/community-metadata) as
- * its index card draws it (Communities/index_card). Styled by
- * communities-index.css (.cyk-*), on the events index's card tokens. Its
+ * its index card draws it (Communities/index_card). Styled by the shared
+ * parts of index-cards.css and by communities-index.css (.cyk-*). Its
  * logo is a remote URL and is never loaded, as on its page.
  */
 class CommunityProfileHelper extends AppHelper

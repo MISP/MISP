@@ -5,8 +5,8 @@ App::uses('AppHelper', 'View/Helper');
  * A linked Cerebrate as its index draws it, in both its card
  * (Cerebrates/index_card) and its table: where it is reached, whether
  * calls can authenticate, what it pulls and the route it takes. Styled by
- * cerebrates-index.css (.cbk-*), on the events index's card tokens. The
- * auth key itself is never drawn, only whether one is set.
+ * the shared parts of index-cards.css and by cerebrates-index.css
+ * (.cbk-*). The auth key itself is never drawn, only whether one is set.
  */
 class CerebrateProfileHelper extends AppHelper
 {
@@ -29,11 +29,11 @@ class CerebrateProfileHelper extends AppHelper
             h(rtrim($shown, '/'))
         );
         if (!preg_match('/^https?:\/\//i', $url)) {
-            return sprintf('<span class="cbk-url is-plain" title="%s">%s</span>', h($title), $inner);
+            return sprintf('<span class="dk-url is-weak" title="%s">%s</span>', h($title), $inner);
         }
         return sprintf(
-            '<a class="cbk-url%s" href="%s" target="_blank" rel="noreferrer noopener" title="%s">%s</a>',
-            $secure ? '' : ' is-plain',
+            '<a class="dk-url%s" href="%s" target="_blank" rel="noreferrer noopener" title="%s">%s</a>',
+            $secure ? '' : ' is-weak',
             h($url),
             h($title),
             $inner
@@ -54,13 +54,13 @@ class CerebrateProfileHelper extends AppHelper
         if ($this->hasKey($cerebrate)) {
             $title = __('Auth key set; the key itself is never displayed');
             return sprintf(
-                '<span class="cbk-key is-set" role="img" title="%s" aria-label="%s"><i class="fas fa-key" aria-hidden="true"></i></span>',
+                '<span class="dk-key is-set" role="img" title="%s" aria-label="%s"><i class="fas fa-key" aria-hidden="true"></i></span>',
                 h($title),
                 h($title)
             );
         }
         return sprintf(
-            '<span class="cbk-key is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s</span>',
+            '<span class="dk-key is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s</span>',
             h(__('Calls to this Cerebrate cannot authenticate until a key is set')),
             h(__('No auth key'))
         );
@@ -76,7 +76,7 @@ class CerebrateProfileHelper extends AppHelper
             return sprintf('<i class="fas fa-check-circle text-success" style="font-size:1.3em" title="%s" aria-label="%s"></i>', h($title), h($title));
         }
         $title = __('No auth key: calls to this Cerebrate cannot authenticate');
-        return sprintf('<i class="fas fa-triangle-exclamation cbk-nokey" style="font-size:1.2em" title="%s" aria-label="%s"></i>', h($title), h($title));
+        return sprintf('<i class="fas fa-triangle-exclamation dk-warn" style="font-size:1.2em" title="%s" aria-label="%s"></i>', h($title), h($title));
     }
 
     /**
@@ -124,6 +124,6 @@ class CerebrateProfileHelper extends AppHelper
         } else {
             [$label, $title] = [__('Direct'), __('No proxy is configured for this instance')];
         }
-        return sprintf('<span class="cbk-text" title="%s">%s</span>', h($title), h($label));
+        return sprintf('<span class="dk-text" title="%s">%s</span>', h($title), h($label));
     }
 }

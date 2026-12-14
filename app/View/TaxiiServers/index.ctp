@@ -45,7 +45,7 @@ $fields = [
         'data_path' => 'TaxiiServer.name, TaxiiServer.description',
         'element' => 'name_description',
         'link_to_view' => true,
-        'class' => 'txk-c-name',
+        'class' => 'txs-c-name',
         'display_in' => ['table']
     ],
     [
@@ -54,9 +54,9 @@ $fields = [
         'sort' => 'TaxiiServer.api_root',
         'element' => 'custom',
         'function' => function (array $row) use ($tp) {
-            return '<span class="txk-dest">' . $tp->endpoint($row['TaxiiServer']) . $tp->collection($row['TaxiiServer']) . '</span>';
+            return '<span class="dk-stack">' . $tp->endpoint($row['TaxiiServer']) . $tp->collection($row['TaxiiServer']) . '</span>';
         },
-        'class' => 'txk-c-dest',
+        'class' => 'txs-c-dest',
         'display_in' => ['table']
     ],
     [
@@ -73,9 +73,9 @@ $fields = [
         'header_title' => __('The restSearch filter that picks the events pushed'),
         'element' => 'custom',
         'function' => function (array $row) use ($tp) {
-            return '<span class="txk-filters">' . $tp->filters($row['TaxiiServer']) . '</span>';
+            return '<span class="txs-filters">' . $tp->filters($row['TaxiiServer']) . '</span>';
         },
-        'class' => 'txk-c-filters',
+        'class' => 'txs-c-filters',
         'display_in' => ['table']
     ],
     [
@@ -93,8 +93,8 @@ $fields = [
         'sort' => 'TaxiiServer.skip_proxy',
         'data_path' => 'TaxiiServer.skip_proxy',
         'element' => 'proxy',
-        'class' => 'txk-c-flag',
-        'header_class' => 'txk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -102,8 +102,8 @@ $fields = [
         'sort' => 'TaxiiServer.enabled',
         'data_path' => 'TaxiiServer.enabled',
         'element' => 'enabled',
-        'class' => 'txk-c-flag',
-        'header_class' => 'txk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -154,17 +154,17 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'taxii-servers-index'],
+    'css' => ['index-cards', 'taxii-servers-index'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
-echo '<div class="dk-index txk-index">';
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index txs-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
             'card_element' => 'TaxiiServers/index_card',
             'card_params' => ['taxiiOwners' => $owners],
-            'cards_per_row' => 1,
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

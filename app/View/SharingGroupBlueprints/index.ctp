@@ -156,16 +156,15 @@ if (empty($data) && !$filterActive) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'sharing-group-blueprints-index'],
+    'css' => ['index-cards', 'sharing-group-blueprints-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards, grid and sharing group chip (events-index-cards.css) hang off .dk-index
+// The events index's cards, grid and sharing group chip (index-cards.css) hang off .dk-index
 echo '<div class="dk-index sgbi-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'sharingGroupBlueprints/index_card',
             'filter_bar' => [
                 'pull' => 'right',

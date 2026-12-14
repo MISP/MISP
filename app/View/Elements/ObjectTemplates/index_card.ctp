@@ -2,7 +2,7 @@
 /*
  * One object template in the card view of the object templates index, wired
  * in through `card_element` (see genericElementsBS5/IndexTable/index_card).
- * Built on the events index's card (events-index-cards.css); its own parts
+ * Built on the events index's card (index-cards.css); its own parts
  * are .otk-* in object-templates-index.css and come from the
  * ObjectTemplateProfile helper, which the table shares.
  *

@@ -233,16 +233,15 @@ $fields = [
  * ==============================================================
  */
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'galaxies-index'],
+    'css' => ['index-cards', 'galaxies-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index gxk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $galaxyList,
-            'cards_per_row' => 1,
             'card_element' => 'Galaxies/index_card',
             'filter_bar' => [
                 'pull' => 'right',

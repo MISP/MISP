@@ -1,17 +1,6 @@
-/* Communities index (Overmind): the card view
-   (Elements/Communities/index_card) on the events index's card
-   (events-index-cards.css) and grid, with the CommunityProfile helper's
-   pieces. */
-
-/* three per row at most, fewer once a card would drop under 340px */
-.dk-index.cyk-index .idx-card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(max(340px, calc((100% - 2 * var(--dk-gap)) / 3)), 1fr));
-}
-
-/* events-index-cards.css may load again further down the page, hence the
-   doubled class. */
-.dk-card.cyk-card { height: 100%; }
-.cyk-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+/* Communities index (Overmind): what is its own, the card
+   (Elements/Communities/index_card) otherwise drawing the shared parts of
+   index-cards.css (CommunityProfile helper). */
 
 .cyk-vet {
     position: relative; z-index: 2; flex: none; cursor: default;
@@ -25,14 +14,6 @@
     border: 1px solid var(--bs-success-border-subtle);
 }
 
-.cyk-desc {
-    margin: 2px 0 0; min-height: 2.7em;
-    font-size: .8rem; line-height: 1.35; color: var(--dk-ink2);
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.cyk-desc .dk-none { font-size: inherit; }
-.cyk-card .dk-org > .dk-none { font-size: .8rem; }
-
 .cyk-country, .cyk-type {
     position: relative; z-index: 2; cursor: default; min-width: 0;
     display: inline-flex; align-items: center; gap: 4px;
@@ -42,12 +23,6 @@
 .cyk-country img { flex: none; height: 11px !important; border-radius: 2px; }
 .cyk-country > i { margin-right: 0; }
 .cyk-type { display: block; white-space: nowrap; }
-
-.cyk-card .dk-rows { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
-.cyk-text {
-    position: relative; z-index: 2; cursor: default; min-width: 0;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem;
-}
 
 /* foot: the website, how to reach it, how to get in */
 .cyk-site {

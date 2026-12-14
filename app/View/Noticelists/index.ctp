@@ -154,17 +154,16 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'noticelists-index'],
+    'css' => ['index-cards', 'noticelists-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index;
+// The events index's cards and grid (index-cards.css) hang off .dk-index;
 // .dk-lanes has events-index-cards.js fit the table's lanes
 echo '<div class="dk-index dk-lanes nlk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'Noticelists/index_card',
             'card_params' => ['noticelistFacts' => $facts],
             'filter_bar' => [

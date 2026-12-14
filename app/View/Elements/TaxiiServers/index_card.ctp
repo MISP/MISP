@@ -2,8 +2,8 @@
 /*
  * One linked TAXII server in the card view of its index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on
- * the events index's card (events-index-cards.css); its own parts are
- * .txk-* in taxii-servers-index.css and come from the TaxiiServerProfile
+ * the index card (index-cards.css) and its shared parts; its own parts are
+ * .txs-* in taxii-servers-index.css. Both come from the TaxiiServerProfile
  * helper, which the table shares.
  */
 $server = $row['TaxiiServer'] ?? [];
@@ -16,7 +16,7 @@ $url = $baseurl . '/taxiiServers/view/' . $id;
 $name = (string)($server['name'] ?? '');
 $description = trim((string)($server['description'] ?? ''));
 ?>
-<article class="dk-card txk-card<?= empty($server['enabled']) ? ' is-off' : '' ?>" data-taxii-server-id="<?= $id ?>">
+<article class="dk-card is-entry txs-card<?= empty($server['enabled']) ? ' is-off' : '' ?>" data-taxii-server-id="<?= $id ?>">
     <div class="dk-kick">
         <span class="dk-lead">
             <i class="fas fa-cloud" aria-hidden="true"></i>
@@ -30,8 +30,8 @@ $description = trim((string)($server['description'] ?? ''));
             <div class="dk-menu"><?= implode('', $sections['extra']) ?></div>
         <?php endif; ?>
     </div>
-    <h3 class="dk-title"><a href="<?= h($url) ?>" title="<?= h($name) ?>"><?= h($name) ?></a></h3>
-    <p class="txk-desc" title="<?= h($description) ?>">
+    <h3 class="dk-title is-line"><a href="<?= h($url) ?>" title="<?= h($name) ?>"><?= h($name) ?></a></h3>
+    <p class="dk-desc" title="<?= h($description) ?>">
         <?= $description === '' ? '<span class="dk-none">' . h(__('No description')) . '</span>' : h($description) ?>
     </p>
     <div class="dk-org"><?= $tp->owner($server, $taxiiOwners ?? []) ?></div>
@@ -39,7 +39,7 @@ $description = trim((string)($server['description'] ?? ''));
         <div class="dk-rl"><i class="fas fa-folder-open"></i><?= h(__('Collection')) ?></div>
         <div class="dk-ctx"><?= $tp->collection($server) ?></div>
         <div class="dk-rl"><i class="fas fa-filter"></i><?= h(__('Pushes')) ?></div>
-        <div class="dk-ctx txk-filters"><?= $tp->filters($server) ?></div>
+        <div class="dk-ctx txs-filters"><?= $tp->filters($server) ?></div>
     </div>
     <div class="dk-foot">
         <?= $tp->endpoint($server) ?>

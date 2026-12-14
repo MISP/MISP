@@ -6,8 +6,8 @@ App::uses('EventCardTool', 'Tools/EventOverview');
 /**
  * A collection as its index draws it: the publish state, shared by the
  * table's glyph (Fields/collection_state) and the card's pill, and the
- * card's own pieces (Collections/index_card). Styled by
- * collections-index.css (.cok-*), on the events index's card tokens.
+ * card's own pieces (Collections/index_card). Styled by the shared parts
+ * of index-cards.css and by collections-index.css (.cok-*).
  */
 class CollectionProfileHelper extends AppHelper
 {

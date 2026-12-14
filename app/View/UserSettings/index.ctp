@@ -174,16 +174,15 @@ if (empty($scopedUserId)) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'user-identity', 'user-settings-index'],
+    'css' => ['index-cards', 'user-identity', 'user-settings-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index ust-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'UserSettings/index_card',
             'card_params' => [
                 'showUser' => empty($scopedUserId),

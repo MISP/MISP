@@ -4,9 +4,9 @@ App::uses('AppHelper', 'View/Helper');
 /**
  * A linked TAXII server as its index draws it, in both its card
  * (TaxiiServers/index_card) and its table: where events are pushed, by
- * which filter, with what credentials. Styled by taxii-servers-index.css
- * (.txk-*), on the events index's card tokens. The credential itself never
- * reaches the page, only its kind and whether one is set.
+ * which filter, with what credentials. Styled by the shared parts of
+ * index-cards.css and by taxii-servers-index.css (.txs-*). The credential
+ * itself never reaches the page, only its kind and whether one is set.
  */
 class TaxiiServerProfileHelper extends AppHelper
 {
@@ -17,13 +17,13 @@ class TaxiiServerProfileHelper extends AppHelper
     {
         if (!empty($server['enabled'])) {
             return sprintf(
-                '<span class="txk-state is-on" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
+                '<span class="dk-status is-on" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
                 h(__('Events can be pushed to it')),
                 h(__('Enabled'))
             );
         }
         return sprintf(
-            '<span class="txk-state is-off" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
+            '<span class="dk-status is-off" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
             h(__('Nothing can be pushed to it')),
             h(__('Disabled'))
         );
@@ -38,7 +38,7 @@ class TaxiiServerProfileHelper extends AppHelper
         $url = trim((string)($server['api_root'] ?? ''));
         if ($url === '') {
             return sprintf(
-                '<span class="txk-url is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>%s</span></span>',
+                '<span class="dk-url is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>%s</span></span>',
                 h(__('Collections and objects cannot be queried, nor events pushed, until an API root is set')),
                 h(__('No API root'))
             );
@@ -50,11 +50,11 @@ class TaxiiServerProfileHelper extends AppHelper
             : __('API root over plain HTTP: its credentials travel unencrypted (%s)', $url);
         $inner = sprintf('<i class="fas %s" aria-hidden="true"></i><span>%s</span>', $secure ? 'fa-lock' : 'fa-lock-open', h($shown));
         if (!preg_match('/^https?:\/\//i', $url)) {
-            return sprintf('<span class="txk-url is-plain" title="%s">%s</span>', h($title), $inner);
+            return sprintf('<span class="dk-url is-weak" title="%s">%s</span>', h($title), $inner);
         }
         return sprintf(
-            '<a class="txk-url%s" href="%s" target="_blank" rel="noreferrer noopener" title="%s">%s</a>',
-            $secure ? '' : ' is-plain',
+            '<a class="dk-url%s" href="%s" target="_blank" rel="noreferrer noopener" title="%s">%s</a>',
+            $secure ? '' : ' is-weak',
             h($url),
             h($title),
             $inner
@@ -69,13 +69,13 @@ class TaxiiServerProfileHelper extends AppHelper
         $collection = trim((string)($server['collection'] ?? ''));
         if ($collection === '') {
             return sprintf(
-                '<span class="txk-coll is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s</span>',
+                '<span class="dk-path is-missing" title="%s"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>%s</span>',
                 h(__('Nothing can be pushed until one is picked from its collections')),
                 h(__('No collection'))
             );
         }
         return sprintf(
-            '<span class="txk-coll" title="%s"><i class="fas fa-folder" aria-hidden="true"></i><span>%s</span></span>',
+            '<span class="dk-path" title="%s"><i class="fas fa-folder" aria-hidden="true"></i><span>%s</span></span>',
             h(__('Collection %s', $collection)),
             h($collection)
         );
@@ -107,14 +107,15 @@ class TaxiiServerProfileHelper extends AppHelper
         [$icon, $label, $title] = $kinds[$kind];
         if (!$table && $kind !== 'none') {
             return sprintf(
-                '<span class="txk-auth is-set" role="img" title="%s" aria-label="%s"><i class="fas %s" aria-hidden="true"></i></span>',
+                '<span class="dk-key is-set" role="img" title="%s" aria-label="%s"><i class="fas %s" aria-hidden="true"></i></span>',
                 h($title),
                 h($title),
                 $icon
             );
         }
         return sprintf(
-            '<span class="txk-auth%s" title="%s"><i class="fas %s" aria-hidden="true"></i>%s</span>',
+            '<span class="%s%s" title="%s"><i class="fas %s" aria-hidden="true"></i>%s</span>',
+            $table ? 'txs-auth' : 'dk-key',
             $kind === 'none' ? ' is-missing' : '',
             h($title),
             $icon,
@@ -198,7 +199,7 @@ class TaxiiServerProfileHelper extends AppHelper
             $values = implode(', ', $rule[1]);
             // A short value keeps its width: the long ones give way
             $chips .= sprintf(
-                '<span class="txk-f%s%s" title="%s"><small>%s</small><span>%s</span></span>',
+                '<span class="txs-f%s%s" title="%s"><small>%s</small><span>%s</span></span>',
                 $rule[2] ? ' is-not' : '',
                 mb_strlen($values) <= 10 ? ' is-short' : '',
                 h($line($rule)),
@@ -209,7 +210,7 @@ class TaxiiServerProfileHelper extends AppHelper
         $rest = array_slice($rules, self::FILTER_CHIPS);
         if ($rest) {
             $chips .= sprintf(
-                '<span class="txk-f is-fold" title="%s">+%d</span>',
+                '<span class="txs-f is-fold" title="%s">+%d</span>',
                 h(implode("\n", array_map($line, $rest))),
                 count($rest)
             );

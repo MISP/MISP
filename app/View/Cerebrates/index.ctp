@@ -68,8 +68,8 @@ $fields = [
         'sort' => 'Cerebrate.pull_orgs',
         'data_path' => 'Cerebrate.pull_orgs',
         'element' => 'pull',
-        'class' => 'cbk-c-flag',
-        'header_class' => 'cbk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -78,8 +78,8 @@ $fields = [
         'sort' => 'Cerebrate.pull_sharing_groups',
         'data_path' => 'Cerebrate.pull_sharing_groups',
         'element' => 'pull',
-        'class' => 'cbk-c-flag',
-        'header_class' => 'cbk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -88,8 +88,8 @@ $fields = [
         'sort' => 'Cerebrate.skip_proxy',
         'data_path' => 'Cerebrate.skip_proxy',
         'element' => 'proxy',
-        'class' => 'cbk-c-flag',
-        'header_class' => 'cbk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -98,8 +98,8 @@ $fields = [
         'function' => function (array $row) use ($cp) {
             return $cp->keyGlyph($row['Cerebrate']);
         },
-        'class' => 'cbk-c-flag',
-        'header_class' => 'cbk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -153,16 +153,16 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'cerebrates-index'],
+    'css' => ['index-cards', 'cerebrates-index'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index cbk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
             'card_element' => 'Cerebrates/index_card',
-            'cards_per_row' => 1,
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

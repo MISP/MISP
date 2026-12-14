@@ -1,10 +1,10 @@
 /* Event templates index (Overmind), card view (Elements/eventTemplates/index_card):
-   the events index's card (events-index-cards.css) and grid, as tall as what
+   the events index's card (index-cards.css) and grid, as tall as what
    the template carries. */
 
 .dk-index.etk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.etk-card { height: 100%; }
 .etk-card .dk-lead > .fas { font-size: 12px; color: var(--dk-accent); }

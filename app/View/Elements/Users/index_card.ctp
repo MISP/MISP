@@ -2,7 +2,7 @@
 /*
  * One user in the card view of the users index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .usk-* in
+ * events index's card (index-cards.css); its own parts are .usk-* in
  * users-index.css, drawn with the table by the UserProfile helper.
  *
  * $keyCounts (user id => live auth keys) and $notificationKeys come from the

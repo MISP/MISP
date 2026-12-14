@@ -5,7 +5,7 @@
  * (Events/index_card) — title and dates, publish state and distribution,
  * creator org and markings, the context lanes, the counts and the UUID.
  * Served by EventsController::peek(); its chips and markings come from
- * events-index-cards.css, which peek_link loads with the page.
+ * index-cards.css, which peek_link loads with the page.
  *
  * @var array $event EventPeekBatch::forIds() row: the Event, with its Orgc,
  *                   Org, SharingGroup and EventPeek

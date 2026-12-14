@@ -777,7 +777,7 @@
 }
 
 /* A collection's members: its page's elements card, in a popover that never
-   scrolls, in the shell of the other peeks (event-peek.css, events-index-cards.css) */
+   scrolls, in the shell of the other peeks (event-peek.css, index-cards.css) */
 .cq-members-pop {
     --bs-popover-max-width: min(34rem, calc(100vw - 2rem));
     --bs-popover-border-color: var(--bs-border-color);

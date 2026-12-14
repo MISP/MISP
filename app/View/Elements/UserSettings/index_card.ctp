@@ -2,7 +2,7 @@
 /*
  * One setting in the card view of the user settings index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .ust-* in
+ * events index's card (index-cards.css); its own parts are .ust-* in
  * user-settings-index.css, drawn with the table by the UserSettingProfile
  * helper. Its owner is drawn as the users index draws a user.
  *

@@ -225,17 +225,16 @@ $fields = array_merge($fields, [
 ]);
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'warninglists-index'],
+    'css' => ['index-cards', 'warninglists-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index;
+// The events index's cards and grid (index-cards.css) hang off .dk-index;
 // .dk-lanes has events-index-cards.js fit the table's attribute type lanes
 echo '<div class="dk-index dk-lanes wlk-index' . ($searched ? ' wlk-searched' : '') . '">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $warninglists,
-            'cards_per_row' => 1,
             'card_element' => 'Warninglists/index_card',
             'card_params' => [
                 'warninglistFacts' => $warninglistFacts ?? [],

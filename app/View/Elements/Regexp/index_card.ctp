@@ -2,7 +2,7 @@
 /*
  * One import regexp in the card view of its index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .rxk-* in
+ * events index's card (index-cards.css); its own parts are .rxk-* in
  * regexp-index.css and come from the RegexpProfile helper, which the table
  * shares.
  *

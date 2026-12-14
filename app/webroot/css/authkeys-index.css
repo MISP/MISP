@@ -1,10 +1,10 @@
 /* Auth keys index (Overmind): the card view (Elements/AuthKeys/index_card)
-   on the events index's card (events-index-cards.css) and grid, then the
+   on the events index's card (index-cards.css) and grid, then the
    table, whose cells draw the same pieces (AuthKeyProfile helper). */
 
 .dk-index.akk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.akk-card { height: 100%; }
 .akk-card .dk-lead > i { color: var(--dk-amber-line); font-size: .78rem; }

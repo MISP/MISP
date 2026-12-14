@@ -800,7 +800,7 @@ if (!$inEventView) {
 
 // The lanes' chips, +N and popover are the events index's.
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'events-index-table'],
+    'css' => ['index-cards', 'events-index-table'],
     'js' => $inEventView ? ['events-index-cards', 'attribute-inline-edit'] : ['events-index-cards'],
 ]);
 echo '<div class="dk-lanes">';

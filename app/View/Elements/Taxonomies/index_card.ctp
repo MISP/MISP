@@ -2,7 +2,7 @@
 /*
  * One taxonomy in the card view of the taxonomies index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); the settings, the version and
+ * events index's card (index-cards.css); the settings, the version and
  * the active tags meter use the table's own elements.
  *
  * $taxonomyFacts (predicates, a sample of tags, scores, exclusivity, shipped

@@ -217,10 +217,10 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-table', 'events-index-cards', 'taxonomy-tags', 'tags-index'],
+    'css' => ['events-index-table', 'index-cards', 'taxonomy-tags', 'tags-index'],
     'js' => ['events-index-cards', 'tag-rename'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index tgk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [

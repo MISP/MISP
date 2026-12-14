@@ -174,17 +174,16 @@ if ($isSiteAdmin) {
 
 echo $this->OrgGrade->config($orgGrading ?? null);
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'organisations-index'],
+    'css' => ['index-cards', 'organisations-index'],
     'js' => ['events-index-cards'],
 ]);
 
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index ogk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'Organisations/index_card',
             'card_params' => [
                 'meOrgId' => $me['org_id'] ?? null,

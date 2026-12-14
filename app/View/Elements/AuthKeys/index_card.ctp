@@ -2,7 +2,7 @@
 /*
  * One auth key in the card view of the auth keys index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .akk-* in
+ * events index's card (index-cards.css); its own parts are .akk-* in
  * authkeys-index.css, drawn with the table by the AuthKeyProfile helper.
  *
  * $showUser names whose key it is when the index spans several users;

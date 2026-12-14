@@ -1,5 +1,5 @@
 /* Tag collections index (Overmind). The table and the cards are the events
-   index's (events-index-table.css, events-index-cards.css); what is its own
+   index's (events-index-table.css, index-cards.css); what is its own
    is here, as .tck-*. Cards: Elements/TagCollections/index_card. */
 
 /* ---------- table ---------- */
@@ -17,7 +17,7 @@
 .tck-pf-org .dk-logo { width: 16px; height: 16px; font-size: .5rem; }
 
 /* ---------- card view ---------- */
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.tck-card { height: 100%; }
 .tck-card .dk-lead > i { color: var(--bs-tag); }

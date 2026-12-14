@@ -1,6 +1,6 @@
 /* Roles index (Overmind). The pieces both views draw (RoleProfile helper),
    then the card view (Elements/Roles/index_card) on the events index's card
-   (events-index-cards.css) and grid, then the table. */
+   (index-cards.css) and grid, then the table. */
 
 /* ---------- shared: states, access level, permission dots, limits ---------- */
 .rlk-flags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
@@ -43,7 +43,7 @@
 /* ---------- card view ---------- */
 .dk-index.rlk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.rlk-card { height: 100%; }
 .rlk-card .dk-lead > i { color: var(--dk-ink3); font-size: .78rem; }

@@ -157,16 +157,15 @@ if ($isSiteAdmin) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'roles-index'],
+    'css' => ['index-cards', 'roles-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index rlk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'Roles/index_card',
             'card_params' => [
                 'permFlags' => $permFlags,

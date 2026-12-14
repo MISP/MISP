@@ -51,7 +51,7 @@ $fields = [
         'sort' => 'Sightingdb.host',
         'element' => 'custom',
         'function' => function (array $row) use ($sp) {
-            return '<span class="sdk-dest">' . $sp->endpoint($row['Sightingdb']) . $sp->namespaceName($row['Sightingdb']) . '</span>';
+            return '<span class="dk-stack">' . $sp->endpoint($row['Sightingdb']) . $sp->namespaceName($row['Sightingdb']) . '</span>';
         },
         'class' => 'sdk-c-dest',
         'display_in' => ['table']
@@ -79,8 +79,8 @@ $fields = [
         'sort' => 'Sightingdb.enabled',
         'data_path' => 'Sightingdb.enabled',
         'element' => 'enabled',
-        'class' => 'sdk-c-flag',
-        'header_class' => 'sdk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -89,8 +89,8 @@ $fields = [
         'sort' => 'Sightingdb.skip_proxy',
         'data_path' => 'Sightingdb.skip_proxy',
         'element' => 'proxy',
-        'class' => 'sdk-c-flag',
-        'header_class' => 'sdk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -101,8 +101,8 @@ $fields = [
         'function' => function (array $row) use ($sp) {
             return $sp->tlsGlyph($row['Sightingdb']);
         },
-        'class' => 'sdk-c-flag',
-        'header_class' => 'sdk-c-flag',
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
         'display_in' => ['table']
     ],
     [
@@ -140,9 +140,9 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'sightingdb-index'],
+    'css' => ['index-cards', 'sightingdb-index'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index sdk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
@@ -150,7 +150,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'data' => $data,
             'card_element' => 'Sightingdb/index_card',
             'card_params' => ['sightingdbOwners' => $owners],
-            'cards_per_row' => 1,
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

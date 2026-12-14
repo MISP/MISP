@@ -3,7 +3,7 @@
  * One note, opinion, relationship or workspace in the card view of the
  * analyst data indexes, wired in through `card_element` (see
  * genericElementsBS5/IndexTable/index_card). Built on the events index's
- * card (Events/index_card, events-index-cards.css): the kind's icon gives way
+ * card (Events/index_card, index-cards.css): the kind's icon gives way
  * to the selection box, the menu shows on hover, the record's own text leads
  * and opens it, then its creator org, its dates, what it is about
  * (AnalystData/target_ref), and a foot with what hangs off it and its

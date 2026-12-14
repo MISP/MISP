@@ -134,7 +134,7 @@ $fields = [
  * Scaffold
  */
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-table', 'events-index-cards', 'collections-index'],
+    'css' => ['events-index-table', 'index-cards', 'collections-index'],
     'js' => ['events-index-cards'],
 ]);
 echo '<div class="dk-index ci-index">';
@@ -143,7 +143,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
         'data' => [
             'data' => $data,
             'card_element' => 'Collections/index_card',
-            'cards_per_row' => 1,
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

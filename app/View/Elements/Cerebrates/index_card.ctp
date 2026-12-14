@@ -2,9 +2,9 @@
 /*
  * One linked Cerebrate in the card view of its index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on
- * the events index's card (events-index-cards.css); its own parts are
- * .cbk-* in cerebrates-index.css and come from the CerebrateProfile helper,
- * which the table shares.
+ * the index card (index-cards.css) and its shared parts; its own parts are
+ * .cbk-* in cerebrates-index.css. Both come from the CerebrateProfile
+ * helper, which the table shares.
  */
 $cerebrate = $row['Cerebrate'] ?? [];
 if (empty($cerebrate['id'])) {
@@ -17,7 +17,7 @@ $name = (string)($cerebrate['name'] ?? '');
 $description = trim((string)($cerebrate['description'] ?? ''));
 $owner = $row['Organisation'] ?? [];
 ?>
-<article class="dk-card cbk-card<?= $cp->hasKey($cerebrate) ? '' : ' is-keyless' ?>" data-cerebrate-id="<?= $id ?>">
+<article class="dk-card is-entry cbk-card<?= $cp->hasKey($cerebrate) ? '' : ' is-keyless' ?>" data-cerebrate-id="<?= $id ?>">
     <div class="dk-kick">
         <span class="dk-lead">
             <i class="fas fa-brain" aria-hidden="true"></i>
@@ -30,8 +30,8 @@ $owner = $row['Organisation'] ?? [];
             <div class="dk-menu"><?= implode('', $sections['extra']) ?></div>
         <?php endif; ?>
     </div>
-    <h3 class="dk-title"><a href="<?= h($url) ?>" title="<?= h($name) ?>"><?= h($name) ?></a></h3>
-    <p class="cbk-desc" title="<?= h($description) ?>">
+    <h3 class="dk-title is-line"><a href="<?= h($url) ?>" title="<?= h($name) ?>"><?= h($name) ?></a></h3>
+    <p class="dk-desc" title="<?= h($description) ?>">
         <?= $description === '' ? '<span class="dk-none">' . h(__('No description')) . '</span>' : h($description) ?>
     </p>
     <div class="dk-org">

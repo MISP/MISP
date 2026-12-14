@@ -2,7 +2,7 @@
 /*
  * One organisation in the card view of the organisations index, wired in
  * through `card_element` (see genericElementsBS5/IndexTable/index_card).
- * Built on the events index's card (events-index-cards.css); its own parts
+ * Built on the events index's card (index-cards.css); its own parts
  * are .ogk-* in organisations-index.css. Local and remote read as on the
  * organisation's own page; local/remote, users, country and domains come
  * from the OrgProfile helper, which the table shares.

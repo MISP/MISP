@@ -220,16 +220,15 @@ $moreFilters[] = [
 
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'user-identity', 'users-index'],
+    'css' => ['index-cards', 'user-identity', 'users-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index usk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $users,
-            'cards_per_row' => 1,
             'card_element' => 'Users/index_card',
             'card_params' => [
                 'meId' => $me['id'] ?? null,

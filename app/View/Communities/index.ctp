@@ -96,7 +96,7 @@ $fields = [
  * Scaffold
  */
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'communities-index'],
+    'css' => ['index-cards', 'communities-index'],
 ]);
 echo '<div class="dk-index cyk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
@@ -108,7 +108,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
                 'communityHosts' => $communityHosts ?? [],
                 'communityCountries' => $communityCountries ?? [],
             ],
-            'cards_per_row' => 1,
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

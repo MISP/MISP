@@ -1,11 +1,11 @@
 /* Noticelists index (Overmind): the card view
    (Elements/Noticelists/index_card) on the events index's card
-   (events-index-cards.css) and grid, then the table, whose cells draw the
+   (index-cards.css) and grid, then the table, whose cells draw the
    same pieces (NoticelistProfile helper). */
 
 .dk-index.nlk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.nlk-card { height: 100%; }
 .nlk-card .dk-lead > i { color: var(--bs-primary-text-emphasis); font-size: .78rem; }

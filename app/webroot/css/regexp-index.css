@@ -1,10 +1,10 @@
 /* Import regexp index (Overmind): the card view (Elements/Regexp/index_card)
-   on the events index's card (events-index-cards.css) and grid, then the
+   on the events index's card (index-cards.css) and grid, then the
    table, whose cells draw the same pieces (RegexpProfile helper). */
 
 .dk-index.rxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.rxk-card { height: 100%; }
 .rxk-card .dk-lead > i { color: var(--bs-info-text-emphasis); font-size: .78rem; }

@@ -1,11 +1,11 @@
 /* Correlation exclusions index (Overmind): the card view
    (Elements/CorrelationExclusions/index_card) on the events index's card
-   (events-index-cards.css) and grid, then the table, whose cells draw the
+   (index-cards.css) and grid, then the table, whose cells draw the
    same pieces (CorrelationExclusionProfile helper). */
 
 .dk-index.cxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.cxk-card { height: 100%; }
 .cxk-card .dk-lead > i { color: var(--dk-ink2); font-size: .78rem; }

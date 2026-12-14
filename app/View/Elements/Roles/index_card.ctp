@@ -2,7 +2,7 @@
 /*
  * One role in the card view of the roles index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .rlk-* in
+ * events index's card (index-cards.css); its own parts are .rlk-* in
  * roles-index.css, drawn with the table by the RoleProfile helper. Every card
  * draws every permission flag in the same place, grouped by family, so that
  * roles compare at a glance.

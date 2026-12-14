@@ -2,7 +2,7 @@
 /*
  * One cluster in the card view of a galaxy's clusters index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css) and the galaxies index's rows
+ * events index's card (index-cards.css) and the galaxies index's rows
  * (galaxies-index.css); its own parts are .gck-* in galaxy-clusters-index.css.
  *
  * $clusterFacts (external ids, kill chain phases, relations) comes from

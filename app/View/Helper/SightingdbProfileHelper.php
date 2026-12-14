@@ -5,8 +5,8 @@ App::uses('AppHelper', 'View/Helper');
  * A SightingDB connection as its index draws it, in both its card
  * (Sightingdb/index_card) and its table: where it is reached and how
  * safely, the namespace it looks values up in, who may query it, and the
- * on-demand test and search. Styled by sightingdb-index.css (.sdk-*), on
- * the events index's card tokens.
+ * on-demand test and search. Styled by the shared parts of index-cards.css
+ * and by sightingdb-index.css (.sdk-*).
  */
 class SightingdbProfileHelper extends AppHelper
 {
@@ -19,13 +19,13 @@ class SightingdbProfileHelper extends AppHelper
     {
         if (!empty($sightingdb['enabled'])) {
             return sprintf(
-                '<span class="sdk-state is-on" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
+                '<span class="dk-status is-on" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
                 h(__('Queried on attribute lookups')),
                 h(__('Enabled'))
             );
         }
         return sprintf(
-            '<span class="sdk-state is-off" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
+            '<span class="dk-status is-off" title="%s"><i class="fas fa-power-off" aria-hidden="true"></i>%s</span>',
             h(__('Not queried')),
             h(__('Disabled'))
         );
@@ -62,7 +62,7 @@ class SightingdbProfileHelper extends AppHelper
         ];
         [$icon, $class, $title] = $kinds[$transport];
         return sprintf(
-            '<span class="sdk-url%s" title="%s"><i class="fas %s" aria-hidden="true"></i><span>%s</span></span>',
+            '<span class="dk-url%s" title="%s"><i class="fas %s" aria-hidden="true"></i><span>%s</span></span>',
             $class,
             h(sprintf($title, $address)),
             $icon,
@@ -77,8 +77,8 @@ class SightingdbProfileHelper extends AppHelper
     {
         $glyphs = [
             'https' => ['fa-check-circle text-success', __('Certificate verified')],
-            'unverified' => ['fa-triangle-exclamation sdk-weak', __('Certificate not verified')],
-            'http' => ['fa-lock-open sdk-weak', __('Plain HTTP')],
+            'unverified' => ['fa-triangle-exclamation dk-warn', __('Certificate not verified')],
+            'http' => ['fa-lock-open dk-warn', __('Plain HTTP')],
         ];
         [$icon, $title] = $glyphs[$this->transport($sightingdb)];
         return sprintf('<i class="fas %s" style="font-size:1.2em" title="%s" aria-label="%s"></i>', $icon, h($title), h($title));
@@ -98,7 +98,7 @@ class SightingdbProfileHelper extends AppHelper
             );
         }
         return sprintf(
-            '<span class="sdk-ns" title="%s"><i class="fas fa-folder-tree" aria-hidden="true"></i><span>%s</span></span>',
+            '<span class="dk-path" title="%s"><i class="fas fa-folder-tree" aria-hidden="true"></i><span>%s</span></span>',
             h(__('Namespace %s', $namespace)),
             h($namespace)
         );
@@ -149,14 +149,14 @@ class SightingdbProfileHelper extends AppHelper
         }
         $tiles = '';
         foreach (array_slice($orgs, 0, self::ORG_TILES) as $org) {
-            $tiles .= sprintf('<span class="sdk-tile" title="%s">%s</span>', h($org['name']), $this->EventIndex->orgTile($org, 20));
+            $tiles .= sprintf('<span class="dk-tile" title="%s">%s</span>', h($org['name']), $this->EventIndex->orgTile($org, 20));
         }
         $rest = array_slice($orgs, self::ORG_TILES);
         if ($rest) {
-            $tiles .= sprintf('<span class="sdk-more" title="%s">+%d</span>', h(implode("\n", array_column($rest, 'name'))), count($rest));
+            $tiles .= sprintf('<span class="dk-tile is-more" title="%s">+%d</span>', h(implode("\n", array_column($rest, 'name'))), count($rest));
         }
         return sprintf(
-            '<span class="sdk-tiles" title="%s">%s</span>',
+            '<span class="dk-tiles" title="%s">%s</span>',
             h(__('Only the users of %s organisations see these sightings', count($orgs))),
             $tiles
         );

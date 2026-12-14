@@ -2,7 +2,7 @@
 /*
  * One noticelist in the card view of its index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); its own parts are .nlk-* in
+ * events index's card (index-cards.css); its own parts are .nlk-* in
  * noticelists-index.css and come from the NoticelistProfile helper, which
  * the table shares.
  *

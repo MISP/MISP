@@ -101,16 +101,15 @@ if ($admin) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'regexp-index'],
+    'css' => ['index-cards', 'regexp-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index rxk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $list,
-            'cards_per_row' => 1,
             'card_element' => 'Regexp/index_card',
             'card_params' => ['regexpDuplicates' => $duplicates],
             'filter_bar' => $filterBar,

@@ -142,16 +142,15 @@ $filterChildren[] = [
 
 <?php
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'user-identity', 'authkeys-index'],
+    'css' => ['index-cards', 'user-identity', 'authkeys-index'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index akk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 1,
             'card_element' => 'AuthKeys/index_card',
             'card_params' => [
                 'showUser' => $showUserColumn,
