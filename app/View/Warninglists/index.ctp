@@ -157,10 +157,8 @@ $fields = array_merge($fields, [
     [
         'name' => __('Enabled'),
         'sort' => 'Warninglist.enabled',
-        'element' => 'custom',
-        'function' => function (array $row) use ($wp) {
-            return $wp->state($row['Warninglist']);
-        },
+        'data_path' => 'Warninglist.enabled',
+        'element' => 'enabled',
         'display_in' => ['table'],
     ],
     [
