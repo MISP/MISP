@@ -1197,7 +1197,7 @@
             return root.querySelector('template[data-ap-pv="' + name + '"]');
         };
         restore();
-        note(part('note') ? part('note').content.textContent.trim() : '');
+        note(part('note'));
         if (root.hasAttribute('data-ap-pv-empty')) {
             return;
         }
@@ -1248,19 +1248,21 @@
     }
 
     // One line beside the open edit's buttons: what the change moves.
-    function note(text) {
+    function note(said) {
         var edit = pendingEdit();
         board.querySelectorAll('.ap-pv-note').forEach(function (old) {
             old.remove();
         });
-        if (!edit || !text) {
+        if (!edit || !said || !said.content.textContent.trim()) {
             return;
         }
         var line = document.createElement('span');
         line.className = 'ap-pv-note';
         line.setAttribute('aria-live', 'polite');
         line.innerHTML = '<i class="fas fa-flask" aria-hidden="true"></i>';
-        line.appendChild(document.createTextNode(text));
+        var words = document.createElement('span');
+        words.appendChild(document.importNode(said.content, true));
+        line.appendChild(words);
         // A bar of buttons takes it first; a field saved inline, under it.
         var bar = current ? current.bar.querySelector('.ap-unit-bar-in')
             : (edit[0].matches('[data-ap-set]') ? null

@@ -5180,17 +5180,19 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
     font-weight: 600;
 }
 .ap-pv-to {
-    margin: 0 .25rem;
+    margin: 0 .35em;
+    font-size: .8em;
     color: var(--bs-secondary-color);
-    font-weight: 400;
 }
+.vp-ax-fig .ap-pv-to { margin: 0 .3rem; font-size: .6em; vertical-align: .2em; }
+.ap-pv-note .ap-pv-to { margin: 0; }
 .vp-ax-fig .ap-pv-was { font-size: .8em; }
 .vp-ax-fig .ap-delta { margin-left: .35rem; font-size: .75rem; vertical-align: middle; }
 .vp-ax-lean .ap-pv-was { font-size: .8125rem; }
 .vp-ax-legend .ap-pv-was { font-weight: 400; }
 .vp-ax-legend:has(> .ap-pv-was) { justify-content: flex-start; gap: 0; }
 .ap-contrib.is-moved .ap-pv-was { font-weight: 600; }
-.ap-contrib.is-moved .ap-pv-to { margin: 0 .2rem; }
+.ap-contrib.is-moved .ap-pv-to { margin: 0 .3em; }
 .ap-vbar-none-was { display: block; margin-top: .25rem; font-size: .75rem; }
 
 /* While the preview computes, the figures it will replace step back. */

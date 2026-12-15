@@ -97,7 +97,7 @@ $marks = array(
 ?>
 <div data-ap-preview data-ap-pv-moved="<?= empty($moved) && empty($detail['moved']) ? '0' : '1' ?>"
      data-ap-pv-direction="<?= h($leanNow === null ? '' : ValueLean::directionStyle($leanNow)) ?>">
-    <template data-ap-pv="note"><?= h($note) ?></template>
+    <template data-ap-pv="note"><?= str_replace('→', '<i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i><span class="visually-hidden">→</span>', h($note)) ?></template>
     <template data-ap-pv="read"><?= $this->element('AnalystProfiles/value_bar_read', array(
         'bench' => array('detail' => $detail, 'verdict' => $verdict),
         'benched' => $benched,

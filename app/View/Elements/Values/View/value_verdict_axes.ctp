@@ -151,7 +151,7 @@ $shelf['name'] = __('Shelf life');
 
 $wasLean = null;
 if (isset($was) && is_array($was)) {
-    $arrow = '<span class="ap-pv-to" aria-hidden="true">→</span>';
+    $arrow = '<i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>';
     $wasOf = function ($text) use ($arrow) {
         return '<span class="ap-pv-was">' . h($text) . '</span>' . $arrow;
     };
@@ -204,7 +204,7 @@ $title = function ($text) {
          style="<?= h($leanStyle) ?>"<?= $title($reason) ?>>
         <i class="<?= h($treatment['icon']) ?> vp-ax-lean-icon"></i>
         <?php if ($wasLean !== null): ?>
-            <span class="ap-pv-was"><?= h($wasLean) ?></span><span class="ap-pv-to" aria-hidden="true">→</span>
+            <span class="ap-pv-was"><?= h($wasLean) ?></span><i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>
         <?php endif; ?>
         <span class="vp-ax-lean-label"><?= h(ValueLean::label($lean)) ?></span>
         <span class="vp-ax-lean-rule"></span>
@@ -245,7 +245,7 @@ $title = function ($text) {
                     <div class="vp-ax-read">
                         <div class="vp-ax-legend">
                             <?php if (isset($cell['legendWas'])): ?>
-                                <span class="ap-pv-was"><?= h($cell['legendWas']) ?></span><span class="ap-pv-to" aria-hidden="true">→</span>
+                                <span class="ap-pv-was"><?= h($cell['legendWas']) ?></span><i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>
                             <?php endif; ?>
                             <span class="<?= h(trim('vp-ax-word '
                                 . ($cell['legendClass'] ?? ''))) ?>"

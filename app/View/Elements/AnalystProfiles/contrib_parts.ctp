@@ -40,7 +40,7 @@ $axes = $before === null
     <div class="ap-contrib<?= $axis === 'strength' ? ' is-weighs' : '' ?><?= $moved ? ' is-moved' : '' ?>"
          title="<?= h($part['title']) ?>">
         <div class="num fw-bold <?= $gone ? 'd-0' : ($points > 0 ? 'd-up' : ($points < 0 ? 'd-dn' : 'd-0')) ?>"><?php
-            if ($moved): ?><span class="ap-pv-was"><?= h($old === null ? '—' : $signed($old)) ?></span><span class="ap-pv-to" aria-hidden="true">→</span><?php
+            if ($moved): ?><span class="ap-pv-was"><?= h($old === null ? '—' : $signed($old)) ?></span><i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i><?php
             endif; ?><?= h($gone ? '—' : $signed($points)) ?></div>
         <?php if ($gone): ?>
             <div class="ap-contrib-cap"><?= h(__('did not fire')) ?></div>
