@@ -111,6 +111,7 @@ class Log extends AppModel
         'Attribute',
         'Allowedlist',
         'AuthKey',
+        'AuditLog',
         'Event',
         'EventBlocklist',
         'EventTag',

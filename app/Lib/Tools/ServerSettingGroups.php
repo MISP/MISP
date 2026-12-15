@@ -346,6 +346,7 @@ class ServerSettingGroups
                     'MISP.trusted_proxies',
                     'MISP.store_api_access_time',
                     'MISP.log_auth',
+                    'MISP.audit_log_retention_days',
                     'MISP.log_skip_db_logs_completely',
                     'MISP.log_skip_access_logs_in_application_logs',
                     'MISP.log_paranoid',

@@ -75,6 +75,7 @@ class BackgroundJob implements JsonSerializable
             2 => ["pipe", "w"], // stderr
         ];
 
+        $environment = $this->processEnvironment();
         $process = proc_open(
             array_merge(
                 [
@@ -86,7 +87,7 @@ class BackgroundJob implements JsonSerializable
             $descriptorSpec,
             $pipes,
             null,
-            ['BACKGROUND_JOB_ID' => $this->id]
+            $environment
         );
 
         $this->pool($process, $pipes, $runningCallback);
@@ -101,6 +102,24 @@ class BackgroundJob implements JsonSerializable
         } else {
             $this->setStatus(BackgroundJob::STATUS_FAILED);
         }
+    }
+
+    private function processEnvironment(): array
+    {
+        $environment = ['BACKGROUND_JOB_ID' => $this->id];
+        // proc_open replaces the child environment when an explicit one is supplied.
+        // Preserve environment-backed MISP configuration for retention, including
+        // notification settings. Do not inherit arbitrary process variables or
+        // change environment inheritance for unrelated background commands.
+        if ($this->command() === 'admin' && ($this->args()[0] ?? null) === 'enforceLogRetention') {
+            App::uses('EnvSetting', 'Tools');
+            foreach (getenv() ?: [] as $name => $value) {
+                if (strpos($name, EnvSetting::ENV_PREFIX) === 0) {
+                    $environment[$name] = $value;
+                }
+            }
+        }
+        return $environment;
     }
 
     /**

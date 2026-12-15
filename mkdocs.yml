@@ -80,6 +80,7 @@ nav:
       - 'Ubuntu 22.04': 'xINSTALL.ubuntu2204.md'
     - Config Guides:
       - 'Elastic Search Logging': 'CONFIG.elasticsearch-logging.md'
+      - 'Audit log retention': 'CONFIG.log-retention.md'
       - 'Amazon S3 attachments': 'CONFIG.s3-attachments.md'
       - 'S/MIME': 'CONFIG.SMIME.md'
     - Update MISP: 'UPDATE.md'

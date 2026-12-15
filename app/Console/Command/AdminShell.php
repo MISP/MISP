@@ -1,5 +1,7 @@
 <?php
 App::uses('AppShell', 'Console/Command');
+App::uses('AuditLog', 'Model');
+App::uses('RedisTool', 'Tools');
 App::uses('ProcessTool', 'Tools');
 App::uses('FileAccessTool', 'Tools');
 App::uses('JsonTool', 'Tools');
@@ -52,6 +54,10 @@ class AdminShell extends AppShell
         $parser->addSubcommand('updateJSONLite', array(
             'help' => __('***TESTING ONLY*** Update the JSON definitions of MISP - but with a minimal set, only meant for testing.'),
         ));
+        $parser->addSubcommand('enforceLogRetention', [
+            'help' => __('Apply configured audit log retention. Schedulable as an Admin task.'),
+            'parser' => ['arguments' => ['jobId' => ['help' => __('Background job ID')]]],
+        ]);
         $parser->addSubcommand('checkUserValidity', array(
             'help' => __('Report users that the external identity provider no longer backs. Schedulable as an Admin task.'),
         ));
@@ -805,6 +811,152 @@ class AdminShell extends AppShell
         $this->out($this->json($result));
     }
 
+    private const RETENTION_MAINTENANCE_THRESHOLD = 100000;
+    private const RETENTION_ADVISORY_INTERVAL = 604800;
+
+    public function enforceLogRetention()
+    {
+        $jobId = isset($this->args[0]) ? filter_var($this->args[0], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+        if ($jobId === false) {
+            $this->error(__('Invalid retention job ID.'));
+        }
+        $deleted = 0;
+        $cutoff = null;
+        $days = 0;
+        $recorded = false;
+        try {
+            $settings = Configure::read('MISP') ?: [];
+            $days = AuditLog::parseRetentionDays(array_key_exists('audit_log_retention_days', $settings) ? $settings['audit_log_retention_days'] : 0);
+            if ($days === 0) {
+                $message = __('Audit log retention disabled.');
+            } else {
+                $this->Job->saveProgress($jobId, __('Applying audit log retention.'), 0);
+                $auditLog = ClassRegistry::init('AuditLog');
+                $deleted = $auditLog->enforceRetention($days, $deleted, $cutoff);
+                $this->recordAuditRetentionOutcome($days, $cutoff, $deleted, $jobId, true);
+                $recorded = true;
+                $message = __('Audit log retention completed: %s records deleted (retention: %s days).', $deleted, $days);
+            }
+            CakeLog::write('info', $message);
+            $this->out($message);
+            $this->Job->saveStatus($jobId, true, $message);
+        } catch (Throwable $e) {
+            $message = __('Audit log retention failed: %s. Previously committed batches are retained.', $e->getMessage());
+            CakeLog::write('error', $message);
+            $this->err($message);
+            if (!$recorded && $deleted > 0) {
+                $this->recordAuditRetentionOutcome($days, $cutoff, $deleted, $jobId, false);
+            }
+            // A Job reporting failure must not prevent administrator notification.
+            try {
+                if ($this->Job->saveStatus($jobId, false, $message) === false) {
+                    throw new RuntimeException('Job status update returned false.');
+                }
+            } catch (Throwable $jobError) {
+                CakeLog::write('error', __('Could not record audit log retention job failure: %s', $jobError->getMessage()));
+            }
+            $advisory = $this->auditRetentionMaintenanceAdvisory($deleted);
+            $this->notifyAuditRetentionAdmins($jobId, __('Audit log retention failed'), __('Inspect MISP error logs and the background job for details.') . ($advisory === null ? '' : "\n\n" . $advisory));
+            $this->_stop(1);
+            return;
+        }
+
+        $advisory = $this->auditRetentionMaintenanceAdvisory($deleted);
+        if ($advisory !== null && $this->claimRetentionAdvisory()) {
+            $this->notifyAuditRetentionAdmins($jobId, __('Audit log database maintenance recommended'), $advisory);
+        }
+    }
+
+    private function recordAuditRetentionOutcome(int $days, string $cutoff, int $deleted, ?int $jobId, bool $success): void
+    {
+        // Audit reporting is independent of the already committed deletions.
+        try {
+            $title = $success
+                ? __('Audit log retention completed: %s records deleted (retention: %s days, cutoff: %s, job: %s).', $deleted, $days, $cutoff, $jobId ?? __('manual'))
+                : __('Audit log retention failed after %s committed deletions (retention: %s days, cutoff: %s, job: %s).', $deleted, $days, $cutoff, $jobId ?? __('manual'));
+            if (Configure::read('MISP.log_new_audit')) {
+                ClassRegistry::init('AuditLog')->insert([
+                    'action' => AuditLog::ACTION_DELETE,
+                    'model' => 'AuditLog',
+                    'model_id' => 0,
+                    'model_title' => $title,
+                    'user_id' => 0,
+                    'org_id' => 0,
+                    'authkey_id' => 0,
+                    'request_type' => AuditLog::REQUEST_TYPE_CLI,
+                    'change' => [
+                        'retention_days' => $days,
+                        'cutoff' => $cutoff,
+                        'deleted' => $deleted,
+                        'job_id' => $jobId,
+                        'outcome' => $success ? 'completed' : 'failed',
+                    ],
+                ]);
+            } else {
+                ClassRegistry::init('Log')->createLogEntry('SYSTEM', 'delete', 'AuditLog', 0, $title);
+            }
+        } catch (Throwable $auditError) {
+            CakeLog::write('error', __('Could not record audit log retention outcome in the audit trail: %s', $auditError->getMessage()));
+        }
+    }
+
+    private function claimRetentionAdvisory(): bool
+    {
+        if (Configure::read('MISP.disable_emailing')) {
+            return false;
+        }
+        try {
+            return RedisTool::init()->set('misp:audit_retention:maintenance_advisory', '1', ['nx', 'ex' => self::RETENTION_ADVISORY_INTERVAL]);
+        } catch (Throwable $e) {
+            CakeLog::write('warning', __('Audit log maintenance email suppressed: could not establish notification cooldown.'));
+            return false;
+        }
+    }
+
+    private function auditRetentionMaintenanceAdvisory(int $deleted): ?string
+    {
+        if ($deleted < self::RETENTION_MAINTENANCE_THRESHOLD) {
+            return null;
+        }
+        $message = __('Audit log retention deleted %s records. Review database disk usage and, if necessary, reclaim unused space during a maintenance window: OPTIMIZE TABLE audit_logs; (MariaDB/MySQL) or VACUUM FULL audit_logs; (PostgreSQL). These operations may require additional disk space and disrupt database access.', $deleted);
+        CakeLog::write('warning', $message);
+        return $message;
+    }
+
+    private function notifyAuditRetentionAdmins($jobId, string $title, string $message): void
+    {
+        try {
+            // User::sendEmail() returns true when emailing is disabled.
+            if (Configure::read('MISP.disable_emailing')) {
+                CakeLog::write('warning', __('Audit log retention notification suppressed: emailing is disabled.'));
+                return;
+            }
+            $admins = $this->User->getSiteAdmins();
+            if (!$admins) {
+                CakeLog::write('warning', __('Audit log retention notification suppressed: no enabled site administrators.'));
+                return;
+            }
+            $instance = Configure::read('MISP.baseurl') ?: (gethostname() ?: __('Unknown instance'));
+            $body = __('%s on %s.', $title, $instance) . "\n\n" . $message;
+            if ($jobId !== null) {
+                $body .= "\n" . __('Background Job ID: %s', $jobId);
+            }
+            $subject = __('[%s MISP] %s', Configure::read('MISP.org'), $title);
+            foreach ($admins as $id => $email) {
+                try {
+                    $admin = $this->User->find('first', ['conditions' => ['User.id' => $id], 'recursive' => -1]);
+                    if (!$admin || !$this->User->sendEmail($admin, $body, $body, $subject)) {
+                        throw new RuntimeException('Notification failed.');
+                    }
+                } catch (Throwable $notificationError) {
+                    CakeLog::write('error', __('Audit log retention notification to administrator %s failed: %s', $id, $notificationError->getMessage()));
+                }
+            }
+        } catch (Throwable $notificationError) {
+            CakeLog::write('error', __('Audit log retention notification failed: %s', $notificationError->getMessage()));
+        }
+    }
+
     public function setSetting()
     {
         list($settingName) = $this->args;
@@ -825,8 +977,9 @@ class AdminShell extends AppShell
             $this->error(__('Setting change rejected.'), $message);
         }
 
-        // Convert value to boolean, int or float
-        if ($value !== null) {
+        // Preserve the original retention token: integer coercion can turn invalid
+        // input into a valid deletion period before the shared validator sees it.
+        if ($value !== null && $settingName !== AuditLog::RETENTION_SETTING) {
             if ($setting['type'] === 'boolean') {
                 $value = $this->toBoolean($value);
             } else if ($setting['type'] === 'numeric') {
@@ -849,6 +1002,10 @@ class AdminShell extends AppShell
         if ($result === true) {
             $this->out(__('Setting "%s" changed to %s', $settingName, is_string($value) ? '"' . $value . '"' : json_encode($value)));
         } else {
+            // Retention validation is mandatory; do not suggest the generic --force bypass.
+            if ($settingName === AuditLog::RETENTION_SETTING) {
+                $this->error(__('Setting change rejected.'), $result);
+            }
             $message = __("The setting change was rejected. MISP considers the requested setting value as invalid and would lead to the following error:\n\n\"%s\"\n\nIf you still want to force this change, please supply the --force argument.\n", $result);
             $this->error(__('Setting change rejected.'), $message);
         }
