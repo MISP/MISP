@@ -774,6 +774,10 @@ class SendEmail
             $email->emailFormat() === 'both' ? 'multipart/alternative' : 'multipart/mixed',
             'boundary="' . $email->boundary() . '"',
         ));
+        // The signed part must end with a line break, like the output of CakeEmail::_render()
+        if (end($renderedEmail) !== '') {
+            $renderedEmail[] = '';
+        }
         $messagePart->setPayload($renderedEmail);
 
         $signaturePart = new MessagePart();
@@ -852,8 +856,10 @@ class SendEmail
         if ($result) {
             $data = $outputFile->read();
             $outputFile->delete();
-            $parts = explode("\n\n", $data);
-            return $parts[4] . "\n";
+            if (!preg_match('/filename="smime\.p7s"\r?\n\r?\n([A-Za-z0-9+\/=\r\n]+)/', $data, $matches)) {
+                throw new SendEmailException('Could not extract the S/MIME signature.');
+            }
+            return rtrim($matches[1]) . "\n";
 
         } else {
             $outputFile->delete();
