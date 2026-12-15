@@ -977,25 +977,31 @@ class User extends AppModel
     }
 
     /**
+     * A real gpg instance (not null, unlike before WKD support) - WKD
+     * results need keyInfo()'s non-importing preview to extract their
+     * identities without ever actually importing an unverified key.
+     *
      * @param string $email
      * @return array
      * @throws Exception
      */
     public function searchGpgKey($email)
     {
-        $gpgTool = new GpgTool(null);
+        $gpgTool = new GpgTool($this->initializeGpg());
         return $gpgTool->searchGpgKey($email);
     }
 
     /**
      * @param string $fingerprint
+     * @param string|null $email The address the key was searched for -
+     *   needed to re-check WKD for a key that only lives there.
      * @return string|null
      * @throws Exception
      */
-    public function fetchGpgKey($fingerprint)
+    public function fetchGpgKey($fingerprint, $email = null)
     {
         $gpgTool = new GpgTool($this->initializeGpg());
-        return $gpgTool->fetchGpgKey($fingerprint);
+        return $gpgTool->fetchGpgKey($fingerprint, $email);
     }
 
     /**

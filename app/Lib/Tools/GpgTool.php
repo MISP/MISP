@@ -40,42 +40,155 @@ class GpgTool
     }
 
     /**
+     * Searches WKD first (if $search looks like an email address - WKD has
+     * no concept of a bare key-id/fingerprint search), then both
+     * keys.openpgp.org and openpgp.circl.lu. openpgp.circl.lu is CIRCL's own
+     * actively maintained Hockeypuck instance, not an abandoned SKS pool
+     * node (confirmed by CIRCL directly, MISP/MISP#11345) - it stays as a
+     * source, not a replacement. The actual reason a keyserver search alone
+     * tends to surface only old keys isn't that any particular keyserver is
+     * stale: it's that most modern publishers use WKD instead of uploading
+     * to any keyserver at all, which is exactly why WKD is tried first and
+     * foremost here, not instead of the keyservers.
+     *
+     * Each row is tagged with 'source' ('wkd', 'keys.openpgp.org' or
+     * 'circl') so the UI can tell them apart - WKD is domain-operator-
+     * published; keys.openpgp.org only serves email-matched results it has
+     * verified ownership for; CIRCL's Hockeypuck accepts any upload like a
+     * traditional keyserver, no verification at all.
+     *
      * @param string $search
      * @return array
      * @throws Exception
      */
     public function searchGpgKey($search)
     {
-        $uri = 'https://openpgp.circl.lu/pks/lookup?search=' . urlencode($search) . '&op=index&fingerprint=on&options=mr';
-        try {
-            $response = $this->keyServerLookup($uri);
-        } catch (HttpSocketHttpException $e) {
-            if ($e->getCode() === 404) {
-                return [];
+        $results = array();
+
+        if (strpos($search, '@') !== false) {
+            try {
+                $key = $this->wkdRaw($search);
+                foreach ($this->keyInfoRows($key, 'wkd') as $row) {
+                    $results[] = $row;
+                }
+            } catch (Exception $e) {
+                // No WKD record published for this address - not an error,
+                // just nothing to add from this source.
             }
-            throw $e;
         }
-        return $this->extractKeySearch($response->body);
+
+        $keyservers = array(
+            'keys.openpgp.org' => 'https://keys.openpgp.org/pks/lookup?search=' . urlencode($search) . '&op=index&fingerprint=on&options=mr',
+            'circl' => 'https://openpgp.circl.lu/pks/lookup?search=' . urlencode($search) . '&op=index&fingerprint=on&options=mr',
+        );
+        foreach ($keyservers as $source => $uri) {
+            try {
+                $response = $this->keyServerLookup($uri);
+                foreach ($this->extractKeySearch($response->body) as $key) {
+                    $key['source'] = $source;
+                    $results[] = $key;
+                }
+            } catch (HttpSocketHttpException $e) {
+                if ($e->getCode() !== 404) {
+                    throw $e;
+                }
+            }
+        }
+
+        return $results;
     }
 
     /**
+     * Non-importing preview of a raw key's identities, in the same row
+     * shape extractKeySearch() produces (['fingerprint', 'key_id', 'date',
+     * 'address']) plus 'source' - lets WKD's single full-key response join
+     * the same result list as an HKP index search's rows.
+     *
+     * @param string $keyData
+     * @param string $source
+     * @return array
+     * @throws Exception
+     */
+    private function keyInfoRows($keyData, $source)
+    {
+        if (!$this->gpg instanceof CryptGpgExtended) {
+            throw new InvalidArgumentException("Valid CryptGpgExtended instance required.");
+        }
+        $rows = array();
+        foreach ($this->gpg->keyInfo($keyData) as $key) {
+            $primary = $key->getPrimaryKey();
+            $addresses = array();
+            foreach ($key->getUserIds() as $userId) {
+                if ($userId->isRevoked()) {
+                    continue;
+                }
+                $address = trim(sprintf('%s <%s>', $userId->getName(), $userId->getEmail()));
+                if ($address !== '' && !in_array($address, $addresses, true)) {
+                    $addresses[] = $address;
+                }
+            }
+            $rows[] = array(
+                'fingerprint' => $primary->getFingerprint(),
+                'key_id' => substr($primary->getFingerprint(), -8),
+                'date' => date('Y-m-d', $primary->getCreationDate()),
+                'address' => implode("\n", $addresses),
+                'source' => $source,
+            );
+        }
+        return $rows;
+    }
+
+    /**
+     * $email, when given, is tried against WKD first - a row searchGpgKey()
+     * tagged 'source' => 'wkd' only ever exists there, never on
+     * keys.openpgp.org (a WKD-only publisher has no reason to also upload
+     * anywhere else), so re-fetching it by fingerprint alone from a
+     * keyserver would fail even though the key search just found it.
+     * validateGpgKey() imports as a side effect (same as it always has for
+     * the keyserver path below) - exportPublicKey(..., true) turns that
+     * import back into a proper "PGP PUBLIC KEY BLOCK" armor, which is what
+     * the UserGpgkey textarea (and this method's keyserver path) already
+     * hands back, unlike wkd()'s own generic-armor return value.
+     *
      * @param string $fingerprint
+     * @param string|null $email
      * @return string|null
      * @throws Exception
      */
-    public function fetchGpgKey($fingerprint)
+    public function fetchGpgKey($fingerprint, $email = null)
     {
-        $uri = 'https://openpgp.circl.lu/pks/lookup?search=0x' . urlencode($fingerprint) . '&op=get&options=mr';
-        try {
-            $response = $this->keyServerLookup($uri);
-        } catch (HttpSocketHttpException $e) {
-            if ($e->getCode() === 404) {
-                return null;
+        if ($email !== null && $this->gpg) {
+            try {
+                $raw = $this->wkdRaw($email);
+                $fetchedFingerprint = $this->validateGpgKey($raw);
+                if (strtolower($fingerprint) === strtolower($fetchedFingerprint)) {
+                    return $this->gpg->exportPublicKey($fetchedFingerprint, true);
+                }
+            } catch (Exception $e) {
+                // No WKD record for this address, or it doesn't carry the
+                // requested fingerprint - fall through to the keyserver.
             }
-            throw $e;
         }
 
-        $key = $response->body;
+        $keyservers = array(
+            'https://keys.openpgp.org/pks/lookup?search=0x' . urlencode($fingerprint) . '&op=get&options=mr',
+            'https://openpgp.circl.lu/pks/lookup?search=0x' . urlencode($fingerprint) . '&op=get&options=mr',
+        );
+        $key = null;
+        foreach ($keyservers as $uri) {
+            try {
+                $key = $this->keyServerLookup($uri)->body;
+                break;
+            } catch (HttpSocketHttpException $e) {
+                if ($e->getCode() !== 404) {
+                    throw $e;
+                }
+                // Not on this keyserver - try the next one, if any.
+            }
+        }
+        if ($key === null) {
+            return null;
+        }
 
         if ($this->gpg) {
             $fetchedFingerprint = $this->validateGpgKey($key);
@@ -187,7 +300,8 @@ class GpgTool
     /**
      * @see https://tools.ietf.org/html/draft-koch-openpgp-webkey-service-10
      * @param string $email
-     * @return string
+     * @return string Enarmored - see wkdRaw() for the binary key bytes
+     *                keyInfo() itself needs.
      * @throws Exception
      */
     public function wkd($email)
@@ -195,7 +309,26 @@ class GpgTool
         if (!$this->gpg instanceof CryptGpgExtended) {
             throw new InvalidArgumentException("Valid CryptGpgExtended instance required.");
         }
+        return $this->gpg->enarmor($this->wkdRaw($email));
+    }
 
+    /**
+     * The raw binary key bytes WKD serves, with neither enarmor() (produces
+     * a generic "ARMORED FILE" block, not a "PGP PUBLIC KEY BLOCK" - gpg's
+     * own --import-options show-only rejects it with
+     * Crypt_GPG_NoDataException, confirmed importing a real WKD response)
+     * nor any other wrapping applied. Callers that only display/forward the
+     * key as text want wkd()'s enarmored string; callers that feed it to
+     * gpg (keyInfo(), importKey()) want these raw bytes instead - both of
+     * which already accept a bare binary key with no armor at all.
+     *
+     * @see https://tools.ietf.org/html/draft-koch-openpgp-webkey-service-10
+     * @param string $email
+     * @return string
+     * @throws Exception
+     */
+    public function wkdRaw($email)
+    {
         $parts = explode('@', $email);
         if (count($parts) !== 2) {
             throw new InvalidArgumentException("Invalid e-mail address provided.");
@@ -208,7 +341,7 @@ class GpgTool
         $advancedUrl = "https://openpgpkey.$domain/.well-known/openpgpkey/" . strtolower($domain) . "/hu/$localPartHash";
         try {
             $response = $this->keyServerLookup($advancedUrl);
-            return $this->gpg->enarmor($response->body());
+            return $response->body();
         } catch (Exception $e) {
             // pass, continue to direct method
         }
@@ -222,7 +355,7 @@ class GpgTool
             }
             throw $e;
         }
-        return $this->gpg->enarmor($response->body());
+        return $response->body();
     }
 
     /**

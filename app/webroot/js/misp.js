@@ -3584,9 +3584,13 @@ function getTextColour(hex) {
 function gpgSelect(fingerprint) {
     $("#popover_form").fadeOut();
     $("#gray_out").fadeOut();
+    // doc: the email the search ran on, so a WKD-only result can be
+    // re-fetched from WKD again instead of a keyserver it was never
+    // uploaded to.
+    var email = $('#UserEmail').val();
     xhr({
         type: "get",
-        url: "/users/fetchGpgKey/" + fingerprint,
+        url: "/users/fetchGpgKey/" + fingerprint + "?email=" + encodeURIComponent(email),
         success: function (data) {
             $("#UserGpgkey").val(data);
             showMessage('success', "Key found!");
