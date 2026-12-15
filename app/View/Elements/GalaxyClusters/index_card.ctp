@@ -167,7 +167,7 @@ $relationsTitle = __('%s to other clusters, %s from them', number_format($facts[
         ]) ?>
         <?php if ($version && !$changed): ?>
             <span class="dk-marks">
-                <span class="dk-mk is-clear" title="<?= h(__('Version %s', $version)) ?>"><small>v</small><?= h($version) ?></span>
+                <?= $this->element('genericElementsBS5/Badges/version', ['version' => $version, 'title' => __('Version %s', $version)]) ?>
             </span>
         <?php endif; ?>
     </div>

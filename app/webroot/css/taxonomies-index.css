@@ -34,7 +34,6 @@
 /* source line: the library or an import, the version on the right */
 .txk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
 .txk-card .dk-marks > * { position: relative; z-index: 2; }
-.txk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }
 .dk-mk.txk-behind {
     --c: var(--dk-amber-line); align-items: center; gap: 4px; cursor: default;
     background: var(--dk-amber-bg); color: var(--dk-amber-ink); font-weight: 600;

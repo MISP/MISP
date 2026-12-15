@@ -90,7 +90,8 @@ class ObjectRelationshipProfileHelper extends AppHelper
                 h(__('edited %s', EventCardTool::ago($version, time())))
             );
         }
-        $out = sprintf('<span class="ork-origin">%s · <b>v%s</b></span>', h($source), h($version));
+        $out = sprintf('<span class="ork-origin">%s</span>', h($source))
+            . $this->_View->element('genericElementsBS5/Badges/version', ['version' => $version]);
         $shipped = $library['version'] ?? null;
         if (!$custom && $shipped !== null && $shipped > $version) {
             $out .= sprintf(

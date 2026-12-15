@@ -42,7 +42,7 @@ $flags = [
                 'icon' => 'misp-icon misp-icon-object misp-simple',
                 'iconStyle' => 'color:rgb(var(--bs-object-rgb));',
                 'tint' => 'rgb(var(--bs-object-rgb))',
-                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($objectTemplate['version'] ?? 0)) . '</span>',
+                'end' => $this->element('genericElementsBS5/Badges/version', ['version' => (int)($objectTemplate['version'] ?? 0)]),
             ]) ?>
         </div>
 

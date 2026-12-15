@@ -32,7 +32,6 @@
 .ork-card .dk-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ork-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .74rem; color: var(--dk-ink3); white-space: nowrap; }
 .ork-origin { min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: default; }
-.ork-origin b { font-weight: 650; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
 .ork-behind {
     flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 5px;
     font-size: .66rem; font-weight: 600; line-height: 16px; cursor: default;

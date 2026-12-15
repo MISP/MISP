@@ -35,12 +35,6 @@
 }
 [data-misp-mode="dark"] .otk-tile { color: var(--dk-ink); background: color-mix(in srgb, var(--dk-ink) 12%, transparent); }
 
-.otk-ver {
-    position: relative; z-index: 2; flex: none;
-    display: inline-flex; align-items: center; padding: 0 7px; border-radius: 5px;
-    font-size: .7rem; font-weight: 650; line-height: 18px; font-variant-numeric: tabular-nums; cursor: default;
-    color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle);
-}
 .otk-behind {
     position: relative; z-index: 2; flex: none;
     display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 5px;

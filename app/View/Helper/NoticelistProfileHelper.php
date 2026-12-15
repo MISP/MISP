@@ -56,7 +56,10 @@ class NoticelistProfileHelper extends AppHelper
     public function version(array $noticelist)
     {
         $version = (int)($noticelist['version'] ?? 0);
-        return sprintf('<span class="nlk-ver" title="%s">v%s</span>', h(__('Version %s', $version)), h($version));
+        return $this->_View->element('genericElementsBS5/Badges/version', [
+            'version' => $version,
+            'title' => __('Version %s', $version),
+        ]);
     }
 
     /**

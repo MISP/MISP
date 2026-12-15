@@ -27,7 +27,6 @@
     color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle);
 }
 .nlk-card.is-off .nlk-tile { opacity: .6; }
-.nlk-ver { font-variant-numeric: tabular-nums; cursor: default; white-space: nowrap; }
 
 .nlk-areas { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .nlk-area { display: inline-flex; align-items: center; gap: 5px; cursor: default; white-space: nowrap; font-weight: 600; }

@@ -140,6 +140,11 @@
 .dk-mk.is-clear { --c: var(--dk-mk-clear); background: transparent; }
 .dk-mk.is-none { border: 1px dashed var(--dk-line); background: none; color: var(--dk-ink3); padding: 0 5px; }
 .dk-mk.is-none small { color: var(--dk-ink3); font-weight: 500; }
+/* Badges/version, at the height of the marks */
+.dk-card .misp-version {
+    position: relative; z-index: 2; flex: none;
+    padding: 3px 7px !important; font-size: .68rem; line-height: 13px; font-variant-numeric: tabular-nums; cursor: default;
+}
 /* a marking that narrows the index to it: drawn as before, the table cell clips an outline */
 a.dk-mk-go, a.dk-mk-go:hover { text-decoration: none; cursor: pointer; }
 a.dk-mk-go:focus-visible { box-shadow: inset 0 0 0 1px var(--dk-accent); outline: none; }

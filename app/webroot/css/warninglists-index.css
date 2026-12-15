@@ -34,7 +34,6 @@
 .wlk-cat, .wlk-match { display: inline-flex; align-items: center; gap: 5px; min-width: 0; cursor: default; white-space: nowrap; }
 .wlk-cat i, .wlk-match i { flex: none; font-size: .72rem; color: var(--warninglist); }
 .wlk-match > span { overflow: hidden; text-overflow: ellipsis; }
-.wlk-ver { font-variant-numeric: tabular-nums; cursor: default; white-space: nowrap; }
 
 /* a value search's hits; the card fades a cut one out, as the entries */
 .wlk-hits {

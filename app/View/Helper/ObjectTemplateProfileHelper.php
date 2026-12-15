@@ -160,7 +160,10 @@ class ObjectTemplateProfileHelper extends AppHelper
     public function version(array $template, $shipped = null)
     {
         $installed = (int)($template['version'] ?? 0);
-        $out = sprintf('<span class="otk-ver" title="%s">v%s</span>', h(__('Version %s', $installed)), h($installed));
+        $out = $this->_View->element('genericElementsBS5/Badges/version', [
+            'version' => $installed,
+            'title' => __('Version %s', $installed),
+        ]);
         if ($shipped !== null && $shipped > $installed) {
             $out .= sprintf(
                 '<span class="otk-behind" title="%s"><i class="fas fa-arrow-up" aria-hidden="true"></i>%s</span>',

@@ -54,7 +54,7 @@ $shapeTiles = [
                     . '<i class="fas fa-code me-1 opacity-50"></i>%s</span>',
                     h(__('Schema version')),
                     h(__('Schema %s', $definition['schema_version']))
-                )) . '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($tpl['version'] ?? 0)) . '</span>',
+                )) . $this->element('genericElementsBS5/Badges/version', ['version' => (int)($tpl['version'] ?? 0)]),
                 'editUrl' => $this->Acl->canAccess('eventTemplates', 'add')
                     ? $baseurl . '/event_templates/edit/' . (int)($tpl['id'] ?? 0)
                     : null,

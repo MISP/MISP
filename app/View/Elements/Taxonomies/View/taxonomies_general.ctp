@@ -47,7 +47,7 @@ $flags = [
                 'text' => $data['description'] ?? '',
                 'label' => __('Taxonomy'),
                 'icon' => 'fas fa-sitemap text-primary',
-                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($data['version'] ?? 0)) . '</span>',
+                'end' => $this->element('genericElementsBS5/Badges/version', ['version' => (int)($data['version'] ?? 0)]),
             ]) ?>
         </div>
 

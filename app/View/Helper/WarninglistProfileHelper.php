@@ -123,7 +123,10 @@ class WarninglistProfileHelper extends AppHelper
     public function version(array $warninglist)
     {
         $version = (string)($warninglist['version'] ?? '');
-        return $version === '' ? '' : sprintf('<span class="wlk-ver" title="%s">v%s</span>', h(__('Version %s', $version)), h($version));
+        return $version === '' ? '' : $this->_View->element('genericElementsBS5/Badges/version', [
+            'version' => $version,
+            'title' => __('Version %s', $version),
+        ]);
     }
 
     /**

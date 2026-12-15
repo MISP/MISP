@@ -167,7 +167,7 @@ if (!empty($groupSource)) {
         <span class="badge rounded-pill text-bg-light border text-secondary fw-normal">
             <?= h($template['ObjectTemplate']['meta-category']) ?>
         </span>
-        <span class="badge bg-secondary fw-normal">v<?= h($template['ObjectTemplate']['version']) ?></span>
+        <?= $this->element('genericElementsBS5/Badges/version', ['version' => $template['ObjectTemplate']['version']]) ?>
 
         <?php if (!empty($template['ObjectTemplate']['description'])): ?>
             <span class="ov-obj-template-desc text-muted small text-truncate"
