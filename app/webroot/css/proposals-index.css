@@ -1,0 +1,36 @@
+/*
+ * The proposals index on top of attributes-index.css, whose attribute card its
+ * cards follow (ShadowAttributes/index_card): what a proposal proposes, in
+ * its table too, and what it changes. Prefix: prp-.
+ */
+
+/* what it proposes: a new attribute, a change, a deletion; sized as the
+   card's IDS and correlation chips */
+.prp-kind {
+    display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .5rem;
+    border-radius: 999px; white-space: nowrap;
+    font-size: .7rem; font-weight: 600; letter-spacing: .02em; line-height: 1.3;
+}
+.prp-kind i { font-size: .62rem; }
+.prp-kind.is-add { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.prp-kind.is-change { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.prp-kind.is-delete { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+
+/* what it proposes, over its category, type and value */
+.prp-kind-line { display: flex; margin-bottom: .2rem; }
+
+/* the value a deletion would remove */
+.prp-tile.is-delete .prp-value { text-decoration: line-through; text-decoration-color: var(--bs-danger); }
+
+/* what a change replaces */
+.prp-diff { display: inline-flex; align-items: center; gap: .4rem; min-width: 0; max-width: 100%; }
+.prp-diff del, .prp-diff b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--bs-font-monospace); font-size: .78rem; }
+.prp-diff del { color: var(--bs-secondary-color); }
+.prp-diff b { font-weight: 600; }
+.prp-diff i { flex: none; font-size: .6rem; color: var(--bs-secondary-color); }
+.prp-same, .prp-gone { color: var(--bs-secondary-color); }
+.prp-gone { font-style: italic; }
+.prp-gone i { margin-right: .3rem; }
+
+/* foot: who proposed it */
+.prp-tile .ai-tile-foot .org-id { min-width: 0; font-size: .8rem; }

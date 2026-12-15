@@ -819,8 +819,39 @@ class ShadowAttributesController extends AppController
                 unset($results[$k]['Attribute']);
             }
             $this->set('shadowAttributes', $results);
+            $this->set('proposalTargets', $this->__proposalTargets($results));
             $this->set('all', $all);
         }
+    }
+
+    /**
+     * The attributes the page's change and deletion proposals are about, as
+     * they stand now, by id. buildConditions() already keeps only proposals
+     * whose attribute the user may see.
+     *
+     * @param array $proposals
+     * @return array
+     */
+    private function __proposalTargets(array $proposals)
+    {
+        $ids = [];
+        foreach ($proposals as $proposal) {
+            if (!empty($proposal['ShadowAttribute']['old_id'])) {
+                $ids[(int)$proposal['ShadowAttribute']['old_id']] = true;
+            }
+        }
+        if (empty($ids)) {
+            return [];
+        }
+        $attributes = $this->ShadowAttribute->Attribute->find('all', [
+            'recursive' => -1,
+            'conditions' => ['Attribute.id' => array_keys($ids)],
+            'fields' => [
+                'Attribute.id', 'Attribute.category', 'Attribute.type', 'Attribute.value',
+                'Attribute.to_ids', 'Attribute.comment', 'Attribute.deleted',
+            ],
+        ]);
+        return array_column(array_column($attributes, 'Attribute'), null, 'id');
     }
 
     /**
