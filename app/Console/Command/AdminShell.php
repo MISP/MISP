@@ -46,6 +46,13 @@ class AdminShell extends AppShell
     public function getOptionParser()
     {
         $parser = parent::getOptionParser();
+        $parser->addSubcommand('runAsyncLookupJob', [
+            'help' => __('Process or resume an asynchronous IOC lookup job.'),
+            'parser' => ['arguments' => [
+                'lookupId' => ['help' => __('Lookup job ID.'), 'required' => true],
+                'jobId' => ['help' => __('Background job ID.')],
+            ]],
+        ]);
         $parser->addSubcommand('updateJSON', array(
             'help' => __('Update the JSON definitions of MISP.'),
         ));
@@ -287,6 +294,27 @@ class AdminShell extends AppShell
         // would put an account-enumeration answer in the jobs table, which is
         // the same reason forgotRouter() queues before it looks anybody up.
         $this->Job->saveStatus($jobId, true, __('Password reset request processed.'));
+    }
+
+    public function runAsyncLookupJob()
+    {
+        App::uses('AttributeAsyncLookupTool', 'Tools');
+        App::uses('RedisTool', 'Tools');
+        $jobId = isset($this->args[1]) ? (int)$this->args[1] : null;
+        $tool = new AttributeAsyncLookupTool($this->MispAttribute,
+            RedisTool::init(), function ($userId) {
+                $user = $this->User->getAuthUser($userId);
+                return $user && empty($user['disabled'])
+                    && !empty($user['Role']['perm_auth']) ? $user : null;
+            });
+        try {
+            $status = $tool->run((string)($this->args[0] ?? ''));
+        } catch (Exception $e) {
+            $this->Job->saveStatus($jobId, false, __('Lookup job failed.'));
+            $this->error($e->getMessage());
+        }
+        $this->Job->saveStatus($jobId, $status !== 'failed',
+            $status === null ? __('Nothing to do.') : 'Lookup ' . $status);
     }
 
     public function jobGenerateCorrelation()
