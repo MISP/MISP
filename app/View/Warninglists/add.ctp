@@ -106,11 +106,6 @@ echo $this->Form->create('Warninglist', [
                  style="font-size:.65rem; letter-spacing:.1em;
                         color:var(--warninglist);">
                 <?= __('Description') ?>
-                <span class="badge text-white"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;
-                             background:var(--warninglist);">
-                    <?= __('REQUIRED') ?>
-                </span>
             </div>
             <?= $this->Form->textarea('description', [
                 'id' => 'WarninglistDescription',
@@ -268,7 +263,6 @@ echo $this->Form->create('Warninglist', [
     var L_ENTRIES = <?= json_encode(__('%s value(s)')) ?>;
     var REQUIRED = {
         WarninglistName: <?= json_encode(__('Please provide a name for the warninglist.')) ?>,
-        WarninglistDescription: <?= json_encode(__('Please describe what this warninglist covers.')) ?>,
         WarninglistEntries: <?= json_encode(__('Please provide at least one value.')) ?>
     };
 
