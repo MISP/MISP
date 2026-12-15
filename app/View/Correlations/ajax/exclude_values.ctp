@@ -1,13 +1,22 @@
 <?php
+/*
+ * Confirms excluding the correlating values selected on a correlation index.
+ *
+ *   $values      rows of value, count, skip (null when acted on)
+ *   $model       the form's model, whose id field carries the selection
+ *   $action      the CorrelationsController action posted to
+ *   $eyebrow     the index the selection comes from
+ *   $countTitle  what a count counts, with %s for the number
+ */
 $values = $values ?? [];
 $count = count($values);
-$actionable = count(array_filter($values, function ($row) {
-    return ($row['OverCorrelatingValue']['skip'] ?? null) === null;
+$actionable = count(array_filter($values, function ($value) {
+    return ($value['skip'] ?? null) === null;
 }));
 $skipped = $count - $actionable;
 
 if (!$count) {
-    $message = __('None of the selected values are blocked any more.');
+    $message = __('None of the selected values are listed any more.');
 } elseif (!$actionable) {
     $message = __n('This value cannot be excluded.', 'None of these values can be excluded.', $count);
 } else {
@@ -15,19 +24,19 @@ if (!$count) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['index-cards', 'over-correlations-index'],
+    'css' => ['index-cards', 'correlation-values'],
 ]);
 echo $this->element('genericElementsBS5/Modals/confirmation_form', [
-    'model' => 'OverCorrelatingValue',
-    'url' => $baseurl . '/correlations/excludeOverCorrelations',
-    'eyebrow' => __('Over-correlating values'),
+    'model' => $model,
+    'url' => $baseurl . '/correlations/' . $action,
+    'eyebrow' => $eyebrow,
     'accent' => 'correlation',
     'title' => $actionable
         ? __n('Exclude a value from correlation', 'Exclude %s values from correlation', $actionable, $actionable)
         : __n('Exclude a value from correlation', 'Exclude values from correlation', max(1, $count)),
     'message' => $message,
     'bodyHtml' => $count
-        ? $this->element('Correlations/over_correlation_list', ['values' => $values, 'accent' => 'correlation'])
+        ? $this->element('Correlations/value_list', ['values' => $values, 'countTitle' => $countTitle, 'accent' => 'correlation'])
             . ($skipped && $actionable ? $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __n('%s value is left out.', '%s values are left out.', $skipped, $skipped),
                 'icon' => 'fas fa-circle-minus mt-1',

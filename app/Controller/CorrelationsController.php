@@ -20,42 +20,53 @@ class CorrelationsController extends AppController
         if (!empty($this->params['named']['page'])) {
             $query['page'] = $this->params['named']['page'];
         }
-        if ($this->_isRest()) {
-            $data = $this->Correlation->findTop($query);
-            return $this->RestResponse->viewData($data, 'json');
+        $search = trim((string)($this->params['named']['quickFilter'] ?? ''));
+        $overflow = false;
+        if ($search !== '') {
+            $found = $this->Correlation->searchTop($search, $query);
+            $data = $found['rows'];
+            $total = $found['total'];
+            $overflow = $found['overflow'];
         } else {
             $data = $this->Correlation->findTop($query);
-            $age = $this->Correlation->getTopTime();
-            $age = time() - $age;
-            $unit = 's';
-            if ($age >= 60) {
-                $age = ceil($age / 60);
-                $unit = 'm';
-                if ($age >= 60) {
-                    $age = ceil($age / 60);
-                    $unit = 'h';
-                    if ($age >= 24) {
-                        $age = ceil($age / 24);
-                        $unit = 'd';
-                        if ($age >= 365) {
-                            $age = ceil($age / 365);
-                            $unit = 'y';
-                        }
-                    }
-                }
-            }
-
-            $this->__setPagingParams($query['page'], $query['limit'], count($data), 'named');
-            $this->set('onDemandEngine', $this->Correlation->onDemandEngine());
-            $this->set('age', $age);
-            $this->set('age_unit', $unit);
-            $this->set('data', $data);
-            $this->set('title_for_layout', __('Top correlations index'));
-            $this->set('menuData', [
-                'menuList' => 'correlationExclusions',
-                'menuItem' => 'top'
-            ]);
         }
+        if ($this->_isRest()) {
+            return $this->RestResponse->viewData($data, 'json');
+        }
+        $data = $data ?: [];
+        $page = max(1, (int)$query['page']);
+        $limit = max(1, (int)$query['limit']);
+        $OverCorrelatingValue = $this->Correlation->OverCorrelatingValue;
+        foreach ($data as $i => $row) {
+            if ($search === '') {
+                $data[$i]['Correlation']['rank'] = ($page - 1) * $limit + $i + 1;
+            }
+            $data[$i]['Correlation']['blocked'] = $OverCorrelatingValue->isBlocked((string)$row['Correlation']['value']);
+        }
+        if ($search === '' && ($page === 1 || empty($data))) {
+            $first = $data[0]['Correlation']['count'] ?? 0;
+        } else {
+            $first = $this->Correlation->findTop(['limit' => 1, 'page' => 1])[0]['Correlation']['count'] ?? 0;
+        }
+        $onDemand = $this->Correlation->onDemandEngine();
+        if ($search === '') {
+            $total = $this->Correlation->countTop();
+        }
+
+        $this->__setPagingParams($page, $limit, count($data), 'named');
+        $this->request->params['paging'][$this->modelClass]['count'] = $total;
+        $this->request->params['paging'][$this->modelClass]['pageCount'] = (int)ceil($total / $limit);
+        $this->request->params['paging'][$this->modelClass]['nextPage'] = $page * $limit < $total;
+        $this->set('onDemandEngine', $onDemand);
+        $this->set('searchOverflow', $overflow ? Correlation::TOP_SEARCH_LIMIT : 0);
+        $this->set('rankedAt', $onDemand ? null : (int)$this->Correlation->getTopTime());
+        $this->set('topCount', (int)$first);
+        $this->set('data', $data);
+        $this->set('title_for_layout', __('Top correlations index'));
+        $this->set('menuData', [
+            'menuList' => 'correlationExclusions',
+            'menuItem' => 'top'
+        ]);
     }
 
     public function generateTopCorrelations()
@@ -134,53 +145,114 @@ class CorrelationsController extends AppController
     }
 
     /**
-     * Excludes the selected over-correlating values from correlation, one
-     * exclusion each. Values already excluded, empty, or that would read as a
-     * pattern (a leading or trailing %) are left out.
+     * Excludes the selected over-correlating values from correlation.
      *
-     * @param string|int|null $ids an id, or a JSON list of them
+     * @param string|int|null $ids an OverCorrelatingValue id, or a JSON list of them
      */
     public function excludeOverCorrelations($ids = null)
     {
-        $posted = $this->request->is(['post', 'put']);
-        if ($posted) {
-            $ids = $this->request->data['OverCorrelatingValue']['id'] ?? $this->request->data['id'] ?? $ids;
-        }
-        if (is_string($ids) && !is_numeric($ids)) {
-            $ids = json_decode($ids, true);
-        }
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$ids), function ($id) {
-            return $id > 0;
-        })));
-        $values = empty($ids) ? [] : $this->Correlation->attachExclusionsToOverCorrelations(
+        $ids = $this->__selectedIds($ids, 'OverCorrelatingValue');
+        $rows = empty($ids) ? [] : $this->Correlation->attachExclusionsToOverCorrelations(
             $this->Correlation->OverCorrelatingValue->getOverCorrelations([
                 'conditions' => ['OverCorrelatingValue.id' => $ids],
                 'order' => 'occurrence desc',
             ])
         );
-        foreach ($values as &$row) {
+        $values = [];
+        foreach ($rows as $row) {
             $value = $row['OverCorrelatingValue'];
-            $row['OverCorrelatingValue']['skip'] = $value['excluded']
-                ? 'excluded'
-                : ($value['value'] === '' ? 'empty' : (preg_match('/^%|%$/', $value['value']) ? 'pattern' : null));
+            $values[] = ['value' => $value['value'], 'count' => $value['occurrence'], 'excluded' => $value['excluded']];
         }
-        unset($row);
+        return $this->__excludeValues($values, $ids, [
+            'model' => 'OverCorrelatingValue',
+            'action' => 'excludeOverCorrelations',
+            'eyebrow' => __('Over-correlating values'),
+            'countTitle' => __('Counted on %s attributes'),
+        ], 'overCorrelations');
+    }
 
-        if (!$posted) {
-            $this->request->data['OverCorrelatingValue']['id'] = json_encode($ids);
-            $this->set('values', $values);
+    /**
+     * Excludes the selected top correlations from correlation.
+     *
+     * @param string|int|null $ids a value id, or a JSON list of them
+     */
+    public function excludeTopCorrelations($ids = null)
+    {
+        $ids = $this->__selectedIds($ids, 'Correlation');
+        $texts = empty($ids) ? [] : ClassRegistry::init('AttributeValue')->fetchValues($ids);
+        $counts = $this->Correlation->topCounts(array_keys($texts));
+        $values = [];
+        foreach ($texts as $valueId => $text) {
+            $values[] = [
+                'value' => (string)$text,
+                'count' => $counts[$valueId] ?? 0,
+                'excluded' => $this->Correlation->isExcludedValue((string)$text, (int)$valueId),
+            ];
+        }
+        usort($values, function ($a, $b) {
+            return $b['count'] <=> $a['count'];
+        });
+        return $this->__excludeValues($values, $ids, [
+            'model' => 'Correlation',
+            'action' => 'excludeTopCorrelations',
+            'eyebrow' => __('Top correlations'),
+            'countTitle' => $this->Correlation->onDemandEngine() ? __('Carried by %s attributes') : __('%s correlations'),
+        ], 'top');
+    }
+
+    /**
+     * @param string|int|array|null $ids as the URL passes them: an id, or a JSON list
+     * @param string $model the confirmation form's model, whose id field a POST reads
+     * @return int[]
+     */
+    private function __selectedIds($ids, $model)
+    {
+        if ($this->request->is(['post', 'put'])) {
+            $ids = $this->request->data[$model]['id'] ?? $this->request->data['id'] ?? $ids;
+        }
+        if (is_string($ids) && !is_numeric($ids)) {
+            $ids = json_decode($ids, true);
+        }
+        return array_values(array_unique(array_filter(array_map('intval', (array)$ids), function ($id) {
+            return $id > 0;
+        })));
+    }
+
+    /**
+     * Asks to exclude the values (GET), or excludes them (POST), one
+     * exclusion each. Values already excluded, empty, or that would read as
+     * a pattern (a leading or trailing %) are left out.
+     *
+     * @param array $values rows of value, count, excluded
+     * @param int[] $ids the selection, carried by the confirmation form
+     * @param array $modal model, action, eyebrow, countTitle (see ajax/exclude_values)
+     * @param string $index the action to return to
+     */
+    private function __excludeValues(array $values, array $ids, array $modal, $index)
+    {
+        foreach ($values as &$value) {
+            $text = (string)$value['value'];
+            $value['skip'] = $value['excluded']
+                ? 'excluded'
+                : ($text === '' ? 'empty' : (preg_match('/^%|%$/', $text) ? 'pattern' : null));
+        }
+        unset($value);
+
+        if (!$this->request->is(['post', 'put'])) {
+            $this->request->data[$modal['model']]['id'] = json_encode($ids);
+            $this->set($modal + ['values' => $values]);
             $this->layout = false;
-            return $this->render('ajax/exclude_over_correlations');
+            return $this->render('ajax/exclude_values');
         }
 
         $this->loadModel('CorrelationExclusion');
         $added = $failed = 0;
-        foreach ($values as $row) {
-            if ($row['OverCorrelatingValue']['skip'] !== null) {
+        foreach ($values as $value) {
+            if ($value['skip'] !== null) {
                 continue;
             }
             $this->CorrelationExclusion->create();
-            if ($this->CorrelationExclusion->save(['value' => $row['OverCorrelatingValue']['value']])) {
+            if ($this->CorrelationExclusion->save(['value' => $value['value']])) {
                 $added++;
             } else {
                 $failed++;
@@ -192,16 +264,16 @@ class CorrelationsController extends AppController
         }
         if ($this->_isRest()) {
             if ($added || !$failed) {
-                return $this->RestResponse->saveSuccessResponse('Correlations', 'excludeOverCorrelations', false, $this->response->type(), $message);
+                return $this->RestResponse->saveSuccessResponse('Correlations', $modal['action'], false, $this->response->type(), $message);
             }
-            return $this->RestResponse->saveFailResponse('Correlations', 'excludeOverCorrelations', false, $message, $this->response->type());
+            return $this->RestResponse->saveFailResponse('Correlations', $modal['action'], false, $message, $this->response->type());
         }
         if ($failed) {
             $this->Flash->warning($message);
         } else {
             $this->Flash->success($message);
         }
-        $this->redirect(['controller' => 'correlations', 'action' => 'overCorrelations']);
+        $this->redirect(['controller' => 'correlations', 'action' => $index]);
     }
 
     public function switchEngine(string $engine)

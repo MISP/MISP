@@ -362,7 +362,7 @@ if ($field['data_path'] === 'Task.id') {
     $checkboxAttrs['data-can-delete'] = ($mayModify) ? '1' : '0';
 }
 
-if (in_array($field['data_path'], ['CorrelationRule.id', 'OverCorrelatingValue.id'], true)) {
+if (in_array($field['data_path'], ['CorrelationRule.id', 'OverCorrelatingValue.id', 'Correlation.value_id'], true)) {
     $checkboxAttrs['data-item-id'] = $id;
     $checkboxAttrs['data-can-delete'] = !empty($isSiteAdmin) ? '1' : '0';
 }

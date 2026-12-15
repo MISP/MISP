@@ -1,17 +1,18 @@
 <?php
 App::uses('AppHelper', 'View/Helper');
-App::uses('EventCardTool', 'Tools/EventOverview');
 App::uses('OverCorrelationFilters', 'Tools');
 
 /**
  * An over-correlating value as its index draws it in both its card
  * (Correlations/over_correlation_card) and its table. Every value listed is
  * blocked: correlating it found more attributes than the correlation limit.
- * Its occurrence count is only as fresh as the last regeneration. Styled by
- * over-correlations-index.css (.ocv-*), on the index card tokens.
+ * Its occurrence count is only as fresh as the last regeneration. The parts
+ * it shares with the other correlation indexes are CorrelationValue's.
  */
 class OverCorrelationProfileHelper extends AppHelper
 {
+    public $helpers = ['CorrelationValue'];
+
     /**
      * @param array $value an OverCorrelatingValue row
      * @param int $limit the correlation limit
@@ -47,35 +48,19 @@ class OverCorrelationProfileHelper extends AppHelper
     {
         $standing = $this->standing($value, $limit);
         [$icon, $label, $title] = $this->standings($limit)[$standing];
-        $out = sprintf(
-            '<span class="dk-status ocv-state is-%s" title="%s"><i class="%s" aria-hidden="true"></i>%s</span>',
-            $standing,
-            h($title),
-            $icon,
-            h($label)
-        );
-        if (!empty($value['excluded'])) {
-            $out .= sprintf(
-                '<span class="dk-status ocv-state is-excluded" title="%s"><i class="fas fa-ban" aria-hidden="true"></i>%s</span>',
-                h(__('A correlation exclusion keeps it out of correlation.')),
-                h(__('Excluded'))
-            );
-        }
-        return '<span class="ocv-states">' . $out . '</span>';
+        return $this->CorrelationValue->pills([
+            $this->CorrelationValue->pill($standing, $icon, $label, $title),
+            empty($value['excluded']) ? '' : $this->CorrelationValue->excludedPill(),
+        ]);
     }
 
-    /**
-     * The limit the counts stand against, as a pill leading the header's
-     * description line.
-     */
     public function limitPill($limit)
     {
-        return sprintf(
-            '<span class="ocv-limit d-inline-flex align-items-center gap-2 border rounded bg-body-tertiary px-2 lh-base" title="%s">'
-            . '<i class="fas fa-hexagon-nodes-bolt" aria-hidden="true"></i><span>%s</span><b>%s</b></span>',
-            h(__('A value that correlates with more attributes than the limit is blocked (MISP.correlation_limit).')),
-            h(__('Correlation limit')),
-            h(number_format((int)$limit))
+        return $this->CorrelationValue->headerPill(
+            'fas fa-hexagon-nodes-bolt',
+            __('Correlation limit'),
+            number_format((int)$limit),
+            __('A value that correlates with more attributes than the limit is blocked (MISP.correlation_limit).')
         );
     }
 
@@ -91,7 +76,7 @@ class OverCorrelationProfileHelper extends AppHelper
         $standings = $this->standings(0);
         $line = function ($standing) use ($standings) {
             [$icon, $label] = $standings[$standing];
-            return sprintf('<i class="fa-fw %s ocv-line is-%s" aria-hidden="true"></i><span>%s</span>', $icon, $standing, h($label));
+            return sprintf('<i class="fa-fw %s crv-line is-%s" aria-hidden="true"></i><span>%s</span>', $icon, $standing, h($label));
         };
         return OverCorrelationFilters::panelList($counts, $set, [
             'name' => 'scope',
@@ -112,57 +97,33 @@ class OverCorrelationProfileHelper extends AppHelper
         ]);
     }
 
-    public function searchUrl(array $value, $baseurl)
-    {
-        return $baseurl . '/attributes/index?value=' . rawurlencode('"' . ($value['value'] ?? '') . '"');
-    }
-
-    /**
-     * The value, linked to the attributes that carry it.
-     */
-    public function valueLink(array $value, $baseurl)
-    {
-        $text = (string)($value['value'] ?? '');
-        if ($text === '') {
-            return '<span class="dk-none">' . h(__('No value')) . '</span>';
-        }
-        return sprintf(
-            '<a class="ocv-val" href="%s" title="%s">%s</a>',
-            h($this->searchUrl($value, $baseurl)),
-            h(__('Attributes with the value %s', $text)),
-            h($text)
-        );
-    }
-
     private function countTitle($count)
     {
-        return __n('Counted on %s attribute', 'Counted on %s attributes', $count, number_format($count));
+        return $count
+            ? __n('Counted on %s attribute', 'Counted on %s attributes', $count, number_format($count))
+            : __('Not counted');
     }
 
     /**
-     * The table's count: the number alone, a muted 0.
+     * The table's count.
      */
     public function occurrences(array $value)
     {
         $count = (int)($value['occurrence'] ?? 0);
-        if (!$count) {
-            return sprintf('<span class="ocv-zero" title="%s">0</span>', h(__('Not counted')));
-        }
-        return sprintf('<span title="%s">%s</span>', h($this->countTitle($count)), h(EventCardTool::compactCount($count)));
+        return $this->CorrelationValue->count($count, $this->countTitle($count));
     }
 
     /**
-     * The card's count, as the events index draws its counts.
+     * The card's count.
      */
     public function occurrenceCount(array $value)
     {
         $count = (int)($value['occurrence'] ?? 0);
-        return sprintf(
-            '<span class="dk-n%s" title="%s"><i class="misp-icon misp-icon-attribute misp-simple" aria-hidden="true"></i><b>%s</b>%s</span>',
-            $count ? '' : ' is-zero',
-            h($count ? $this->countTitle($count) : __('Not counted')),
-            h(EventCardTool::compactCount($count)),
-            h(__n('occurrence', 'occurrences', $count))
+        return $this->CorrelationValue->cardCount(
+            $count,
+            __n('occurrence', 'occurrences', $count),
+            $this->countTitle($count),
+            'misp-icon misp-icon-attribute misp-simple'
         );
     }
 }

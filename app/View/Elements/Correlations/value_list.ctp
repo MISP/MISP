@@ -1,14 +1,15 @@
 <?php
 /*
- * The over-correlating values a modal acts on, one row each, the values it
+ * The correlating values a modal acts on, one row each, the values it
  * leaves out muted with the reason. Rendered as the $bodyHtml of
  * Modals/confirmation_form, laid out as CorrelationRules/rule_list.
  *
- *   $values  OverCorrelatingValue rows, each with `skip` (null when acted on)
- *   $accent  the section label's accent
- *   $limit   rows shown before the list scrolls (default 6)
+ *   $values      rows of value, count, skip (null when acted on)
+ *   $countTitle  what a count counts, with %s for the number
+ *   $accent      the section label's accent
+ *   $limit       rows shown before the list scrolls (default 6)
  */
-$op = $this->OverCorrelationProfile;
+$cv = $this->CorrelationValue;
 $values = array_values($values ?? []);
 $limit = $limit ?? 6;
 $reasons = [
@@ -26,13 +27,13 @@ $reasons = [
     ]) ?>
     <div class="border rounded-2 overflow-hidden">
         <div<?= count($values) > $limit ? ' style="max-height:16rem; overflow-y:auto;"' : '' ?>>
-            <?php foreach ($values as $i => $row): $value = $row['OverCorrelatingValue']; $skip = $value['skip'] ?? null; ?>
-                <div class="ocv-mrow px-3 py-2<?= $i ? ' border-top' : '' ?><?= $skip ? ' is-skipped' : '' ?>">
-                    <span class="ocv-mrow-val" title="<?= h($value['value']) ?>"><?= $value['value'] === '' ? '<span class="dk-none">' . h(__('No value')) . '</span>' : h($value['value']) ?></span>
+            <?php foreach ($values as $i => $value): $skip = $value['skip'] ?? null; $text = (string)$value['value']; ?>
+                <div class="crv-mrow px-3 py-2<?= $i ? ' border-top' : '' ?><?= $skip ? ' is-skipped' : '' ?>">
+                    <span class="crv-mrow-val" title="<?= h($text) ?>"><?= $text === '' ? '<span class="dk-none">' . h(__('No value')) . '</span>' : h($text) ?></span>
                     <?php if ($skip): [$icon, $label] = $reasons[$skip]; ?>
-                        <span class="dk-status ocv-mrow-skip"><i class="<?= $icon ?>" aria-hidden="true"></i><?= h($label) ?></span>
+                        <span class="dk-status crv-mrow-skip"><i class="<?= $icon ?>" aria-hidden="true"></i><?= h($label) ?></span>
                     <?php endif; ?>
-                    <span class="ocv-mrow-count"><?= $op->occurrences($value) ?></span>
+                    <span class="crv-mrow-count"><?= $cv->count($value['count'], sprintf($countTitle, number_format((int)$value['count']))) ?></span>
                 </div>
             <?php endforeach; ?>
         </div>

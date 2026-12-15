@@ -3,14 +3,15 @@ $canExclude = $this->Acl->canAccess('correlation_exclusions', 'add')
     && $this->Acl->canAccess('correlations', 'excludeOverCorrelations');
 $limit = (int)($correlationLimit ?? 0);
 $op = $this->OverCorrelationProfile;
+$cv = $this->CorrelationValue;
 $panelCounts = $panelCounts ?? [];
 $panelFilters = $panelFilters ?? [];
 
 $this->set('headerTitle', __('Over-correlating values'));
-$this->set('headerDescriptionHtml', '<span class="d-inline-flex align-items-center gap-3 flex-wrap">'
-    . $op->limitPill($limit)
-    . '<span>' . h(__('Values that correlate so often they are blocked from generating further correlations.')) . '</span>'
-    . '</span>');
+$this->set('headerDescriptionHtml', $cv->headerLine(
+    [$op->limitPill($limit)],
+    __('Values that correlate so often they are blocked from generating further correlations.')
+));
 $this->set('headerActions', [
     [
         'type' => 'action',
@@ -29,8 +30,8 @@ $fields = [
     [
         'name' => __('Value'),
         'element' => 'custom',
-        'function' => function (array $row) use ($op, $baseurl) {
-            return $op->valueLink($row['OverCorrelatingValue'], $baseurl);
+        'function' => function (array $row) use ($cv, $baseurl) {
+            return $cv->valueLink($row['OverCorrelatingValue']['value'], $baseurl);
         },
         'display_in' => ['table'],
     ],
@@ -40,8 +41,8 @@ $fields = [
         'function' => function (array $row) use ($op) {
             return $op->occurrences($row['OverCorrelatingValue']);
         },
-        'class' => 'ocv-num',
-        'header_class' => 'ocv-num',
+        'class' => 'crv-num',
+        'header_class' => 'crv-num',
         'display_in' => ['table'],
     ],
     [
@@ -62,8 +63,8 @@ $fields = [
                 'type' => 'navigate',
                 'label' => __('Find the attributes'),
                 'icon' => 'magnifying-glass',
-                'url' => function (array $row) use ($op, $baseurl) {
-                    return $op->searchUrl($row['OverCorrelatingValue'], $baseurl);
+                'url' => function (array $row) use ($cv, $baseurl) {
+                    return $cv->searchUrl($row['OverCorrelatingValue']['value'], $baseurl);
                 },
             ],
             [
@@ -83,10 +84,10 @@ $fields = [
 ];
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['index-cards', 'over-correlations-index'],
+    'css' => ['index-cards', 'correlation-values'],
     'js' => ['events-index-cards'],
 ]);
-echo '<div class="dk-index ocv-index">';
+echo '<div class="dk-index crv-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
