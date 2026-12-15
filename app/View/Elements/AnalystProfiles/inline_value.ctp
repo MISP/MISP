@@ -37,9 +37,18 @@ if (($field['type'] ?? '') === 'select') {
 } elseif (is_numeric($effective) && abs($effective) >= 1000) {
     $shown = number_format((float)$effective, floor($effective) == $effective ? 0 : 2);
 }
-// A value that follows another setting says what it follows.
+// A value that follows another setting says what it follows, its unit beside the number.
+$unitAfter = $unit;
 if ($value === null && isset($field['follows'], $field['resolved'])) {
-    $shown = sprintf(__('%1$s · follows %2$s'), $field['resolved'], $field['follows']);
+    $resolved = (string)$field['resolved'];
+    if (is_numeric($resolved) && abs($resolved) >= 1000) {
+        $resolved = number_format((float)$resolved, floor($resolved) == $resolved ? 0 : 2);
+    }
+    if ($unit !== null) {
+        $resolved .= ' ' . $unit;
+        $unitAfter = null;
+    }
+    $shown = sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
 } elseif (!$named && ($effective === null || $shown === '')) {
     $shown = __('not set');
 }
@@ -48,7 +57,7 @@ if ($value === null && isset($field['follows'], $field['resolved'])) {
     h(__('Saved')) ?></span>
 <button type="button" class="ap-set-v" data-ap-set-edit
         aria-label="<?= h(sprintf(__('Change %1$s, now %2$s'), $field['label'] ?? '', $shown)) ?>">
-    <?= h($shown) ?><?php if ($unit !== null): ?> <span class="ap-set-u"><?= h($unit) ?></span><?php endif; ?>
+    <?= h($shown) ?><?php if ($unitAfter !== null): ?> <span class="ap-set-u"><?= h($unitAfter) ?></span><?php endif; ?>
     <i class="fas fa-pen" aria-hidden="true"></i>
 </button>
 <span class="ap-set-in" hidden>

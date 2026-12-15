@@ -3738,24 +3738,33 @@ class AnalystProfileFormTool
      * `lean_supermajority`'s validity rule here would be a placeholder
      * that lies the day somebody stores `0.4`.
      *
-     * One setting is followed and one resolver answers for it, so the
-     * spec names the word rather than a path: a second `follows` field
-     * would want a resolver named beside it, and inventing that slot
-     * before there is a second one is a guess about what it needs.
+     * A spec naming a `key` follows that sibling in the same map, the
+     * stored value or else its schema default; one naming none follows
+     * the lean supermajority.
      *
      * @param array $field
-     * @param array $follows The `name` the fallback is written as
+     * @param array $follows The `name` the fallback is written as, and
+     *                       optionally the sibling `key`
      * @param array $parameters
+     * @param array $schema The map's schema, for a sibling's default
+     * @param array $stored The map as the profile carries it
      * @return array
      */
     private function following(array $field, array $follows,
-        array $parameters
+        array $parameters, array $schema = array(), array $stored = array()
     ) {
         if ($field['value'] !== null && !is_numeric($field['value'])) {
             $field['value'] = null;
         }
-        $resolved = ValueLeanTool::supermajority(
-            array('parameters' => $parameters));
+        if (isset($follows['key'])) {
+            $key = $follows['key'];
+            $resolved = isset($stored[$key]) && is_numeric($stored[$key])
+                ? $stored[$key]
+                : ($schema[$key]['default'] ?? null);
+        } else {
+            $resolved = ValueLeanTool::supermajority(
+                array('parameters' => $parameters));
+        }
         $field['placeholder'] = sprintf(
             '%s · %s',
             $follows['name'],
@@ -3812,7 +3821,7 @@ class AnalystProfileFormTool
             }
             if (isset($spec['follows'])) {
                 $field = $this->following($field, $spec['follows'],
-                    $parameters);
+                    $parameters, $schema, $stored);
             }
             $fields[] = $field;
         }

@@ -45,6 +45,13 @@ $reading = function (array $field) {
         return (string)$field['read_as'];
     }
     $value = $field['value'] === null ? $field['default'] : $field['value'];
+    if ($field['value'] === null && isset($field['follows'], $field['resolved'])) {
+        $resolved = (string)$field['resolved'];
+        if (!empty($field['unit'])) {
+            $resolved .= ' ' . $field['unit'];
+        }
+        return sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
+    }
     if ($value === null || $value === '') {
         return __('not set');
     }
@@ -177,7 +184,7 @@ $group = null;
                                     'unit' => $map === 'points' ? null : ($field['unit'] ?? null),
                                 )) ?>
                             <?php else: ?>
-                                <b class="ap-rule-v"><?= h($reading($field)) ?><?php if (!empty($field['unit'])): ?>
+                                <b class="ap-rule-v"><?= h($reading($field)) ?><?php if (!empty($field['unit']) && !($field['value'] === null && isset($field['follows']))): ?>
                                     <span class="wb-unit"><?= h($field['unit']) ?></span><?php endif; ?></b>
                             <?php endif; ?>
                         </div>
