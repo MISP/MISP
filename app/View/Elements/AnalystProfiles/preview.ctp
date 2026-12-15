@@ -81,13 +81,15 @@ if ($leftOf($baseline_verdict) !== $leftOf($verdict)) {
         $leftOf($baseline_verdict) ?? '—', $leftOf($verdict) ?? '—');
 }
 if (!empty($moved)) {
-    $note = sprintf(__('On %1$s: %2$s.'), $benched, implode(' · ', $moved));
+    $note = sprintf(__('Compared with the saved %1$s: %2$s.'), $base['name'],
+        implode(' · ', $moved));
 } elseif (!empty($detail['moved'])) {
-    $note = sprintf(__n('On %1$s: %2$s signal moves, no reading does.',
-        'On %1$s: %2$s signals move, no reading does.', count($detail['moved'])),
-        $benched, count($detail['moved']));
+    $note = sprintf(__n(
+        'Compared with the saved %1$s: %2$s signal moves, no reading does.',
+        'Compared with the saved %1$s: %2$s signals move, no reading does.',
+        count($detail['moved'])), $base['name'], count($detail['moved']));
 } else {
-    $note = sprintf(__('This change does not move %s.'), $benched);
+    $note = sprintf(__('Nothing moves compared with the saved %s.'), $base['name']);
 }
 $marks = array(
     'was' => $detail['totals']['before'] === $detail['totals']['after']

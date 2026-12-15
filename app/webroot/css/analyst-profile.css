@@ -1352,7 +1352,7 @@ div.ap-unit-bar { margin-top: .6rem; }
     background: var(--bs-tertiary-bg);
     color: var(--bs-secondary-color);
 }
-.is-changed .ap-cmp-flag,
+.ap-cmp-tile.is-changed .ap-cmp-flag,
 td .ap-cmp-flag {
     background: color-mix(in srgb, var(--ap-chg) 32%, transparent);
     color: var(--bs-warning-text-emphasis);
