@@ -129,8 +129,8 @@ class TaxonomiesController extends AppController
             $count_a = 0;
             if (!empty($value['existing_tag'])) {
                 $tagId = $value['existing_tag']['Tag']['id'];
-                $count = isset($eventCount[$tagId]) ? $eventCount[$tagId] : 0;
-                $count_a = isset($attributeTags[$tagId]) ? $attributeTags[$tagId] : 0;
+                $count = isset($eventCount[$tagId]) ? (int)$eventCount[$tagId] : 0;
+                $count_a = isset($attributeTags[$tagId]) ? (int)$attributeTags[$tagId] : 0;
             }
             $taxonomy['entries'][$key]['events'] = $count;
             $taxonomy['entries'][$key]['attributes'] = $count_a;
