@@ -151,6 +151,11 @@
         if (kept) {
             kept.value = id;
         }
+        board.querySelectorAll('a[data-ap-vbar-try]').forEach(function (link) {
+            var to = new URL(link.href);
+            to.searchParams.set('section', id);
+            link.href = to.toString();
+        });
         fitRaw();
         var url = new URL(window.location.href);
         url.searchParams.set('section', id);

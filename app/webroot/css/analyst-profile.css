@@ -1046,7 +1046,15 @@ div.ap-unit-bar { margin-top: .6rem; }
     flex: 1 1 17rem;
     min-width: 0;
 }
-.ap-vbar-side > .ap-vbar-form { flex: none; }
+.ap-vbar-row { display: flex; align-items: center; gap: .5rem; flex: none; min-width: 0; }
+.ap-vbar-row > .ap-vbar-form { flex: 1 1 auto; }
+.ap-vbar-pins { flex: none; }
+.ap-vbar-pins .dropdown-header { padding: .25rem .9rem; }
+a.ap-pin-v { color: var(--bs-body-color); text-decoration: none; }
+a.ap-pin-v:hover,
+a.ap-pin-v:focus-visible { color: var(--bs-primary-text-emphasis); text-decoration: underline; }
+.ap-pin.is-current { background: color-mix(in srgb, var(--bs-primary) 10%, transparent); }
+.ap-pin.is-current > .ap-pin-v { font-weight: 600; color: var(--bs-primary-text-emphasis); }
 .ap-vbar-acts { display: flex; flex-wrap: wrap; gap: .35rem .4rem; }
 .ap-vbar-acts > .ap-vbar-act { max-width: 100%; }
 .ap-vbar-act {

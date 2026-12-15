@@ -23,6 +23,7 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
 ?>
 <div class="card ap-vbar">
     <div class="ap-vbar-side">
+    <div class="ap-vbar-row">
     <form class="ap-vbar-form" method="get" action="<?= h($here) ?>">
         <input type="hidden" name="section" value="<?= h($open) ?>" data-ap-vbar-section>
         <label class="ifp-query ap-vbar-q">
@@ -41,6 +42,37 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
         <?php endif; ?>
         <button type="submit" class="btn btn-sm btn-outline-primary"><?= h(__('Try it')) ?></button>
     </form>
+    <?php if (!empty($pinned)): ?>
+        <?php // Outside the form: each unpin is a postLink, which brings a form of its own. ?>
+        <div class="dropdown ap-vbar-pins">
+            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                    data-bs-toggle="dropdown" aria-expanded="false"
+                    title="<?= h(__('Your pinned values: open one here, or unpin it.')) ?>"
+                    aria-label="<?= h(sprintf(__n('%s pinned value', '%s pinned values',
+                        count($pinned)), count($pinned))) ?>">
+                <i class="fas fa-thumbtack" aria-hidden="true"></i>
+                <span><?= h(count($pinned)) ?></span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end ap-pins">
+                <li><h6 class="dropdown-header"><?= h(__('Pinned values')) ?></h6></li>
+                <?php foreach ($pinned as $candidate): ?>
+                    <?php $isCurrent = $candidate === $benched; ?>
+                    <li class="ap-pin<?= $isCurrent ? ' is-current' : '' ?>">
+                        <a class="ap-pin-v" data-ap-vbar-try title="<?= h($candidate) ?>"
+                           href="<?= $this->Html->url(array('action' => 'view', $profile['id'],
+                               '?' => array('value' => $candidate, 'section' => $open))) ?>"<?=
+                            $isCurrent ? ' aria-current="true"' : '' ?>><?= h($candidate) ?></a>
+                        <?= $this->Form->postLink(
+                            __('unpin'),
+                            array('action' => 'unpin', ValueUrlTool::encode($candidate)),
+                            array('class' => 'ap-pin-x')
+                        ) ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+    </div>
     <?php if ($axes !== null): ?>
         <?php
         // What to do with the value tried, under the box that picked it.
