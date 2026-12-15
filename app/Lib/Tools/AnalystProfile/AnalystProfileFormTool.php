@@ -411,10 +411,11 @@ class AnalystProfileFormTool
                 . ' Most signals score the record itself: a plus means'
                 . ' it carries something — widely reported, published,'
                 . ' attributed — and a minus that it lacks it, whichever'
-                . ' way the lean came out. The two marked "reads the'
-                . ' value", a warninglist hit and a false-positive'
-                . ' sighting, argue for or against the lean instead and'
-                . ' are kept apart from the signal strength.'
+                . ' way the lean came out. Those marked "argues harmful'
+                . ' or harmless", such as a warninglist hit or an'
+                . ' outside verdict, say what the value is instead: they'
+                . ' push the reading toward threat or harmless and are'
+                . ' kept apart from the signal strength.'
             ),
             'primer' => $this->signalPrimer($parameters),
             'blocks' => array(
@@ -556,15 +557,18 @@ class AnalystProfileFormTool
         ) {
             $badges[] = array(
                 'id' => 'lean',
-                'label' => __('reads the value'),
+                'label' => __('argues harmful or harmless'),
                 'title' => __(
-                    'This signal says what the value is, not how well'
-                    . ' documented it is, so its points are scored'
-                    . ' against the verdict — a plus supports the'
-                    . ' reading, a minus argues with it — and they sum'
-                    . ' beside the signal strength rather than into it.'
-                    . ' A big'
-                    . ' enough minus turns the verdict contested.'
+                    'Most signals score the record: how widely reported,'
+                    . ' published and attributed it is. This one weighs in'
+                    . ' on the value itself, saying it looks harmful or'
+                    . ' harmless, the way a warninglist hit or an'
+                    . ' antivirus verdict does. Its points are not added'
+                    . ' to the signal strength; the value page lists them'
+                    . ' under "What else argued the reading", in red when'
+                    . ' they argue threat and in green when they argue'
+                    . ' harmless. Enough of them against the reading makes'
+                    . ' the assessment contested.'
                 ),
             );
         }
@@ -693,7 +697,8 @@ class AnalystProfileFormTool
             $readsValue = isset($config['axis'])
                 && $config['axis'] === ValueVerdictTool::AXIS_LEAN;
             $tags = array($readsValue
-                ? array('style' => 'pill', 'label' => __('reads the value'))
+                ? array('style' => 'pill',
+                    'label' => __('argues harmful or harmless'))
                 : array('style' => 'tag', 'label' => __('signal strength')));
             $lands = $readsValue
                 ? __('It argues whether the value is harmful or harmless,'
