@@ -51,7 +51,7 @@
 /* where it applies: the NoticelistProfile helper's areas, as the index draws them */
 .nlv-general .nlk-areas { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
 .nlv-general .nlk-area { display: inline-flex; align-items: center; gap: 6px; cursor: default; white-space: nowrap; font-weight: 600; }
-.nlv-general .nlk-area img { flex: none; height: 14px !important; border-radius: 2px; }
+.nlv-general .nlk-area img { flex: none; height: 24px !important; border-radius: 2px; }
 .nlv-general .nlk-area > i { font-size: .85rem; color: var(--bs-tertiary-color); }
 .nlv-general .nlk-area.is-any { font-weight: 400; color: var(--bs-secondary-color); }
 .nlv-flag {
