@@ -119,6 +119,12 @@ class AttributeValidationToolTest extends TestCase
         ]);
     }
 
+    public function testValidateInteger(): void
+    {
+        $this->shouldBeValid('integer', ['0', 0, '1', '-1', '2147483648']);
+        $this->shouldBeInvalid('integer', ['', 'a', '1.5', '1a']);
+    }
+
     public function testValidateAs(): void
     {
         $this->shouldBeValid('AS', [

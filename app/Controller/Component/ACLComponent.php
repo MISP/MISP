@@ -1133,6 +1133,7 @@ class ACLComponent extends Component
             'viewExternal' => array('*'),
             'viewVerdict' => array('*'),
             'viewVerdictAside' => array('*'),
+            'viewEnrichmentBreakdown' => array('*'),
             // The five content tabs. Listed here rather than per tab phase
             // so a tab lands as one controller-plus-element change: an
             // action missing from this list is a 403 behind a spinner that

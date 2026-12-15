@@ -15,11 +15,15 @@
  * @var array $bands
  * @var string $profileId
  * @var bool $modal Read in #mainModal: no picker, no pinning, no link out
+ * @var array|null $sides What to call the two columns, `was` and `now`
  */
 App::uses('ValueLean', 'Tools/ValueIntelligence');
+App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 
 $full = isset($full) ? $full : false;
 $modal = !empty($modal);
+$sides = isset($sides) ? $sides
+    : array('was' => __('in force'), 'now' => __('candidate'));
 $detail = $bench['detail'];
 /*
  * The newest sighting, for the dates table's `Sighting.date_sighting`
@@ -82,14 +86,9 @@ $directionStyle = $leanNow === null
  * into the cells; the labels come too, because the column's wording is
  * translated and the script has no business holding a copy.
  */
-$ledgerNow = array();
-if ($detail !== null) {
-    foreach ($detail['rows'] as $row) {
-        if ($row['after'] !== null) {
-            $ledgerNow[$row['id']] = (int)$row['after'];
-        }
-    }
-}
+$ledgerNow = $detail === null
+    ? array()
+    : AnalystProfileFormTool::contributionParts($detail['rows'], $leanNow);
 $carry = array(
     'benched' => $benched !== null,
     'direction' => $directionStyle,
@@ -133,6 +132,7 @@ $carry = array(
                 'detail' => $detail,
                 'dates' => $bench['dates'] ?? null,
                 'lastSighting' => $benchSightingLast,
+                'sides' => $sides,
             )) ?>
 
             <section class="ap-cmp-card">
@@ -153,9 +153,9 @@ $carry = array(
                     )) ?>
                     <div class="ap-cmp-legend">
                         <span class="is-was"><span class="ap-key-dot" aria-hidden="true"></span><?=
-                            h(__('in force')) ?> <b class="num"><?= h($detail['totals']['before']) ?></b></span>
+                            h($sides['was']) ?> <b class="num"><?= h($detail['totals']['before']) ?></b></span>
                         <span class="is-now"><span class="ap-key-dot" aria-hidden="true"></span><?=
-                            h(__('candidate')) ?> <b class="num"><?= h($detail['totals']['after']) ?></b></span>
+                            h($sides['now']) ?> <b class="num"><?= h($detail['totals']['after']) ?></b></span>
                     </div>
                 </div>
             </section>
@@ -172,6 +172,7 @@ $carry = array(
                 <div class="ap-cmp-card-b">
                     <?= $this->element('AnalystProfiles/diff_table', array(
                         'detail' => $detail,
+                        'sides' => $sides,
                     )) ?>
                 </div>
             </section>
@@ -180,6 +181,7 @@ $carry = array(
         <?= $this->element('AnalystProfiles/comparison', array(
             'comparison' => $bench['comparison'],
             'pinned' => $pinned,
+            'sides' => $sides,
         )) ?>
     <?php endif; ?>
 

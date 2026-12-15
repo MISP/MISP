@@ -4,6 +4,7 @@ App::uses('ValueLeanTool', 'Tools/ValueIntelligence');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueRelevanceTool', 'Tools/ValueIntelligence');
+App::uses('ValueTrustTool', 'Tools/ValueIntelligence');
 
 /**
  * What would change this — derived, one line per axis.
@@ -434,18 +435,20 @@ class ValueChangersTool
     }
 
     /**
-     * Whether the profile grades any enrichment module, so that an
-     * agreeing verdict would count as outside corroboration.
+     * Whether a module that answered for this value is graded and can
+     * give a verdict, so that its agreeing would count as outside
+     * corroboration. A graded passive DNS answer cannot agree.
      *
      * @param array $context
      * @return bool
      */
     private function gradesAModule(array $context)
     {
+        $verdicts = ValueTrustTool::scoringModules('enrichment.answer');
         foreach ($context['enrichment']['trust']['factors'] ?? array()
-            as $factor
+            as $module => $factor
         ) {
-            if ((float)$factor > 0.0) {
+            if ((float)$factor > 0.0 && isset($verdicts[$module])) {
                 return true;
             }
         }

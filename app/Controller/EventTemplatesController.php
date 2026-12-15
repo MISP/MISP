@@ -1481,7 +1481,7 @@ class EventTemplatesController extends AppController
     {
         $missing = array_values($missing);
         $message = sprintf(
-            __('Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer install` on the MISP host.'),
+            __('Event templating is unavailable on this instance because the following PHP package(s) are not installed: %s. Ask your MISP administrator to run `cd app && composer update --no-dev` on the MISP host.'),
             implode(', ', $missing)
         );
         if ($this->IndexFilter->isRest()) {

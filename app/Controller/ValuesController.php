@@ -2089,6 +2089,43 @@ class ValuesController extends AppController
     }
 
     /**
+     * How each enrichment answer counted, opened from the verdict
+     * (`value_enrichment_breakdown_button.ctp`). `?profile=` scores it
+     * under a profile the reader can open, as the profile page does;
+     * otherwise under the reader's own.
+     *
+     * @param string $b64value
+     * @return void
+     */
+    public function viewEnrichmentBreakdown($b64value = null)
+    {
+        $value = $this->__decodeValue($b64value);
+        $user = $this->Auth->user();
+        $this->loadModel('AnalystProfile');
+        $profileId = $this->request->query('profile');
+        if (!empty($profileId)) {
+            $row = $this->AnalystProfile->fetchProfile($user, $profileId);
+            if ($row === null) {
+                throw new NotFoundException(__('Invalid analyst profile.'));
+            }
+            $profile = $row['AnalystProfile'];
+        } else {
+            $this->__requireAssessment();
+            $profile = $this->AnalystProfile->resolveFor($user);
+        }
+        $this->loadModel('ValueIntelligence');
+        $this->set('breakdown', $this->ValueIntelligence
+            ->forEnrichmentBreakdown($user, $value, $profile));
+        $this->set('value', $value);
+        $this->set('profile', array(
+            'id' => $profile['id'] ?? null,
+            'name' => $profile['name'] ?? null,
+        ));
+        $this->layout = false;
+        $this->render('/Elements/Values/View/value_enrichment_breakdown');
+    }
+
+    /**
      * The Assessment tab's right rail.
      *
      * One endpoint for the whole rail rather than one per card, unlike

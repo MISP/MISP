@@ -16,7 +16,7 @@ echo $this->element('genericElements/assetLoader', array(
     'css' => array('value-palette', 'value-widgets', 'analyst-profile',
         'index-filters'),
     'js' => array('analyst-profile', 'analyst-profile-help',
-        'analyst-profile-settings'),
+        'analyst-profile-settings', 'value-enrichment-breakdown'),
 ));
 echo $this->element('AnalystProfiles/profile_header');
 
@@ -81,16 +81,22 @@ $this->set('headerActions', $headerActions);
 
 $config = array(
     'editUrl' => $this->Html->url(array('action' => 'edit', $profile['id'])),
+    'simulateUrl' => $this->Html->url(array('action' => 'simulate', $profile['id'])),
     'viewUrl' => $this->Html->url(array('action' => 'view', $profile['id'])),
     'mayEdit' => (bool)$may_edit,
     'labels' => array(
         'save' => __('Save'),
         'cancel' => __('Cancel'),
         'discard' => __('Discard'),
+        'discardAll' => __('Discard all'),
+        'pendingOne' => __('%s unsaved change'),
+        'pendingMany' => __('%s unsaved changes'),
+        'draftFirst' => __('Save or discard your changes first: the JSON is the saved profile.'),
+        'remove' => __('Remove'),
         'unsaved' => __('Unsaved changes'),
         'edit' => __('Edit'),
         'editHint' => __('Click to change it'),
-        'keys' => __('Enter saves, Esc cancels'),
+        'keys' => __('Enter keeps the change, Esc cancels'),
         'saved' => __('Saved. Revision %s.'),
         'unchanged' => __('Nothing changed.'),
         'saveFailed' => __('The change could not be saved.'),

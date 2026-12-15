@@ -7,6 +7,9 @@
  * The signal strength is printed here and nowhere else in the block.
  *
  * @var array $verdict
+ * @var array|null $was Another reading of the same value (the analyst
+ *                      profile page's preview): what moved prints the
+ *                      old figure in grey before the new one
  */
 App::uses('ValueLean', 'Tools/ValueIntelligence');
 App::uses('ValueLeanReasonTool', 'Tools/ValueIntelligence');
@@ -146,6 +149,51 @@ if ($state === null) {
 }
 $shelf['name'] = __('Shelf life');
 
+$wasLean = null;
+if (isset($was) && is_array($was)) {
+    $arrow = '<i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>';
+    $wasOf = function ($text) use ($arrow) {
+        return '<span class="ap-pv-was">' . h($text) . '</span>' . $arrow;
+    };
+    if (($was['lean'] ?? 'none') !== $lean) {
+        $wasLean = ValueLean::label($was['lean'] ?? 'none');
+    }
+    $wasBand = $was['band'] ?? 'none';
+    $wasStrength = $wasBand === 'none' ? null : ($was['signal_strength'] ?? null);
+    $nowStrength = $band === 'none' ? null : $signalStrength;
+    if ($wasStrength !== $nowStrength) {
+        $strength['figWas'] = $wasOf($wasStrength === null
+            ? '—'
+            : ($wasStrength < 0 ? "\u{2212}" . abs($wasStrength) : $wasStrength));
+        if ($wasStrength !== null && $nowStrength !== null) {
+            $delta = (int)$nowStrength - (int)$wasStrength;
+            $strength['figDelta'] = '<span class="ap-delta num '
+                . ($delta > 0 ? 'd-up' : 'd-dn') . '">'
+                . h($delta > 0 ? '+' . $delta : "\u{2212}" . abs($delta))
+                . '</span>';
+        }
+    }
+    if ($wasBand !== $band) {
+        $strength['legendWas'] = $wasBand === 'none' ? __('not scored') : $wasBand;
+    }
+    $wasRelevance = isset($was['relevance']) && is_array($was['relevance'])
+        ? $was['relevance']
+        : array();
+    $wasState = $wasRelevance['state'] ?? null;
+    $wasDays = $wasState === null ? null : ($wasRelevance['runway_days'] ?? null);
+    $nowDays = $state === null ? null : ($relevance['runway_days'] ?? null);
+    if ($wasDays !== $nowDays) {
+        $shelf['figWas'] = $wasOf($wasDays === null
+            ? '—'
+            : ($wasDays === 0 ? __('Today') : abs($wasDays)));
+    }
+    if ($wasState !== $state) {
+        $shelf['legendWas'] = $wasState === null
+            ? __('no clock')
+            : ValueRelevanceTool::stateLabel($wasState);
+    }
+}
+
 $title = function ($text) {
     return empty($text) ? '' : ' title="' . h($text) . '"';
 };
@@ -155,6 +203,9 @@ $title = function ($text) {
         ? '' : ' vp-ax-lean-quiet' ?>"
          style="<?= h($leanStyle) ?>"<?= $title($reason) ?>>
         <i class="<?= h($treatment['icon']) ?> vp-ax-lean-icon"></i>
+        <?php if ($wasLean !== null): ?>
+            <span class="ap-pv-was"><?= h($wasLean) ?></span><i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>
+        <?php endif; ?>
         <span class="vp-ax-lean-label"><?= h(ValueLean::label($lean)) ?></span>
         <span class="vp-ax-lean-rule"></span>
     </div>
@@ -175,7 +226,7 @@ $title = function ($text) {
                     ? ' vp-ax-absent' : '' ?>">
                     <div class="vp-ax-name"><?= h($cell['name']) ?></div>
                     <div class="vp-ax-fig"<?= $title($cell['figTitle']) ?>>
-                        <?= $cell['fig'] ?>
+                        <?= ($cell['figWas'] ?? '') . $cell['fig'] . ($cell['figDelta'] ?? '') ?>
                     </div>
                     <div class="vp-ax-glyph"<?= $absent
                         ? '' : $title($cell['glyphTitle']) ?>>
@@ -193,6 +244,9 @@ $title = function ($text) {
                     </div>
                     <div class="vp-ax-read">
                         <div class="vp-ax-legend">
+                            <?php if (isset($cell['legendWas'])): ?>
+                                <span class="ap-pv-was"><?= h($cell['legendWas']) ?></span><i class="fas fa-arrow-right ap-pv-to" aria-hidden="true"></i>
+                            <?php endif; ?>
                             <span class="<?= h(trim('vp-ax-word '
                                 . ($cell['legendClass'] ?? ''))) ?>"
                                   <?= $title($cell['legendTitle'] ?? null) ?>>

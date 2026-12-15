@@ -824,3 +824,110 @@ th[aria-sort="descending"] .sort-icon::before {
     border: 1px solid var(--bs-border-color);
     border-radius: 4px;
 }
+
+/* ==================================================================
+ * How enrichment counted: the verdict's button and its popover
+ * (value_enrichment_breakdown_button.ctp, value_enrichment_breakdown.ctp)
+ * ================================================================== */
+.vp-ebd { display: inline-block; }
+.vp-ebd-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    height: 1.6rem;
+    padding: 0 .55rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+.vp-ebd-btn > i { color: var(--bs-secondary-color); }
+.vp-ebd-btn:hover,
+.vp-ebd-btn[aria-expanded="true"] { border-color: var(--bs-primary); }
+.vp-ebd-pop {
+    position: absolute;
+    z-index: 1080;
+    min-height: 3rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 8px;
+    background: var(--bs-body-bg);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+    font-size: .8125rem;
+    color: var(--bs-body-color);
+}
+.vp-ebd-pop > .misp-loader { margin: 1rem auto; }
+.vp-ebd-h {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .6rem .8rem .45rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.vp-ebd-h > b { font-size: .875rem; }
+.vp-ebd-h > span { font-size: .75rem; color: var(--bs-secondary-color); text-align: right; }
+.vp-ebd-empty { margin: 0; padding: .7rem .8rem; color: var(--bs-secondary-color); }
+.vp-ebd-row {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    gap: .15rem .8rem;
+    padding: .55rem .8rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+.vp-ebd-mod { display: flex; flex-direction: column; min-width: 0; }
+.vp-ebd-mod > b { overflow: hidden; font-family: var(--bs-font-monospace); font-size: .8125rem; text-overflow: ellipsis; }
+.vp-ebd-mod > span { font-size: .6875rem; color: var(--bs-secondary-color); }
+.vp-ebd-row.is-failed .vp-ebd-mod > b { color: var(--bs-secondary-color); }
+.vp-ebd-row.is-failed .vp-ebd-mod > span { color: var(--vp-mal-ink); }
+.vp-ebd-body { min-width: 0; }
+.vp-ebd-said { overflow-wrap: anywhere; }
+.vp-ebd-tags { display: flex; flex-wrap: wrap; gap: .25rem .35rem; margin-top: .25rem; }
+.vp-ebd-tag {
+    padding: 0 .45rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+    font-size: .6875rem;
+    color: var(--bs-secondary-color);
+}
+.vp-ebd-tag.is-kind { font-weight: 600; color: var(--bs-body-color); }
+.vp-ebd-pts { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .35rem; }
+.vp-ebd-pt { display: inline-flex; align-items: center; gap: .35rem; cursor: help; }
+.vp-ebd-n {
+    min-width: 2.4rem;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-family: var(--bs-font-monospace);
+    font-size: .75rem;
+    font-weight: 700;
+    text-align: center;
+}
+.vp-ebd-n.is-threat { color: var(--vp-mal-ink); background: color-mix(in srgb, var(--vp-mal) 14%, transparent); }
+.vp-ebd-n.is-harmless { color: var(--vp-ben-ink); background: color-mix(in srgb, var(--vp-ben) 16%, transparent); }
+.vp-ebd-n.is-carries { color: var(--vp-weighs-carries); background: var(--bs-tertiary-bg); }
+.vp-ebd-n.is-lacks { color: var(--vp-weighs-lacks); background: var(--bs-tertiary-bg); }
+.vp-ebd-cap { font-size: .75rem; color: var(--bs-secondary-color); }
+.vp-ebd-why { margin-top: .3rem; font-size: .75rem; font-style: italic; color: var(--bs-secondary-color); }
+.vp-ebd-line {
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    padding: .45rem .8rem;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    font-size: .75rem;
+    color: var(--bs-secondary-color);
+}
+.vp-ebd-line code { font-size: .75rem; color: var(--bs-body-color); }
+.vp-ebd-f {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .6rem;
+    padding: .55rem .8rem;
+    border-radius: 0 0 8px 8px;
+    background: var(--bs-tertiary-bg);
+    font-size: .75rem;
+}
+.vp-ebd-f > a { white-space: nowrap; }

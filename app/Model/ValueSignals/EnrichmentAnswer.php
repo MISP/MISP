@@ -59,13 +59,14 @@
  * ## Two windows, two jobs
  *
  * The store's own reuse window decides when a run is stale enough to
- * ask *again*; this signal's `window_hours` decides when a stored
- * answer stops *counting*. They are different questions and a profile
- * sets them separately: a fraud analyst and a disinformation
- * researcher disagree about how long an answer stays true, and neither
- * disagrees per vendor. A row past the window stays in the ledger,
- * not counted, with its age — the reader sees that somebody asked and
- * that the answer has expired, and a press refreshes it.
+ * ask *again*; this signal's windows decide when a stored answer stops
+ * *counting*. How long an answer stays true depends on what it says: a
+ * hash in a package set stays there, an address's reputation does not.
+ * So an answer counts for its module's window when the profile sets
+ * one, else its kind's, else the general `window_hours`. A row past its
+ * window stays in the ledger, not counted, with its age — the reader
+ * sees that somebody asked and that the answer has expired, and a press
+ * refreshes it.
  *
  * ## An empty answer is not an opinion
  *
@@ -109,6 +110,23 @@ class EnrichmentAnswer extends ValueSignalBase
 
     public $tab = 'enrichment';
 
+    public $graded_shapes = array('reputation', 'known-good', 'file-verdict');
+
+    /** Each verdict-bearing shape and the setting holding its window. */
+    const KIND_WINDOWS = array(
+        'known-good' => 'known_good_window_hours',
+        'file-verdict' => 'file_verdict_window_hours',
+        'reputation' => 'reputation_window_hours',
+    );
+
+    const MODULE_WINDOWS = 'window_hours_by_module';
+
+    /** Detections on one of these go stale like a score, not a file. */
+    const NETWORK_TYPES = array(
+        'ip-src', 'ip-dst', 'ip-src|port', 'ip-dst|port', 'domain',
+        'hostname', 'domain|ip', 'url', 'uri', 'link',
+    );
+
     public function __construct()
     {
         $this->description = __(
@@ -123,14 +141,15 @@ class EnrichmentAnswer extends ValueSignalBase
                 . ' count. A verdict counts at its module\'s grade, and'
                 . ' "suspicious" at half of it. An ungraded module is shown'
                 . ' and never counted, and an answer stops counting once it'
-                . ' is older than the window.'
+                . ' is older than its window.'
             ),
             'how' => __(
                 'Each verdict is drawn as {per_verdict} points times the'
                 . ' module\'s grade, {cap} at most, in the lean evidence. A'
                 . ' verdict agreeing with the reading adds {per_agreeing}'
                 . ' times the grade to the signal strength, {agreeing_cap}'
-                . ' at most. Answers count for {window_hours} hours.'
+                . ' at most. Answers count for {window_hours} hours unless'
+                . ' their kind or their module has a window of its own.'
             ),
             'note' => __(
                 'Only the agreeing points reach the signal strength. Every'
@@ -154,8 +173,24 @@ class EnrichmentAnswer extends ValueSignalBase
                     'The most agreeing verdicts can add.'
                 ),
                 'window_hours' => __(
-                    'How long an answer keeps counting after it was asked.'
-                    . ' 168 is a week.'
+                    'How long an answer keeps counting after it was asked,'
+                    . ' when neither its kind nor its module has a window'
+                    . ' of its own. 168 is a week; 0 never stops.'
+                ),
+                'known_good_window_hours' => __(
+                    'How long a known-good or known-bad answer (e.g.'
+                    . ' hashlookup) keeps counting. A file a vendor shipped'
+                    . ' stays shipped. Empty follows the general window.'
+                ),
+                'file_verdict_window_hours' => __(
+                    'How long an antivirus verdict keeps counting. Engines'
+                    . ' catch up, so a clean result goes stale. Empty'
+                    . ' follows the general window.'
+                ),
+                'reputation_window_hours' => __(
+                    'How long a reputation answer (e.g. AbuseIPDB,'
+                    . ' GreyNoise) keeps counting. Addresses change hands.'
+                    . ' Empty follows the general window.'
                 ),
                 'abuse_confidence_min' => __(
                     'A reputation score (e.g. AbuseIPDB\'s confidence) at'
@@ -184,8 +219,15 @@ class EnrichmentAnswer extends ValueSignalBase
                         . ' to 24.'),
                 ),
                 array(
-                    'want' => __('Answers should count for a month'),
-                    'do' => __('Raise window_hours to 720.'),
+                    'want' => __('Reputation answers should count for a'
+                        . ' month'),
+                    'do' => __('Set reputation_window_hours to 720.'),
+                ),
+                array(
+                    'want' => __('One module\'s answers should age'
+                        . ' differently from its kind'),
+                    'do' => __('Name it in window_hours_by_module, e.g.'
+                        . ' "abuseipdb": 72.'),
                 ),
                 array(
                     'want' => __('Fewer detections should read as'
@@ -224,7 +266,40 @@ class EnrichmentAnswer extends ValueSignalBase
             'window_hours' => array(
                 'type' => 'int',
                 'default' => 168,
-                'label' => __('Stop counting an answer after'),
+                'min' => 0,
+                'unit' => __('hours'),
+                'label' => __('Stop counting any answer after'),
+            ),
+            'known_good_window_hours' => array(
+                'type' => 'int',
+                'min' => 0,
+                'unit' => __('hours'),
+                'label' => __('Stop counting a known-good or known-bad'
+                    . ' answer after'),
+                'follows' => array(
+                    'name' => __('any answer'),
+                    'key' => 'window_hours',
+                ),
+            ),
+            'file_verdict_window_hours' => array(
+                'type' => 'int',
+                'min' => 0,
+                'unit' => __('hours'),
+                'label' => __('Stop counting an antivirus verdict after'),
+                'follows' => array(
+                    'name' => __('any answer'),
+                    'key' => 'window_hours',
+                ),
+            ),
+            'reputation_window_hours' => array(
+                'type' => 'int',
+                'min' => 0,
+                'unit' => __('hours'),
+                'label' => __('Stop counting a reputation answer after'),
+                'follows' => array(
+                    'name' => __('any answer'),
+                    'key' => 'window_hours',
+                ),
             ),
             'abuse_confidence_min' => array(
                 'type' => 'int',
@@ -243,6 +318,55 @@ class EnrichmentAnswer extends ValueSignalBase
                 'label' => __('Engines that must answer before zero'
                     . ' detections reads as clean'),
             ),
+        );
+        $this->tuning_by_kind = array(
+            'kinds' => array(
+                array(
+                    'id' => 'known-good',
+                    'label' => __('Known good or bad'),
+                    'renderer' => 'known-good',
+                    'reads' => null,
+                    'reads_note' => __('the hash is on its list, nothing'
+                        . ' to set'),
+                    'window' => 'known_good_window_hours',
+                ),
+                array(
+                    'id' => 'file-verdict',
+                    'label' => __('Antivirus scan'),
+                    'renderer' => 'file-verdict',
+                    'about' => __('about a file'),
+                    'reads' => __('malicious from {malicious_ratio}'
+                        . ' detections · clean at 0 of {benign_engines}'
+                        . ' engines'),
+                    'window' => 'file_verdict_window_hours',
+                ),
+                array(
+                    'id' => 'reputation',
+                    'label' => __('Reputation'),
+                    'renderer' => 'reputation',
+                    // See kindOf(): the routing the editor explains.
+                    'also' => array(
+                        'renderer' => 'file-verdict',
+                        'about' => __('about a host or URL'),
+                        'vendors' => __('and scans of a host or URL'),
+                        'lands' => __('Antivirus scan, aging as'
+                            . ' reputation'),
+                    ),
+                    'reads' => __('malicious from a confidence of'
+                        . ' {abuse_confidence_min}'),
+                    'window' => 'reputation_window_hours',
+                ),
+                array(
+                    'id' => 'other',
+                    'label' => __('Any other answer'),
+                    'vendors_note' => __('and every kind left empty'),
+                    'reads' => null,
+                    'window' => 'window_hours',
+                ),
+            ),
+            'exceptions' => self::MODULE_WINDOWS,
+            'unscored' => __('Any other object, such as passive DNS,'
+                . ' whois or geolocation'),
         );
         /*
          * No `unit`. What a reader could supply more of here is *a
@@ -360,7 +484,6 @@ class EnrichmentAnswer extends ValueSignalBase
                 'benign_engines'
             ),
         );
-        $window = (int)$this->setting($config, 'window_hours');
         $now = isset($context['now']) ? (int)$context['now'] : time();
 
         $counted = array();
@@ -375,20 +498,18 @@ class EnrichmentAnswer extends ValueSignalBase
              * act on both; a row silently missing looks like a module
              * that was never asked.
              */
-            if ($window > 0 && $age > $window * 3600) {
-                $notes[] = $this->aside($module, $verdict, sprintf(
-                    __('Asked %1$s, which is past this profile\'s %2$s'
-                        . '-hour window, so it no longer counts.'),
-                    $this->agoPhrase((int)floor($age / 86400)),
-                    $window
-                ));
+            $window = $this->windowFor($config, $module, $verdict);
+            if ($window['hours'] > 0 && $age > $window['hours'] * 3600) {
+                $notes[] = $this->aside($module, $verdict, 'expired',
+                    $this->expiredNote($window, $module,
+                        $this->agoPhrase((int)floor($age / 86400))));
                 continue;
             }
             $factor = isset($trust['factors'][$module])
                 ? (float)$trust['factors'][$module]
                 : 0.0;
             if ($factor <= 0.0) {
-                $notes[] = $this->aside($module, $verdict, __(
+                $notes[] = $this->aside($module, $verdict, 'ungraded', __(
                     'Your profile has not graded this module, so its'
                     . ' answer is shown and not counted. Grade it under'
                     . ' Sources & reputation to have it count.'
@@ -440,7 +561,7 @@ class EnrichmentAnswer extends ValueSignalBase
             if ($verdict['reading'] !== $lean) {
                 continue;
             }
-            $rows[] = $this->row(
+            $rows[] = $this->drawnBy($verdict) + $this->row(
                 $per * $verdict['weight'],
                 sprintf(
                     __('%1$s agrees · %2$s'),
@@ -509,7 +630,7 @@ class EnrichmentAnswer extends ValueSignalBase
      */
     private function verdictsIn(array $runs, array $thresholds)
     {
-        $shapes = array('reputation', 'known-good', 'file-verdict');
+        $shapes = $this->graded_shapes;
         $drawn = ValueRendererTool::drawFor($runs, array(), $shapes);
         $out = array();
         foreach ($shapes as $shape) {
@@ -572,7 +693,35 @@ class EnrichmentAnswer extends ValueSignalBase
                 );
             }
         }
+        $askedAs = array();
+        foreach ($runs as $run) {
+            if (isset($run['module'], $run['type'])) {
+                $askedAs[(string)$run['module']] = (string)$run['type'];
+            }
+        }
+        foreach ($out as $i => $verdict) {
+            $out[$i]['kind'] = self::kindOf($verdict['shape'],
+                $askedAs[(string)($verdict['module'] ?? '')] ?? null);
+        }
         return $out;
+    }
+
+    /**
+     * The kind an answer ages as: its shape, except that an antivirus
+     * verdict about a host or URL ages as reputation.
+     *
+     * @param string $shape
+     * @param string|null $askedAs The attribute type the module was asked
+     * @return string
+     */
+    public static function kindOf($shape, $askedAs)
+    {
+        if ($shape === 'file-verdict'
+            && in_array($askedAs, self::NETWORK_TYPES, true)
+        ) {
+            return 'reputation';
+        }
+        return $shape;
     }
 
     /**
@@ -614,15 +763,194 @@ class EnrichmentAnswer extends ValueSignalBase
     }
 
     /**
+     * Every verdict the held answers carry, before grades and windows:
+     * `module`, `shape`, `kind`, `word`, `reading`, `ran_at`.
+     *
+     * @param array $context
+     * @param array $config
+     * @return array
+     */
+    public function verdicts(array $context, array $config)
+    {
+        $runs = isset($context['enrichment']['runs'])
+            && is_array($context['enrichment']['runs'])
+            ? $context['enrichment']['runs']
+            : array();
+        if (empty($runs)) {
+            return array();
+        }
+        return $this->verdictsIn($runs, array(
+            'abuse_confidence_min' => $this->setting($config,
+                'abuse_confidence_min'),
+            'malicious_ratio' => $this->setting($config, 'malicious_ratio'),
+            'benign_engines' => $this->setting($config, 'benign_engines'),
+        ));
+    }
+
+    /**
+     * The window one verdict counts for (`windowFor()`), for a caller
+     * explaining it.
+     *
+     * @param array $config
+     * @param array $verdict From `verdicts()`
+     * @return array `hours`, `by`, `kind`, `routed`
+     */
+    public function windowOf(array $config, array $verdict)
+    {
+        return $this->windowFor($config, (string)($verdict['module'] ?? ''),
+            $verdict);
+    }
+
+    /**
+     * How long one answer counts: its module's window, else its kind's,
+     * else the general one. Zero never stops counting.
+     *
+     * @param array $config
+     * @param string $module
+     * @param array $verdict Carrying its `shape` and `kind`
+     * @return array `hours`, `by` (`module`, `kind` or `general`),
+     *               `kind`, and `routed` when the kind is not the shape
+     */
+    private function windowFor(array $config, $module, array $verdict)
+    {
+        $shape = (string)($verdict['shape'] ?? '');
+        $kind = (string)($verdict['kind'] ?? $shape);
+        $about = array('kind' => $kind, 'routed' => $kind !== $shape);
+        $set = isset($config['config']) && is_array($config['config'])
+            ? $config['config']
+            : array();
+        $byModule = isset($set[self::MODULE_WINDOWS])
+            && is_array($set[self::MODULE_WINDOWS])
+            ? $set[self::MODULE_WINDOWS]
+            : array();
+        if (isset($byModule[$module]) && is_numeric($byModule[$module])) {
+            return array('hours' => (int)$byModule[$module],
+                'by' => 'module') + $about;
+        }
+        $key = self::KIND_WINDOWS[$kind] ?? null;
+        if ($key !== null && isset($set[$key]) && is_numeric($set[$key])) {
+            return array('hours' => (int)$set[$key], 'by' => 'kind')
+                + $about;
+        }
+        return array(
+            'hours' => (int)$this->setting($config, 'window_hours'),
+            'by' => 'general',
+        ) + $about;
+    }
+
+    /**
+     * Why an expired answer stopped counting, naming the window that
+     * applied.
+     *
+     * @param array $window From `windowFor()`
+     * @param string $module
+     * @param string $ago
+     * @return string
+     */
+    private function expiredNote(array $window, $module, $ago)
+    {
+        if ($window['by'] === 'module') {
+            return sprintf(
+                __('Asked %1$s, which is past the %2$s-hour window this'
+                    . ' profile sets for %3$s, so it no longer counts.'),
+                $ago,
+                $window['hours'],
+                $module
+            );
+        }
+        if ($window['by'] === 'kind') {
+            $kinds = array(
+                'known-good' => __('known-good and known-bad answers'),
+                'file-verdict' => __('antivirus verdicts'),
+                'reputation' => $window['routed']
+                    ? __('reputation answers, which a scan of a host or URL'
+                        . ' ages as')
+                    : __('reputation answers'),
+            );
+            return sprintf(
+                __('Asked %1$s, which is past the %2$s-hour window this'
+                    . ' profile sets for %3$s, so it no longer counts.'),
+                $ago,
+                $window['hours'],
+                $kinds[$window['kind']]
+            );
+        }
+        return sprintf(
+            __('Asked %1$s, which is past this profile\'s %2$s-hour'
+                . ' window, so it no longer counts.'),
+            $ago,
+            $window['hours']
+        );
+    }
+
+    /**
+     * The schema's checks, plus no negative window and a module map of
+     * whole hours.
+     *
+     * @param array $entry
+     * @return array
+     */
+    public function validateEntry(array $entry)
+    {
+        $errors = parent::validateEntry($entry);
+        $set = isset($entry['config']) && is_array($entry['config'])
+            ? $entry['config']
+            : array();
+        $keys = array_merge(array('window_hours'),
+            array_values(self::KIND_WINDOWS));
+        foreach ($keys as $key) {
+            if (isset($set[$key]) && is_int($set[$key]) && $set[$key] < 0) {
+                $errors[] = sprintf(
+                    __('%1$s: `config.%2$s` cannot be negative; 0 never'
+                        . ' stops counting.'),
+                    $this->id,
+                    $key
+                );
+            }
+        }
+        if (!array_key_exists(self::MODULE_WINDOWS, $set)) {
+            return $errors;
+        }
+        $byModule = $set[self::MODULE_WINDOWS];
+        if (!is_array($byModule) || ($byModule !== array()
+            && array_keys($byModule) === range(0, count($byModule) - 1))
+        ) {
+            $errors[] = sprintf(
+                __('%1$s: `config.%2$s` must map a module name to a number'
+                    . ' of hours.'),
+                $this->id,
+                self::MODULE_WINDOWS
+            );
+            return $errors;
+        }
+        foreach ($byModule as $module => $hours) {
+            if (!is_int($hours) || $hours < 0) {
+                $errors[] = sprintf(
+                    __('%1$s: the window for `%2$s` must be a whole number'
+                        . ' of hours, 0 or more.'),
+                    $this->id,
+                    (string)$module
+                );
+            }
+        }
+        return $errors;
+    }
+
+    /**
      * A row that stays on the page and out of the sum.
      *
      * @param string $module
      * @param array $verdict
+     * @param string $kind `expired` or `ungraded`
      * @param string $why
      * @return array
      */
-    private function aside($module, array $verdict, $why)
+    private function aside($module, array $verdict, $kind, $why)
     {
+        // The profile setting that made the call, for the page to link to.
+        $setting = $kind === 'expired'
+            ? array('section' => 'signals', 'item' => $this->id)
+            : array('section' => 'reference', 'item' => 'module_trust');
         return $this->drawnBy($verdict) + array(
             'title' => sprintf(
                 __('%1$s · %2$s'),
@@ -636,7 +964,8 @@ class EnrichmentAnswer extends ValueSignalBase
              * who wants the row counted knows where to go.
              */
             'reason' => 'policy',
-            'kind' => 'ungraded',
+            'kind' => $kind,
+            'setting' => $setting,
             'source' => 'enrichment',
             'id' => $this->id,
         );
