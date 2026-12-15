@@ -146,6 +146,13 @@ $group = null;
                             . ' multiplied by how much the reporting organisation is trusted.')) ?>"><?=
                             h(__('trust weighted')) ?></span>
                     <?php endif; ?>
+                    <?php if ($benchValue !== null && isset($item['breakdown'])): ?>
+                        <?= $this->element('Values/View/value_enrichment_breakdown_button', array(
+                            'value' => $benchValue,
+                            'counted' => $item['breakdown']['counted'],
+                            'profileId' => $profile['id'] ?? null,
+                        )) ?>
+                    <?php endif; ?>
                 </p>
                 <?php if (!empty($item['description']) || $help !== null): ?>
                     <p class="ap-rule-desc">

@@ -9,6 +9,7 @@ App::uses('ValueTrustTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueLeanTool', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('WarninglistCategory', 'Tools');
 
 /**
@@ -564,6 +565,18 @@ class AnalystProfileFormTool
             }
             $items[$id] = $this->signalItem($id, null, $entry,
                 $ledger, $notCounted);
+        }
+        // With a value tried, the row tabling answers by kind opens how they counted.
+        $verdict = $sources['verdict'] ?? null;
+        if (is_array($verdict)) {
+            foreach ($items as $id => $item) {
+                if (!empty($item['by_kind'])) {
+                    $items[$id]['breakdown'] = array(
+                        'counted' => ValueEnrichmentBreakdownTool::countedIn(
+                            $verdict),
+                    );
+                }
+            }
         }
         return $this->orderByGroup($items);
     }
