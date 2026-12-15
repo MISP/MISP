@@ -135,7 +135,9 @@ $exceptions = $byKind['exceptions'];
     </div>
     <?php if ($exceptions !== null): ?>
         <div class="ap-kinds-exc" data-ap-kinds-exc
-             data-ap-exc-name="<?= h(AnalystProfileFormTool::fieldName($exceptions['path'])) ?>">
+             data-ap-exc-name="<?= h(AnalystProfileFormTool::fieldName($exceptions['path'])) ?>"
+             data-ap-exc-after="<?= h(__('stops counting after %s hours')) ?>"
+             data-ap-exc-never="<?= h(__('never stops counting')) ?>">
             <span class="ap-kinds-exc-k"><?= h(__('Module exceptions')) ?></span>
             <?php if (empty($exceptions['entries'])): ?>
                 <span class="ap-kinds-quiet"><?= h(__('none, every module follows its kind')) ?></span>

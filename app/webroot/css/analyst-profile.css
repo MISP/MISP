@@ -5185,7 +5185,6 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
     color: var(--bs-secondary-color);
 }
 .vp-ax-fig .ap-pv-to { margin: 0 .3rem; font-size: .6em; vertical-align: .2em; }
-.ap-pv-note .ap-pv-to { margin: 0; }
 .vp-ax-fig .ap-pv-was { font-size: .8em; }
 .vp-ax-fig .ap-delta { margin-left: .35rem; font-size: .75rem; vertical-align: middle; }
 .vp-ax-lean .ap-pv-was { font-size: .8125rem; }
@@ -5214,25 +5213,67 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 .ttl-here.is-was { fill: var(--ap-was); }
 .ttl-curve figcaption .ap-pv-was { margin-left: .5rem; font-size: .75rem; font-weight: 400; }
 
-/* The edit bar's line: what the change moves on the value tried. */
-.ap-pv-note {
-    display: inline-flex;
+/* The draft: what waits for Save, marked where it is shown. */
+[data-ap-set].is-pending > .ap-set-v {
+    border-style: solid;
+    border-color: var(--bs-warning);
+    background: var(--bs-warning-bg-subtle);
+}
+.wb-field.is-pending .wb-switch,
+.ap-kinds-chip.is-pending {
+    outline: 2px solid var(--bs-warning);
+    outline-offset: 2px;
+    border-radius: var(--bs-border-radius);
+}
+
+/* The bar that holds the draft, over the foot of the page. */
+.ap-draft {
+    position: fixed;
+    left: 50%;
+    bottom: 1rem;
+    z-index: 1040;
+    width: min(64rem, calc(100vw - 2rem));
+    padding: .6rem .9rem;
+    border: 1px solid var(--bs-border-color);
+    border-left: 4px solid var(--bs-warning);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-body-bg);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .18);
+    translate: -50% 0;
+}
+.ap-draft[hidden] { display: none; }
+.ap-draft.is-saving { opacity: .7; pointer-events: none; }
+.ap-draft-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem 1rem;
+}
+.ap-draft-n { font-weight: 700; white-space: nowrap; }
+.ap-draft-note {
+    display: flex;
     align-items: baseline;
     gap: .4rem;
-    flex: 1 1 14rem;
+    flex: 1 1 18rem;
     min-width: 0;
     font-size: .8125rem;
-    color: var(--bs-body-color);
 }
-.ap-pv-note > i { font-size: .6875rem; color: var(--ap-now); }
-.wb-field > .ap-pv-note,
-.ap-set-in > .ap-pv-note,
-[data-ap-set] > .ap-pv-note { display: flex; margin-top: .35rem; }
+.ap-draft-note > i { font-size: .6875rem; color: var(--bs-primary); }
+.ap-draft-note .ap-pv-to { margin: 0; }
+.ap-draft-msg {
+    order: 5;
+    flex-basis: 100%;
+    font-size: .8125rem;
+    color: var(--bs-danger-text-emphasis);
+}
+.ap-draft-msg:empty { display: none; }
+.ap-draft-acts { display: flex; gap: .4rem; margin-left: auto; }
+body.ap-has-draft { padding-bottom: 5rem; }
 
 /* The value bar's comparison link says what it compares. */
 .ap-vbar-act .ap-cmp-edit,
-[data-ap-settings].is-pv-open .ap-vbar-act .ap-cmp-idle { display: none; }
-[data-ap-settings].is-pv-open .ap-vbar-act .ap-cmp-edit { display: inline; }
+[data-ap-settings].has-draft .ap-vbar-act .ap-cmp-idle { display: none; }
+[data-ap-settings].has-draft .ap-vbar-act .ap-cmp-edit { display: inline; }
 
 /* The comparison's picker, standing where the other profile's name was. */
 .ap-against {

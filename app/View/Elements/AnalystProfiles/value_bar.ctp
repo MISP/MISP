@@ -52,7 +52,7 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
                title="<?= h(__('This value under another profile and under this one, row by row.')) ?>">
                 <i class="fas fa-code-compare" aria-hidden="true"></i><span class="ap-cmp-idle"><?=
                     h(__('Compare this value with another profile')) ?></span><span class="ap-cmp-edit"><?=
-                    h(__('Compare this change on every row')) ?></span>
+                    h(__('Compare your changes on every row')) ?></span>
             </a>
             <?= $this->Form->postLink(
                 '<i class="fas fa-thumbtack" aria-hidden="true"></i>'

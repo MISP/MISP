@@ -12,7 +12,7 @@
  */
 if ($against !== null && $against_kind === 'saved') {
     $line = !empty($edited)
-        ? sprintf(__('Your change to %s against the saved profile'), $base['name'])
+        ? sprintf(__('Your changes to %s against the saved profile'), $base['name'])
         : sprintf(__('%s as saved'), $base['name']);
 } else {
     $line = sprintf(__('%1$s against %2$s'), $base['name'],

@@ -3,10 +3,10 @@
  * list, a search over every parameter, and editing a parameter where it
  * is shown.
  *
- * A parameter is edited with the inputs `edit` draws for its section,
- * fetched once per section and swapped in for the one row, field or
- * list. Saving posts those inputs alone: `edit` merges them into the
- * stored document, and the board is redrawn from the saved profile.
+ * A parameter is edited where it is shown, and every change waits in one
+ * draft, previewed against the saved profile, until Save posts the
+ * draft's inputs together: `edit` merges them into the stored document,
+ * and the board is redrawn from the saved profile.
  */
 (function () {
     'use strict';
@@ -239,7 +239,11 @@
         if (busy || unit.classList.contains('is-loading')) {
             return;
         }
-        closeUnit();
+        if (current && draftRoots().indexOf(current.edit) !== -1) {
+            saveUnit();
+        } else {
+            closeUnit();
+        }
         var at = locate(unit);
         unit.classList.add('is-loading');
         loadSection(at.sec).then(function (doc) {
@@ -319,7 +323,7 @@
         if (!current || busy) {
             return;
         }
-        clearPreview();
+        delist(current.edit);
         if (current.bar.parentNode && current.bar.tagName === 'TR') {
             current.bar.parentNode.removeChild(current.bar);
         }
@@ -349,12 +353,6 @@
         });
     }
 
-    function message(lines) {
-        if (current && current.msg) {
-            current.msg.textContent = lines.join(' ');
-        }
-    }
-
     function errorsOf(answer) {
         var out = [];
         (function walk(node) {
@@ -370,15 +368,6 @@
             }
         })(answer && answer.errors);
         return out.length ? out : [L.saveFailed];
-    }
-
-    function saving(on) {
-        busy = on;
-        if (current) {
-            current.bar.querySelectorAll('button').forEach(function (button) {
-                button.disabled = on;
-            });
-        }
     }
 
     // The inputs under root with the page's CSRF token; `extra`, when
@@ -419,25 +408,22 @@
             : L.unchanged, answer.parameters_changed ? 'success' : 'info');
     }
 
+    // Its change kept in the draft: the inputs stay as typed and the bar goes.
     function saveUnit() {
         if (!current || busy) {
             return;
         }
-        var at = current.at;
-        saving(true);
-        post(current.edit).then(function (answer) {
-            saving(false);
-            if (!answer || !answer.saved) {
-                message(errorsOf(answer));
-                return;
-            }
-            announce(answer);
-            current = null;
-            redraw(at);
-        }).catch(function () {
-            saving(false);
-            message([L.saveFailed]);
-        });
+        if (draftRoots().indexOf(current.edit) === -1) {
+            closeUnit();
+            return;
+        }
+        if (current.bar.parentNode) {
+            current.bar.parentNode.removeChild(current.bar);
+        }
+        if (current.msg && current.msg.parentNode) {
+            current.msg.parentNode.removeChild(current.msg);
+        }
+        current = null;
     }
 
     /* ------------------------------------------------------- live lists */
@@ -448,15 +434,15 @@
      * one. Any change is said by a bar under the list, and its Save or
      * Discard is the way out; the list's own search only narrows it.
      */
-    function watchLive() {
-        board.querySelectorAll('.wb-block[data-ap-live]').forEach(function (block) {
+    function watchLive(only) {
+        (only ? [only] : board.querySelectorAll('.wb-block[data-ap-live]')).forEach(function (block) {
             var watch = new MutationObserver(function () {
                 var box = block.querySelector('[data-ap-live-filter]');
                 narrow(block, box ? box.value : '');
                 sortable(block);
                 // A row added, removed or moved changes the document like a field does.
                 if (block.classList.contains('is-editing')) {
-                    previewSoon(block);
+                    enlist(block);
                 }
             });
             block.querySelectorAll('table.wb-tbl tbody, [data-ap-order-list]').forEach(function (body) {
@@ -465,7 +451,7 @@
         });
     }
 
-    // Edit gives way to Discard and Save at once: they are the way back out.
+    // Edit opens the list; its changes wait in the draft, and its Discard puts the saved list back.
     function liveEdit(block) {
         block.classList.add('is-editing');
         var toggle = block.querySelector('[data-ap-live-edit]');
@@ -488,45 +474,31 @@
             bar.hidden = true;
             bar.innerHTML = '<div class="ap-unit-bar-in">'
                 + '<span class="ap-unit-msg" role="alert"></span>'
-                + '<span class="ap-unit-keys">' + esc(L.unsaved) + '</span>'
                 + '<button type="button" class="btn btn-sm btn-outline-secondary" data-ap-live-discard>'
                 + esc(L.discard) + '</button>'
-                + '<button type="button" class="btn btn-sm btn-success" data-ap-live-save>'
-                + '<i class="fas fa-check me-1" aria-hidden="true"></i>' + esc(L.save) + '</button>'
                 + '</div>';
             (block.querySelector('.ap-live-tools') || block).appendChild(bar);
         }
         return bar;
     }
 
-    function saveLive(block) {
-        // A row added without its value, a tier say, is asked for rather than posted empty.
-        var missing = block.querySelector('select:invalid, input:invalid');
-        if (missing) {
-            missing.focus();
-            missing.reportValidity();
-            return;
-        }
-        var bar = liveBar(block);
-        var buttons = bar.querySelectorAll('button');
-        buttons.forEach(function (button) {
-            button.disabled = true;
-        });
-        post(block).then(function (answer) {
-            if (!answer || !answer.saved) {
-                buttons.forEach(function (button) {
-                    button.disabled = false;
-                });
-                bar.querySelector('.ap-unit-msg').textContent = errorsOf(answer).join(' ');
+    // The list alone, as saved: drawn again from the board and swapped in.
+    function discardLive(block) {
+        var at = locate(block);
+        delist(block);
+        fetchBoard().then(function (doc) {
+            var saved = doc.querySelector(at.sel);
+            if (!saved || !block.isConnected) {
                 return;
             }
-            announce(answer);
-            redraw(locate(block));
+            var fresh = document.importNode(saved, true);
+            block.replaceWith(fresh);
+            if (typeof window.analystProfileInitEditors === 'function') {
+                window.analystProfileInitEditors(fresh);
+            }
+            watchLive(fresh);
         }).catch(function () {
-            buttons.forEach(function (button) {
-                button.disabled = false;
-            });
-            bar.querySelector('.ap-unit-msg').textContent = L.saveFailed;
+            toast(L.refreshFailed, 'warning');
         });
     }
 
@@ -595,35 +567,36 @@
 
     function onInput(event) {
         var box = event.target;
-        if (box.matches && box.matches('[data-ap-live-filter]')) {
+        if (!box.matches) {
+            return;
+        }
+        if (box.matches('[data-ap-live-filter]')) {
             narrow(box.closest('.wb-block'), box.value);
             return;
         }
-        if (box.matches && box.matches('[data-ap-reuse-range], [data-ap-reuse-hours]')) {
+        if (box.matches('[data-ap-reuse-range], [data-ap-reuse-hours]')) {
             var scope = box.closest('[data-ap-reuse]');
             // Moving the slider leaves Custom: it is the slider's value again.
             if (box.matches('[data-ap-reuse-range]')) {
                 scope.classList.remove('is-custom');
             }
             paintReuse(scope);
+            saveReuse(scope);
             return;
         }
-        previewSoon(box);
+        track(box);
     }
 
     function onChange(event) {
         var field = event.target;
-        if (!field.matches) {
+        if (!field.matches || field.matches('[data-ap-live-filter]')) {
             return;
         }
-        // A setting's own select saves as it is picked: nothing to preview.
-        if (!field.matches('[data-ap-set] select')) {
-            previewSoon(field);
-        }
         if (field.matches('.wb-block[data-ap-live] .wb-field .wb-switch input[type="checkbox"]')) {
-            // While a list is edited its switches wait for its Save like the rest.
-            if (field.closest('.wb-block').classList.contains('is-editing')) {
+            var block = field.closest('.wb-block');
+            if (block.classList.contains('is-editing')) {
                 paintSwitch(field.closest('.wb-field'), field.checked);
+                enlist(block);
                 return;
             }
             saveSwitch(field);
@@ -631,25 +604,43 @@
         }
         if (field.matches('.ap-map[data-ap-group-by-value] tr[data-ap-key] select')) {
             regroup(field);
-            return;
         }
         // A choice is made as it is picked.
         if (field.matches('[data-ap-set].is-open .ap-set-in select[data-ap-field]')) {
-            saveSet(field.closest('[data-ap-set]'));
+            keepSet(field.closest('[data-ap-set]'));
             return;
         }
         if (field.matches('[data-ap-reuse-range], [data-ap-reuse-hours]')) {
             saveReuse(field.closest('[data-ap-reuse]'));
+            return;
+        }
+        track(field);
+    }
+
+    // A field changed: its setting, its edited list or its open row joins the draft.
+    function track(field) {
+        var set = field.closest('[data-ap-set]');
+        if (set && field.closest('.ap-set-in')) {
+            trackSet(set);
+            return;
+        }
+        var block = field.closest('.wb-block[data-ap-live].is-editing');
+        if (block) {
+            enlist(block);
+            return;
+        }
+        if (current && current.edit.contains(field)) {
+            enlist(current.edit);
         }
     }
 
     /* ------------------------------------------- settings changed in place */
 
-    // A setting opens where it is read (inline_value.ctp), one at a time.
+    // A setting opens where it is read (inline_value.ctp), one at a time; the others keep their change.
     function openSet(set) {
         board.querySelectorAll('[data-ap-set].is-open').forEach(function (other) {
             if (other !== set) {
-                closeSet(other);
+                keepSet(other);
             }
         });
         set.classList.add('is-open');
@@ -663,15 +654,7 @@
         }
     }
 
-    // Closed again, holding what it was drawn with.
-    function closeSet(set) {
-        clearPreview();
-        set.querySelectorAll('.ap-set-in [data-ap-field]').forEach(function (field) {
-            var was = field.getAttribute('data-ap-was');
-            if (was !== null) {
-                field.value = was;
-            }
-        });
+    function shut(set) {
         set.classList.remove('is-open');
         set.querySelector('.ap-set-in').hidden = true;
         var value = set.querySelector('[data-ap-set-edit]');
@@ -680,51 +663,60 @@
         }
     }
 
-    // One setting saved alone; a rule's goes with its switch, so a number never switches a rule on.
-    function saveSet(set) {
+    // Cancelled: the saved value again, and out of the draft.
+    function closeSet(set) {
+        set.querySelectorAll('.ap-set-in [data-ap-field]').forEach(function (field) {
+            var was = field.getAttribute('data-ap-was');
+            if (was !== null) {
+                field.value = was;
+            }
+        });
+        trackSet(set);
+        shut(set);
+    }
+
+    // Closed with its change kept in the draft, the value shown as changed.
+    function keepSet(set) {
         var box = set.querySelector('.ap-set-in [data-ap-field]');
-        if (!box) {
-            return;
-        }
-        if (!box.checkValidity()) {
+        if (box && !box.checkValidity()) {
             box.reportValidity();
             return;
         }
-        if (!moved(box)) {
-            closeSet(set);
+        trackSet(set);
+        shut(set);
+    }
+
+    // In the draft while its box differs from the saved value; a rule's goes with its switch.
+    function trackSet(set) {
+        var box = set.querySelector('.ap-set-in [data-ap-field]');
+        var button = set.querySelector('[data-ap-set-edit]');
+        if (button && !button.hasAttribute('data-ap-shown')) {
+            button.setAttribute('data-ap-shown', button.innerHTML);
+        }
+        if (!box || !moved(box)) {
+            if (button) {
+                button.innerHTML = button.getAttribute('data-ap-shown');
+            }
+            delist(set);
             return;
         }
-        var rule = set.closest('.ap-rule');
-        var sent = post(set, rule ? rule.querySelector('.ap-rule-sw .wb-field') : null);
-        var controls = set.querySelectorAll('.ap-set-in button, .ap-set-in [data-ap-field]');
-        controls.forEach(function (control) {
-            control.disabled = true;
-        });
-        var release = function (lines) {
-            controls.forEach(function (control) {
-                control.disabled = false;
-            });
-            toast(lines.join(' '), 'danger');
-        };
-        var at = { sel: '[data-ap-set="' + CSS.escape(set.getAttribute('data-ap-set')) + '"]' };
-        sent.then(function (answer) {
-            if (!answer || !answer.saved) {
-                release(errorsOf(answer));
-                return;
+        if (button) {
+            var shown = box.tagName === 'SELECT' && box.selectedOptions.length
+                ? box.selectedOptions[0].textContent.trim()
+                : box.value;
+            // Points read signed on the page, so a kept one does too.
+            var was = document.createElement('span');
+            was.innerHTML = button.getAttribute('data-ap-shown');
+            var number = Number(shown);
+            if (/^[+−-]/.test(was.textContent.trim()) && shown !== '' && !isNaN(number)) {
+                shown = number > 0 ? '+' + number : (number < 0 ? '−' + Math.abs(number) : '0');
             }
-            announce(answer);
-            redraw(at).then(function () {
-                var node = board.querySelector(at.sel);
-                if (node) {
-                    node.classList.add('is-saved');
-                    window.setTimeout(function () {
-                        node.classList.remove('is-saved');
-                    }, 4000);
-                }
-            });
-        }).catch(function () {
-            release([L.saveFailed]);
-        });
+            var unit = button.querySelector('.ap-set-u');
+            button.innerHTML = esc(shown) + (unit ? ' ' + unit.outerHTML : '')
+                + ' <i class="fas fa-pen" aria-hidden="true"></i>';
+        }
+        var rule = set.closest('.ap-rule');
+        enlist(set, rule ? rule.querySelector('.ap-rule-sw .wb-field') : null);
     }
 
     /* ------------------------------------------------- module exceptions */
@@ -737,33 +729,29 @@
         (open ? scope.querySelector('[data-ap-exc-module]') : add).focus();
     }
 
-    function saveExceptions(scope, undo) {
+    // The map's inputs join the draft with the rule's switch, as its Save posted them.
+    function draftExceptions(scope) {
         var rule = scope.closest('.ap-rule');
-        var item = rule ? rule.getAttribute('data-ap-item') : null;
-        var at = item ? { sel: '[data-ap-item="' + CSS.escape(item) + '"] [data-ap-kinds-exc]' } : null;
-        // Not the hidden inputs: a disabled field is not posted.
-        var controls = scope.querySelectorAll('button, [data-ap-exc-form] select, [data-ap-exc-form] input');
-        controls.forEach(function (control) {
-            control.disabled = true;
-        });
-        var release = function (lines) {
-            undo();
-            controls.forEach(function (control) {
-                control.disabled = false;
-            });
-            toast(lines.join(' '), 'danger');
-        };
-        post(scope.querySelector('[data-ap-exc-inputs]'), rule ? rule.querySelector('.ap-rule-sw .wb-field') : null)
-            .then(function (answer) {
-                if (!answer || !answer.saved) {
-                    release(errorsOf(answer));
-                    return;
-                }
-                announce(answer);
-                redraw(at);
-            }).catch(function () {
-                release([L.saveFailed]);
-            });
+        enlist(scope.querySelector('[data-ap-exc-inputs]'),
+            rule ? rule.querySelector('.ap-rule-sw .wb-field') : null);
+        var quiet = scope.querySelector('.ap-kinds-quiet');
+        if (quiet) {
+            quiet.hidden = scope.querySelectorAll('.ap-kinds-chip').length > 0;
+        }
+    }
+
+    function exceptionChip(scope, name, hours) {
+        var chip = document.createElement('span');
+        chip.className = 'ap-kinds-chip is-pending';
+        chip.setAttribute('data-ap-exc-chip', name);
+        var said = hours === '0'
+            ? scope.getAttribute('data-ap-exc-never')
+            : fmt(scope.getAttribute('data-ap-exc-after'), hours);
+        chip.innerHTML = '<b class="wb-id">' + esc(name) + '</b><span>' + esc(said) + '</span>'
+            + '<button type="button" class="ap-kinds-chip-x" data-ap-exc-remove="' + esc(name) + '"'
+            + ' title="' + esc(L.remove) + '" aria-label="' + esc(L.remove) + '">'
+            + '<i class="fas fa-xmark" aria-hidden="true"></i></button>';
+        return chip;
     }
 
     function addException(scope) {
@@ -781,7 +769,6 @@
         var inputs = scope.querySelector('[data-ap-exc-inputs]');
         var existing = inputs.querySelector('[data-ap-exc-entry="' + CSS.escape(name) + '"]');
         var input = existing || document.createElement('input');
-        var was = existing ? existing.value : null;
         input.type = 'hidden';
         input.name = scope.getAttribute('data-ap-exc-name') + '[' + name + ']';
         input.value = hours.value;
@@ -789,13 +776,28 @@
         if (!existing) {
             inputs.appendChild(input);
         }
-        saveExceptions(scope, function () {
-            if (existing) {
-                existing.value = was;
-            } else {
-                input.remove();
+        var chip = exceptionChip(scope, name, hours.value);
+        var old = chipOf(scope, name);
+        if (old) {
+            old.replaceWith(chip);
+        } else {
+            scope.insertBefore(chip, scope.querySelector('[data-ap-exc-add]'));
+        }
+        module.value = '';
+        hours.value = '';
+        exceptionForm(scope, false);
+        draftExceptions(scope);
+    }
+
+    function chipOf(scope, name) {
+        var found = null;
+        scope.querySelectorAll('.ap-kinds-chip').forEach(function (chip) {
+            var x = chip.querySelector('[data-ap-exc-remove]');
+            if (x && x.getAttribute('data-ap-exc-remove') === name) {
+                found = chip;
             }
         });
+        return found;
     }
 
     function removeException(scope, name) {
@@ -803,12 +805,12 @@
         if (!input) {
             return;
         }
-        var parent = input.parentNode;
-        var next = input.nextSibling;
         input.remove();
-        saveExceptions(scope, function () {
-            parent.insertBefore(input, next);
-        });
+        var chip = chipOf(scope, name);
+        if (chip) {
+            chip.remove();
+        }
+        draftExceptions(scope);
     }
 
     /* ------------------------------------------------------ reuse window */
@@ -854,30 +856,15 @@
         }
     }
 
-    // Saved as soon as it is let go, unless it is back where it started.
+    // In the draft while it differs from where it started.
     function saveReuse(scope) {
         var box = scope.querySelector('[data-ap-reuse-hours]');
-        if (!box.checkValidity()) {
-            box.reportValidity();
-            return;
-        }
-        if (box.value === box.getAttribute('data-ap-reuse-from')) {
-            return;
-        }
         var unit = box.closest('.wb-field');
-        var sent = post(unit);
-        scope.classList.add('is-saving');
-        sent.then(function (answer) {
-            if (!answer || !answer.saved) {
-                toast(errorsOf(answer).join(' '), 'danger');
-            } else {
-                announce(answer);
-            }
-            redraw(null);
-        }).catch(function () {
-            toast(L.saveFailed, 'danger');
-            redraw(null);
-        });
+        if (box.value === box.getAttribute('data-ap-reuse-from') || !box.checkValidity()) {
+            delist(unit);
+            return;
+        }
+        enlist(unit);
     }
 
     // A tile whose value heads its group goes under its new heading once that value changes.
@@ -988,33 +975,19 @@
         }
     }
 
-    // A switch on the read page is saved as soon as it is flipped, as a module's is.
+    // A switch on the read page joins the draft as it is flipped; flipped back, it leaves it.
     function saveSwitch(input) {
         var unit = input.closest('.wb-field');
         paintSwitch(unit, input.checked);
-        var sent = post(unit);
-        input.disabled = true;
-        var undo = function (lines) {
-            input.disabled = false;
-            input.checked = !input.checked;
-            paintSwitch(unit, input.checked);
-            toast(lines.join(' '), 'danger');
-        };
-        sent.then(function (answer) {
-            if (!answer || !answer.saved) {
-                undo(errorsOf(answer));
-                return;
-            }
-            announce(answer);
-            // A switch that repaints what it governs has said so already: no flash.
-            redraw(unit.closest('[data-ap-switch-scope]') ? null : locate(unit));
-        }).catch(function () {
-            undo([L.saveFailed]);
-        });
+        if (moved(input)) {
+            enlist(unit);
+        } else {
+            delist(unit);
+        }
     }
 
     // The board from the saved profile: badges, readings and the row itself.
-    function redraw(at) {
+    function boardText() {
         var url = new URL(config.viewUrl, window.location.href);
         url.searchParams.set('fragment', 'board');
         url.searchParams.set('section', pane);
@@ -1027,10 +1000,21 @@
                     throw new Error('HTTP ' + response.status);
                 }
                 return response.text();
-            })
+            });
+    }
+
+    function fetchBoard() {
+        return boardText().then(function (html) {
+            return new DOMParser().parseFromString(html, 'text/html');
+        });
+    }
+
+    function redraw(at) {
+        return boardText()
             .then(function (html) {
                 var y = window.scrollY;
                 dropPreview();
+                dropDraft();
                 board.innerHTML = html;
                 editCache = {};
                 index = null;
@@ -1063,56 +1047,227 @@
         }, 6000);
     }
 
-    /* ---------------------------------------------------------- preview */
+    /* ------------------------------------------------------------ draft */
 
     /*
-     * An open edit, previewed: `simulate` scores the value tried with the
-     * edit against the saved profile, and its parts (preview.ctp) are
-     * laid over the page's own until the edit is cancelled or saved.
+     * Every change waits in one draft until Save writes them together:
+     * the roots whose inputs carry a change, each with the part its own
+     * Save used to post beside it (a rule's switch). The preview scores
+     * the whole draft against the saved profile; the bar at the bottom
+     * says how many changes wait and what they move.
      */
-    var pv = { timer: null, ctrl: null, gen: 0, sent: null, swaps: [], cells: [], styles: [] };
+    var draft = { roots: [], extras: new Map() };
 
-    // The edit open now, as its Save would post it: [root, extra], or null.
-    function pendingEdit() {
-        if (!board || !config.mayEdit) {
-            return null;
-        }
-        if (current) {
-            return [current.edit, null];
-        }
-        var set = board.querySelector('[data-ap-set].is-open');
-        if (set) {
-            var rule = set.closest('.ap-rule');
-            return [set, rule ? rule.querySelector('.ap-rule-sw .wb-field') : null];
-        }
-        var block = board.querySelector('.wb-block[data-ap-live].is-editing');
-        return block ? [block, null] : null;
-    }
-
-    // For the comparison link: the open edit, once it has changed something.
-    window.analystProfilePendingEdit = function () {
-        var edit = board && board.classList.contains('is-pv-open') ? pendingEdit() : null;
-        return edit ? formData(edit[0], edit[1]) : null;
-    };
-
-    function previewSoon(target) {
-        var edit = pendingEdit();
-        if (!edit || (target && !edit[0].contains(target)
-            && !(edit[1] && edit[1].contains(target)))
-        ) {
+    function enlist(root, extra) {
+        if (!root) {
             return;
         }
+        if (draft.roots.indexOf(root) === -1) {
+            draft.roots.push(root);
+        }
+        if (extra) {
+            draft.extras.set(root, extra);
+        }
+        root.classList.add('is-pending');
+        draftChanged();
+    }
+
+    function delist(root) {
+        if (!root || draft.roots.indexOf(root) === -1) {
+            return;
+        }
+        draft.roots = draft.roots.filter(function (other) {
+            return other !== root;
+        });
+        draft.extras.delete(root);
+        root.classList.remove('is-pending');
+        draftChanged();
+    }
+
+    // The roots still on the page, an enclosing one standing for what it holds.
+    function draftRoots() {
+        var on = draft.roots.filter(function (root) {
+            return root.isConnected;
+        });
+        return on.filter(function (root) {
+            return !on.some(function (other) {
+                return other !== root && other.contains(root);
+            });
+        });
+    }
+
+    function draftData() {
+        var roots = draftRoots();
+        var data = formData(document.createElement('div'));
+        roots.forEach(function (root) {
+            collect(root, data);
+            var extra = draft.extras.get(root);
+            if (extra && extra.isConnected && !roots.some(function (other) {
+                return other.contains(extra);
+            })) {
+                collect(extra, data);
+            }
+        });
+        return data;
+    }
+
+    // The draft as the comparison posts it, or null when nothing waits.
+    window.analystProfilePendingEdit = function () {
+        return board && draftRoots().length ? draftData() : null;
+    };
+
+    function draftChanged() {
+        var count = draftRoots().length;
+        board.classList.toggle('has-draft', count > 0);
+        paintBar(count);
+        if (count === 0) {
+            clearPreview();
+            return;
+        }
+        previewSoon();
+    }
+
+    // The board is about to be drawn from the saved profile: the draft is gone with it.
+    function dropDraft() {
+        draft.roots = [];
+        draft.extras = new Map();
+        board.classList.remove('has-draft');
+        paintBar(0);
+    }
+
+    function saveAll() {
+        var roots = draftRoots();
+        if (!roots.length || busy) {
+            return;
+        }
+        // A row added without its value, a tier say, is asked for rather than posted empty.
+        var missing = null;
+        roots.some(function (root) {
+            missing = root.querySelector('select:invalid, input:invalid');
+            return missing !== null;
+        });
+        if (missing) {
+            missing.focus();
+            missing.reportValidity();
+            return;
+        }
+        var bar = draftBar();
+        busy = true;
+        bar.classList.add('is-saving');
+        var release = function (lines) {
+            busy = false;
+            bar.classList.remove('is-saving');
+            bar.querySelector('.ap-draft-msg').textContent = lines.join(' ');
+        };
+        fetch(config.editUrl, {
+            method: 'POST',
+            body: draftData(),
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        }).then(function (response) {
+            return response.json();
+        }).then(function (answer) {
+            if (!answer || !answer.saved) {
+                release(errorsOf(answer));
+                return;
+            }
+            busy = false;
+            bar.classList.remove('is-saving');
+            announce(answer);
+            // Each setting the draft held says it was saved, where it is read.
+            var sets = roots.filter(function (root) {
+                return root.matches('[data-ap-set]');
+            }).map(function (root) {
+                return root.getAttribute('data-ap-set');
+            });
+            redraw(null).then(function () {
+                sets.forEach(function (address) {
+                    var node = board.querySelector('[data-ap-set="' + CSS.escape(address) + '"]');
+                    if (node) {
+                        node.classList.add('is-saved');
+                        window.setTimeout(function () {
+                            node.classList.remove('is-saved');
+                        }, 4000);
+                    }
+                });
+            });
+        }).catch(function () {
+            release([L.saveFailed]);
+        });
+    }
+
+    function discardAll() {
+        if (busy) {
+            return;
+        }
+        redraw(null);
+    }
+
+    function draftBar() {
+        var bar = document.getElementById('ap-draft');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'ap-draft';
+            bar.className = 'ap-draft';
+            bar.hidden = true;
+            bar.setAttribute('role', 'region');
+            bar.setAttribute('aria-label', L.unsaved);
+            bar.innerHTML = '<div class="ap-draft-in">'
+                + '<span class="ap-draft-n"></span>'
+                + '<span class="ap-draft-note" aria-live="polite"></span>'
+                + '<span class="ap-draft-msg" role="alert"></span>'
+                + '<span class="ap-draft-acts">'
+                + '<button type="button" class="btn btn-sm btn-outline-secondary" data-ap-draft-discard>'
+                + esc(L.discardAll) + '</button>'
+                + '<button type="button" class="btn btn-sm btn-success" data-ap-draft-save>'
+                + '<i class="fas fa-check me-1" aria-hidden="true"></i>' + esc(L.save) + '</button>'
+                + '</span></div>';
+            bar.addEventListener('click', function (event) {
+                if (event.target.closest('[data-ap-draft-save]')) {
+                    saveAll();
+                } else if (event.target.closest('[data-ap-draft-discard]')) {
+                    discardAll();
+                }
+            });
+            document.body.appendChild(bar);
+        }
+        return bar;
+    }
+
+    function paintBar(count) {
+        var bar = draftBar();
+        bar.hidden = count === 0;
+        document.body.classList.toggle('ap-has-draft', count > 0);
+        bar.querySelector('.ap-draft-n').textContent = fmt(count === 1 ? L.pendingOne : L.pendingMany, count);
+        bar.querySelector('.ap-draft-msg').textContent = '';
+        if (count === 0) {
+            bar.querySelector('.ap-draft-note').textContent = '';
+        }
+    }
+
+    window.addEventListener('beforeunload', function (event) {
+        if (board && draftRoots().length && !busy) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
+    /* ---------------------------------------------------------- preview */
+
+    // The draft, previewed: its parts (preview.ctp) laid over the page's own until it is saved or dropped.
+    var pv = { timer: null, ctrl: null, gen: 0, sent: null, swaps: [], cells: [], styles: [] };
+
+    function previewSoon() {
         window.clearTimeout(pv.timer);
         pv.timer = window.setTimeout(runPreview, 250);
     }
 
     function runPreview() {
-        var edit = pendingEdit();
-        if (!edit) {
+        if (!draftRoots().length) {
             clearPreview();
             return;
         }
-        var body = formData(edit[0], edit[1]);
+        var body = draftData();
         // Leaving a box fires `change` for what `input` already previewed.
         var sent = new URLSearchParams(body).toString();
         if (sent === pv.sent && board.classList.contains('is-pv-open')) {
@@ -1247,34 +1402,20 @@
         }
     }
 
-    // One line beside the open edit's buttons: what the change moves.
+    // What the draft moves on the value tried, in the bar.
     function note(said) {
-        var edit = pendingEdit();
-        board.querySelectorAll('.ap-pv-note').forEach(function (old) {
-            old.remove();
-        });
-        if (!edit || !said || !said.content.textContent.trim()) {
+        var slot = draftBar().querySelector('.ap-draft-note');
+        slot.textContent = '';
+        if (!said || !said.content.textContent.trim()) {
             return;
         }
-        var line = document.createElement('span');
-        line.className = 'ap-pv-note';
-        line.setAttribute('aria-live', 'polite');
-        line.innerHTML = '<i class="fas fa-flask" aria-hidden="true"></i>';
+        slot.innerHTML = '<i class="fas fa-flask" aria-hidden="true"></i>';
         var words = document.createElement('span');
         words.appendChild(document.importNode(said.content, true));
-        line.appendChild(words);
-        // A bar of buttons takes it first; a field saved inline, under it.
-        var bar = current ? current.bar.querySelector('.ap-unit-bar-in')
-            : (edit[0].matches('[data-ap-set]') ? null
-                : liveBar(edit[0]).querySelector('.ap-unit-bar-in'));
-        if (bar) {
-            bar.insertBefore(line, bar.firstChild);
-        } else {
-            (current ? current.edit : edit[0]).appendChild(line);
-        }
+        slot.appendChild(words);
     }
 
-    // The edit is gone: the page reads the saved profile again.
+    // Nothing waits: the page reads the saved profile again.
     function clearPreview() {
         window.clearTimeout(pv.timer);
         pv.gen++;
@@ -1286,10 +1427,8 @@
         restore();
         if (board) {
             board.classList.remove('is-pv-open', 'is-pv-busy');
-            board.querySelectorAll('.ap-pv-note').forEach(function (old) {
-                old.remove();
-            });
         }
+        note(null);
     }
 
     // The board is about to be redrawn from the saved profile: nothing to put back.
@@ -1348,7 +1487,7 @@
             if (setButton.hasAttribute('data-ap-set-edit')) {
                 openSet(set);
             } else if (setButton.hasAttribute('data-ap-set-save')) {
-                saveSet(set);
+                keepSet(set);
             } else {
                 closeSet(set);
             }
@@ -1362,9 +1501,9 @@
         var press = target.closest('[data-ap-live-save], [data-ap-live-discard]');
         if (press) {
             if (press.hasAttribute('data-ap-live-save')) {
-                saveLive(press.closest('.wb-block'));
+                saveAll();
             } else {
-                redraw(null);
+                discardLive(press.closest('.wb-block'));
             }
             return;
         }
@@ -1390,13 +1529,13 @@
 
     function onKeydown(event) {
         var target = event.target;
-        // An open setting takes Enter to save and Escape to leave it as it was.
+        // An open setting takes Enter to keep its change and Escape to leave it as it was.
         if ((event.key === 'Enter' || event.key === 'Escape') && target.closest
             && target.closest('[data-ap-set].is-open .ap-set-in')
         ) {
             event.preventDefault();
             if (event.key === 'Enter') {
-                saveSet(target.closest('[data-ap-set]'));
+                keepSet(target.closest('[data-ap-set]'));
             } else {
                 closeSet(target.closest('[data-ap-set]'));
             }
@@ -1489,6 +1628,11 @@
     function onDblclick(event) {
         var doc = event.target.closest ? event.target.closest('[data-ap-raw].is-editable') : null;
         if (doc && !doc.classList.contains('is-editing')) {
+            // The JSON is the saved profile: a draft would be lost under it.
+            if (draftRoots().length) {
+                toast(L.draftFirst, 'warning');
+                return;
+            }
             raw(true);
         }
     }

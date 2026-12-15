@@ -2,9 +2,9 @@
 /**
  * A setting changed where it is read: its value is a button, and a
  * click opens its box in place with a tick and a cross. Enter or the
- * tick saves that one setting, Escape or the cross leaves it as it was
- * (analyst-profile-settings.js). The caller's element carries
- * `data-ap-set`, the setting's address.
+ * tick keeps the change in the page's draft, Escape or the cross puts
+ * the saved value back (analyst-profile-settings.js). The caller's
+ * element carries `data-ap-set`, the setting's address.
  *
  * @var array $field
  * @var string|null $unit Said after the value, and after the box

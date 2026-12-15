@@ -132,7 +132,7 @@ $againstUrl = $this->Html->url(array('action' => 'simulate', $base['id']))
             <div class="ap-side-t">
                 <b><?= h($base['name']) ?></b>
                 <span><?= h($edited
-                    ? __('With your unsaved change, scored in memory and never written.')
+                    ? __('With your unsaved changes, scored in memory and never written.')
                     : __('As saved.')) ?></span>
             </div>
         </div>
