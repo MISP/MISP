@@ -406,6 +406,15 @@ a.dk-n, a.dk-n:hover { color: inherit; text-decoration: none; cursor: pointer; }
 .dk-status i { font-size: .58rem; }
 .dk-status.is-on { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
 .dk-status.is-off { color: var(--dk-ink3); background: transparent; box-shadow: inset 0 0 0 1px var(--dk-line); }
+/* the kicker's end: a state, then the row menu */
+.dk-kick-end { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.dk-kick-end .dk-menu { margin-left: 0; }
+/* a background job's state (JobProfile helper): a job, a scheduled task's last run */
+.dk-job.is-completed { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.dk-job.is-failed { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.dk-job.is-running { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+.dk-job.is-waiting { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.dk-job.is-unknown { color: var(--dk-ink3); box-shadow: inset 0 0 0 1px var(--dk-line); }
 
 /* a remote endpoint; .is-weak when plain HTTP or its certificate is not checked */
 .dk-url {
@@ -459,4 +468,4 @@ a.dk-url:hover { color: var(--dk-accent); }
 .dk-index th.dk-c-flag, .dk-index td.dk-c-flag { width: 1%; text-align: center; white-space: nowrap; }
 .dk-index td.dk-c-flag > .d-flex { justify-content: center; }
 
-@media (prefers-reduced-motion: reduce) { .dk-card { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dk-card { transition: none; } .dk-job .fa-spin { animation: none; } }

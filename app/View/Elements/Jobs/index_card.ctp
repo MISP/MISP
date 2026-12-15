@@ -26,7 +26,7 @@ $message = trim((string)($job['message'] ?? ''));
         </span>
         <span class="dk-id">#<?= $id ?></span>
         <?= $jp->queue($job['worker'] ?? '') ?>
-        <div class="jbk-kick-end">
+        <div class="dk-kick-end">
             <?= $jp->statePill($state) ?>
             <?php if (!empty($sections['extra'])): ?>
                 <div class="dk-menu"><?= implode('', $sections['extra']) ?></div>

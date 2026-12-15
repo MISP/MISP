@@ -13,14 +13,7 @@
 .jbk-queue.is-warning { --jbk-q: var(--bs-warning); }
 .jbk-queue.is-primary { --jbk-q: var(--bs-primary); }
 .jbk-queue.is-secondary { --jbk-q: var(--bs-secondary-color); }
-.jbk-kick-end { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.jbk-kick-end .dk-menu { margin-left: 0; }
 
-.jbk-state.is-completed { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
-.jbk-state.is-failed { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
-.jbk-state.is-running { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
-.jbk-state.is-waiting { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
-.jbk-state.is-unknown { color: var(--dk-ink3); box-shadow: inset 0 0 0 1px var(--dk-line); }
 .jbk-card.is-failed .dk-desc { color: var(--bs-danger-text-emphasis); }
 
 /* context rows */
@@ -68,5 +61,5 @@ a.jbk-input:hover { text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {
     .jbk-fill { transition: none; }
-    .jbk-meter.is-indeterminate .jbk-fill, .jbk-state .fa-spin { animation: none; }
+    .jbk-meter.is-indeterminate .jbk-fill { animation: none; }
 }

@@ -75,7 +75,12 @@ class JobProfileHelper extends AppHelper
         return $labels[$state] ?? $labels['unknown'];
     }
 
-    public function statePill($state)
+    /**
+     * @param string $state
+     * @param string|null $title in place of the state's explanation
+     * @return string
+     */
+    public function statePill($state, $title = null)
     {
         $titles = [
             'failed' => __('The job stopped on an error'),
@@ -86,9 +91,9 @@ class JobProfileHelper extends AppHelper
         ];
         $state = isset(self::STATES[$state]) ? $state : 'unknown';
         return sprintf(
-            '<span class="dk-status jbk-state is-%s" title="%s"><i class="fas %s" aria-hidden="true"></i>%s</span>',
+            '<span class="dk-status dk-job is-%s" title="%s"><i class="fas %s" aria-hidden="true"></i>%s</span>',
             $state,
-            h($titles[$state]),
+            h($title ?? $titles[$state]),
             self::STATES[$state][0],
             h($this->stateLabel($state))
         );

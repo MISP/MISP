@@ -32,6 +32,7 @@ $isCard = isset($viewMode) && $viewMode === 'card';
                 <?= h($name); ?>
             <?php endif; ?>
         </p>
+        <?= $field['after_name'] ?? '' ?>
     </div>
 
     <?= $this->element('genericElementsBS5/Badges/comment', ['comment' => $description ?? '']) ?>

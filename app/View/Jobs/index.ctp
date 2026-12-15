@@ -273,7 +273,7 @@ echo '</div>';
             : data.job_status === 'Running' ? 'running'
             : data.job_status === 'Waiting' ? 'waiting' : null;
         if (state === null) { return; }
-        var pill = card.querySelector('.jbk-state');
+        var pill = card.querySelector('.dk-job');
         if (pill && !pill.classList.contains('is-' + state)) {
             pill.outerHTML = statePills[state];
         }
