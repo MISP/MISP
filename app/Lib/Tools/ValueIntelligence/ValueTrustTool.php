@@ -1,4 +1,6 @@
 <?php
+App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
+App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 
 /**
  * What the analyst believes about their sources, turned into a number
@@ -328,6 +330,43 @@ class ValueTrustTool
             : array();
         $module = trim((string)$module);
         return isset($grades[$module]) ? $grades[$module] : null;
+    }
+
+    /**
+     * The modules a grade can move the assessment through: those known
+     * to answer in a shape a signal weighs by grade. Any other module's
+     * answers are drawn and never scored, so its grade changes nothing.
+     *
+     * @param string|null $signalId One signal's, or every signal's
+     * @return array module => the shapes it is scored through
+     */
+    public static function scoringModules($signalId = null)
+    {
+        $renderers = ValueRendererTool::renderers();
+        $signals = ValueSignalLoader::classes(
+            ValueSignalLoader::SUBJECT_SIGNAL
+        );
+        if ($signalId !== null) {
+            $signals = isset($signals[$signalId])
+                ? array($signalId => $signals[$signalId])
+                : array();
+        }
+        $out = array();
+        foreach ($signals as $signal) {
+            foreach ((array)$signal->graded_shapes as $shape) {
+                if (!isset($renderers[$shape])) {
+                    continue;
+                }
+                foreach ((array)$renderers[$shape]->modules as $module) {
+                    $out[(string)$module][] = $shape;
+                }
+            }
+        }
+        foreach ($out as $module => $shapes) {
+            $out[$module] = array_values(array_unique($shapes));
+        }
+        ksort($out);
+        return $out;
     }
 
     /**

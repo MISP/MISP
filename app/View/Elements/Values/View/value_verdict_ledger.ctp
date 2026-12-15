@@ -109,7 +109,12 @@ if (!empty($ledger)) {
                 <?php foreach ($group['signals'] as $signal): ?>
                     <div class="vp-vl-sig"<?= empty($signal['as_of']) ? '' : ' title="' . h(sprintf(__('As of %s'), $signal['as_of'])) . '"' ?>>
                         <span class="vp-pts is-<?= h($tone($signal['contribution'])) . $weight($signal['contribution']) ?>"
-                              title="<?= h(sprintf(__('%s%% of the points behind this score'), (int)round($share($signal['contribution']) * 100))) ?>"><?= h($signed($signal['contribution'])) ?></span>
+                              title="<?= h(sprintf(
+                                  (int)$signal['contribution'] < 0
+                                      ? __('Red: takes %1$s off the signal strength, the record lacks this. %2$s%% of the points behind this score.')
+                                      : __('Adds %1$s to the signal strength. %2$s%% of the points behind this score.'),
+                                  abs((int)$signal['contribution']),
+                                  (int)round($share($signal['contribution']) * 100))) ?>"><?= h($signed($signal['contribution'])) ?></span>
                         <span class="vp-vl-sig-body">
                             <?php if (empty($signal['tab'])): ?>
                                 <span class="vp-vl-sig-t"><?= h($signal['signal']) ?></span>

@@ -2,7 +2,7 @@
     "uuid": "201b6b4a-b8cd-4ca1-9fe2-827a424665ec",
     "name": "Fraud & Abuse",
     "description": "For an analyst who blocks quickly and pays visibly for blocking the wrong thing. It keeps the shipped default's numbers and changes what the page shows first, with the shortest shelf life of the five.",
-    "version": 10,
+    "version": 11,
     "extends": "default-v1",
     "parameters": {
         "relevance": {
@@ -14,10 +14,8 @@
         },
         "reference": {
             "module_trust": {
-                "btc_steroids": "B",
                 "btc_scam_check": "B",
-                "greynoise": "C",
-                "socialscan": "C"
+                "greynoise": "C"
             }
         },
         "enrichment": {

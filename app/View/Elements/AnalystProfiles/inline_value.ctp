@@ -2,14 +2,17 @@
 /**
  * A setting changed where it is read: its value is a button, and a
  * click opens its box in place with a tick and a cross. Enter or the
- * tick saves that one setting, Escape or the cross leaves it as it was
- * (analyst-profile-settings.js). The caller's element carries
- * `data-ap-set`, the setting's address.
+ * tick keeps the change in the page's draft, Escape or the cross puts
+ * the saved value back (analyst-profile-settings.js). The caller's
+ * element carries `data-ap-set`, the setting's address.
  *
  * @var array $field
  * @var string|null $unit Said after the value, and after the box
+ * @var bool $compactFollow A followed value shown as its number alone,
+ *                          its caller saying what it follows
  */
 $unit = isset($unit) && $unit !== '' ? $unit : null;
+$compactFollow = !empty($compactFollow);
 $value = $field['value'] ?? null;
 $effective = $value === null ? ($field['default'] ?? null) : $value;
 
@@ -37,9 +40,22 @@ if (($field['type'] ?? '') === 'select') {
 } elseif (is_numeric($effective) && abs($effective) >= 1000) {
     $shown = number_format((float)$effective, floor($effective) == $effective ? 0 : 2);
 }
-// A value that follows another setting says what it follows.
+// A value that follows another setting says what it follows, its unit beside the number.
+$unitAfter = $unit;
 if ($value === null && isset($field['follows'], $field['resolved'])) {
-    $shown = sprintf(__('%1$s · follows %2$s'), $field['resolved'], $field['follows']);
+    $resolved = (string)$field['resolved'];
+    if (is_numeric($resolved) && abs($resolved) >= 1000) {
+        $resolved = number_format((float)$resolved, floor($resolved) == $resolved ? 0 : 2);
+    }
+    if ($compactFollow) {
+        $shown = $resolved;
+    } else {
+        if ($unit !== null) {
+            $resolved .= ' ' . $unit;
+            $unitAfter = null;
+        }
+        $shown = sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
+    }
 } elseif (!$named && ($effective === null || $shown === '')) {
     $shown = __('not set');
 }
@@ -48,7 +64,7 @@ if ($value === null && isset($field['follows'], $field['resolved'])) {
     h(__('Saved')) ?></span>
 <button type="button" class="ap-set-v" data-ap-set-edit
         aria-label="<?= h(sprintf(__('Change %1$s, now %2$s'), $field['label'] ?? '', $shown)) ?>">
-    <?= h($shown) ?><?php if ($unit !== null): ?> <span class="ap-set-u"><?= h($unit) ?></span><?php endif; ?>
+    <?= h($shown) ?><?php if ($unitAfter !== null): ?> <span class="ap-set-u"><?= h($unitAfter) ?></span><?php endif; ?>
     <i class="fas fa-pen" aria-hidden="true"></i>
 </button>
 <span class="ap-set-in" hidden>

@@ -37,6 +37,15 @@ class ReputationRenderer extends ValueRendererBase
         'reputation',
     );
 
+    public $vendors = array('AbuseIPDB', 'GreyNoise', 'CrowdSec');
+
+    // The last nine answer with the generic `reputation` template.
+    public $modules = array(
+        'abuseipdb', 'crowdsec', 'greynoise',
+        'btc_scam_check', 'dbl_spamhaus', 'extuno', 'netapi', 'rbl',
+        'spamcop', 'urlscan', 'vulners', 'xposedornot',
+    );
+
     public $compact = 'Values/Renderers/reputation_compact';
 
     public $full = 'Values/Renderers/reputation_full';

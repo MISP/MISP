@@ -6,7 +6,8 @@
  * every row of the comparison is one click away, in its modal.
  *
  * Trying a value is a GET of this page with `?value=`, so the readings
- * always describe the saved profile.
+ * describe the saved profile; an open edit's preview redraws them
+ * (value_bar_read.ctp).
  *
  * @var array $profile
  * @var array $bench
@@ -22,6 +23,7 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
 ?>
 <div class="card ap-vbar">
     <div class="ap-vbar-side">
+    <div class="ap-vbar-row">
     <form class="ap-vbar-form" method="get" action="<?= h($here) ?>">
         <input type="hidden" name="section" value="<?= h($open) ?>" data-ap-vbar-section>
         <label class="ifp-query ap-vbar-q">
@@ -40,6 +42,37 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
         <?php endif; ?>
         <button type="submit" class="btn btn-sm btn-outline-primary"><?= h(__('Try it')) ?></button>
     </form>
+    <?php if (!empty($pinned)): ?>
+        <?php // Outside the form: each unpin is a postLink, which brings a form of its own. ?>
+        <div class="dropdown ap-vbar-pins">
+            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                    data-bs-toggle="dropdown" aria-expanded="false"
+                    title="<?= h(__('Your pinned values: open one here, or unpin it.')) ?>"
+                    aria-label="<?= h(sprintf(__n('%s pinned value', '%s pinned values',
+                        count($pinned)), count($pinned))) ?>">
+                <i class="fas fa-thumbtack" aria-hidden="true"></i>
+                <span><?= h(count($pinned)) ?></span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end ap-pins">
+                <li><h6 class="dropdown-header"><?= h(__('Pinned values')) ?></h6></li>
+                <?php foreach ($pinned as $candidate): ?>
+                    <?php $isCurrent = $candidate === $benched; ?>
+                    <li class="ap-pin<?= $isCurrent ? ' is-current' : '' ?>">
+                        <a class="ap-pin-v" data-ap-vbar-try title="<?= h($candidate) ?>"
+                           href="<?= $this->Html->url(array('action' => 'view', $profile['id'],
+                               '?' => array('value' => $candidate, 'section' => $open))) ?>"<?=
+                            $isCurrent ? ' aria-current="true"' : '' ?>><?= h($candidate) ?></a>
+                        <?= $this->Form->postLink(
+                            __('unpin'),
+                            array('action' => 'unpin', ValueUrlTool::encode($candidate)),
+                            array('class' => 'ap-pin-x')
+                        ) ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+    </div>
     <?php if ($axes !== null): ?>
         <?php
         // What to do with the value tried, under the box that picked it.
@@ -48,8 +81,10 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
         <div class="ap-vbar-acts">
             <a class="ap-vbar-act" data-ap-compare href="<?= h($this->Html->url(array(
                 'action' => 'simulate', $profile['id'], '?' => array('value' => $benched)))) ?>"
-               title="<?= h(__('This value under the profile in force and under this one, row by row.')) ?>">
-                <i class="fas fa-code-compare" aria-hidden="true"></i><?= h(__('Compare this value with the current profile')) ?>
+               title="<?= h(__('This value under another profile and under this one, row by row.')) ?>">
+                <i class="fas fa-code-compare" aria-hidden="true"></i><span class="ap-cmp-idle"><?=
+                    h(__('Compare this value with another profile')) ?></span><span class="ap-cmp-edit"><?=
+                    h(__('Compare your changes on every row')) ?></span>
             </a>
             <?= $this->Form->postLink(
                 '<i class="fas fa-thumbtack" aria-hidden="true"></i>'
@@ -69,55 +104,9 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
     <?php endif; ?>
     </div>
     <?php if ($axes !== null): ?>
-        <?php
-        $verdict = $bench['verdict'] ?? null;
-        $asserted = $verdict !== null && ($verdict['lean'] ?? 'none') !== 'none';
-        ?>
-        <div class="ap-vbar-read">
-            <?php if ($verdict !== null && !$asserted): ?>
-                <?php
-                // Nothing to read: said once, with what each axis is missing.
-                $tooCommon = ($verdict['relevance']['reason'] ?? null) === 'rows_not_read';
-                ?>
-                <div class="ap-vbar-none">
-                    <span class="ap-vbar-none-ico" aria-hidden="true"><i class="fas fa-magnifying-glass"></i></span>
-                    <div class="ap-vbar-none-t">
-                        <b><?= h(sprintf(__('Nothing asserted about %s'), $benched)) ?></b>
-                        <span class="ap-vbar-none-facts">
-                            <span title="<?= h(__('No organisation called it a threat or harmless.')) ?>"><i class="ap-axis-split" aria-hidden="true"></i><?= h(__('No votes')) ?></span>
-                            <span title="<?= h(__('No signal fired, so there is no signal strength.')) ?>"><i class="fas fa-signal" aria-hidden="true"></i><?= h(__('Not scored')) ?></span>
-                            <span title="<?= h($tooCommon
-                                ? __('Too common for MISP to read its rows, so no clock runs.')
-                                : __('Nothing is recorded, so no clock runs.')) ?>"><i class="fas fa-hourglass-half" aria-hidden="true"></i><?= h($tooCommon
-                                ? __('Too common to read')
-                                : __('Nothing recorded')) ?></span>
-                        </span>
-                    </div>
-                </div>
-            <?php elseif ($verdict !== null): ?>
-                <?php // The value page's own three axes, drawn small: the same element, the same reading. ?>
-                <div class="ap-vbar-axes">
-                    <?= $this->element('Values/View/value_verdict_axes', array('verdict' => $bench['verdict'])) ?>
-                </div>
-            <?php else: ?>
-            <span class="ap-vbar-ax">
-                <span class="k"><?= h(__('lean')) ?></span>
-                <b><?= h($axes['lean']['after'] === null ? __('none') : $axes['lean']['after']) ?></b>
-            </span>
-            <span class="ap-vbar-ax">
-                <span class="k"><?= h(__('signal strength')) ?></span>
-                <b class="num"><?= h($axes['signal_strength']['after']) ?></b>
-                <span class="pill t-plain"><?= h($axes['band']['after']) ?></span>
-            </span>
-            <span class="ap-vbar-ax">
-                <span class="k"><?= h(__('relevance')) ?></span>
-                <b><?= h($axes['relevance']['after'] === null
-                    ? __('no clock')
-                    : (($axes['relevance']['label'] ?? '') !== ''
-                        ? $axes['relevance']['label']
-                        : $axes['relevance']['after'])) ?></b>
-            </span>
-            <?php endif; ?>
-        </div>
+        <?= $this->element('AnalystProfiles/value_bar_read', array(
+            'bench' => $bench,
+            'benched' => $benched,
+        )) ?>
     <?php endif; ?>
 </div>
