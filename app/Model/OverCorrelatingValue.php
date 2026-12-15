@@ -165,6 +165,38 @@ class OverCorrelatingValue extends AppModel
     }
 
     /**
+     * How many blocked values each predicate keeps, among those the
+     * conditions keep, counted in one query.
+     *
+     * @param array $predicates key => SQL predicate on the OverCorrelatingValue alias
+     * @param array $conditions as getOverCorrelations() takes them
+     * @return array key => count
+     */
+    public function countWhere(array $predicates, array $conditions = [])
+    {
+        $fields = $keys = [];
+        foreach ($predicates as $key => $sql) {
+            $alias = 'c' . count($fields);
+            $fields[] = "SUM(CASE WHEN $sql THEN 1 ELSE 0 END) AS $alias";
+            $keys[$alias] = $key;
+        }
+        if (empty($fields)) {
+            return [];
+        }
+        $row = $this->find('first', [
+            'fields' => $fields,
+            'joins' => [$this->blockedValueJoin('INNER')],
+            'conditions' => $conditions,
+            'order' => [],
+        ]);
+        $counts = [];
+        foreach ($keys as $alias => $key) {
+            $counts[$key] = (int)($row[0][$alias] ?? 0);
+        }
+        return $counts;
+    }
+
+    /**
      * Points the rows without a value id at the dictionary entry of their
      * text key: the lowest id among the values the dictionary collation holds
      * equal to it. A key whose entry another row already holds keeps no id.

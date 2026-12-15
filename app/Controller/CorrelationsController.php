@@ -79,6 +79,9 @@ class CorrelationsController extends AppController
 
     public function overCorrelations()
     {
+        App::uses('OverCorrelationFilters', 'Tools');
+        $OverCorrelatingValue = $this->Correlation->OverCorrelatingValue;
+        $limit = $OverCorrelatingValue->getLimit();
         $query = [
             'limit' => 50,
             'page' => 1
@@ -89,36 +92,116 @@ class CorrelationsController extends AppController
             }
         }
         $query['order'] = 'occurrence desc';
-        if (isset($this->request->params['named']['scope'])) {
-            $limit = $this->Correlation->OverCorrelatingValue->getLimit();
-            if ($this->request->params['named']['scope'] === 'over_correlating') {
-                $scope = 'over_correlating';
-                $query['conditions'][] = ['occurrence >=' => $limit];
-            } else if ($this->request->params['named']['scope'] === 'not_over_correlating') {
-                $query['conditions'][] = ['occurrence <' => $limit];
-                $scope = 'not_over_correlating';
-            }
-        } else {
-            $scope = 'all';
-        }
+        $query['conditions'] = [];
         if (!empty($this->request->params['named']['quickFilter'])) {
             $query['conditions'][] = ['BlockedValue.value LIKE' => '%' . $this->request->params['named']['quickFilter'] . '%'];
         }
-        $data = $this->Correlation->OverCorrelatingValue->getOverCorrelations($query);
+        $panelFilters = OverCorrelationFilters::fromParams($this->request->params['named']);
+        $predicates = OverCorrelationFilters::predicates($OverCorrelatingValue, $limit);
+        $searchConditions = $query['conditions'];
+        $query['conditions'] = array_merge(
+            $query['conditions'],
+            OverCorrelationFilters::conditions($panelFilters, $predicates)
+        );
+        $data = $OverCorrelatingValue->getOverCorrelations($query);
         $data = $this->Correlation->attachExclusionsToOverCorrelations($data);
 
         if ($this->_isRest()) {
             return $this->RestResponse->viewData($data, 'json');
         }
 
+        $listed = array_intersect_key($predicates['scope'], array_flip(OverCorrelationFilters::LISTED));
+        $counts = $OverCorrelatingValue->countWhere($listed, $searchConditions);
+        $scope = $panelFilters['scope'] ?? null;
+        if ($scope === 'not_over_correlating') {
+            $total = $counts['under_limit'] + $counts['not_counted'];
+        } else {
+            $total = $scope === null ? array_sum($counts) : $counts[$scope];
+        }
         $this->__setPagingParams($query['page'], $query['limit'], count($data), 'named');
+        $this->request->params['paging'][$this->modelClass]['count'] = $total;
+        $this->request->params['paging'][$this->modelClass]['pageCount'] = (int)ceil($total / max(1, (int)$query['limit']));
+        $this->request->params['paging'][$this->modelClass]['nextPage'] = $query['page'] * $query['limit'] < $total;
         $this->set('data', $data);
-        $this->set('scope', $scope);
+        $this->set('panelFilters', $panelFilters);
+        $this->set('panelCounts', ['scope' => $counts]);
+        $this->set('correlationLimit', $limit);
         $this->set('title_for_layout', __('Index of over correlating values'));
         $this->set('menuData', [
             'menuList' => 'correlationExclusions',
             'menuItem' => 'over'
         ]);
+    }
+
+    /**
+     * Excludes the selected over-correlating values from correlation, one
+     * exclusion each. Values already excluded, empty, or that would read as a
+     * pattern (a leading or trailing %) are left out.
+     *
+     * @param string|int|null $ids an id, or a JSON list of them
+     */
+    public function excludeOverCorrelations($ids = null)
+    {
+        $posted = $this->request->is(['post', 'put']);
+        if ($posted) {
+            $ids = $this->request->data['OverCorrelatingValue']['id'] ?? $this->request->data['id'] ?? $ids;
+        }
+        if (is_string($ids) && !is_numeric($ids)) {
+            $ids = json_decode($ids, true);
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$ids), function ($id) {
+            return $id > 0;
+        })));
+        $values = empty($ids) ? [] : $this->Correlation->attachExclusionsToOverCorrelations(
+            $this->Correlation->OverCorrelatingValue->getOverCorrelations([
+                'conditions' => ['OverCorrelatingValue.id' => $ids],
+                'order' => 'occurrence desc',
+            ])
+        );
+        foreach ($values as &$row) {
+            $value = $row['OverCorrelatingValue'];
+            $row['OverCorrelatingValue']['skip'] = $value['excluded']
+                ? 'excluded'
+                : ($value['value'] === '' ? 'empty' : (preg_match('/^%|%$/', $value['value']) ? 'pattern' : null));
+        }
+        unset($row);
+
+        if (!$posted) {
+            $this->request->data['OverCorrelatingValue']['id'] = json_encode($ids);
+            $this->set('values', $values);
+            $this->layout = false;
+            return $this->render('ajax/exclude_over_correlations');
+        }
+
+        $this->loadModel('CorrelationExclusion');
+        $added = $failed = 0;
+        foreach ($values as $row) {
+            if ($row['OverCorrelatingValue']['skip'] !== null) {
+                continue;
+            }
+            $this->CorrelationExclusion->create();
+            if ($this->CorrelationExclusion->save(['value' => $row['OverCorrelatingValue']['value']])) {
+                $added++;
+            } else {
+                $failed++;
+            }
+        }
+        $message = __n('%s value excluded from correlation.', '%s values excluded from correlation.', $added, $added);
+        if ($failed) {
+            $message .= ' ' . __n('%s could not be excluded.', '%s could not be excluded.', $failed, $failed);
+        }
+        if ($this->_isRest()) {
+            if ($added || !$failed) {
+                return $this->RestResponse->saveSuccessResponse('Correlations', 'excludeOverCorrelations', false, $this->response->type(), $message);
+            }
+            return $this->RestResponse->saveFailResponse('Correlations', 'excludeOverCorrelations', false, $message, $this->response->type());
+        }
+        if ($failed) {
+            $this->Flash->warning($message);
+        } else {
+            $this->Flash->success($message);
+        }
+        $this->redirect(['controller' => 'correlations', 'action' => 'overCorrelations']);
     }
 
     public function switchEngine(string $engine)

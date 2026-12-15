@@ -214,6 +214,7 @@ class ACLComponent extends Component
         ],
         'correlations' => [
             'eventCorrelations' => ['*'],
+            'excludeOverCorrelations' => [],
             'generateOccurrences' => [],
             'generateTopCorrelations' => [],
             'overCorrelations' => [],
