@@ -24,6 +24,8 @@ class FileVerdictRenderer extends ValueRendererBase
         'google-threat-intelligence-report',
     );
 
+    public $vendors = array('VirusTotal', 'Google Threat Intelligence');
+
     public $compact = 'Values/Renderers/file_verdict_compact';
 
     public $full = 'Values/Renderers/file_verdict_full';

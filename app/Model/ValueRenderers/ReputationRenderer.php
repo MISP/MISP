@@ -37,6 +37,8 @@ class ReputationRenderer extends ValueRendererBase
         'reputation',
     );
 
+    public $vendors = array('AbuseIPDB', 'GreyNoise', 'CrowdSec');
+
     public $compact = 'Values/Renderers/reputation_compact';
 
     public $full = 'Values/Renderers/reputation_full';

@@ -19,6 +19,8 @@ class KnownGoodRenderer extends ValueRendererBase
 
     public $templates = array('hashlookup');
 
+    public $vendors = array('CIRCL hashlookup');
+
     public $compact = 'Values/Renderers/known_good_compact';
 
     public $full = 'Values/Renderers/known_good_full';

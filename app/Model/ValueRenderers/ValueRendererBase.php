@@ -179,6 +179,9 @@ abstract class ValueRendererBase
      */
     public $templates = array();
 
+    /** Who answers in this shape, by the names a reader knows them by. */
+    public $vendors = array();
+
     /**
      * Element paths for the two renderings, relative to the theme's
      * `Elements/` directory. A renderer may leave `full` null, in

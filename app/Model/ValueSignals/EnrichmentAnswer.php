@@ -311,6 +311,44 @@ class EnrichmentAnswer extends ValueSignalBase
                     . ' detections reads as clean'),
             ),
         );
+        $this->tuning_by_kind = array(
+            'kinds' => array(
+                array(
+                    'id' => 'known-good',
+                    'label' => __('Known good or bad'),
+                    'renderer' => 'known-good',
+                    'reads' => null,
+                    'reads_note' => __('the hash is on its list, nothing'
+                        . ' to set'),
+                    'window' => 'known_good_window_hours',
+                ),
+                array(
+                    'id' => 'file-verdict',
+                    'label' => __('Antivirus scan'),
+                    'renderer' => 'file-verdict',
+                    'reads' => __('malicious from {malicious_ratio}'
+                        . ' detections · clean at 0 of {benign_engines}'
+                        . ' engines'),
+                    'window' => 'file_verdict_window_hours',
+                ),
+                array(
+                    'id' => 'reputation',
+                    'label' => __('Reputation'),
+                    'renderer' => 'reputation',
+                    'reads' => __('malicious from a confidence of'
+                        . ' {abuse_confidence_min}'),
+                    'window' => 'reputation_window_hours',
+                ),
+                array(
+                    'id' => 'other',
+                    'label' => __('Any other answer'),
+                    'vendors_note' => __('and every kind left empty'),
+                    'reads' => null,
+                    'window' => 'window_hours',
+                ),
+            ),
+            'exceptions' => self::MODULE_WINDOWS,
+        );
         /*
          * No `unit`. What a reader could supply more of here is *a
          * module that has not been asked*, and the points that would

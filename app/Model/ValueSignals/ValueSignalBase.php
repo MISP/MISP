@@ -281,6 +281,21 @@ abstract class ValueSignalBase
     /** The value-page tab a reader should go and argue with the row in. */
     public $tab = 'occurrences';
 
+    /**
+     * Settings the profile editor draws as a table, one row per kind of
+     * answer, rather than as one card each. Null keeps the cards.
+     *
+     * `kinds`: each with `id`, `label`, `renderer` (a shape id whose
+     * `$vendors` name who answers in it) or `vendors_note`, `reads` (a
+     * sentence naming settings as `{key}`) or `reads_note` when it has
+     * none, and `window` (the setting its row's duration is).
+     * `exceptions`: a config key holding a module => hours map, drawn
+     * under the table.
+     *
+     * @var array|null
+     */
+    public $tuning_by_kind = null;
+
     public $version = 1;
 
     /** Set by the loader on anything found under `app/Lib/`. */
@@ -311,6 +326,7 @@ abstract class ValueSignalBase
             'evidence_class' => $this->evidence_class,
             'axis' => $this->axis,
             'tab' => $this->tab,
+            'tuning_by_kind' => $this->tuning_by_kind,
             'version' => $this->version,
             'is_custom' => $this->is_custom,
         );

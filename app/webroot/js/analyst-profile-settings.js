@@ -709,6 +709,90 @@
         });
     }
 
+    /* ------------------------------------------------- module exceptions */
+
+    // One module's own window (tuning_by_kind.ctp); the whole map is posted each time.
+    function exceptionForm(scope, open) {
+        var add = scope.querySelector('[data-ap-exc-add]');
+        scope.querySelector('[data-ap-exc-form]').hidden = !open;
+        add.hidden = open;
+        (open ? scope.querySelector('[data-ap-exc-module]') : add).focus();
+    }
+
+    function saveExceptions(scope, undo) {
+        var rule = scope.closest('.ap-rule');
+        var item = rule ? rule.getAttribute('data-ap-item') : null;
+        var at = item ? { sel: '[data-ap-item="' + CSS.escape(item) + '"] [data-ap-kinds-exc]' } : null;
+        // Not the hidden inputs: a disabled field is not posted.
+        var controls = scope.querySelectorAll('button, [data-ap-exc-form] select, [data-ap-exc-form] input');
+        controls.forEach(function (control) {
+            control.disabled = true;
+        });
+        var release = function (lines) {
+            undo();
+            controls.forEach(function (control) {
+                control.disabled = false;
+            });
+            toast(lines.join(' '), 'danger');
+        };
+        post(scope.querySelector('[data-ap-exc-inputs]'), rule ? rule.querySelector('.ap-rule-sw .wb-field') : null)
+            .then(function (answer) {
+                if (!answer || !answer.saved) {
+                    release(errorsOf(answer));
+                    return;
+                }
+                announce(answer);
+                redraw(at);
+            }).catch(function () {
+                release([L.saveFailed]);
+            });
+    }
+
+    function addException(scope) {
+        var module = scope.querySelector('[data-ap-exc-module]');
+        var hours = scope.querySelector('[data-ap-exc-hours]');
+        if (!module.checkValidity()) {
+            module.reportValidity();
+            return;
+        }
+        if (!hours.checkValidity()) {
+            hours.reportValidity();
+            return;
+        }
+        var name = module.value.trim();
+        var inputs = scope.querySelector('[data-ap-exc-inputs]');
+        var existing = inputs.querySelector('[data-ap-exc-entry="' + CSS.escape(name) + '"]');
+        var input = existing || document.createElement('input');
+        var was = existing ? existing.value : null;
+        input.type = 'hidden';
+        input.name = scope.getAttribute('data-ap-exc-name') + '[' + name + ']';
+        input.value = hours.value;
+        input.setAttribute('data-ap-exc-entry', name);
+        if (!existing) {
+            inputs.appendChild(input);
+        }
+        saveExceptions(scope, function () {
+            if (existing) {
+                existing.value = was;
+            } else {
+                input.remove();
+            }
+        });
+    }
+
+    function removeException(scope, name) {
+        var input = scope.querySelector('[data-ap-exc-inputs] [data-ap-exc-entry="' + CSS.escape(name) + '"]');
+        if (!input) {
+            return;
+        }
+        var parent = input.parentNode;
+        var next = input.nextSibling;
+        input.remove();
+        saveExceptions(scope, function () {
+            parent.insertBefore(input, next);
+        });
+    }
+
     /* ------------------------------------------------------ reuse window */
 
     function duration(scope, hours) {
@@ -988,6 +1072,20 @@
             liveEdit(toggle.closest('.wb-block'));
             return;
         }
+        var exc = target.closest('[data-ap-exc-add], [data-ap-exc-cancel], [data-ap-exc-save], [data-ap-exc-remove]');
+        if (exc) {
+            var excScope = exc.closest('[data-ap-kinds-exc]');
+            if (exc.hasAttribute('data-ap-exc-add')) {
+                exceptionForm(excScope, true);
+            } else if (exc.hasAttribute('data-ap-exc-cancel')) {
+                exceptionForm(excScope, false);
+            } else if (exc.hasAttribute('data-ap-exc-save')) {
+                addException(excScope);
+            } else {
+                removeException(excScope, exc.getAttribute('data-ap-exc-remove'));
+            }
+            return;
+        }
         var setButton = target.closest('[data-ap-set-edit], [data-ap-set-save], [data-ap-set-cancel]');
         if (setButton) {
             var set = setButton.closest('[data-ap-set]');
@@ -1045,6 +1143,16 @@
                 saveSet(target.closest('[data-ap-set]'));
             } else {
                 closeSet(target.closest('[data-ap-set]'));
+            }
+            return;
+        }
+        var excForm = target.closest && target.closest('[data-ap-exc-form]');
+        if (excForm && (event.key === 'Enter' || event.key === 'Escape')) {
+            event.preventDefault();
+            if (event.key === 'Enter') {
+                addException(excForm.closest('[data-ap-kinds-exc]'));
+            } else {
+                exceptionForm(excForm.closest('[data-ap-kinds-exc]'), false);
             }
             return;
         }

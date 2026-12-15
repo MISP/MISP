@@ -456,12 +456,16 @@ class AnalystProfileFormTool
         $notCounted = isset($sources['not_counted'])
             ? $sources['not_counted']
             : array();
+        $modules = isset($sources['modules']['catalogue'])
+            && is_array($sources['modules']['catalogue'])
+            ? $sources['modules']['catalogue']
+            : array();
 
         $items = array();
         foreach ($catalogue as $id => $config) {
             $items[$id] = $this->signalItem($id, $config,
                 isset($entries[$id]) ? $entries[$id] : null,
-                $ledger, $notCounted);
+                $ledger, $notCounted, $modules);
         }
         foreach ($entries as $id => $entry) {
             if (isset($items[$id])) {
@@ -519,10 +523,11 @@ class AnalystProfileFormTool
      *                          does not carry it
      * @param array $ledger id => contribution
      * @param array $notCounted id => note
+     * @param array $modules The enrichment module catalogue, name => facts
      * @return array
      */
     private function signalItem($id, $config, $entry, array $ledger,
-        array $notCounted
+        array $notCounted, array $modules = array()
     ) {
         $inProfile = $entry !== null;
         $enabled = $inProfile
@@ -680,6 +685,10 @@ class AnalystProfileFormTool
                 $item['fields'][] = $field;
             }
         }
+        if ($config !== null && !empty($config['tuning_by_kind'])) {
+            $item['by_kind'] = $this->tuningByKind($config['tuning_by_kind'],
+                $item['fields'], $entry, $id, $modules);
+        }
         if ($config !== null) {
             $readsValue = isset($config['axis'])
                 && $config['axis'] === ValueVerdictTool::AXIS_LEAN;
@@ -708,6 +717,110 @@ class AnalystProfileFormTool
                 ));
         }
         return $item;
+    }
+
+    /**
+     * A signal's tuning as a table by kind of answer
+     * (tuning_by_kind.ctp): who answers in each kind, its sentence split
+     * around the settings it names, and the hours its window resolves to.
+     *
+     * @param array $layout The signal's `tuning_by_kind`
+     * @param array $fields The signal row's fields
+     * @param array|null $entry The profile's entry for the signal
+     * @param string $id
+     * @param array $modules name => facts, offered as exceptions
+     * @return array `rows`, `keys` (the settings the table draws) and
+     *               `exceptions`
+     */
+    private function tuningByKind(array $layout, array $fields, $entry, $id,
+        array $modules
+    ) {
+        $byKey = array();
+        foreach ($fields as $field) {
+            if (($field['map'] ?? null) === 'config') {
+                $byKey[$field['key']] = $field;
+            }
+        }
+        $renderers = ValueRendererTool::renderers();
+        $rows = array();
+        $used = array();
+        foreach ($layout['kinds'] ?? array() as $kind) {
+            $window = $kind['window'] ?? null;
+            if ($window === null || !isset($byKey[$window])) {
+                continue;
+            }
+            $renderer = $kind['renderer'] ?? null;
+            $vendors = $renderer !== null && isset($renderers[$renderer])
+                ? implode(', ', $renderers[$renderer]->vendors)
+                : (string)($kind['vendors_note'] ?? '');
+            $reads = array();
+            $parts = preg_split(
+                '/(\{[a-z0-9_]+\})/',
+                (string)($kind['reads'] ?? ''),
+                -1,
+                PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY
+            );
+            foreach ($parts as $part) {
+                if (preg_match('/^\{([a-z0-9_]+)\}$/', $part, $named)
+                    && isset($byKey[$named[1]])
+                ) {
+                    $reads[] = array('key' => $named[1]);
+                    $used[] = $named[1];
+                    continue;
+                }
+                $reads[] = array('text' => $part);
+            }
+            $field = $byKey[$window];
+            $follows = $field['value'] === null && isset($field['follows']);
+            $hours = $field['value'] !== null
+                ? $field['value']
+                : ($follows ? ($field['resolved'] ?? null) : $field['default']);
+            $used[] = $window;
+            $rows[] = array(
+                'id' => $kind['id'],
+                'label' => $kind['label'],
+                'vendors' => $vendors,
+                'reads' => $reads,
+                'reads_note' => $kind['reads_note'] ?? null,
+                'window' => $window,
+                'hours' => is_numeric($hours) ? (int)$hours : null,
+                'follows' => $follows,
+            );
+        }
+        $exceptions = null;
+        $key = $layout['exceptions'] ?? null;
+        if ($key !== null) {
+            $stored = isset($entry['config'][$key])
+                && is_array($entry['config'][$key])
+                ? $entry['config'][$key]
+                : array();
+            $entries = array();
+            foreach ($stored as $module => $hours) {
+                if (is_numeric($hours)) {
+                    $entries[] = array('module' => (string)$module,
+                        'hours' => (int)$hours);
+                }
+            }
+            $offer = array();
+            foreach ($modules as $name => $facts) {
+                if (!isset($stored[$name])) {
+                    $offer[(string)$name] = is_array($facts)
+                        ? (string)($facts['description'] ?? '')
+                        : '';
+                }
+            }
+            ksort($offer);
+            $exceptions = array(
+                'path' => array('signals', $id, 'config', $key),
+                'entries' => $entries,
+                'offer' => $offer,
+            );
+        }
+        return array(
+            'rows' => $rows,
+            'keys' => array_values(array_unique($used)),
+            'exceptions' => $exceptions,
+        );
     }
 
     /**

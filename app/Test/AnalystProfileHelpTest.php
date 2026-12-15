@@ -39,6 +39,42 @@ class AnalystProfileHelpTest extends TestCase
         return $configs;
     }
 
+    public function tunedByKind()
+    {
+        $cases = array();
+        foreach (self::configs('ValueSignals', 'ValueSignalBase')
+            as $id => $c
+        ) {
+            if (!empty($c['tuning_by_kind'])) {
+                $cases[$id] = array($id, $c['tuning_by_kind'],
+                    array_keys($c['config_schema']));
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * A tuning table names its settings by key, so a renamed setting has
+     * to fail here rather than draw `{key}` in the editor.
+     *
+     * @dataProvider tunedByKind
+     */
+    public function testTuningByKindNamesItsOwnSettings($id, array $layout,
+        array $keys
+    ) {
+        $this->assertNotEmpty($layout['kinds']);
+        foreach ($layout['kinds'] as $kind) {
+            $this->assertContains($kind['window'], $keys,
+                "$id: {$kind['id']}'s window");
+            preg_match_all('/\{([a-z0-9_]+)\}/',
+                (string)($kind['reads'] ?? ''), $named);
+            foreach ($named[1] as $key) {
+                $this->assertContains($key, $keys,
+                    "$id: {$kind['id']} reads {{$key}}");
+            }
+        }
+    }
+
     public function signals()
     {
         $cases = array();

@@ -4864,6 +4864,109 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
     color: var(--bs-secondary-color);
 }
 .ap-rules.is-tuned .ap-rule-set { min-height: 1.9rem; padding: .2rem .55rem; }
+
+/* ---- a signal's tuning by kind of answer (tuning_by_kind.ctp) ---- */
+.ap-rule-map-kinds { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.ap-kinds-tbl {
+    overflow: hidden;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+}
+.ap-kinds-row {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr) minmax(18rem, 20rem);
+    align-items: center;
+    gap: .25rem 1rem;
+    padding: .4rem .75rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    font-size: .8125rem;
+}
+.ap-kinds-head {
+    padding: .35rem .75rem;
+    border-top: 0;
+    background: var(--bs-tertiary-bg);
+    font: 700 .625rem/1.4 var(--bs-font-sans-serif, system-ui);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.ap-kinds-winh { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+/* The scale sits over the tracks: same width, same right edge. */
+.ap-kinds-scale { position: relative; flex: 0 0 10.5rem; height: 1.2em; }
+.ap-kinds-scale > span {
+    position: absolute;
+    left: var(--at);
+    transform: translateX(-50%);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+}
+.ap-kinds-name { display: flex; flex-direction: column; min-width: 0; }
+.ap-kinds-name > b { font-size: .8125rem; font-weight: 700; }
+.ap-kinds-name > span { font-size: .75rem; color: var(--bs-secondary-color); }
+.ap-kinds-reads { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; min-width: 0; }
+.ap-kinds-quiet { font-style: italic; color: var(--bs-secondary-color); }
+.ap-kinds-win { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.ap-kinds-val { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-width: 0; }
+.ap-kinds-note { font-size: .6875rem; color: var(--bs-secondary-color); white-space: nowrap; }
+.ap-kinds-track { flex: 0 0 10.5rem; height: .5rem; }
+.ap-kinds-track .ap-life-cur { border-radius: 999px; }
+.ap-kinds-row.is-following .ap-kinds-track .ap-life-cur {
+    background: color-mix(in srgb, var(--bs-primary) 45%, var(--bs-body-bg));
+}
+.ap-rules .ap-kinds .ap-kinds-set {
+    display: inline-flex;
+    min-height: 0;
+    padding: 0;
+    background: none;
+}
+.ap-rules .ap-kinds .ap-kinds-set.is-open { padding: .15rem .3rem; }
+.ap-kinds-exc { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; font-size: .8125rem; }
+.ap-kinds-exc-k { font-weight: 600; color: var(--bs-secondary-color); }
+.ap-kinds-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .1rem .25rem .1rem .6rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+}
+.ap-kinds-chip > span { color: var(--bs-secondary-color); }
+.ap-kinds-chip-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    font-size: .6875rem;
+    color: var(--bs-secondary-color);
+}
+.ap-kinds-chip-x:hover { background: var(--bs-secondary-bg); color: var(--bs-body-color); }
+.ap-kinds-add { padding: .05rem .55rem; font-size: .75rem; }
+.ap-kinds-exc-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.ap-kinds-exc-form[hidden] { display: none; }
+.ap-kinds-exc-form .form-select { width: auto; min-width: 11rem; }
+.ap-kinds-exc-form .form-control { width: 5.5rem; text-align: right; }
+.ap-kinds-exc-form input[type="text"].form-control { width: 11rem; text-align: left; }
+.ap-kinds-exc-form .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    padding: 0;
+}
+@media (max-width: 991.98px) {
+    .ap-kinds-row { grid-template-columns: minmax(0, 1fr); }
+    .ap-kinds-head { display: none; }
+}
 .ap-rules.is-scored:not(.is-tuned) .ap-rule {
     grid-template-columns: 3rem minmax(0, 1.5fr) minmax(16rem, 1fr) 5.5rem;
 }

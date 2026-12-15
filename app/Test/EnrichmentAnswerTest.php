@@ -222,6 +222,23 @@ class EnrichmentAnswerTest extends TestCase
         );
     }
 
+    public function testTheTuningTableAndTheEngineAgreeOnEachKind()
+    {
+        $renderers = ValueRendererTool::renderers();
+        foreach ($this->signal->tuning_by_kind['kinds'] as $kind) {
+            if (!isset($kind['renderer'])) {
+                $this->assertSame('window_hours', $kind['window']);
+                continue;
+            }
+            $this->assertArrayHasKey($kind['renderer'], $renderers);
+            $this->assertNotEmpty($renderers[$kind['renderer']]->vendors);
+            $this->assertSame(
+                EnrichmentAnswer::KIND_WINDOWS[$kind['renderer']],
+                $kind['window']
+            );
+        }
+    }
+
     public function testWindowsAreValidated()
     {
         $this->assertSame(array(), $this->signal->validateEntry(array(

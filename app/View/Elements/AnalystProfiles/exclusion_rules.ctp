@@ -167,11 +167,33 @@ $group = null;
                     <span class="ap-rule-none"><?= h(__('Nothing to set')) ?></span>
                 <?php endif; ?>
                 <?php foreach ($settings as $map => $fields): ?>
-                    <?php $mapped = $byMap !== null && isset($byMap[$map]); ?>
+                    <?php
+                    $mapped = $byMap !== null && isset($byMap[$map]);
+                    // A signal that tables its tuning by kind of answer; anything the table leaves out stays a card.
+                    $kinds = $map === 'config' && !empty($item['by_kind']) ? $item['by_kind'] : null;
+                    $tabled = array();
+                    if ($kinds !== null) {
+                        $tabled = $fields;
+                        $fields = array_values(array_filter($fields, function ($field) use ($kinds) {
+                            return !in_array($field['key'], $kinds['keys'], true);
+                        }));
+                    }
+                    ?>
                     <?php if ($mapped): ?>
                         <div class="ap-rule-map">
                         <p class="ap-rule-sub"><?= h($byMap[$map]) ?></p>
-                        <div class="ap-rule-map-sets">
+                        <div class="<?= $kinds === null ? 'ap-rule-map-sets' : 'ap-rule-map-kinds' ?>">
+                    <?php endif; ?>
+                    <?php if ($kinds !== null): ?>
+                        <?= $this->element('AnalystProfiles/tuning_by_kind', array(
+                            'item' => $item,
+                            'fields' => $tabled,
+                            'editable' => $editable,
+                            'reading' => $reading,
+                        )) ?>
+                        <?php if (!empty($fields)): ?>
+                            <div class="ap-rule-map-sets">
+                        <?php endif; ?>
                     <?php endif; ?>
                     <?php foreach ($fields as $field): ?>
                         <div class="ap-rule-set" data-ap-set="<?= h(implode('.', $field['path'])) ?>">
@@ -189,6 +211,9 @@ $group = null;
                             <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
+                    <?php if ($kinds !== null && !empty($fields)): ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($mapped): ?>
                         </div>
                         </div>

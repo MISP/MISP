@@ -8,8 +8,11 @@
  *
  * @var array $field
  * @var string|null $unit Said after the value, and after the box
+ * @var bool $compactFollow A followed value shown as its number alone,
+ *                          its caller saying what it follows
  */
 $unit = isset($unit) && $unit !== '' ? $unit : null;
+$compactFollow = !empty($compactFollow);
 $value = $field['value'] ?? null;
 $effective = $value === null ? ($field['default'] ?? null) : $value;
 
@@ -44,11 +47,15 @@ if ($value === null && isset($field['follows'], $field['resolved'])) {
     if (is_numeric($resolved) && abs($resolved) >= 1000) {
         $resolved = number_format((float)$resolved, floor($resolved) == $resolved ? 0 : 2);
     }
-    if ($unit !== null) {
-        $resolved .= ' ' . $unit;
-        $unitAfter = null;
+    if ($compactFollow) {
+        $shown = $resolved;
+    } else {
+        if ($unit !== null) {
+            $resolved .= ' ' . $unit;
+            $unitAfter = null;
+        }
+        $shown = sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
     }
-    $shown = sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
 } elseif (!$named && ($effective === null || $shown === '')) {
     $shown = __('not set');
 }
