@@ -110,6 +110,8 @@ class EnrichmentAnswer extends ValueSignalBase
 
     public $tab = 'enrichment';
 
+    public $graded_shapes = array('reputation', 'known-good', 'file-verdict');
+
     /** Each verdict-bearing shape and the setting holding its window. */
     const KIND_WINDOWS = array(
         'known-good' => 'known_good_window_hours',
@@ -628,7 +630,7 @@ class EnrichmentAnswer extends ValueSignalBase
      */
     private function verdictsIn(array $runs, array $thresholds)
     {
-        $shapes = array('reputation', 'known-good', 'file-verdict');
+        $shapes = $this->graded_shapes;
         $drawn = ValueRendererTool::drawFor($runs, array(), $shapes);
         $out = array();
         foreach ($shapes as $shape) {

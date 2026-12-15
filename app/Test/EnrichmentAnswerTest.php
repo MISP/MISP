@@ -29,6 +29,8 @@ require_once __DIR__ . '/../Model/ValueRenderers/FileVerdictRenderer.php';
 require_once __DIR__ . '/../Model/ValueRenderers/KnownGoodRenderer.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueSignalLoader.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueRendererTool.php';
+require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueTrustTool.php';
+require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueChangersTool.php';
 
 use PHPUnit\Framework\TestCase;
 
@@ -287,6 +289,57 @@ class EnrichmentAnswerTest extends TestCase
                 $kind['window']
             );
         }
+    }
+
+    public function testOnlyModulesAnsweringInAGradedShapeScore()
+    {
+        $all = ValueTrustTool::scoringModules();
+        $this->assertSame(array('known-good'), $all['hashlookup']);
+        $this->assertSame(array('file-verdict'), $all['urlhaus']);
+        $this->assertSame(array('reputation'), $all['abuseipdb']);
+        $this->assertSame(array('registration'), $all['rdap']);
+        $this->assertArrayNotHasKey('circl_passivedns', $all);
+        $this->assertArrayNotHasKey('mmdb_lookup', $all);
+
+        $verdicts = ValueTrustTool::scoringModules('enrichment.answer');
+        $this->assertArrayHasKey('virustotal', $verdicts);
+        $this->assertArrayNotHasKey('rdap', $verdicts);
+    }
+
+    public function testShippedProfilesGradeOnlyModulesThatScore()
+    {
+        $scoring = ValueTrustTool::scoringModules();
+        $files = glob(__DIR__ . '/../files/analyst-profiles/*.json');
+        $this->assertNotEmpty($files);
+        foreach ($files as $file) {
+            $profile = json_decode(file_get_contents($file), true);
+            $grades = $profile['parameters']['reference']['module_trust']
+                ?? array();
+            foreach (array_keys($grades) as $module) {
+                $this->assertArrayHasKey($module, $scoring,
+                    basename($file) . " grades $module, which never scores");
+            }
+        }
+    }
+
+    public function testOnlyAGradedVerdictModuleIsOfferedAsAgreement()
+    {
+        $tool = new ValueChangersTool(new stdClass());
+        $grades = new ReflectionMethod($tool, 'gradesAModule');
+        $grades->setAccessible(true);
+        $with = function (array $factors) use ($tool, $grades) {
+            return $grades->invoke($tool,
+                array('enrichment' => array('trust' => array(
+                    'factors' => $factors,
+                ))));
+        };
+        $this->assertFalse($with(array('circl_passivedns' => 1.25)));
+        $this->assertFalse($with(array('rdap' => 1.0)));
+        $this->assertFalse($with(array('hashlookup' => 0.0)));
+        $this->assertTrue($with(array(
+            'circl_passivedns' => 1.25,
+            'hashlookup' => 1.0,
+        )));
     }
 
     public function testWindowsAreValidated()

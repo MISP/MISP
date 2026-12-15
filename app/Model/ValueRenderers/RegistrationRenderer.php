@@ -25,6 +25,9 @@ class RegistrationRenderer extends ValueRendererBase
 
     public $templates = array('whois');
 
+    // Those whose `whois` carries a creation date; virustotal's and validin's do not.
+    public $modules = array('otilabs', 'rdap', 'rst_whois', 'securitytrails');
+
     public $compact = 'Values/Renderers/registration_compact';
 
     public $full = 'Values/Renderers/registration_full';

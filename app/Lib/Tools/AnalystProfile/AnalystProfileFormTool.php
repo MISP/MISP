@@ -831,8 +831,9 @@ class AnalystProfileFormTool
                 }
             }
             $offer = array();
+            $scored = ValueTrustTool::scoringModules($id);
             foreach ($modules as $name => $facts) {
-                if (!isset($stored[$name])) {
+                if (!isset($stored[$name]) && isset($scored[$name])) {
                     $offer[(string)$name] = is_array($facts)
                         ? (string)($facts['description'] ?? '')
                         : '';
@@ -3186,11 +3187,13 @@ class AnalystProfileFormTool
             && is_array($source['catalogue'])
             ? $source['catalogue']
             : array();
+        $scoring = ValueTrustTool::scoringModules();
         $entries = array();
         foreach ($grades as $module => $grade) {
             $facts = isset($catalogue[(string)$module])
                 ? $catalogue[(string)$module]
                 : null;
+            $scored = isset($scoring[(string)$module]);
             $entries[] = array(
                 'key' => (string)$module,
                 'label' => (string)$module,
@@ -3203,10 +3206,16 @@ class AnalystProfileFormTool
                  * rather than dropped, the same way a graded
                  * organisation this instance does not have is: the
                  * grade is the analyst's judgement about a source and
-                 * survives the source being turned off here.
+                 * survives the source being turned off here. So is
+                 * one whose answers are never scored, saying so.
                  */
-                'missing' => !empty($catalogue)
-                    && !isset($catalogue[(string)$module]),
+                'missing' => !$scored || (!empty($catalogue)
+                    && !isset($catalogue[(string)$module])),
+                'missing_note' => $scored ? null : __(
+                    'Changes nothing: this module answers with nothing'
+                    . ' the assessment scores, so its grade weighs no'
+                    . ' answer.'
+                ),
                 'value' => $grade,
                 'type' => 'select',
                 'options' => $this->gradeOptions(),
@@ -3220,16 +3229,17 @@ class AnalystProfileFormTool
             'title' => __('Enrichment module reputation'),
             'blurb' => __(
                 'The same Admiralty grade, for the outside services'
-                . ' your modules ask. It multiplies what a verdict from'
-                . ' that module contributes to the assessment — and'
-                . ' unlike an organisation, a module you have not'
-                . ' graded is worth nothing rather than worth one. Its'
-                . ' answers still appear in the ledger, marked as not'
-                . ' counted, so you can see what was said before you'
-                . ' decide whether it should count. Only verdicts are'
-                . ' scored at all: where an address is, who announces'
-                . ' it and when it was registered are drawn and never'
-                . ' counted.'
+                . ' your modules ask. It multiplies what that module\'s'
+                . ' answer contributes to the assessment — and unlike'
+                . ' an organisation, a module you have not graded is'
+                . ' worth nothing rather than worth one. Its answers'
+                . ' still appear in the ledger, marked as not counted,'
+                . ' so you can see what was said before you decide'
+                . ' whether it should count. Only two kinds of answer'
+                . ' are scored: a verdict (known good or bad, an'
+                . ' antivirus scan, a reputation) and the date a domain'
+                . ' was registered. Where an address is or who'
+                . ' announces it is drawn and never counted.'
             ),
             'key_label' => __('Module'),
             'value_label' => __('Grade'),
@@ -3248,29 +3258,67 @@ class AnalystProfileFormTool
             'add' => array(
                 'title' => __('Grade modules'),
                 'help' => __('Pick one, then choose its grade. It waits'
-                    . ' below until you save.'),
+                    . ' below until you save. Only modules whose answers'
+                    . ' are scored are offered: the others, such as'
+                    . ' passive DNS or geolocation, answer with nothing'
+                    . ' the assessment counts, so a grade on them would'
+                    . ' change nothing.'),
                 'pick_head' => __('Not graded yet — pick one to grade it'),
-                'pick_none' => __('No other module matches'),
-                'subs' => array_map(function ($facts) {
-                    return (string)($facts['description'] ?? '');
-                }, $catalogue),
+                'pick_none' => __('No other scored module matches'),
+                'subs' => $this->scoredModuleSubs($scoring, $catalogue),
                 'label' => __('Grade a module'),
                 'source' => 'modules',
                 'search' => true,
                 'placeholder' => __('Search a module that is not graded'
                     . ' yet…'),
                 /*
-                 * Every module the build offers rather than only the
-                 * enabled ones: a grade is knowledge about a source, and an analyst
-                 * recording what they think of a service is right to
-                 * do it before it is turned on rather than after.
+                 * Every scored module the build offers rather than only
+                 * the enabled ones: a grade is knowledge about a source,
+                 * and an analyst recording what they think of a service
+                 * is right to do it before it is turned on rather than
+                 * after. With the modules service unreachable, the
+                 * scored roster alone.
                  */
                 'options' => $this->unusedKeys(
-                    array_keys($catalogue),
+                    empty($catalogue)
+                        ? array_keys($scoring)
+                        : array_values(array_intersect(
+                            array_keys($catalogue),
+                            array_keys($scoring)
+                        )),
                     $grades
                 ),
             ),
         );
+    }
+
+    /**
+     * Each scored module's line in the grade picker: what it is scored
+     * as, then its own description.
+     *
+     * @param array $scoring module => shapes, `scoringModules()`
+     * @param array $catalogue name => facts
+     * @return array module => text
+     */
+    private function scoredModuleSubs(array $scoring, array $catalogue)
+    {
+        $words = array(
+            'known-good' => __('known good or bad'),
+            'file-verdict' => __('antivirus scan'),
+            'reputation' => __('reputation'),
+            'registration' => __('registration date'),
+        );
+        $subs = array();
+        foreach ($scoring as $module => $shapes) {
+            $as = array();
+            foreach ($shapes as $shape) {
+                $as[] = $words[$shape] ?? $shape;
+            }
+            $line = sprintf(__('scored as %s'), implode(', ', $as));
+            $about = (string)($catalogue[$module]['description'] ?? '');
+            $subs[$module] = $about === '' ? $line : $line . ' · ' . $about;
+        }
+        return $subs;
     }
 
     /**

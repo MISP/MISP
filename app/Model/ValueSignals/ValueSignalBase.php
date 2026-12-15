@@ -299,6 +299,14 @@ abstract class ValueSignalBase
      */
     public $tuning_by_kind = null;
 
+    /**
+     * The renderer shapes whose answers this signal weighs by module
+     * grade. A module grade moves the assessment only through these.
+     *
+     * @var string[]
+     */
+    public $graded_shapes = array();
+
     public $version = 1;
 
     /** Set by the loader on anything found under `app/Lib/`. */
@@ -330,6 +338,7 @@ abstract class ValueSignalBase
             'axis' => $this->axis,
             'tab' => $this->tab,
             'tuning_by_kind' => $this->tuning_by_kind,
+            'graded_shapes' => $this->graded_shapes,
             'version' => $this->version,
             'is_custom' => $this->is_custom,
         );

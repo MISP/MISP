@@ -50,6 +50,8 @@ class EnrichmentRegistrationAge extends ValueSignalBase
 
     public $tab = 'enrichment';
 
+    public $graded_shapes = array('registration');
+
     public function __construct()
     {
         $this->description = __(
@@ -159,7 +161,7 @@ class EnrichmentRegistrationAge extends ValueSignalBase
             return null;
         }
         $drawn = ValueRendererTool::drawFor($runs, array(),
-            array('registration'));
+            $this->graded_shapes);
         if (empty($drawn['registration']['data']['records'])) {
             return null;
         }

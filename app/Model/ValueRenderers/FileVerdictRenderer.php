@@ -26,6 +26,11 @@ class FileVerdictRenderer extends ValueRendererBase
 
     public $vendors = array('VirusTotal', 'Google Threat Intelligence');
 
+    public $modules = array(
+        'google_threat_intelligence', 'urlhaus', 'virustotal',
+        'virustotal_public',
+    );
+
     public $compact = 'Values/Renderers/file_verdict_compact';
 
     public $full = 'Values/Renderers/file_verdict_full';

@@ -183,6 +183,14 @@ abstract class ValueRendererBase
     public $vendors = array();
 
     /**
+     * The enrichment modules known to answer with these templates, read
+     * from the misp-modules source: a module does not declare the
+     * objects it returns, so MISP cannot ask. Only a shape a signal
+     * grades needs it (`ValueSignalBase::$graded_shapes`).
+     */
+    public $modules = array();
+
+    /**
      * Element paths for the two renderings, relative to the theme's
      * `Elements/` directory. A renderer may leave `full` null, in
      * which case the Enrichment pane draws the object table alone.
