@@ -1,63 +1,40 @@
 <?php
 $tasks = $tasks ?? [];
-$nb = count($tasks);
-?>
+$count = count($tasks);
+$enabled = count(array_filter($tasks, function ($row) {
+    return !empty($row['Task']['enabled']);
+}));
 
-<div class="card shadow-sm w-100 border-0">
-    <div class="card-header bg-transparent">
-        <h4 class="card-title mb-2 mt-2">
-            <i class="fas fa-trash text-danger me-2"></i>
-            <?= $nb === 1 ? __('Delete scheduled task') : __('Delete scheduled tasks') ?>
-        </h4>
-    </div>
+if (!$enabled) {
+    $warning = null;
+} elseif ($count === 1) {
+    $warning = __('This task is enabled: once deleted, it will not run again.');
+} elseif ($enabled === $count) {
+    $warning = __('All of them are enabled: once deleted, they will not run again.');
+} else {
+    $warning = __n(
+        'One of them is enabled: once deleted, it will not run again.',
+        '%s of them are enabled: once deleted, they will not run again.',
+        $enabled,
+        $enabled
+    );
+}
 
-    <div class="card-body">
-        <p class="mb-3">
-            <?= $nb === 1
-                ? __('Are you sure you want to delete this scheduled task?')
-                : __('Are you sure you want to delete these <strong>%s</strong> scheduled tasks?', $nb) ?>
-        </p>
-
-        <?php if ($nb > 0): ?>
-            <ul class="list-group mb-3">
-                <?php foreach ($tasks as $t): ?>
-                    <li class="list-group-item">
-                        <div class="d-flex align-items-center gap-2 mb-1">
-                            <div class="bg-light rounded px-2 py-1">#<?= h($t['Task']['id']) ?></div>
-                            <?= $this->element('genericElementsBS5/Badges/type', [
-                                'type' => $t['Task']['type'],
-                            ]) ?>
-                        </div>
-                        <?= $this->element('genericElementsBS5/IndexTable/Fields/task_action', [
-                            'row' => $t,
-                            'field' => ['data_path' => 'Task.action'],
-                        ]) ?>
-                    </li>
-                <?php endforeach; ?>
-            </ul>
-        <?php endif; ?>
-
-        <?php
-            echo $this->Form->create('Task', [
-                'id' => 'PromptForm',
-                'url' => $baseurl . '/tasks/deleteSelection',
-                'class' => 'm-0'
-            ]);
-            echo $this->Form->hidden('id');
-        ?>
-
-        <div class="d-flex justify-content-between align-items-center">
-            <button type="submit" class="btn btn-danger">
-                <?= __('Yes'); ?>
-            </button>
-            <button
-                type="button"
-                class="btn btn-outline-secondary"
-                onclick="bootstrap.Modal.getInstance(document.getElementById('mainModal')).hide();">
-                <?= __('No'); ?>
-            </button>
-        </div>
-
-        <?= $this->Form->end(); ?>
-    </div>
-</div>
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'tasks-index'],
+]);
+echo $this->element('genericElementsBS5/Modals/confirmation_form', [
+    'model' => 'Task',
+    'url' => $baseurl . '/tasks/deleteSelection',
+    'eyebrow' => __('Scheduled tasks'),
+    'accent' => 'danger',
+    'title' => $count ? __n('Delete scheduled task', 'Delete %s scheduled tasks', $count, $count) : __('Delete scheduled tasks'),
+    'message' => $count
+        ? __n('Delete this scheduled task?', 'Delete these %s scheduled tasks?', $count, $count)
+        : __('None of the selected tasks exist any more.'),
+    'bodyHtml' => $count ? $this->element('Tasks/delete_list', ['tasks' => $tasks, 'names' => $taskActionData ?? []]) : '',
+    'warning' => $warning,
+    'submitLabel' => __('Delete'),
+    'submitIcon' => 'trash',
+    'canProceed' => $count > 0,
+]);

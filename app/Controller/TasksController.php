@@ -64,9 +64,9 @@ class TasksController extends AppController
     }
 
     /**
-     * id => name lookup maps (servers / feeds / workflows / taxii) consumed by
-     * the task_action Field to turn a task's `params` ids into readable target
-     * names. `callbacks => false` skips the (expensive) Workflow afterFind.
+     * id => name lookup maps (servers / feeds / workflows / taxii) the
+     * TaskProfile helper turns a task's `params` ids into target names with.
+     * `callbacks => false` skips the (expensive) Workflow afterFind.
      */
     private function __getTaskActionData()
     {
@@ -336,7 +336,7 @@ class TasksController extends AppController
         $tasks = $this->Task->find('all', [
             'recursive' => -1,
             'conditions' => ['Task.id' => $idList],
-            'fields' => ['Task.id', 'Task.type', 'Task.action', 'Task.params', 'Task.description'],
+            'fields' => ['Task.id', 'Task.type', 'Task.action', 'Task.params', 'Task.description', 'Task.timer', 'Task.enabled'],
         ]);
 
         $this->request->data['Task']['id'] = json_encode($idList);

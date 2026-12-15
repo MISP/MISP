@@ -59,6 +59,14 @@ class CorrelationRulesController extends AppController
 
     public function deleteSelection($id = null)
     {
+        if (!$this->request->is(['post', 'put', 'delete'])) {
+            $ids = is_numeric($id) ? [$id] : json_decode((string)$id, true);
+            $ids = is_array($ids) ? array_filter($ids, 'is_numeric') : [];
+            $this->set('rules', empty($ids) ? [] : $this->CorrelationRule->find('all', [
+                'recursive' => -1,
+                'conditions' => ['CorrelationRule.id' => array_values($ids)],
+            ]));
+        }
         return $this->CRUD->deleteSelection($id, [
             'modelName' => 'CorrelationRule',
             'restName' => 'CorrelationRules',
@@ -88,6 +96,35 @@ class CorrelationRulesController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('orgs', $this->__selectedOrgs($this->viewVars['data'] ?? []));
+    }
+
+    /**
+     * id => Organisation (id, uuid, name) of the organisations the given rules select.
+     */
+    private function __selectedOrgs(array $rules)
+    {
+        $ids = [];
+        foreach ($rules as $rule) {
+            $r = $rule['CorrelationRule'] ?? [];
+            if (!in_array($r['selector_type'] ?? '', ['orgc_id', 'org_id'], true) || !is_array($r['selector_list'] ?? null)) {
+                continue;
+            }
+            foreach ($r['selector_list'] as $id) {
+                if (is_numeric($id)) {
+                    $ids[(int)$id] = true;
+                }
+            }
+        }
+        if (empty($ids)) {
+            return [];
+        }
+        $orgs = ClassRegistry::init('Organisation')->find('all', [
+            'recursive' => -1,
+            'conditions' => ['Organisation.id' => array_keys($ids)],
+            'fields' => ['Organisation.id', 'Organisation.uuid', 'Organisation.name'],
+        ]);
+        return array_column(array_column($orgs, 'Organisation'), null, 'id');
     }
 
     public function executeRule($id)
@@ -124,6 +161,12 @@ class CorrelationRulesController extends AppController
         } else {
             $this->set('id', $id);
             $impact = $this->Correlation->getRuleImpact($id);
+            $this->set('rule', $this->CorrelationRule->find('first', [
+                'recursive' => -1,
+                'conditions' => ['CorrelationRule.id' => $id],
+            ]));
+            $this->set('impact', $impact);
+            $this->set('onDemand', $this->Correlation->onDemandEngine());
             $this->set('title', __('Execute correlation rule'));
             $this->set('question', __('Are you sure you want to execute the correlation rule and thereby decorrelate all events that match the rule with one another (currently: %d events)?', [$impact]));
             $this->set('actionName', __('Execute'));

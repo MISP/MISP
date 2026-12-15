@@ -46,6 +46,12 @@ a.tsk-target:hover { text-decoration: underline; }
 .dk-foot .tsk-warn > i { display: none; }
 :is(.tsk-foot-every, .tsk-foot-next):has(.tsk-warn) > i { color: var(--dk-amber-line); }
 
+/* ---------- the tasks a deletion removes (Tasks/delete_list) ---------- */
+.tsk-del-row .min-w-0 { min-width: 0; }
+.tsk-del-id { flex: none; font-size: .74rem; font-weight: 600; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
+.tsk-del-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; padding-left: 2.1rem; font-size: .76rem; color: var(--dk-ink2); }
+.tsk-del-sep { color: var(--dk-ink3); }
+
 /* ---------- table ---------- */
 .tsk-index td.tsk-c-task { min-width: 14rem; }
 .tsk-index td.tsk-c-last { min-width: 10.5rem; }
