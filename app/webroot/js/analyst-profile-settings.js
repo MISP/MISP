@@ -57,6 +57,21 @@
         document.addEventListener('keydown', onGlobalKeydown);
         window.addEventListener('resize', fitRaw);
         initSearch();
+        revealRequested();
+    }
+
+    // A link that named the setting it is about: ?section=…&item=….
+    function revealRequested() {
+        var id = query('item');
+        if (!id || !pane) {
+            return;
+        }
+        var scope = '[data-ap-pane="' + CSS.escape(pane) + '"] ';
+        var node = board.querySelector(scope + '[data-ap-item="' + CSS.escape(id) + '"], '
+            + scope + '[data-ap-block="' + CSS.escape(id) + '"]');
+        if (node) {
+            reveal({ pane: pane, node: node });
+        }
     }
 
     /* ------------------------------------------------------------ helpers */

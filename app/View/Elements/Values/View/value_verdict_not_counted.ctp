@@ -20,6 +20,23 @@ $notCounted = $verdict['not_counted'] ?? array();
  */
 $profileId = $verdict['profile_id'] ?? null;
 $value = $valueIntelligence['value'] ?? null;
+$linkWords = array(
+    'exclusions' => __('the rule that set it aside'),
+    'signals' => __('the setting that set it aside'),
+    'reference' => __('grade this module'),
+);
+// Where a set-aside note's decision lives; exclusion notes name no setting.
+$settingOf = function (array $item) {
+    if (($item['reason'] ?? null) !== 'policy') {
+        return null;
+    }
+    if (isset($item['setting']['section'])) {
+        return $item['setting'];
+    }
+    return ($item['source'] ?? null) === 'exclusion'
+        ? array('section' => 'exclusions')
+        : null;
+};
 ?>
 <?php if (!empty($notCounted)): ?>
     <div class="card shadow-sm mb-3 vp-panel vp-aside">
@@ -35,19 +52,24 @@ $value = $valueIntelligence['value'] ?? null;
                 <div class="vp-notcounted-item">
                     <strong><?= h($item['title']) ?></strong>
                     — <?= h($item['note']) ?>
-                    <?php if ($profileId !== null
-                        && ($item['reason'] ?? null) === 'policy'): ?>
-                        <a href="<?= h($this->Html->url(array(
+                    <?php
+                    $setting = $profileId === null ? null : $settingOf($item);
+                    if ($setting !== null
+                        && isset($linkWords[$setting['section']])):
+                        $query = array('section' => $setting['section']);
+                        if (!empty($setting['item'])) {
+                            $query['item'] = $setting['item'];
+                        }
+                        if ($value !== null) {
+                            $query['value'] = $value;
+                        }
+                    ?>
+                        <a href="<?= $this->Html->url(array(
                             'controller' => 'analystProfiles',
                             'action' => 'view',
                             $profileId,
-                            '?' => $value === null
-                                ? array('section' => 'exclusions')
-                                : array(
-                                    'section' => 'exclusions',
-                                    'value' => $value,
-                                ),
-                        ))) ?>"><?= h(__('the rule that set it aside')) ?></a>
+                            '?' => $query,
+                        )) ?>"><?= h($linkWords[$setting['section']]) ?></a>
                     <?php endif; ?>
                 </div>
             <?php endforeach; ?>

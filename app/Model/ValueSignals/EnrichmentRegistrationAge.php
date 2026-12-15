@@ -359,7 +359,7 @@ class EnrichmentRegistrationAge extends ValueSignalBase
      */
     private function aside(array $reading, $reason, $kind, $why)
     {
-        return array(
+        $note = array(
             'title' => sprintf(
                 __('%1$s · registered %2$s'),
                 $reading['module'],
@@ -371,5 +371,12 @@ class EnrichmentRegistrationAge extends ValueSignalBase
             'source' => 'enrichment',
             'id' => $this->id,
         );
+        if ($kind === 'ungraded') {
+            $note['setting'] = array(
+                'section' => 'reference',
+                'item' => 'module_trust',
+            );
+        }
+        return $note;
     }
 }

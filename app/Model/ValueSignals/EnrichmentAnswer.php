@@ -376,19 +376,20 @@ class EnrichmentAnswer extends ValueSignalBase
              * that was never asked.
              */
             if ($window > 0 && $age > $window * 3600) {
-                $notes[] = $this->aside($module, $verdict, sprintf(
-                    __('Asked %1$s, which is past this profile\'s %2$s'
-                        . '-hour window, so it no longer counts.'),
-                    $this->agoPhrase((int)floor($age / 86400)),
-                    $window
-                ));
+                $notes[] = $this->aside($module, $verdict, 'expired',
+                    sprintf(
+                        __('Asked %1$s, which is past this profile\'s %2$s'
+                            . '-hour window, so it no longer counts.'),
+                        $this->agoPhrase((int)floor($age / 86400)),
+                        $window
+                    ));
                 continue;
             }
             $factor = isset($trust['factors'][$module])
                 ? (float)$trust['factors'][$module]
                 : 0.0;
             if ($factor <= 0.0) {
-                $notes[] = $this->aside($module, $verdict, __(
+                $notes[] = $this->aside($module, $verdict, 'ungraded', __(
                     'Your profile has not graded this module, so its'
                     . ' answer is shown and not counted. Grade it under'
                     . ' Sources & reputation to have it count.'
@@ -618,11 +619,16 @@ class EnrichmentAnswer extends ValueSignalBase
      *
      * @param string $module
      * @param array $verdict
+     * @param string $kind `expired` or `ungraded`
      * @param string $why
      * @return array
      */
-    private function aside($module, array $verdict, $why)
+    private function aside($module, array $verdict, $kind, $why)
     {
+        // The profile setting that made the call, for the page to link to.
+        $setting = $kind === 'expired'
+            ? array('section' => 'signals', 'item' => $this->id)
+            : array('section' => 'reference', 'item' => 'module_trust');
         return $this->drawnBy($verdict) + array(
             'title' => sprintf(
                 __('%1$s · %2$s'),
@@ -636,7 +642,8 @@ class EnrichmentAnswer extends ValueSignalBase
              * who wants the row counted knows where to go.
              */
             'reason' => 'policy',
-            'kind' => 'ungraded',
+            'kind' => $kind,
+            'setting' => $setting,
             'source' => 'enrichment',
             'id' => $this->id,
         );
