@@ -2709,5 +2709,65 @@
       "delete_local_file": false,
       "lookup_visible": false
     }
+  },
+  {
+    "Feed": {
+      "name": "acidripp.com - honeypot attackers IPv4 (strict)",
+      "provider": "acidripp.com",
+      "url": "https://cybersecurity.acidripp.com/feed/block/strict.plain",
+      "rules": "",
+      "enabled": false,
+      "distribution": "3",
+      "default": false,
+      "source_format": "freetext",
+      "fixed_event": true,
+      "delta_merge": true,
+      "publish": false,
+      "override_ids": false,
+      "settings": "{\"csv\":{\"value\":\"\",\"delimiter\":\",\"},\"common\":{\"excluderegex\":\"\"}}",
+      "input_source": "network",
+      "delete_local_file": false,
+      "lookup_visible": true
+    }
+  },
+  {
+    "Feed": {
+      "name": "acidripp.com - SHA-256 of malware captured by honeypots",
+      "provider": "acidripp.com",
+      "url": "https://cybersecurity.acidripp.com/feed/malware/hashes.txt",
+      "rules": "",
+      "enabled": false,
+      "distribution": "3",
+      "default": false,
+      "source_format": "freetext",
+      "fixed_event": true,
+      "delta_merge": true,
+      "publish": false,
+      "override_ids": false,
+      "settings": "{\"csv\":{\"value\":\"\",\"delimiter\":\",\"},\"common\":{\"excluderegex\":\"/^#.*|cybersecurity\\\\.acidripp\\\\.com/i\"}}",
+      "input_source": "network",
+      "delete_local_file": false,
+      "lookup_visible": true
+    }
+  },
+  {
+    "Feed": {
+      "name": "acidripp.com - malware download URLs seen in honeypot captures",
+      "provider": "acidripp.com",
+      "url": "https://cybersecurity.acidripp.com/feed/malware/urls.txt",
+      "rules": "",
+      "enabled": false,
+      "distribution": "3",
+      "default": false,
+      "source_format": "freetext",
+      "fixed_event": true,
+      "delta_merge": true,
+      "publish": false,
+      "override_ids": false,
+      "settings": "{\"csv\":{\"value\":\"\",\"delimiter\":\",\"},\"common\":{\"excluderegex\":\"/^#.*|cybersecurity\\\\.acidripp\\\\.com/i\"}}",
+      "input_source": "network",
+      "delete_local_file": false,
+      "lookup_visible": true
+    }
   }
 ]
