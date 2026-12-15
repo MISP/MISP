@@ -14,6 +14,7 @@
  * @var string $open The section on screen, kept across the reload
  */
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 
 $detail = $bench['detail'];
 $pinned = $bench['comparison_set'];
@@ -98,6 +99,13 @@ $here = $this->Html->url(array('action' => 'view', $profile['id']));
                 <?php // The value page's own three axes, drawn small: the same element, the same reading. ?>
                 <div class="ap-vbar-axes">
                     <?= $this->element('Values/View/value_verdict_axes', array('verdict' => $bench['verdict'])) ?>
+                </div>
+                <div class="ap-vbar-ebd">
+                    <?= $this->element('Values/View/value_enrichment_breakdown_button', array(
+                        'value' => $benched,
+                        'counted' => ValueEnrichmentBreakdownTool::countedIn($bench['verdict']),
+                        'profileId' => $profile['id'],
+                    )) ?>
                 </div>
             <?php else: ?>
             <span class="ap-vbar-ax">

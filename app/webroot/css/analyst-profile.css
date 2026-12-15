@@ -5084,6 +5084,7 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 
 /* ---- the try bar's readings: the value page's axes, drawn small ---- */
 .ap-vbar-axes { flex: 1 1 31rem; min-width: 0; }
+.ap-vbar-ebd { flex: none; align-self: center; }
 /* Read beside the value it describes. */
 .ap-vbar:has(.ap-vbar-axes) .ap-vbar-read { flex: 3 1 40rem; flex-wrap: nowrap; }
 .ap-vbar-axes .vp-ax {

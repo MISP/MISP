@@ -561,7 +561,7 @@ class EnrichmentAnswer extends ValueSignalBase
             if ($verdict['reading'] !== $lean) {
                 continue;
             }
-            $rows[] = $this->row(
+            $rows[] = $this->drawnBy($verdict) + $this->row(
                 $per * $verdict['weight'],
                 sprintf(
                     __('%1$s agrees · %2$s'),
@@ -760,6 +760,45 @@ class EnrichmentAnswer extends ValueSignalBase
             'module' => (string)$verdict['module'],
             'shape' => $verdict['shape'] ?? null,
         );
+    }
+
+    /**
+     * Every verdict the held answers carry, before grades and windows:
+     * `module`, `shape`, `kind`, `word`, `reading`, `ran_at`.
+     *
+     * @param array $context
+     * @param array $config
+     * @return array
+     */
+    public function verdicts(array $context, array $config)
+    {
+        $runs = isset($context['enrichment']['runs'])
+            && is_array($context['enrichment']['runs'])
+            ? $context['enrichment']['runs']
+            : array();
+        if (empty($runs)) {
+            return array();
+        }
+        return $this->verdictsIn($runs, array(
+            'abuse_confidence_min' => $this->setting($config,
+                'abuse_confidence_min'),
+            'malicious_ratio' => $this->setting($config, 'malicious_ratio'),
+            'benign_engines' => $this->setting($config, 'benign_engines'),
+        ));
+    }
+
+    /**
+     * The window one verdict counts for (`windowFor()`), for a caller
+     * explaining it.
+     *
+     * @param array $config
+     * @param array $verdict From `verdicts()`
+     * @return array `hours`, `by`, `kind`, `routed`
+     */
+    public function windowOf(array $config, array $verdict)
+    {
+        return $this->windowFor($config, (string)($verdict['module'] ?? ''),
+            $verdict);
     }
 
     /**

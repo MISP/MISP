@@ -282,42 +282,60 @@ class AnalystProfileFormTool
                 === ValueVerdictTool::AXIS_LEAN;
             $parts = array();
             if (isset($axes['lean'])) {
-                $points = $axes['lean'];
-                $threat = ($points >= 0) !== ($lean === 'benign');
-                $parts[] = array(
-                    'points' => $points,
-                    'axis' => 'lean',
-                    'argues' => $threat ? 'threat' : 'harmless',
-                    'caption' => $threat
-                        ? __('argues threat')
-                        : __('argues harmless'),
-                    'title' => $threat
-                        ? __('Red: this argues the value is a threat. It is'
-                            . ' not a penalty; the number is how strongly it'
-                            . ' argues, and it stays out of the signal'
-                            . ' strength.')
-                        : __('Green: this argues the value is harmless. The'
-                            . ' number is how strongly it argues, and it'
-                            . ' stays out of the signal strength.'),
-                );
+                $parts[] = self::contributionPart('lean', $axes['lean'],
+                    $lean, true);
             }
             if (isset($axes['strength'])) {
-                $points = $axes['strength'];
-                $parts[] = array(
-                    'points' => $points,
-                    'axis' => 'strength',
-                    'argues' => null,
-                    'caption' => $argues ? __('signal strength') : null,
-                    'title' => $points < 0
-                        ? sprintf(__('Takes %s off the signal strength:'
-                            . ' the record lacks this.'), abs($points))
-                        : sprintf(__('Adds %s to the signal strength: the'
-                            . ' record carries this.'), $points),
-                );
+                $parts[] = self::contributionPart('strength',
+                    $axes['strength'], $lean, $argues);
             }
             $out[$id] = $parts;
         }
         return $out;
+    }
+
+    /**
+     * One part of a contribution (`contributionParts()`).
+     *
+     * @param string $axis `lean` or `strength`
+     * @param int $points
+     * @param string|null $lean The lean the value reads as
+     * @param bool $captioned Whether a strength part says it is one
+     * @return array
+     */
+    public static function contributionPart($axis, $points, $lean, $captioned)
+    {
+        $points = (int)$points;
+        if ($axis === 'lean') {
+            $threat = ($points >= 0) !== ($lean === 'benign');
+            return array(
+                'points' => $points,
+                'axis' => 'lean',
+                'argues' => $threat ? 'threat' : 'harmless',
+                'caption' => $threat
+                    ? __('argues threat')
+                    : __('argues harmless'),
+                'title' => $threat
+                    ? __('Red: this argues the value is a threat. It is'
+                        . ' not a penalty; the number is how strongly it'
+                        . ' argues, and it stays out of the signal'
+                        . ' strength.')
+                    : __('Green: this argues the value is harmless. The'
+                        . ' number is how strongly it argues, and it'
+                        . ' stays out of the signal strength.'),
+            );
+        }
+        return array(
+            'points' => $points,
+            'axis' => 'strength',
+            'argues' => null,
+            'caption' => $captioned ? __('signal strength') : null,
+            'title' => $points < 0
+                ? sprintf(__('Takes %s off the signal strength: the record'
+                    . ' lacks this.'), abs($points))
+                : sprintf(__('Adds %s to the signal strength: the record'
+                    . ' carries this.'), $points),
+        );
     }
 
     /**

@@ -20,6 +20,7 @@ App::uses('ValueFindingsTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTimelineTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentReadoutTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentKnownTool', 'Tools/ValueIntelligence');
+App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('FontAwesomeHelper', 'View/Helper');
 App::uses('ValueNewEventTool', 'Tools/ValueIntelligence');
 App::uses('Validation', 'Utility');
@@ -17541,9 +17542,58 @@ class ValueIntelligence extends AppModel
                 $verdict,
                 $this->verdictPanels($verdict, $context, $profile,
                     $standing),
-                array('profile_is_instance_default' => $isInstanceDefault)
+                array(
+                    'profile_is_instance_default' => $isInstanceDefault,
+                    'enrichment_counted'
+                        => ValueEnrichmentBreakdownTool::countedIn($verdict),
+                )
             ),
         );
+    }
+
+    /**
+     * How each enrichment answer held for the value counted, module by
+     * module (`ValueEnrichmentBreakdownTool`). Asked for when the reader
+     * opens it, not with the assessment: it reads the module catalogue.
+     *
+     * @param array $user
+     * @param string $value
+     * @param array|null $profile The profile to score under; the
+     *                            reader's when null
+     * @return array
+     */
+    public function forEnrichmentBreakdown(array $user, $value,
+        $profile = null
+    ) {
+        if ($profile === null) {
+            $profile = ClassRegistry::init('AnalystProfile')
+                ->resolveFor($user);
+        }
+        $now = time();
+        $context = $this->verdictContextFor($user, $value, $profile,
+            array('now' => $now));
+        $engine = new ValueVerdictTool($this);
+        $verdict = $engine->verdictFor($user, $value, array(
+            'profile' => $profile,
+            'context' => $context,
+        ));
+        $catalogue = $this->enrichmentCatalogue($user, $value,
+            array('profile' => $profile));
+        $eligible = array();
+        foreach ((array)($catalogue['modules'] ?? array()) as $module) {
+            if (!empty($module['name'])) {
+                $eligible[] = (string)$module['name'];
+            }
+        }
+        return ValueEnrichmentBreakdownTool::build(array(
+            'verdict' => $verdict,
+            'context' => $context,
+            'stored' => array_values($this->model('ValueEnrichmentRun')
+                ->forValue($user, $value)),
+            'profile' => $profile,
+            'eligible' => $eligible,
+            'now' => $now,
+        ));
     }
 
     /**

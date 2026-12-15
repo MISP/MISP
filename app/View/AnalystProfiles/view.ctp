@@ -16,7 +16,7 @@ echo $this->element('genericElements/assetLoader', array(
     'css' => array('value-palette', 'value-widgets', 'analyst-profile',
         'index-filters'),
     'js' => array('analyst-profile', 'analyst-profile-help',
-        'analyst-profile-settings'),
+        'analyst-profile-settings', 'value-enrichment-breakdown'),
 ));
 echo $this->element('AnalystProfiles/profile_header');
 
