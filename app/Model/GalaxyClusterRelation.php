@@ -112,6 +112,53 @@ class GalaxyClusterRelation extends AppModel
     }
 
     /**
+     * How many relationships hold each value of a field, among those the
+     * conditions keep, joined as the index joins them.
+     *
+     * @param array $user
+     * @param array $conditions the index's find conditions
+     * @param string $field a column of this model
+     * @param int|null $limit the most frequent values only
+     * @return array value => count, the most frequent first
+     */
+    public function indexCounts(array $user, array $conditions, $field, $limit = null)
+    {
+        $column = $this->alias . '.' . $field;
+        $target = $this->targetClusterContain($user)['conditions'] ?? [];
+        $rows = $this->find('all', [
+            'recursive' => -1,
+            'callbacks' => false,
+            'fields' => [$column, "COUNT({$this->alias}.id) AS n"],
+            'joins' => [
+                [
+                    'table' => $this->SourceCluster->useTable,
+                    'alias' => 'SourceCluster',
+                    'type' => 'LEFT',
+                    'conditions' => ['SourceCluster.id = ' . $this->alias . '.galaxy_cluster_id'],
+                ],
+                [
+                    'table' => $this->TargetCluster->useTable,
+                    'alias' => 'TargetCluster',
+                    'type' => 'LEFT',
+                    'conditions' => array_merge(
+                        ['TargetCluster.id = ' . $this->alias . '.referenced_galaxy_cluster_id'],
+                        empty($target) ? [] : [$target]
+                    ),
+                ],
+            ],
+            'conditions' => $conditions,
+            'group' => [$column],
+            'order' => ["COUNT({$this->alias}.id) DESC"],
+            'limit' => $limit,
+        ]);
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string)$row[$this->alias][$field]] = (int)$row[0]['n'];
+        }
+        return $counts;
+    }
+
+    /**
      * Conditions on a belongsTo contain land in the LEFT JOIN: a target the
      * user cannot see comes back empty, the relation itself still does.
      */

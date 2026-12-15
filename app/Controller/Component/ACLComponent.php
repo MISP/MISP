@@ -621,6 +621,7 @@ class ACLComponent extends Component
         'galaxyClusterRelations' => array(
             'add' => array('perm_galaxy_editor'),
             'delete' => array('perm_galaxy_editor'),
+            'deleteSelection' => array('perm_galaxy_editor'),
             'edit' => array('perm_galaxy_editor'),
             'index' => array('*'),
             'view' => array('*'),

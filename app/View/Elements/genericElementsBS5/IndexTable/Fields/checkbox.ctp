@@ -125,6 +125,16 @@ if ($field['data_path'] === 'GalaxyCluster.id') {
     $checkboxAttrs['data-can-delete'] = ($mayModify) ? '1' : '0';
 }
 
+if ($field['data_path'] === 'GalaxyClusterRelation.id') {
+    // As GalaxyCluster::fetchIfAuthorized() rules on editing the source cluster
+    $mayEditSource = !empty($isSiteAdmin) || (
+        !empty($me['Role']['perm_galaxy_editor'])
+        && (int)($row['SourceCluster']['orgc_id'] ?? 0) === (int)$me['org_id']
+    );
+    $checkboxAttrs['data-item-id'] = $id;
+    $checkboxAttrs['data-can-delete'] = $mayEditSource ? '1' : '0';
+}
+
 if ($field['data_path'] === 'Noticelist.id') {
     if (!isset($mayModify)){
         $mayModify = $isSiteAdmin;

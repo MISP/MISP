@@ -529,6 +529,9 @@ class CRUDComponent extends Component
                 }
                 if ($Model->delete($itemId)) {
                     $successes[] = $cid;
+                    if (isset($options['afterDelete']) && is_callable($options['afterDelete'])) {
+                        call_user_func($options['afterDelete'], $item);
+                    }
                 } else {
                     $fails[] = $cid;
                 }
