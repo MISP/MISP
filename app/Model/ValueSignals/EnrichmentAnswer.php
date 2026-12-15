@@ -119,6 +119,12 @@ class EnrichmentAnswer extends ValueSignalBase
 
     const MODULE_WINDOWS = 'window_hours_by_module';
 
+    /** Detections on one of these go stale like a score, not a file. */
+    const NETWORK_TYPES = array(
+        'ip-src', 'ip-dst', 'ip-src|port', 'ip-dst|port', 'domain',
+        'hostname', 'domain|ip', 'url', 'uri', 'link',
+    );
+
     public function __construct()
     {
         $this->description = __(
@@ -326,6 +332,7 @@ class EnrichmentAnswer extends ValueSignalBase
                     'id' => 'file-verdict',
                     'label' => __('Antivirus scan'),
                     'renderer' => 'file-verdict',
+                    'about' => __('about a file'),
                     'reads' => __('malicious from {malicious_ratio}'
                         . ' detections · clean at 0 of {benign_engines}'
                         . ' engines'),
@@ -335,6 +342,14 @@ class EnrichmentAnswer extends ValueSignalBase
                     'id' => 'reputation',
                     'label' => __('Reputation'),
                     'renderer' => 'reputation',
+                    // See kindOf(): the routing the editor explains.
+                    'also' => array(
+                        'renderer' => 'file-verdict',
+                        'about' => __('about a host or URL'),
+                        'vendors' => __('and scans of a host or URL'),
+                        'lands' => __('Antivirus scan, aging as'
+                            . ' reputation'),
+                    ),
                     'reads' => __('malicious from a confidence of'
                         . ' {abuse_confidence_min}'),
                     'window' => 'reputation_window_hours',
@@ -348,6 +363,8 @@ class EnrichmentAnswer extends ValueSignalBase
                 ),
             ),
             'exceptions' => self::MODULE_WINDOWS,
+            'unscored' => __('Any other object, such as passive DNS,'
+                . ' whois or geolocation'),
         );
         /*
          * No `unit`. What a reader could supply more of here is *a
@@ -479,8 +496,7 @@ class EnrichmentAnswer extends ValueSignalBase
              * act on both; a row silently missing looks like a module
              * that was never asked.
              */
-            $window = $this->windowFor($config, $module,
-                (string)($verdict['shape'] ?? ''));
+            $window = $this->windowFor($config, $module, $verdict);
             if ($window['hours'] > 0 && $age > $window['hours'] * 3600) {
                 $notes[] = $this->aside($module, $verdict, 'expired',
                     $this->expiredNote($window, $module,
@@ -675,7 +691,35 @@ class EnrichmentAnswer extends ValueSignalBase
                 );
             }
         }
+        $askedAs = array();
+        foreach ($runs as $run) {
+            if (isset($run['module'], $run['type'])) {
+                $askedAs[(string)$run['module']] = (string)$run['type'];
+            }
+        }
+        foreach ($out as $i => $verdict) {
+            $out[$i]['kind'] = self::kindOf($verdict['shape'],
+                $askedAs[(string)($verdict['module'] ?? '')] ?? null);
+        }
         return $out;
+    }
+
+    /**
+     * The kind an answer ages as: its shape, except that an antivirus
+     * verdict about a host or URL ages as reputation.
+     *
+     * @param string $shape
+     * @param string|null $askedAs The attribute type the module was asked
+     * @return string
+     */
+    public static function kindOf($shape, $askedAs)
+    {
+        if ($shape === 'file-verdict'
+            && in_array($askedAs, self::NETWORK_TYPES, true)
+        ) {
+            return 'reputation';
+        }
+        return $shape;
     }
 
     /**
@@ -722,11 +766,15 @@ class EnrichmentAnswer extends ValueSignalBase
      *
      * @param array $config
      * @param string $module
-     * @param string $shape
-     * @return array `hours`, and `by`: `module`, `kind` or `general`
+     * @param array $verdict Carrying its `shape` and `kind`
+     * @return array `hours`, `by` (`module`, `kind` or `general`),
+     *               `kind`, and `routed` when the kind is not the shape
      */
-    private function windowFor(array $config, $module, $shape)
+    private function windowFor(array $config, $module, array $verdict)
     {
+        $shape = (string)($verdict['shape'] ?? '');
+        $kind = (string)($verdict['kind'] ?? $shape);
+        $about = array('kind' => $kind, 'routed' => $kind !== $shape);
         $set = isset($config['config']) && is_array($config['config'])
             ? $config['config']
             : array();
@@ -736,18 +784,17 @@ class EnrichmentAnswer extends ValueSignalBase
             : array();
         if (isset($byModule[$module]) && is_numeric($byModule[$module])) {
             return array('hours' => (int)$byModule[$module],
-                'by' => 'module', 'shape' => $shape);
+                'by' => 'module') + $about;
         }
-        $key = self::KIND_WINDOWS[$shape] ?? null;
+        $key = self::KIND_WINDOWS[$kind] ?? null;
         if ($key !== null && isset($set[$key]) && is_numeric($set[$key])) {
-            return array('hours' => (int)$set[$key], 'by' => 'kind',
-                'shape' => $shape);
+            return array('hours' => (int)$set[$key], 'by' => 'kind')
+                + $about;
         }
         return array(
             'hours' => (int)$this->setting($config, 'window_hours'),
             'by' => 'general',
-            'shape' => $shape,
-        );
+        ) + $about;
     }
 
     /**
@@ -774,14 +821,17 @@ class EnrichmentAnswer extends ValueSignalBase
             $kinds = array(
                 'known-good' => __('known-good and known-bad answers'),
                 'file-verdict' => __('antivirus verdicts'),
-                'reputation' => __('reputation answers'),
+                'reputation' => $window['routed']
+                    ? __('reputation answers, which a scan of a host or URL'
+                        . ' ages as')
+                    : __('reputation answers'),
             );
             return sprintf(
                 __('Asked %1$s, which is past the %2$s-hour window this'
                     . ' profile sets for %3$s, so it no longer counts.'),
                 $ago,
                 $window['hours'],
-                $kinds[$window['shape']]
+                $kinds[$window['kind']]
             );
         }
         return sprintf(

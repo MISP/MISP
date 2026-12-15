@@ -729,8 +729,9 @@ class AnalystProfileFormTool
      * @param array|null $entry The profile's entry for the signal
      * @param string $id
      * @param array $modules name => facts, offered as exceptions
-     * @return array `rows`, `keys` (the settings the table draws) and
-     *               `exceptions`
+     * @return array `rows`, `keys` (the settings the table draws),
+     *               `exceptions`, and `sorting`: which objects land in
+     *               which kind
      */
     private function tuningByKind(array $layout, array $fields, $entry, $id,
         array $modules
@@ -742,17 +743,45 @@ class AnalystProfileFormTool
             }
         }
         $renderers = ValueRendererTool::renderers();
+        $rendererOf = function ($id) use ($renderers) {
+            return $id !== null && isset($renderers[$id])
+                ? $renderers[$id]
+                : null;
+        };
         $rows = array();
         $used = array();
+        $sorting = array();
         foreach ($layout['kinds'] ?? array() as $kind) {
             $window = $kind['window'] ?? null;
             if ($window === null || !isset($byKey[$window])) {
                 continue;
             }
-            $renderer = $kind['renderer'] ?? null;
-            $vendors = $renderer !== null && isset($renderers[$renderer])
-                ? implode(', ', $renderers[$renderer]->vendors)
+            $renderer = $rendererOf($kind['renderer'] ?? null);
+            $also = $kind['also'] ?? null;
+            $alsoRenderer = $rendererOf($also['renderer'] ?? null);
+            $vendors = $renderer !== null
+                ? implode(', ', $renderer->vendors)
                 : (string)($kind['vendors_note'] ?? '');
+            if (!empty($kind['about'])) {
+                $vendors .= ' · ' . $kind['about'];
+            }
+            if ($alsoRenderer !== null && !empty($also['vendors'])) {
+                $vendors .= ', ' . $also['vendors'];
+            }
+            if ($renderer !== null) {
+                $sorting[] = array(
+                    'objects' => $renderer->templates,
+                    'about' => $kind['about'] ?? null,
+                    'lands' => $kind['label'],
+                );
+            }
+            if ($alsoRenderer !== null) {
+                $sorting[] = array(
+                    'objects' => $alsoRenderer->templates,
+                    'about' => $also['about'] ?? null,
+                    'lands' => $also['lands'] ?? $kind['label'],
+                );
+            }
             $reads = array();
             $parts = preg_split(
                 '/(\{[a-z0-9_]+\})/',
@@ -816,10 +845,18 @@ class AnalystProfileFormTool
                 'offer' => $offer,
             );
         }
+        if (!empty($layout['unscored'])) {
+            $sorting[] = array(
+                'objects' => array(),
+                'about' => $layout['unscored'],
+                'lands' => null,
+            );
+        }
         return array(
             'rows' => $rows,
             'keys' => array_values(array_unique($used)),
             'exceptions' => $exceptions,
+            'sorting' => $sorting,
         );
     }
 

@@ -288,9 +288,12 @@ abstract class ValueSignalBase
      * `kinds`: each with `id`, `label`, `renderer` (a shape id whose
      * `$vendors` name who answers in it) or `vendors_note`, `reads` (a
      * sentence naming settings as `{key}`) or `reads_note` when it has
-     * none, and `window` (the setting its row's duration is).
-     * `exceptions`: a config key holding a module => hours map, drawn
-     * under the table.
+     * none, and `window` (the setting its row's duration is). Optional:
+     * `about` qualifies its renderer's objects, and `also` names a
+     * second renderer whose objects land here (`renderer`, `about`,
+     * `vendors`, `lands`). `exceptions`: a config key holding a module
+     * => hours map, drawn under the table. `unscored`: the objects no
+     * kind takes.
      *
      * @var array|null
      */

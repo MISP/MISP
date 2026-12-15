@@ -45,8 +45,9 @@ class EnrichmentAnswerTest extends TestCase
         $this->signal = new EnrichmentAnswer();
     }
 
-    private function answer($module, $name, array $attributes, $daysAgo)
-    {
+    private function answer($module, $name, array $attributes, $daysAgo,
+        $type = 'sha1'
+    ) {
         $rows = array();
         foreach ($attributes as $relation => $value) {
             $rows[] = array('relation' => $relation, 'value' => $value);
@@ -54,6 +55,7 @@ class EnrichmentAnswerTest extends TestCase
         return array(
             'state' => 'ok',
             'module' => $module,
+            'type' => $type,
             'ran_at' => self::NOW - (int)round($daysAgo * self::DAY),
             'objects' => array(array('name' => $name, 'attributes' => $rows)),
         );
@@ -74,11 +76,11 @@ class EnrichmentAnswerTest extends TestCase
         ), $daysAgo);
     }
 
-    private function fileVerdict($daysAgo)
+    private function fileVerdict($daysAgo, $type = 'sha256')
     {
         return $this->answer('virustotal', 'virustotal-report', array(
             'detection-ratio' => '54/72',
-        ), $daysAgo);
+        ), $daysAgo, $type);
     }
 
     private function context(array $runs)
@@ -197,6 +199,54 @@ class EnrichmentAnswerTest extends TestCase
         $this->assertCount(1, $out['rows']);
         $this->assertSame('virustotal', $out['rows'][0]['module']);
         $this->assertSame('abuseipdb', $out['not_counted'][0]['module']);
+    }
+
+    public function testAScanOfAnAddressAgesAsReputation()
+    {
+        $windows = array(
+            'window_hours' => 168,
+            'file_verdict_window_hours' => 720,
+            'reputation_window_hours' => 168,
+        );
+        $out = $this->evaluate(array($this->fileVerdict(10)), $windows);
+        $this->assertSame(12, $out['rows'][0]['contribution']);
+
+        $out = $this->evaluate(array($this->fileVerdict(10, 'ip-dst')),
+            $windows);
+        $this->assertSame(array(), $out['rows']);
+        $this->assertSame(
+            'Asked 10 days ago, which is past the 168-hour window this'
+                . ' profile sets for reputation answers, which a scan of a'
+                . ' host or URL ages as, so it no longer counts.',
+            $out['not_counted'][0]['note']
+        );
+        // Still read by its detections: the widget shape is unchanged.
+        $this->assertSame('file-verdict', $out['not_counted'][0]['shape']);
+    }
+
+    public function testKindOf()
+    {
+        $this->assertSame('reputation',
+            EnrichmentAnswer::kindOf('file-verdict', 'domain'));
+        $this->assertSame('file-verdict',
+            EnrichmentAnswer::kindOf('file-verdict', 'sha256'));
+        $this->assertSame('file-verdict',
+            EnrichmentAnswer::kindOf('file-verdict', null));
+        $this->assertSame('known-good',
+            EnrichmentAnswer::kindOf('known-good', 'ip-dst'));
+    }
+
+    public function testTheExplainedRoutingIsTheOneApplied()
+    {
+        foreach ($this->signal->tuning_by_kind['kinds'] as $kind) {
+            if (!isset($kind['also'])) {
+                continue;
+            }
+            $this->assertSame($kind['id'], EnrichmentAnswer::kindOf(
+                $kind['also']['renderer'],
+                EnrichmentAnswer::NETWORK_TYPES[0]
+            ));
+        }
     }
 
     public function testZeroNeverStopsCounting()

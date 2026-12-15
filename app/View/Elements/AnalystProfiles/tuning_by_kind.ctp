@@ -200,4 +200,34 @@ $exceptions = $byKind['exceptions'];
             <?php endif; ?>
         </div>
     <?php endif; ?>
+    <?php if (!empty($byKind['sorting'])): ?>
+        <details class="ap-kinds-how">
+            <summary>
+                <i class="fas fa-circle-info" aria-hidden="true"></i><?= h(__('How an answer finds its kind')) ?>
+            </summary>
+            <p><?= h(__('By the MISP object its module returns, not by the module itself: one module can land'
+                . ' in two kinds, and a module returning none of these objects is never counted. A module'
+                . ' exception sets the window for every answer that module gives.')) ?></p>
+            <ul class="ap-kinds-sort">
+                <?php foreach ($byKind['sorting'] as $route): ?>
+                    <li>
+                        <span class="ap-kinds-objs">
+                            <?php foreach ($route['objects'] as $object): ?>
+                                <code><?= h($object) ?></code>
+                            <?php endforeach; ?>
+                            <?php if (!empty($route['about'])): ?>
+                                <span class="ap-kinds-about"><?= h($route['about']) ?></span>
+                            <?php endif; ?>
+                        </span>
+                        <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                        <?php if ($route['lands'] !== null): ?>
+                            <b><?= h($route['lands']) ?></b>
+                        <?php else: ?>
+                            <span class="ap-kinds-quiet"><?= h(__('shown on the Enrichment tab, never counted')) ?></span>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    <?php endif; ?>
 </div>
