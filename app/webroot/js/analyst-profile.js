@@ -253,12 +253,25 @@ function boot() {
                     }
                     return;
                 }
-                var points = rows[id];
-                var box = document.createElement('div');
-                box.className = 'num fw-bold '
-                    + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
-                box.textContent = points > 0 ? '+' + points : String(points);
-                cell.appendChild(box);
+                // The parts of contrib_parts.ctp, drawn the same way.
+                (rows[id] || []).forEach(function (part) {
+                    var points = part.points;
+                    var wrap = document.createElement('div');
+                    wrap.className = 'ap-contrib' + (part.axis === 'strength' ? ' is-weighs' : '');
+                    wrap.title = part.title || '';
+                    var box = document.createElement('div');
+                    box.className = 'num fw-bold '
+                        + (points > 0 ? 'd-up' : (points < 0 ? 'd-dn' : 'd-0'));
+                    box.textContent = points > 0 ? '+' + points : String(points);
+                    wrap.appendChild(box);
+                    if (part.caption) {
+                        var caption = document.createElement('div');
+                        caption.className = 'ap-contrib-cap';
+                        caption.textContent = part.caption;
+                        wrap.appendChild(caption);
+                    }
+                    cell.appendChild(wrap);
+                });
             }
         );
     }

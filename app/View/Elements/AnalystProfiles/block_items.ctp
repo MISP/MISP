@@ -419,7 +419,7 @@ $columns = $isSignals ? 5 : 3;
                             <span class="wb-sub"><?= h(__('not counted')) ?></span>
                         <?php elseif ($benchValue === null): ?>
                             <span class="wb-sub">&mdash;</span>
-                        <?php elseif ($contribution === null): ?>
+                        <?php elseif (empty($contribution)): ?>
                             <div class="wb-sub"><?= h(__('did not fire')) ?></div>
                         <?php else: ?>
                             <?php
@@ -446,13 +446,9 @@ $columns = $isSignals ? 5 : 3;
                              * did what they meant.
                              */
                             ?>
-                            <div class="num fw-bold <?= $contribution > 0
-                                    ? 'd-up'
-                                    : ($contribution < 0 ? 'd-dn' : 'd-0') ?>">
-                                <?= h($contribution > 0
-                                    ? '+' . $contribution
-                                    : $contribution) ?>
-                            </div>
+                            <?= $this->element('AnalystProfiles/contrib_parts', array(
+                                'parts' => $contribution,
+                            )) ?>
                         <?php endif; ?>
                     </td>
                 <?php endif; ?>

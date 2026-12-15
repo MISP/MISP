@@ -5011,6 +5011,11 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 }
 .ap-rule-contrib { padding-top: .1rem; text-align: right; }
 .ap-rule-contrib .num { font-size: 1rem; }
+/* One part per axis (contrib_parts.ctp); a signal-strength part takes the carries/lacks ink on any row. */
+.ap-contrib { cursor: help; }
+.ap-contrib + .ap-contrib { margin-top: .3rem; }
+.ap-contrib-cap { font-size: .6875rem; line-height: 1.15; color: var(--bs-secondary-color); white-space: nowrap; }
+.ap-contrib.is-weighs,
 .ap-rule-contrib.is-weighs {
     --vp-dir-with: var(--vp-weighs-carries);
     --vp-dir-against: var(--vp-weighs-lacks);

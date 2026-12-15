@@ -17,6 +17,7 @@
  * @var bool $modal Read in #mainModal: no picker, no pinning, no link out
  */
 App::uses('ValueLean', 'Tools/ValueIntelligence');
+App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 
 $full = isset($full) ? $full : false;
 $modal = !empty($modal);
@@ -82,14 +83,9 @@ $directionStyle = $leanNow === null
  * into the cells; the labels come too, because the column's wording is
  * translated and the script has no business holding a copy.
  */
-$ledgerNow = array();
-if ($detail !== null) {
-    foreach ($detail['rows'] as $row) {
-        if ($row['after'] !== null) {
-            $ledgerNow[$row['id']] = (int)$row['after'];
-        }
-    }
-}
+$ledgerNow = $detail === null
+    ? array()
+    : AnalystProfileFormTool::contributionParts($detail['rows'], $leanNow);
 $carry = array(
     'benched' => $benched !== null,
     'direction' => $directionStyle,

@@ -219,22 +219,20 @@ class AnalystProfileFormTool
      * totals for the band strip, and the lean the direction pair follows.
      *
      * @param array|null $detail The bench's `detail`
-     * @return array `ledger`, `runway`, `marks`, `lean`
+     * @return array `ledger` (signal id => parts, `contributionParts()`),
+     *               `runway`, `marks`, `lean`
      */
     public static function benchReadings($detail)
     {
-        $ledger = array();
         if ($detail === null) {
-            return array('ledger' => $ledger, 'runway' => null,
+            return array('ledger' => array(), 'runway' => null,
                 'marks' => array(), 'lean' => null);
         }
-        foreach ($detail['rows'] as $row) {
-            if ($row['after'] !== null) {
-                $ledger[$row['id']] = $row['after'];
-            }
-        }
+        $lean = isset($detail['axes']['lean']['after'])
+            ? $detail['axes']['lean']['after']
+            : null;
         return array(
-            'ledger' => $ledger,
+            'ledger' => self::contributionParts($detail['rows'], $lean),
             'runway' => isset($detail['axes']['relevance']['runway'])
                 ? $detail['axes']['relevance']['runway']
                 : null,
@@ -246,6 +244,80 @@ class AnalystProfileFormTool
                 ? $detail['axes']['lean']['after']
                 : null,
         );
+    }
+
+    /**
+     * What each signal added on the value tried, as the parts its cell
+     * draws: one per axis it scored on. An argument about the value is
+     * red or green for the side it argues; a signal-strength point takes
+     * the carries/lacks ink whatever pill the signal wears. A signal
+     * with two rows on one axis (`id#2`) is summed into its own cell.
+     *
+     * @param array $rows The bench detail's rows, each with `id`,
+     *                    `axis` and `after`
+     * @param string|null $lean The lean the value reads as
+     * @return array signal id => list of `points`, `axis` (`lean` or
+     *               `strength`), `argues` (`threat`, `harmless`, or null),
+     *               `caption` and `title`
+     */
+    public static function contributionParts(array $rows, $lean)
+    {
+        $catalogue = ValueSignalLoader::catalogue(
+            ValueSignalLoader::SUBJECT_SIGNAL
+        );
+        $sums = array();
+        foreach ($rows as $row) {
+            if (!isset($row['after']) || $row['after'] === null) {
+                continue;
+            }
+            $id = preg_replace('/#\d+$/', '', (string)$row['id']);
+            $axis = ($row['axis'] ?? null) === ValueVerdictTool::AXIS_LEAN
+                ? 'lean'
+                : 'strength';
+            $sums[$id][$axis] = ($sums[$id][$axis] ?? 0) + (int)$row['after'];
+        }
+        $out = array();
+        foreach ($sums as $id => $axes) {
+            $argues = ($catalogue[$id]['axis'] ?? null)
+                === ValueVerdictTool::AXIS_LEAN;
+            $parts = array();
+            if (isset($axes['lean'])) {
+                $points = $axes['lean'];
+                $threat = ($points >= 0) !== ($lean === 'benign');
+                $parts[] = array(
+                    'points' => $points,
+                    'axis' => 'lean',
+                    'argues' => $threat ? 'threat' : 'harmless',
+                    'caption' => $threat
+                        ? __('argues threat')
+                        : __('argues harmless'),
+                    'title' => $threat
+                        ? __('Red: this argues the value is a threat. It is'
+                            . ' not a penalty; the number is how strongly it'
+                            . ' argues, and it stays out of the signal'
+                            . ' strength.')
+                        : __('Green: this argues the value is harmless. The'
+                            . ' number is how strongly it argues, and it'
+                            . ' stays out of the signal strength.'),
+                );
+            }
+            if (isset($axes['strength'])) {
+                $points = $axes['strength'];
+                $parts[] = array(
+                    'points' => $points,
+                    'axis' => 'strength',
+                    'argues' => null,
+                    'caption' => $argues ? __('signal strength') : null,
+                    'title' => $points < 0
+                        ? sprintf(__('Takes %s off the signal strength:'
+                            . ' the record lacks this.'), abs($points))
+                        : sprintf(__('Adds %s to the signal strength: the'
+                            . ' record carries this.'), $points),
+                );
+            }
+            $out[$id] = $parts;
+        }
+        return $out;
     }
 
     /**

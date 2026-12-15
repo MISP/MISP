@@ -227,17 +227,16 @@ $group = null;
                  * the recompute can rewrite it; a row that weighs the record
                  * takes the carries/lacks ink rather than the lean's pair.
                  */
-                $contribution = isset($ledger[$item['id']]) ? (int)$ledger[$item['id']] : null;
+                $parts = isset($ledger[$item['id']]) ? $ledger[$item['id']] : null;
                 ?>
                 <div class="ap-rule-contrib<?= $readsValue ? '' : ' is-weighs' ?>"<?=
                     $missing ? '' : ' data-ap-contrib="' . h($item['id']) . '"' ?>>
                     <?php if ($missing): ?>
                         <span class="wb-sub"><?= h(__('not counted')) ?></span>
-                    <?php elseif ($contribution === null): ?>
+                    <?php elseif (empty($parts)): ?>
                         <div class="wb-sub"><?= h(__('did not fire')) ?></div>
                     <?php else: ?>
-                        <div class="num fw-bold <?= $contribution > 0 ? 'd-up' : ($contribution < 0 ? 'd-dn' : 'd-0') ?>"><?=
-                            h($contribution > 0 ? '+' . $contribution : $contribution) ?></div>
+                        <?= $this->element('AnalystProfiles/contrib_parts', array('parts' => $parts)) ?>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
