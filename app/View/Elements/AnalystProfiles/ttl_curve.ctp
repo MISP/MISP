@@ -33,39 +33,45 @@
  * @var array $block The `ttl_buckets` map, a row per bucket
  * @var array $section
  * @var array|null $runway The bench value's relevance, when there is one
+ * @var array|null $was The saved profile's `block`, `section` and
+ *                      `runway`, while an edit is previewed: what moved
+ *                      is drawn again in grey under the edited figure
  */
 App::uses('ValueRelevanceTool', 'Tools/ValueIntelligence');
-$numbers = array();
-foreach ($block['entries'] as $entry) {
-    if (empty($entry['key_field'])) {
-        continue;
-    }
-    $field = $entry['key_field'];
-    $numbers[$field['key']] = $field['value'] === null
-        ? $field['default']
-        : $field['value'];
-}
-$ttl = isset($numbers['short']) ? (int)$numbers['short'] : 90;
-if ($ttl <= 0) {
-    $ttl = 90;
-}
-
-$speed = 1.0;
-$aging = 0.33;
-foreach ($section['blocks'] as $candidate) {
-    if ($candidate['kind'] !== 'fields') {
-        continue;
-    }
-    foreach ($candidate['fields'] as $field) {
-        $value = $field['value'] === null ? $field['default'] : $field['value'];
-        if ($field['key'] === 'decay_speed' && $value > 0) {
-            $speed = (float)$value;
+$read = function (array $block, array $section) {
+    $numbers = array();
+    foreach ($block['entries'] as $entry) {
+        if (empty($entry['key_field'])) {
+            continue;
         }
-        if ($field['key'] === 'aging_fraction') {
-            $aging = (float)$value;
+        $field = $entry['key_field'];
+        $numbers[$field['key']] = $field['value'] === null
+            ? $field['default']
+            : $field['value'];
+    }
+    $ttl = isset($numbers['short']) ? (int)$numbers['short'] : 90;
+    if ($ttl <= 0) {
+        $ttl = 90;
+    }
+    $speed = 1.0;
+    $aging = 0.33;
+    foreach ($section['blocks'] as $candidate) {
+        if ($candidate['kind'] !== 'fields') {
+            continue;
+        }
+        foreach ($candidate['fields'] as $field) {
+            $value = $field['value'] === null ? $field['default'] : $field['value'];
+            if ($field['key'] === 'decay_speed' && $value > 0) {
+                $speed = (float)$value;
+            }
+            if ($field['key'] === 'aging_fraction') {
+                $aging = (float)$value;
+            }
         }
     }
-}
+    return array($ttl, $speed, $aging);
+};
+list($ttl, $speed, $aging) = $read($block, $section);
 
 $left = 30;
 $right = 250;
@@ -91,19 +97,18 @@ $height = function ($runway) use ($top, $bottom) {
  * past the lifetime, which is not a sample of the polynomial — it is
  * the statement that nothing comes back.
  */
-$points = array();
-for ($i = 0; $i <= 12; $i++) {
-    $elapsed = $i / 12;
-    /*
-     * Not `$runway`: that name holds the value on the bench, and the
-     * first version of this loop overwrote it with its last sample —
-     * so the curve drew itself correctly and then lost the point
-     * saying where this value sits on it.
-     */
-    $remaining = ValueRelevanceTool::runway($elapsed, 1, $speed);
-    $points[] = $at($elapsed) . ',' . $height($remaining);
-}
-$points[] = $at($span) . ',' . $height(0);
+$line = function ($speed) use ($at, $height, $span) {
+    $points = array();
+    for ($i = 0; $i <= 12; $i++) {
+        $elapsed = $i / 12;
+        $points[] = $at($elapsed) . ',' . $height(
+            ValueRelevanceTool::runway($elapsed, 1, $speed)
+        );
+    }
+    $points[] = $at($span) . ',' . $height(0);
+    return implode(' ', $points);
+};
+$points = $line($speed);
 
 /*
  * Where aging begins: the elapsed fraction at which the runway falls
@@ -137,16 +142,36 @@ foreach (array(
     );
 }
 
-$here = null;
-if (!empty($runway) && isset($runway['runway'])
-    && isset($runway['elapsed_days']) && isset($runway['ttl']['days'])
-    && $runway['ttl']['days'] > 0
-) {
-    $here = array(
+$hereOf = function ($runway) use ($span) {
+    if (empty($runway) || !isset($runway['runway'])
+        || !isset($runway['elapsed_days']) || !isset($runway['ttl']['days'])
+        || $runway['ttl']['days'] <= 0
+    ) {
+        return null;
+    }
+    return array(
         'elapsed' => min($span, $runway['elapsed_days'] / $runway['ttl']['days']),
         'runway' => max(0, min(1, $runway['runway'])),
         'days' => (int)$runway['elapsed_days'],
         'pct' => (int)round($runway['runway'] * 100),
+    );
+};
+$here = $hereOf($runway);
+
+// The saved figure, where it differs from the edited one.
+$ghost = null;
+if (!empty($was['block']) && !empty($was['section'])) {
+    list($wasTtl, $wasSpeed, $wasAging) = $read($was['block'], $was['section']);
+    $wasHere = $hereOf($was['runway'] ?? null);
+    $wasAgingX = $at(ValueRelevanceTool::agingElapsed($wasAging, $wasSpeed));
+    $ghost = array(
+        'caption' => $wasTtl !== $ttl || $wasSpeed !== $speed
+            ? sprintf(__n('saved: %1$s day at decay speed %2$s',
+                'saved: %1$s days at decay speed %2$s', $wasTtl), $wasTtl, $wasSpeed)
+            : null,
+        'points' => $wasSpeed !== $speed ? $line($wasSpeed) : null,
+        'agingX' => $wasAgingX !== $agingX ? $wasAgingX : null,
+        'here' => $wasHere !== null && $wasHere != $here ? $wasHere : null,
     );
 }
 
@@ -176,6 +201,9 @@ if ($here !== null) {
         <span class="wb-sub"><?= h(sprintf(
             __('the %s bucket'), 'short'
         )) ?></span>
+        <?php if (!empty($ghost['caption'])): ?>
+            <span class="ap-pv-was"><?= h($ghost['caption']) ?></span>
+        <?php endif; ?>
     </figcaption>
     <svg viewBox="0 0 260 118" role="img" aria-label="<?= h($label) ?>">
         <?php foreach ($bands as $band): ?>
@@ -186,7 +214,14 @@ if ($here !== null) {
         <?php endforeach; ?>
         <polyline class="ttl-ax"
                   points="<?= $left ?>,8 <?= $left ?>,<?= $bottom ?> <?= $right ?>,<?= $bottom ?>" />
-        <polyline class="ttl-line" points="<?= h(implode(' ', $points)) ?>" />
+        <?php if (!empty($ghost['points'])): ?>
+            <polyline class="ttl-line is-was" points="<?= h($ghost['points']) ?>" />
+        <?php endif; ?>
+        <?php if (!empty($ghost['agingX'])): ?>
+            <line class="ttl-aging is-was" x1="<?= $ghost['agingX'] ?>" y1="8"
+                  x2="<?= $ghost['agingX'] ?>" y2="<?= $bottom ?>" />
+        <?php endif; ?>
+        <polyline class="ttl-line" points="<?= h($points) ?>" />
         <line class="ttl-aging" x1="<?= $agingX ?>" y1="8"
               x2="<?= $agingX ?>" y2="<?= $bottom ?>" />
         <line class="ttl-aging" x1="<?= $ttlX ?>" y1="8"
@@ -224,6 +259,10 @@ if ($here !== null) {
         <text class="ttl-t" x="<?= $ttlX - 3 ?>" y="18"
               text-anchor="end"><?= h(sprintf(__('day %s'),
                   $ttl)) ?></text>
+        <?php if (!empty($ghost['here'])): ?>
+            <circle class="ttl-here is-was" cx="<?= $at($ghost['here']['elapsed']) ?>"
+                    cy="<?= $height($ghost['here']['runway']) ?>" r="3" />
+        <?php endif; ?>
         <?php if ($here !== null): ?>
             <circle class="ttl-here" cx="<?= $at($here['elapsed']) ?>"
                     cy="<?= $height($here['runway']) ?>" r="3.5" />

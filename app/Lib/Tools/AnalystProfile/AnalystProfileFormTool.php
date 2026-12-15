@@ -232,18 +232,19 @@ class AnalystProfileFormTool
         $lean = isset($detail['axes']['lean']['after'])
             ? $detail['axes']['lean']['after']
             : null;
+        $was = $detail['totals']['before'];
+        $now = $detail['totals']['after'];
         return array(
             'ledger' => self::contributionParts($detail['rows'], $lean),
             'runway' => isset($detail['axes']['relevance']['runway'])
                 ? $detail['axes']['relevance']['runway']
                 : null,
+            // The ghost mark only where the other side lands elsewhere.
             'marks' => array(
-                'was' => $detail['totals']['before'],
-                'now' => $detail['totals']['after'],
+                'was' => $was === $now ? null : $was,
+                'now' => $now,
             ),
-            'lean' => isset($detail['axes']['lean']['after'])
-                ? $detail['axes']['lean']['after']
-                : null,
+            'lean' => $lean,
         );
     }
 
@@ -255,27 +256,29 @@ class AnalystProfileFormTool
      * with two rows on one axis (`id#2`) is summed into its own cell.
      *
      * @param array $rows The bench detail's rows, each with `id`,
-     *                    `axis` and `after`
-     * @param string|null $lean The lean the value reads as
+     *                    `axis`, `before` and `after`
+     * @param string|null $lean The lean the value reads as on that side
+     * @param string $side `after`, or `before` for the other profile
      * @return array signal id => list of `points`, `axis` (`lean` or
      *               `strength`), `argues` (`threat`, `harmless`, or null),
      *               `caption` and `title`
      */
-    public static function contributionParts(array $rows, $lean)
-    {
+    public static function contributionParts(array $rows, $lean,
+        $side = 'after'
+    ) {
         $catalogue = ValueSignalLoader::catalogue(
             ValueSignalLoader::SUBJECT_SIGNAL
         );
         $sums = array();
         foreach ($rows as $row) {
-            if (!isset($row['after']) || $row['after'] === null) {
+            if (!isset($row[$side]) || $row[$side] === null) {
                 continue;
             }
             $id = preg_replace('/#\d+$/', '', (string)$row['id']);
             $axis = ($row['axis'] ?? null) === ValueVerdictTool::AXIS_LEAN
                 ? 'lean'
                 : 'strength';
-            $sums[$id][$axis] = ($sums[$id][$axis] ?? 0) + (int)$row['after'];
+            $sums[$id][$axis] = ($sums[$id][$axis] ?? 0) + (int)$row[$side];
         }
         $out = array();
         foreach ($sums as $id => $axes) {

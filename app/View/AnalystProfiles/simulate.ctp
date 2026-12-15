@@ -5,7 +5,7 @@
  * reloads this page with `?value=`.
  *
  * @var array $base
- * @var array|null $in_force
+ * @var array|null $against
  * @var string|null $focus
  */
 echo $this->element('genericElements/assetLoader', array(
@@ -19,11 +19,7 @@ $this->set('headerBreadcrumb', array(
     __('Full comparison'),
 ));
 $this->set('headerIdentity', $base);
-$this->set('headerDescription', $focus === null
-    ? sprintf(__('%1$s against %2$s'), $base['name'],
-        $in_force === null ? __('nothing') : $in_force['name'])
-    : sprintf(__('%1$s against %2$s, on %3$s'), $base['name'],
-        $in_force === null ? __('nothing') : $in_force['name'], $focus));
+$this->set('headerDescription', $this->element('AnalystProfiles/compare_heading'));
 $this->set('headerActions', array(
     array(
         'type' => 'navigate',

@@ -319,6 +319,7 @@
         if (!current || busy) {
             return;
         }
+        clearPreview();
         if (current.bar.parentNode && current.bar.tagName === 'TR') {
             current.bar.parentNode.removeChild(current.bar);
         }
@@ -380,9 +381,9 @@
         }
     }
 
-    // The inputs under root, posted to `edit` with the page's CSRF token.
-    // `extra`, when given, is a second part of the page posted with the first.
-    function post(root, extra) {
+    // The inputs under root with the page's CSRF token; `extra`, when
+    // given, is a second part of the page sent with the first.
+    function formData(root, extra) {
         var data = new FormData();
         var token = document.getElementById('ap-token');
         if (token) {
@@ -396,6 +397,12 @@
         if (extra) {
             collect(extra, data);
         }
+        return data;
+    }
+
+    // The inputs under root, posted to `edit`.
+    function post(root, extra) {
+        var data = formData(root, extra);
         return fetch(config.editUrl, {
             method: 'POST',
             body: data,
@@ -447,6 +454,10 @@
                 var box = block.querySelector('[data-ap-live-filter]');
                 narrow(block, box ? box.value : '');
                 sortable(block);
+                // A row added, removed or moved changes the document like a field does.
+                if (block.classList.contains('is-editing')) {
+                    previewSoon(block);
+                }
             });
             block.querySelectorAll('table.wb-tbl tbody, [data-ap-order-list]').forEach(function (body) {
                 watch.observe(body, { childList: true });
@@ -595,13 +606,19 @@
                 scope.classList.remove('is-custom');
             }
             paintReuse(scope);
+            return;
         }
+        previewSoon(box);
     }
 
     function onChange(event) {
         var field = event.target;
         if (!field.matches) {
             return;
+        }
+        // A setting's own select saves as it is picked: nothing to preview.
+        if (!field.matches('[data-ap-set] select')) {
+            previewSoon(field);
         }
         if (field.matches('.wb-block[data-ap-live] .wb-field .wb-switch input[type="checkbox"]')) {
             // While a list is edited its switches wait for its Save like the rest.
@@ -648,6 +665,7 @@
 
     // Closed again, holding what it was drawn with.
     function closeSet(set) {
+        clearPreview();
         set.querySelectorAll('.ap-set-in [data-ap-field]').forEach(function (field) {
             var was = field.getAttribute('data-ap-was');
             if (was !== null) {
@@ -1012,6 +1030,7 @@
             })
             .then(function (html) {
                 var y = window.scrollY;
+                dropPreview();
                 board.innerHTML = html;
                 editCache = {};
                 index = null;
@@ -1042,6 +1061,241 @@
         window.setTimeout(function () {
             node.classList.remove(cls);
         }, 6000);
+    }
+
+    /* ---------------------------------------------------------- preview */
+
+    /*
+     * An open edit, previewed: `simulate` scores the value tried with the
+     * edit against the saved profile, and its parts (preview.ctp) are
+     * laid over the page's own until the edit is cancelled or saved.
+     */
+    var pv = { timer: null, ctrl: null, gen: 0, sent: null, swaps: [], cells: [], styles: [] };
+
+    // The edit open now, as its Save would post it: [root, extra], or null.
+    function pendingEdit() {
+        if (!board || !config.mayEdit) {
+            return null;
+        }
+        if (current) {
+            return [current.edit, null];
+        }
+        var set = board.querySelector('[data-ap-set].is-open');
+        if (set) {
+            var rule = set.closest('.ap-rule');
+            return [set, rule ? rule.querySelector('.ap-rule-sw .wb-field') : null];
+        }
+        var block = board.querySelector('.wb-block[data-ap-live].is-editing');
+        return block ? [block, null] : null;
+    }
+
+    // For the comparison link: the open edit, once it has changed something.
+    window.analystProfilePendingEdit = function () {
+        var edit = board && board.classList.contains('is-pv-open') ? pendingEdit() : null;
+        return edit ? formData(edit[0], edit[1]) : null;
+    };
+
+    function previewSoon(target) {
+        var edit = pendingEdit();
+        if (!edit || (target && !edit[0].contains(target)
+            && !(edit[1] && edit[1].contains(target)))
+        ) {
+            return;
+        }
+        window.clearTimeout(pv.timer);
+        pv.timer = window.setTimeout(runPreview, 250);
+    }
+
+    function runPreview() {
+        var edit = pendingEdit();
+        if (!edit) {
+            clearPreview();
+            return;
+        }
+        var body = formData(edit[0], edit[1]);
+        // Leaving a box fires `change` for what `input` already previewed.
+        var sent = new URLSearchParams(body).toString();
+        if (sent === pv.sent && board.classList.contains('is-pv-open')) {
+            return;
+        }
+        pv.sent = sent;
+        var gen = ++pv.gen;
+        if (pv.ctrl) {
+            pv.ctrl.abort();
+        }
+        pv.ctrl = new AbortController();
+        var url = new URL(config.simulateUrl, window.location.href);
+        url.searchParams.set('preview', '1');
+        url.searchParams.set('against', 'saved');
+        if (query('value')) {
+            url.searchParams.set('value', query('value'));
+        }
+        board.classList.add('is-pv-busy');
+        fetch(url.toString(), {
+            method: 'POST',
+            body: body,
+            credentials: 'same-origin',
+            headers: XHR,
+            signal: pv.ctrl.signal,
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.text();
+        }).then(function (html) {
+            if (gen === pv.gen) {
+                applyPreview(html);
+            }
+        }).catch(function () {
+            // A preview that does not arrive leaves the saved readings standing.
+        }).then(function () {
+            if (gen === pv.gen) {
+                board.classList.remove('is-pv-busy');
+            }
+        });
+    }
+
+    function swap(node, replacement) {
+        node.replaceWith(replacement);
+        pv.swaps.push([replacement, node]);
+    }
+
+    function fill(cell, html) {
+        pv.cells.push([cell, cell.innerHTML]);
+        cell.innerHTML = html;
+    }
+
+    // Puts every part the preview replaced back as the page drew it.
+    function restore() {
+        pv.swaps.reverse().forEach(function (pair) {
+            if (pair[0].isConnected) {
+                pair[0].replaceWith(pair[1]);
+            }
+        });
+        pv.cells.reverse().forEach(function (pair) {
+            pair[0].innerHTML = pair[1];
+        });
+        pv.styles.reverse().forEach(function (pair) {
+            if (pair[1] === null) {
+                pair[0].removeAttribute('style');
+            } else {
+                pair[0].setAttribute('style', pair[1]);
+            }
+        });
+        pv.swaps = [];
+        pv.cells = [];
+        pv.styles = [];
+    }
+
+    function applyPreview(html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var root = doc.querySelector('[data-ap-preview]');
+        if (!root) {
+            return;
+        }
+        var part = function (name) {
+            return root.querySelector('template[data-ap-pv="' + name + '"]');
+        };
+        restore();
+        note(part('note') ? part('note').content.textContent.trim() : '');
+        if (root.hasAttribute('data-ap-pv-empty')) {
+            return;
+        }
+        board.classList.add('is-pv-open');
+
+        var read = part('read');
+        var shown = board.querySelector('[data-ap-vbar-read]');
+        if (read && shown) {
+            swap(shown, document.importNode(read.content, true).firstElementChild);
+        }
+
+        var direction = root.getAttribute('data-ap-pv-direction');
+        board.querySelectorAll('.wb-sec[data-sec="signals"] table.wb-tbl, .ap-rules.is-scored')
+            .forEach(function (table) {
+                pv.styles.push([table, table.getAttribute('style')]);
+                if (direction) {
+                    table.setAttribute('style', direction);
+                } else {
+                    table.removeAttribute('style');
+                }
+            });
+        var none = part('none') ? part('none').innerHTML : '';
+        board.querySelectorAll('[data-ap-contrib]').forEach(function (cell) {
+            var id = cell.getAttribute('data-ap-contrib');
+            var cellPart = root.querySelector('template[data-ap-pv="contrib"][data-ap-id="'
+                + CSS.escape(id) + '"]');
+            fill(cell, cellPart ? cellPart.innerHTML : none);
+        });
+
+        var strip = part('strip');
+        if (strip) {
+            var drawn = strip.content.firstElementChild;
+            board.querySelectorAll('.wb-strip').forEach(function (bar) {
+                var scale = bar.nextElementSibling;
+                swap(bar, drawn.querySelector('.wb-strip').cloneNode(true));
+                if (scale && scale.classList.contains('wb-scale')) {
+                    swap(scale, drawn.querySelector('.wb-scale').cloneNode(true));
+                }
+            });
+        }
+
+        var curve = part('curve');
+        if (curve) {
+            board.querySelectorAll('.ttl-grid .ttl-curve').forEach(function (figure) {
+                swap(figure, document.importNode(curve.content, true).firstElementChild);
+            });
+        }
+    }
+
+    // One line beside the open edit's buttons: what the change moves.
+    function note(text) {
+        var edit = pendingEdit();
+        board.querySelectorAll('.ap-pv-note').forEach(function (old) {
+            old.remove();
+        });
+        if (!edit || !text) {
+            return;
+        }
+        var line = document.createElement('span');
+        line.className = 'ap-pv-note';
+        line.setAttribute('aria-live', 'polite');
+        line.innerHTML = '<i class="fas fa-flask" aria-hidden="true"></i>';
+        line.appendChild(document.createTextNode(text));
+        // A bar of buttons takes it first; a field saved inline, under it.
+        var bar = current ? current.bar.querySelector('.ap-unit-bar-in')
+            : (edit[0].matches('[data-ap-set]') ? null
+                : liveBar(edit[0]).querySelector('.ap-unit-bar-in'));
+        if (bar) {
+            bar.insertBefore(line, bar.firstChild);
+        } else {
+            (current ? current.edit : edit[0]).appendChild(line);
+        }
+    }
+
+    // The edit is gone: the page reads the saved profile again.
+    function clearPreview() {
+        window.clearTimeout(pv.timer);
+        pv.gen++;
+        pv.sent = null;
+        if (pv.ctrl) {
+            pv.ctrl.abort();
+            pv.ctrl = null;
+        }
+        restore();
+        if (board) {
+            board.classList.remove('is-pv-open', 'is-pv-busy');
+            board.querySelectorAll('.ap-pv-note').forEach(function (old) {
+                old.remove();
+            });
+        }
+    }
+
+    // The board is about to be redrawn from the saved profile: nothing to put back.
+    function dropPreview() {
+        pv.swaps = [];
+        pv.cells = [];
+        pv.styles = [];
+        clearPreview();
     }
 
     /* ----------------------------------------------------------- events */

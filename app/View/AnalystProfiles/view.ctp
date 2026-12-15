@@ -81,6 +81,7 @@ $this->set('headerActions', $headerActions);
 
 $config = array(
     'editUrl' => $this->Html->url(array('action' => 'edit', $profile['id'])),
+    'simulateUrl' => $this->Html->url(array('action' => 'simulate', $profile['id'])),
     'viewUrl' => $this->Html->url(array('action' => 'view', $profile['id'])),
     'mayEdit' => (bool)$may_edit,
     'labels' => array(

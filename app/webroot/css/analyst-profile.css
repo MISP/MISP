@@ -5164,3 +5164,78 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 }
 .ap-vbar-none-facts > span > i { font-size: .625rem; }
 .ap-vbar-none-facts .ap-axis-split { width: .6rem; height: .6rem; opacity: .5; }
+
+/* ==================================================================
+ * An open edit, previewed on the profile page: what moved shows the
+ * saved figure in the comparison's violet, an arrow, then the edited
+ * one. The same colours as the full comparison, so the two read alike.
+ * ================================================================== */
+[data-ap-settings] {
+    --ap-was: var(--bs-purple, #6f42c1);
+    --ap-now: var(--bs-primary);
+    --ap-chg: var(--bs-warning);
+}
+.ap-pv-was {
+    color: var(--ap-was);
+    font-weight: 600;
+}
+.ap-pv-to {
+    margin: 0 .25rem;
+    color: var(--bs-secondary-color);
+    font-weight: 400;
+}
+.vp-ax-fig .ap-pv-was { font-size: .8em; }
+.vp-ax-fig .ap-delta { margin-left: .35rem; font-size: .75rem; vertical-align: middle; }
+.vp-ax-lean .ap-pv-was { font-size: .8125rem; }
+.vp-ax-legend .ap-pv-was { font-weight: 400; }
+.vp-ax-legend:has(> .ap-pv-was) { justify-content: flex-start; gap: 0; }
+.ap-contrib.is-moved .ap-pv-was { font-weight: 600; }
+.ap-contrib.is-moved .ap-pv-to { margin: 0 .2rem; }
+.ap-vbar-none-was { display: block; margin-top: .25rem; font-size: .75rem; }
+
+/* While the preview computes, the figures it will replace step back. */
+[data-ap-settings].is-pv-busy [data-ap-vbar-read],
+[data-ap-settings].is-pv-busy [data-ap-contrib],
+[data-ap-settings].is-pv-busy .wb-strip,
+[data-ap-settings].is-pv-busy .ttl-curve {
+    opacity: .55;
+    transition: opacity .12s ease-in;
+}
+
+/* The band strip: the saved signal strength is the ghost, on the left of its line. */
+[data-ap-settings] .wb-mark.ghost { background: var(--ap-was); opacity: 1; }
+[data-ap-settings] .wb-mark.ghost b { color: var(--ap-was); transform: translateX(calc(-100% - .25rem)); }
+
+/* The lifetime curve: the saved line, aging mark and value, under the edited ones. */
+.ttl-line.is-was { stroke: var(--ap-was); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.ttl-aging.is-was { stroke: var(--ap-was); }
+.ttl-here.is-was { fill: var(--ap-was); }
+.ttl-curve figcaption .ap-pv-was { margin-left: .5rem; font-size: .75rem; font-weight: 400; }
+
+/* The edit bar's line: what the change moves on the value tried. */
+.ap-pv-note {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .4rem;
+    flex: 1 1 14rem;
+    min-width: 0;
+    font-size: .8125rem;
+    color: var(--bs-body-color);
+}
+.ap-pv-note > i { font-size: .6875rem; color: var(--ap-now); }
+.wb-field > .ap-pv-note,
+.ap-set-in > .ap-pv-note,
+[data-ap-set] > .ap-pv-note { display: flex; margin-top: .35rem; }
+
+/* The value bar's comparison link says what it compares. */
+.ap-vbar-act .ap-cmp-edit,
+[data-ap-settings].is-pv-open .ap-vbar-act .ap-cmp-idle { display: none; }
+[data-ap-settings].is-pv-open .ap-vbar-act .ap-cmp-edit { display: inline; }
+
+/* The comparison's picker, standing where the other profile's name was. */
+.ap-against {
+    max-width: 22rem;
+    margin-bottom: .15rem;
+    font-weight: 700;
+}
+.ap-compare.is-loading { opacity: .55; transition: opacity .12s ease-in; pointer-events: none; }
