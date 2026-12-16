@@ -11,6 +11,8 @@ App::uses('ValueLeanTool', 'Tools/ValueIntelligence');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('WarninglistCategory', 'Tools');
+App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 
 /**
  * The editor's mechanics: what each section of a profile looks like as a
@@ -3106,6 +3108,17 @@ class AnalystProfileFormTool
             array('enrichment' => $section)
         );
         $byModule = $this->modulesByName($plan['auto_run']);
+        foreach ($catalogue as $name => $facts) {
+            $catalogue[$name]['lookup'] =
+                ModuleRole::isEnrichment($name, $plan['roles']);
+        }
+        $offered = $this->unusedKeys(
+            $this->usableModules($catalogue),
+            $byModule
+        );
+        $topics = array_map(function ($facts) {
+            return $facts['topics'] ?? array();
+        }, $catalogue);
         $autoEntries = array();
         foreach ($byModule as $name => $states) {
             $autoEntries[] = $this->moduleEntry(
@@ -3195,8 +3208,9 @@ class AnalystProfileFormTool
                         'source' => 'modules',
                         /*
                          * Only modules this reader could actually use:
-                         * present in the build, enabled here, and not
-                         * reserved for another organisation. A module
+                         * present in the build, enabled here, not
+                         * reserved for another organisation, and a
+                         * lookup the Enrichment tab offers. A module
                          * the instance has turned off is still drawn
                          * as a row when the profile already names it —
                          * see `moduleEntry()` — but offering it as a
@@ -3213,13 +3227,14 @@ class AnalystProfileFormTool
                         'pick_head' => __('Not declared yet — pick one to'
                             . ' declare it'),
                         'pick_none' => __('No other module matches'),
-                        'options' => $this->unusedKeys(
-                            $this->usableModules($catalogue),
-                            $byModule
-                        ),
+                        'options' => $offered,
                         'subs' => array_map(function ($facts) {
                             return (string)($facts['description'] ?? '');
                         }, $catalogue),
+                        'topics' => $topics,
+                        'topic_options' => ModuleTopics::narrowing(
+                            array_intersect_key($topics, array_flip($offered))
+                        ),
                     ),
                 ),
                 /*
@@ -3763,6 +3778,13 @@ class AnalystProfileFormTool
                 . ' organisation on this instance.'
             );
         }
+        if (isset($facts['lookup']) && $facts['lookup'] === false) {
+            return __(
+                'Defined in the profile, and not a lookup: it submits,'
+                . ' converts or checks what it is given, so the'
+                . ' Enrichment tab does not offer it.'
+            );
+        }
         return null;
     }
 
@@ -3787,6 +3809,9 @@ class AnalystProfileFormTool
         }
         if (!empty($facts['restricted'])) {
             return 'reserved';
+        }
+        if (isset($facts['lookup']) && $facts['lookup'] === false) {
+            return 'not_lookup';
         }
         return 'ready';
     }
@@ -3819,6 +3844,14 @@ class AnalystProfileFormTool
                 'tone' => 'off',
                 'note' => __('Kept in the profile, and not offered to you'
                     . ' on this instance.'),
+            ),
+            'not_lookup' => array(
+                'label' => __('Not offered: these are not lookups'),
+                'icon' => 'ban',
+                'tone' => 'off',
+                'note' => __('Kept in the profile. They submit, convert or'
+                    . ' check what they are given, so the Enrichment tab'
+                    . ' leaves them out.'),
             ),
             'unknown' => array(
                 'label' => __('Unknown on this instance'),
@@ -3855,10 +3888,8 @@ class AnalystProfileFormTool
     private function acceptedTypes(array $catalogue)
     {
         $out = array();
-        foreach ($catalogue as $name => $facts) {
-            if (empty($facts['enabled']) || !empty($facts['restricted'])) {
-                continue;
-            }
+        $usable = array_flip($this->usableModules($catalogue));
+        foreach (array_intersect_key($catalogue, $usable) as $name => $facts) {
             $out[$name] = $facts['accepts'];
         }
         return $out;
@@ -3866,7 +3897,7 @@ class AnalystProfileFormTool
 
     /**
      * The modules a reader could pick today: offered, enabled here,
-     * and not reserved elsewhere.
+     * not reserved elsewhere, and a lookup.
      *
      * @param array $catalogue
      * @return array
@@ -3875,7 +3906,9 @@ class AnalystProfileFormTool
     {
         $out = array();
         foreach ($catalogue as $name => $facts) {
-            if (!empty($facts['enabled']) && empty($facts['restricted'])) {
+            if (!empty($facts['enabled']) && empty($facts['restricted'])
+                && ($facts['lookup'] ?? true)
+            ) {
                 $out[] = $name;
             }
         }

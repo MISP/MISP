@@ -5053,6 +5053,7 @@
         // Asked pairs (node × module) per run; stored answers do not count (E10).
         var ENRICH_ASK_CAP = 25;
         var ENRICH_IN_FLIGHT = 5;
+        var SUBJECT_SHORT_LIST = 8;   // ModuleTopics::SHORT_LIST
         // MISP's --bs-enrichment, lifted to read on the canvas.
         var ENRICH_INK = { light: '#6A6396', dark: '#8C84B5' };
         var ENRICH_PLAIN = { light: '#CED4DA', dark: '#495057' };
@@ -5203,16 +5204,38 @@
                                       options: options, default: dflt } : null;
         }
 
+        function topicsOf(module) {
+            return (_enrichTypes.modules[module] || {}).topics || [];
+        }
+
+        // The subjects that tell the offered modules apart, once they are too many to read.
+        function subjectFacet(nodes, narrowing) {
+            var chosen = (narrowing && narrowing.subject) || '';
+            var modules = {}, counts = {};
+            enrichPairs(nodes, Object.assign({}, narrowing, { subject: '' })).forEach(function (p) { modules[p.module] = true; });
+            var names = Object.keys(modules);
+            if (names.length <= SUBJECT_SHORT_LIST && !chosen) return null;
+            names.forEach(function (m) {
+                topicsOf(m).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+            });
+            var subjects = Object.keys(counts).filter(function (t) { return counts[t] < names.length || t === chosen; });
+            if (chosen && !counts[chosen]) subjects.push(chosen);
+            return subjects.length ? { key: 'subject', label: 'Subject', type: 'select',
+                                       options: subjects.sort().map(function (t) { return { label: t, value: t }; }) } : null;
+        }
+
         // Per item, the modules to ask: each once per value, under the first of
         // its types that module accepts, and never the profile's `never`.
         function enrichPairs(nodes, narrowing) {
             var pairs = [], seen = {};
+            var subject = (narrowing && narrowing.subject) || '';
             nodes.forEach(function (node) {
                 pickedItems(node, narrowing).forEach(function (item) {
                     var never = _enrichTypes.profile.never[item.type] || [];
                     _enrichTypes.types[item.type].forEach(function (module) {
                         var key = module + '|' + item.value;
                         if (never.indexOf(module) !== -1 || seen[key]) return;
+                        if (subject && topicsOf(module).indexOf(subject) === -1) return;
                         seen[key] = true;
                         pairs.push({ node: node, item: item, module: module });
                     });
@@ -5617,9 +5640,9 @@
                             var s = storedFor(p);
                             return s ? t + (s.state === 'ok' ? s.total : 0) : null;
                         }, 0);
-                        var facets = [Object.assign({ key: 'module', label: 'Module', type: 'multiselect' }, facet)];
-                        var attributes = attributeFacet(nodes);
-                        return { total: total, facets: attributes ? [attributes].concat(facets) : facets };
+                        var facets = [attributeFacet(nodes), subjectFacet(nodes, narrowing),
+                            Object.assign({ key: 'module', label: 'Module', type: 'multiselect' }, facet)].filter(Boolean);
+                        return { total: total, facets: facets };
                     });
                 },
                 fetch: function (nodes, narrowing, ctx) {

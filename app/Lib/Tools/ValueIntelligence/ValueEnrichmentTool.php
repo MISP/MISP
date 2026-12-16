@@ -102,6 +102,7 @@ class ValueEnrichmentTool
     const C_NOT_OFFERED = 'module.not_offered';
     const C_DISABLED = 'module.disabled';
     const C_RESTRICTED = 'module.restricted';
+    const C_NOT_LOOKUP = 'module.not_lookup';
     const C_TYPE_MISMATCH = 'module.type_mismatch';
     const C_UNRESOLVED = 'module.unresolved';
     const C_TYPE_UNUSED = 'type.unused';
@@ -774,15 +775,15 @@ class ValueEnrichmentTool
     /**
      * Why a declared module is not on the rail.
      *
-     * Four states and a fifth that should be unreachable, in the order
-     * `Module::getEnabledModules()` itself applies them, so the
-     * sentence a reader gets is the first thing that actually stopped
-     * the module rather than the most interesting one.
+     * Five states and a sixth that should be unreachable, in the order
+     * the catalogue itself applies them, so the sentence a reader gets
+     * is the first thing that actually stopped the module rather than
+     * the most interesting one.
      *
-     * The unreachable fifth is `C_UNRESOLVED`, and it is a real branch
+     * The unreachable sixth is `C_UNRESOLVED`, and it is a real branch
      * rather than a defensive one: a caller that skips `needsFacts()`
      * lands here, and a page saying *"not available, and I did not
-     * find out why"* is honest where a page picking one of the four
+     * find out why"* is honest where a page picking one of the five
      * reasons at random is not.
      *
      * @param string $name
@@ -841,6 +842,18 @@ class ValueEnrichmentTool
                     . ' yours. A profile shared to an organisation'
                     . ' reaches readers this applies to and readers it'
                     . ' does not.'
+                )
+            );
+        }
+        if (isset($facts['lookup']) && $facts['lookup'] === false) {
+            return self::condition(
+                self::C_NOT_LOOKUP,
+                $name,
+                $decTypes,
+                __(
+                    'Your profile names this module and it is not a'
+                    . ' lookup: it submits, converts or checks what it'
+                    . ' is given, so it is not offered here.'
                 )
             );
         }

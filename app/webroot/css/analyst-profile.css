@@ -3410,6 +3410,9 @@ details.wb-guide[open] > .wb-guide-h { margin-bottom: .25rem; }
 }
 .wb-block[data-ap-live] .ap-map-find > label { font-size: .8125rem; color: var(--bs-body-color); }
 .wb-block[data-ap-live] .ap-map-find .ap-pick { max-width: none; }
+.ap-pick.has-topics { display: flex; gap: .5rem; }
+.ap-pick.has-topics > .form-control { flex: 1 1 auto; min-width: 0; }
+.ap-pick-topic { flex: 0 1 15rem; min-width: 9rem; }
 .wb-block[data-ap-live] .ap-map-find .ap-pick > input { max-width: none; font-size: .875rem; padding: .4rem .7rem; }
 .wb-block[data-ap-live] .ap-map-copy { flex: 0 0 auto; align-items: stretch; }
 .wb-block[data-ap-live] .ap-map-copy .ap-map-add-help { white-space: nowrap; }

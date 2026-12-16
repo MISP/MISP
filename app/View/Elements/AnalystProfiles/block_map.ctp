@@ -321,6 +321,11 @@ $renderAdd = function () use ($block, $editable, $searchUrl, $valueOptions, $val
                         <?php if (!empty($block['add']['pick_head'])): ?>
                             data-ap-pick-head="<?= h($block['add']['pick_head']) ?>"
                         <?php endif; ?>
+                        <?php if (!empty($block['add']['topic_options'])): ?>
+                            data-ap-pick-topics="<?= h(json_encode($block['add']['topic_options'])) ?>"
+                            data-ap-pick-topic-label="<?= h(__('Subject')) ?>"
+                            data-ap-pick-topic-any="<?= h(__('Any subject')) ?>"
+                        <?php endif; ?>
                     <?php endif; ?>
                     <?= $valueOptions === null ? '' :
                         'data-ap-add-options="' . h($valueOptions) . '"' ?>
@@ -331,6 +336,8 @@ $renderAdd = function () use ($block, $editable, $searchUrl, $valueOptions, $val
                     <?php // What a tile drawn for this pick shows beside its name. ?>
                     <option value="<?= h($option) ?>"<?= empty($block['add']['subs'][$option])
                         ? '' : ' data-desc="' . h($block['add']['subs'][$option]) . '"' ?><?=
+                        empty($block['add']['topic_options']) || empty($block['add']['topics'][$option]) ? ''
+                            : ' data-topics="' . h(json_encode($block['add']['topics'][$option])) . '"' ?><?=
                         empty($block['add']['icons'][$option]) ? '' : ' data-icon="'
                         . $this->FontAwesome->getClass($block['add']['icons'][$option]) . '"' ?>><?= h(
                         $block['add']['labels'][$option] ?? $option) ?></option>

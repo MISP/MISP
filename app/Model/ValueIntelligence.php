@@ -34,6 +34,7 @@ App::uses('ValueContextTool', 'Tools/ValueIntelligence');
 App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventReportDigestTool', 'Tools');
 App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('GalaxyCategory', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -15522,6 +15523,7 @@ class ValueIntelligence extends AppModel
                 'description' => isset($module['meta']['description'])
                     ? $module['meta']['description']
                     : null,
+                'topics' => ModuleTopics::of($module),
             );
             $inputs = isset($module['mispattributes']['input'])
                 ? (array)$module['mispattributes']['input']
@@ -16410,7 +16412,7 @@ class ValueIntelligence extends AppModel
         if (!empty($missing) && !empty($service['reachable'])) {
             $facts = array_merge(
                 $facts,
-                $this->enrichmentModuleFacts($user, $missing)
+                $this->enrichmentModuleFacts($user, $missing, $plan['roles'])
             );
         }
         $resolved = ValueEnrichmentTool::resolve($plan, $facts);
@@ -16453,8 +16455,8 @@ class ValueIntelligence extends AppModel
     }
 
     /**
-     * The three settings and the one declaration that say why a module
-     * this reader cannot see is not there.
+     * The three settings, the declaration and the role that say why a
+     * module this reader cannot see is not there.
      *
      * `canUse()` rather than a second reading of `_restrict`, because
      * the rule is not *"a restriction exists"* — a site admin passes
@@ -16467,10 +16469,12 @@ class ValueIntelligence extends AppModel
      *
      * @param array $user
      * @param array $names The declared names needing an explanation
+     * @param array $roles The profile's `enrichment.roles` map
      * @return array `offered` and `modules`, or empty
      */
-    private function enrichmentModuleFacts(array $user, array $names)
-    {
+    private function enrichmentModuleFacts(array $user, array $names,
+        array $roles = array()
+    ) {
         $moduleModel = $this->model('Module');
         $all = $moduleModel->getModules('Enrichment');
         if (!is_array($all)) {
@@ -16512,6 +16516,7 @@ class ValueIntelligence extends AppModel
                     $module
                 ),
                 'restrict_org' => empty($restrict) ? null : $restrict,
+                'lookup' => ModuleRole::isEnrichment($name, $roles),
                 'accepts' => empty($module['mispattributes']['input'])
                     ? array()
                     : array_values($module['mispattributes']['input']),
@@ -16598,6 +16603,7 @@ class ValueIntelligence extends AppModel
                     ? array()
                     : array_values($module['meta']['config']),
                 'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         usort($rows, function ($a, $b) {
