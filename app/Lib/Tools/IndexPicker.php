@@ -808,7 +808,7 @@ class IndexPicker
                 $user['id']
             );
         }
-        $conditions['AND'][] = 'EXISTS (SELECT 1 FROM tags AS InUseTag WHERE InUseTag.name = GalaxyCluster.tag_name AND InUseTag.hide_tag = 0' . $acl . ')';
+        $conditions['AND'][] = 'EXISTS (SELECT 1 FROM tags AS InUseTag WHERE InUseTag.name = GalaxyCluster.tag_name AND InUseTag.hide_tag = FALSE' . $acl . ')';
         return $conditions;
     }
 

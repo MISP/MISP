@@ -109,7 +109,8 @@ class GalaxyElement extends AppModel
                 'GalaxyElement.key',
                 'COUNT(*) AS n',
                 'COUNT(DISTINCT GalaxyElement.galaxy_cluster_id) AS clusters',
-                'COUNT(DISTINCT LEFT(GalaxyElement.value, ' . GalaxyElementFacets::MAX_VALUE_LENGTH . ')) AS distinct_values',
+                'COUNT(DISTINCT LEFT(' . $this->getDataSource()->name('GalaxyElement.value') . ', '
+                    . GalaxyElementFacets::MAX_VALUE_LENGTH . ')) AS distinct_values',
             ],
             'group' => ['GalaxyElement.key'],
         ]);
@@ -170,7 +171,8 @@ class GalaxyElement extends AppModel
         $query = $this->galaxyQuery($user, $galaxyId);
         $query['conditions']['AND']['GalaxyElement.key'] = $keys;
         $query['conditions']['AND']['CHAR_LENGTH(GalaxyElement.value) <='] = GalaxyElementFacets::MAX_VALUE_LENGTH;
-        $valueField = 'LEFT(GalaxyElement.value, ' . GalaxyElementFacets::MAX_VALUE_LENGTH . ')';
+        $valueField = 'LEFT(' . $this->getDataSource()->name('GalaxyElement.value') . ', '
+            . GalaxyElementFacets::MAX_VALUE_LENGTH . ')';
         $rows = $this->find('all', $query + [
             'fields' => ['GalaxyElement.key', $valueField . ' AS value', 'COUNT(*) AS n'],
             'group' => ['GalaxyElement.key', $valueField],
