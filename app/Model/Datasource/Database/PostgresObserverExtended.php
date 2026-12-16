@@ -49,8 +49,9 @@ App::uses('RedisTool', 'Tools');
  * here qualifies it with the model's alias when the model has that field,
  * which is what MySQL's rule comes to for the statements Cake writes, since
  * the primary model's fields lead the select list. A key the model does not
- * own - an aggregate alias, a function, a joined model's column - is left
- * alone.
+ * own - a function, a joined model's column - is left alone, and so is an
+ * alias from the statement's select list, which MySQL takes first even when
+ * the model has a column of that name.
  *
  * **What the inserted id is when there is none.** After an INSERT Cake asks
  * the driver for the new row's id. Cake's Postgres driver asks currval() of
@@ -116,6 +117,11 @@ class PostgresObserverExtended extends Postgres
      *   truncate() iterates as a list of real sequences.
      */
     private $ownedSequences = [];
+
+    /**
+     * @var array lower-cased alias => true, for the statement being built
+     */
+    private $selectAliases = [];
 
     /**
      * Same shape as MysqlObserverExtended::execute(): prefix the statement
@@ -295,6 +301,31 @@ class PostgresObserverExtended extends Postgres
     }
 
     /**
+     * Cake's SELECT, with the select list's aliases known to order(). See
+     * the class docblock.
+     *
+     * @param array $query
+     * @param Model $Model
+     * @return string
+     */
+    public function buildStatement($query, Model $Model)
+    {
+        $outer = $this->selectAliases;
+        $this->selectAliases = [];
+        $alias = '/\sAS\s+"?([A-Za-z_][A-Za-z0-9_]*)"?\s*$/i';
+        foreach ((array)($query['fields'] ?? []) as $field) {
+            if (is_string($field) && preg_match($alias, $field, $match)) {
+                $this->selectAliases[strtolower($match[1])] = true;
+            }
+        }
+        try {
+            return parent::buildStatement($query, $Model);
+        } finally {
+            $this->selectAliases = $outer;
+        }
+    }
+
+    /**
      * ORDER BY with MySQL's resolution of an unqualified name. See the class
      * docblock.
      *
@@ -363,6 +394,9 @@ class PostgresObserverExtended extends Postgres
             return $key;
         }
         $field = $match[1];
+        if (isset($this->selectAliases[strtolower($field)])) {
+            return $key;
+        }
         if (!$Model->hasField($field) || $Model->isVirtualField($field)) {
             return $key;
         }
