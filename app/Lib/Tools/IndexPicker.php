@@ -417,8 +417,10 @@ class IndexPicker
         }
         $Tag = ClassRegistry::init('Tag');
         $base = [$Tag->createConditions($user), ['Tag.hide_tag' => 0, 'Tag.is_galaxy' => 0]];
+        $name = $Tag->getDataSource()->name('Tag.name');
+        $namespaceSql = $Tag->getSqlDialect()->beforeFirst($name, ':');
         $rows = $Tag->find('all', [
-            'fields' => ["SUBSTRING_INDEX(Tag.name, ':', 1) AS ns", 'COUNT(*) AS n'],
+            'fields' => [$namespaceSql . ' AS ns', 'COUNT(*) AS n'],
             'conditions' => ['AND' => array_merge($base, [['Tag.name LIKE' => '_%:%']])],
             'group' => ['ns'],
             'recursive' => -1,

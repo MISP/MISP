@@ -901,9 +901,10 @@ class Tag extends AppModel
         $list = implode(', ', array_map(function ($namespace) use ($db) {
             return $db->value($namespace, 'string');
         }, $namespaces));
+        $namespaceSql = $this->getSqlDialect()->beforeFirst($db->name('Tag.name'), ':');
         return ['OR' => [
             'Tag.name NOT LIKE' => '_%:%',
-            "LOWER(TRIM(SUBSTRING_INDEX(Tag.name, ':', 1))) NOT IN ($list)",
+            "LOWER(TRIM($namespaceSql)) NOT IN ($list)",
         ]];
     }
 

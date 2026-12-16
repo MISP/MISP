@@ -141,6 +141,18 @@ class SqlDialectTest extends TestCase
         $this->assertSame('EXTRACT(YEAR FROM d)', $this->pgsql->yearOf('d'));
     }
 
+    public function testBeforeFirstQuotesTheDelimiterAndNotTheExpression()
+    {
+        $this->assertSame(
+            "SUBSTRING_INDEX(`name`, ':', 1)",
+            $this->mysql->beforeFirst($this->mysql->getDataSource()->name('name'), ':')
+        );
+        $this->assertSame(
+            'SPLIT_PART("name", \':\', 1)',
+            $this->pgsql->beforeFirst($this->pgsql->getDataSource()->name('name'), ':')
+        );
+    }
+
     public function testLatestBy()
     {
         $this->assertSame(
@@ -311,6 +323,7 @@ class SqlDialectTest extends TestCase
             $this->pgsql->fromUnixtime('t'),
             $this->pgsql->formatYearMonth('created'),
             $this->pgsql->yearOf('created'),
+            $this->pgsql->beforeFirst('name', ':'),
             $this->pgsql->latestBy('v', 'o'),
             $this->pgsql->countDistinctPair('a', 'b'),
             $this->pgsql->regexpMatch('col', 'x'),

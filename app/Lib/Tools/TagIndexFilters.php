@@ -35,30 +35,34 @@ class TagIndexFilters extends IndexFacetFilters
             $namespaces[] = $db->value(mb_strtolower((string)$namespace), 'string');
         }
         $namespaces = array_unique($namespaces);
-        // A name's namespace: what comes before its first colon
+        // A name's namespace: what comes before its first colon, empty without one.
+        // PostgreSQL refuses the negative length a name without a colon gives.
+        $namespaceSql = $Tag->getSqlDialect()->flavour() === SqlDialect::FLAVOUR_PGSQL
+            ? "SUBSTRING(Tag.name, 1, GREATEST(POSITION(':' IN Tag.name) - 1, 0))"
+            : "SUBSTRING(Tag.name, 1, POSITION(':' IN Tag.name) - 1)";
         $inTaxonomy = empty($namespaces)
             ? '1 = 0'
-            : "LOWER(SUBSTRING(Tag.name, 1, POSITION(':' IN Tag.name) - 1)) IN (" . implode(', ', $namespaces) . ')';
+            : "LOWER($namespaceSql) IN (" . implode(', ', $namespaces) . ')';
         $favourites = array_map('intval', $context['favourites'] ?? []);
         $inFavourites = empty($favourites) ? '1 = 0' : 'Tag.id IN (' . implode(', ', $favourites) . ')';
         $predicates = [
             'kind' => [
-                'taxonomy' => "Tag.is_galaxy = 0 AND $inTaxonomy",
-                'galaxy' => 'Tag.is_galaxy = 1',
-                'namespace' => "Tag.is_galaxy = 0 AND Tag.name LIKE '%:%' AND NOT ($inTaxonomy)",
-                'free' => "Tag.is_galaxy = 0 AND Tag.name NOT LIKE '%:%'",
+                'taxonomy' => "Tag.is_galaxy = FALSE AND $inTaxonomy",
+                'galaxy' => 'Tag.is_galaxy = TRUE',
+                'namespace' => "Tag.is_galaxy = FALSE AND Tag.name LIKE '%:%' AND NOT ($inTaxonomy)",
+                'free' => "Tag.is_galaxy = FALSE AND Tag.name NOT LIKE '%:%'",
             ],
             'visibility' => [
-                'visible' => 'Tag.hide_tag = 0',
-                'hidden' => 'Tag.hide_tag = 1',
+                'visible' => 'Tag.hide_tag = FALSE',
+                'hidden' => 'Tag.hide_tag = TRUE',
             ],
             'export' => [
-                'yes' => 'Tag.exportable = 1',
-                'no' => 'Tag.exportable = 0',
+                'yes' => 'Tag.exportable = TRUE',
+                'no' => 'Tag.exportable = FALSE',
             ],
             'scope' => [
-                'global' => 'Tag.local_only = 0',
-                'local' => 'Tag.local_only = 1',
+                'global' => 'Tag.local_only = FALSE',
+                'local' => 'Tag.local_only = TRUE',
             ],
             'restriction' => [
                 'none' => 'Tag.org_id = 0 AND Tag.user_id = 0',
@@ -131,11 +135,19 @@ class TagIndexFilters extends IndexFacetFilters
             foreach ($names as $name) {
                 foreach ($predicates[$name] as $value => $sql) {
                     $alias = 'c' . count($fields);
+                    // Quoted as the WHERE clause is, or PostgreSQL folds the Tag alias
+                    $sql = $db->conditions($sql, true, false, $Tag);
                     $fields[] = "SUM(CASE WHEN $sql THEN 1 ELSE 0 END) AS $alias";
                     $keys[$alias] = [$name, (string)$value];
                 }
             }
-            $result = $db->fetchAll(sprintf('SELECT %s FROM %s AS Tag%s', implode(', ', $fields), $table, $where));
+            $result = $db->fetchAll(sprintf(
+                'SELECT %s FROM %s AS %s%s',
+                implode(', ', $fields),
+                $table,
+                $db->name('Tag'),
+                $where
+            ));
             $row = $result[0][0] ?? [];
             foreach ($keys as $alias => [$name, $value]) {
                 $n = (int)($row[$alias] ?? 0);

@@ -204,6 +204,23 @@ class SqlDialect
     }
 
     /**
+     * What comes before the first `$delimiter` in a string expression, or the
+     * whole string when it holds none.
+     *
+     * @param string $expr An SQL expression, already quoted by the caller.
+     * @param string $delimiter A plain string, quoted here.
+     * @return string
+     */
+    public function beforeFirst($expr, $delimiter)
+    {
+        $quoted = $this->db->value($delimiter, 'string');
+        if ($this->isMysql()) {
+            return $this->recorded(sprintf('SUBSTRING_INDEX(%s, %s, 1)', $expr, $quoted));
+        }
+        return sprintf('SPLIT_PART(%s, %s, 1)', $expr, $quoted);
+    }
+
+    /**
      * Aggregate: `$value` from the group's row with the greatest `$order`.
      *
      * Ties resolve arbitrarily on both engines.
