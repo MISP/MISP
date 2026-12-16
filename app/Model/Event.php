@@ -4,6 +4,7 @@ App::uses('CakeEmail', 'Network/Email');
 App::uses('AttachmentTool', 'Tools');
 App::uses('DistributionLevel', 'Tools');
 App::uses('TmpFileTool', 'Tools');
+App::uses('LegacyStixIngest', 'Tools');
 App::uses('SendEmailTemplate', 'Tools');
 App::uses('ProcessTool', 'Tools');
 App::uses('ValueConditionRewriter', 'Tools');
@@ -8201,6 +8202,7 @@ class Event extends AppModel
      */
     public function captureTagWithCache(array $tag, array $user, array &$capturedTags)
     {
+        $tag['name'] = LegacyStixIngest::current()->tagName($tag['name']);
         $tagName = $tag['name'];
         if (isset($capturedTags[$tagName])) {
             $tagId = $capturedTags[$tagName];
