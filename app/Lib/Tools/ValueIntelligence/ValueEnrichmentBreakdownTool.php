@@ -19,7 +19,8 @@ class ValueEnrichmentBreakdownTool
      * @param array $in `verdict` (the engine's), `context` (the one it
      *                  scored), `stored` (store rows, any state),
      *                  `profile`, `eligible` (modules that take this
-     *                  value), `now`
+     *                  value), `declared` (module => what it returns,
+     *                  `ValueRendererTool::declaredIn`), `now`
      * @return array `rows`, `context_only`, `failed`, `idle`, `totals`,
      *               `counted`, `answered`
      */
@@ -28,7 +29,8 @@ class ValueEnrichmentBreakdownTool
         $verdict = $in['verdict'];
         $now = (int)($in['now'] ?? time());
         $read = self::read($in);
-        $scoring = ValueTrustTool::scoringModules();
+        $scoring = ValueTrustTool::scoringModules(null,
+            (array)($in['declared'] ?? array()));
 
         $rows = array();
         $contextOnly = array();

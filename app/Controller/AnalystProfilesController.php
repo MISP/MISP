@@ -7,6 +7,7 @@ App::uses('OrgGradeTool', 'Tools/AnalystProfile');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictDiffTool', 'Tools/ValueIntelligence');
+App::uses('ValueRendererTool', 'Tools/ValueIntelligence');
 App::uses('ValueExclusionTool', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentTool', 'Tools/ValueIntelligence');
 App::uses('IndexCardsTool', 'Tools/AnalystProfile');
@@ -2751,6 +2752,7 @@ class AnalystProfilesController extends AppController
                 'unset_required' => $enabled
                     ? ModuleCredentials::unsetFor($name, $declared)
                     : array(),
+                'declares' => ValueRendererTool::declares($module),
             );
         }
         ksort($catalogue);

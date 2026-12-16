@@ -171,6 +171,7 @@ $onPanel = count($rows) + count($failures) + count($drawn);
      data-vp-eb-max="5"
      data-vp-eb-fail="<?= h(__('%s could not answer')) ?>"
      data-vp-eb-silent="<?= h(__('%s had nothing to say')) ?>"
+     data-vp-eb-asking="<?= h(__('asking')) ?>"
      data-vp-eb-sub="<?= h($subFmt) ?>"
      data-vp-eb-url="<?= h($baseurl . '/values/viewEnrichmentBadge/'
         . $valueB64) ?>"
@@ -194,7 +195,9 @@ $onPanel = count($rows) + count($failures) + count($drawn);
         'panelIcon' => 'fas fa-wand-magic-sparkles',
         'panelColor' => 'var(--vp-e-accent)',
         'panelSub' => '<span data-vp-eb-count>'
-            . h(sprintf($subFmt, $answered, $onPanel))
+            . h($onPanel === 0
+                ? __('nothing asked yet')
+                : sprintf($subFmt, $answered, $onPanel))
             . '</span>',
     )) ?>
 

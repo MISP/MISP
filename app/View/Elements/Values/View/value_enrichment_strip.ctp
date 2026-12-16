@@ -18,13 +18,13 @@
  * **A slot with no answer keeps its place in the row.** The order is
  * the profile's request, so a gap in it is information, and closing it
  * up would report four answers to a reader who asked for five and got
- * four. The slot says *not asked*.
+ * four. The slot says *not asked*, or *no answer* where a module that
+ * answers in its shape was asked and drew nothing.
  *
- * What it does **not** say is which module to press, and that is not
- * an omission: a slot is a shape, a run is a module, and a mapping
- * between the two is precisely the roster this design refuses to keep.
- * The Enrichment tab is where every module has its own control, so the
- * slot points there rather than guessing.
+ * Where a module the reader's profile ticks answers in that shape and
+ * has not been asked, the slot asks it in one press
+ * (`ValueRendererTool::slotAsks`). Otherwise it points at the
+ * Enrichment tab, where every module has its own control.
  *
  * **On a profile that marks nothing `auto`, this row is final on
  * load**, like everything else the Overview draws. Where some modules
@@ -106,13 +106,60 @@ $tileCount = count($positions);
                 <?php endif; ?>
             </div>
             <?php if ($widget === null): ?>
-                <div class="vp-eb-cell-none">
-                    <span class="vp-eb-cell-none-w"><?=
-                        h(__('not asked')) ?></span>
-                    <a class="vp-eb-cell-run"
-                       href="<?= h($baseurl . '/values/view/'
-                        . $valueB64 . '#tab-enrichment') ?>"><?=
-                        h(__('Enrichment tab')) ?></a>
+                <?php
+                $ask = $slot['ask'] ?? array();
+                $asked = $slot['asked'] ?? array();
+                $askNames = array_column($ask, 'module');
+                $tabLink = '<a class="vp-eb-cell-run" href="'
+                    . h($baseurl . '/values/view/' . $valueB64
+                        . '#tab-enrichment') . '">'
+                    . h(__('Enrichment tab')) . '</a>';
+                ?>
+                <div class="vp-eb-cell-none" data-vp-eb-none>
+                    <?php if (!empty($ask)): ?>
+                        <span class="vp-eb-cell-none-w"><?=
+                            h(__('not asked')) ?></span>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary
+                                       vp-eb-cell-ask"
+                                data-vp-eb-ask="<?= h(json_encode($ask)) ?>"
+                                title="<?= h(sprintf(
+                                    __('Send this value to %s'),
+                                    implode(', ', $askNames)
+                                )) ?>">
+                            <i class="fas fa-play" aria-hidden="true"></i>
+                            <span class="vp-eb-cell-ask-l"><?=
+                                count($askNames) === 1
+                                ? sprintf(h(__('Ask %s')),
+                                    '<span class="font-monospace">'
+                                    . h($askNames[0]) . '</span>')
+                                : h(sprintf(__('Ask %s modules'),
+                                    count($askNames)))
+                            ?></span>
+                        </button>
+                        <?php if (count($askNames) > 1): ?>
+                            <span class="vp-eb-cell-mods font-monospace"
+                                  title="<?= h(implode(', ', $askNames)) ?>"><?=
+                                h(implode(', ', $askNames)) ?></span>
+                        <?php endif; ?>
+                    <?php elseif (!empty($asked)): ?>
+                        <span class="vp-eb-cell-none-w"><?=
+                            h(__('no answer')) ?></span>
+                        <span class="vp-eb-cell-mods"
+                              title="<?= h(implode(', ', $asked)) ?>"><?=
+                            h(__('asked')) ?>
+                            <span class="font-monospace"><?=
+                                h(implode(', ', $asked)) ?></span></span>
+                        <?= $tabLink ?>
+                    <?php else: ?>
+                        <span class="vp-eb-cell-none-w"><?=
+                            h(__('not asked')) ?></span>
+                        <?php if (!empty($slot['unticked'])): ?>
+                            <span class="vp-eb-cell-note"><?=
+                                h(__('No ticked module answers this')) ?></span>
+                        <?php endif; ?>
+                        <?= $tabLink ?>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <?= $this->element($widget['compact'], array(

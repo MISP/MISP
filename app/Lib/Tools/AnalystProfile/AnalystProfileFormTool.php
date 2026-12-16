@@ -942,7 +942,8 @@ class AnalystProfileFormTool
                 }
             }
             $offer = array();
-            $scored = ValueTrustTool::scoringModules($id);
+            $scored = ValueTrustTool::scoringModules($id,
+                ValueRendererTool::declaredIn($modules));
             foreach ($modules as $name => $facts) {
                 if (!isset($stored[$name]) && isset($scored[$name])) {
                     $offer[(string)$name] = is_array($facts)
@@ -3298,7 +3299,8 @@ class AnalystProfileFormTool
             && is_array($source['catalogue'])
             ? $source['catalogue']
             : array();
-        $scoring = ValueTrustTool::scoringModules();
+        $scoring = ValueTrustTool::scoringModules(null,
+            ValueRendererTool::declaredIn($catalogue));
         $entries = array();
         foreach ($grades as $module => $grade) {
             $facts = isset($catalogue[(string)$module])

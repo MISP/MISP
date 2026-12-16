@@ -25,8 +25,22 @@ class RegistrationRenderer extends ValueRendererBase
 
     public $templates = array('whois');
 
-    // Those whose `whois` carries a creation date; virustotal's and validin's do not.
-    public $modules = array('otilabs', 'rdap', 'rst_whois', 'securitytrails');
+    // Those whose `whois` carries a creation date, read from their source.
+    public $modules = array(
+        'domaintools_history', 'domaintools_iris_enrich',
+        'domaintools_iris_investigate', 'domaintools_iris_pivot', 'hunt_io',
+        'microsoft_threat_intelligence', 'otilabs', 'rdap', 'rst_whois',
+        'securitytrails',
+    );
+
+    /*
+     * Only the creation date scores (registration age). misp-modules
+     * declares which modules return a `whois` object, not which fill its
+     * creation-date: virustotal's and validin's do not. So grading keeps
+     * this list; the Ask button offers every module declaring `whois`,
+     * since the widget also draws a registrar or nameservers.
+     */
+    public $gradesListedModulesOnly = true;
 
     public $compact = 'Values/Renderers/registration_compact';
 

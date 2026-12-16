@@ -306,6 +306,20 @@ class EnrichmentAnswerTest extends TestCase
         $this->assertArrayNotHasKey('rdap', $verdicts);
     }
 
+    public function testGradingReadsWhatModulesDeclare()
+    {
+        $scoring = ValueTrustTool::scoringModules(null, array(
+            'my_reputation' => array('objects' => array('reputation')),
+            'abuseipdb' => array('objects' => array()),
+            'virustotal' => array('objects' => array('whois',
+                'virustotal-report')),
+        ));
+        $this->assertSame(array('reputation'), $scoring['my_reputation']);
+        $this->assertArrayNotHasKey('abuseipdb', $scoring);
+        $this->assertSame(array('file-verdict'), $scoring['virustotal']);
+        $this->assertSame(array('registration'), $scoring['rdap']);
+    }
+
     public function testShippedProfilesGradeOnlyModulesThatScore()
     {
         $scoring = ValueTrustTool::scoringModules();

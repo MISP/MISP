@@ -1664,6 +1664,12 @@ class ValueIntelligence extends AppModel
         ) {
             return true;
         }
+        // A ranked slot the reader could fill with one press.
+        if (!empty($user['Role']['perm_add'])
+            && ValueRendererTool::ranksAskable($plan, $types)
+        ) {
+            return true;
+        }
         return !empty(
             $this->model('ValueEnrichmentRun')->forValue($user, $value)
         );
@@ -16097,6 +16103,19 @@ class ValueIntelligence extends AppModel
             );
         }
         unset($entry);
+        $strip['slots'] = $this->enrichmentSlotAsks(
+            $strip['slots'],
+            $catalogue,
+            $modules,
+            $canRun
+        );
+        $askable = false;
+        foreach ($strip['slots'] as $slot) {
+            if (!empty($slot['ask'])) {
+                $askable = true;
+                break;
+            }
+        }
 
         return array(
             /*
@@ -16106,9 +16125,10 @@ class ValueIntelligence extends AppModel
              * and no card — the alternative is a permanently empty
              * first row on every Overview, which is the outcome the
              * two phases that measured this tab's height would be
-             * most hostile to.
+             * most hostile to. A slot the reader can ask from is
+             * something to show too.
              */
-            'present' => !empty($modules),
+            'present' => !empty($modules) || $askable,
             'can_run' => $canRun,
             'modules' => $modules,
             'fire' => $fire,
@@ -16221,6 +16241,49 @@ class ValueIntelligence extends AppModel
             }
         }
         return null;
+    }
+
+    /**
+     * What each empty slot can do about being empty: the store and the
+     * roster say what has been asked, `ValueRendererTool::slotAsks`
+     * decides.
+     *
+     * @param array $slots From `enrichmentStrip`
+     * @param array $catalogue From `enrichmentCatalogue`
+     * @param array $modules The panel's roster
+     * @param bool $canRun
+     * @return array
+     */
+    private function enrichmentSlotAsks(array $slots, array $catalogue,
+        array $modules, $canRun
+    ) {
+        $stored = array();
+        $busy = array();
+        foreach ($catalogue['modules'] as $row) {
+            if (empty($row['stored'])) {
+                continue;
+            }
+            if (empty($row['stored']['held'])) {
+                $busy[$row['name']] = true;
+            } else {
+                $stored[$row['name']] = true;
+            }
+        }
+        foreach ($modules as $entry) {
+            if ($entry['pending'] !== null) {
+                $busy[$entry['module']] = true;
+            }
+        }
+        return ValueRendererTool::slotAsks(
+            $slots,
+            $catalogue['profile']['selected'] ?? array(),
+            $stored,
+            $busy,
+            $canRun,
+            ValueRendererTool::answering(
+                ValueRendererTool::declaredIn($catalogue['modules'])
+            )
+        );
     }
 
     /**
@@ -16533,6 +16596,7 @@ class ValueIntelligence extends AppModel
                 'config' => empty($module['meta']['config'])
                     ? array()
                     : array_values($module['meta']['config']),
+                'declares' => ValueRendererTool::declares($module),
             );
         }
         usort($rows, function ($a, $b) {
@@ -17592,6 +17656,9 @@ class ValueIntelligence extends AppModel
                 ->forValue($user, $value)),
             'profile' => $profile,
             'eligible' => $eligible,
+            'declared' => ValueRendererTool::declaredIn(
+                (array)($catalogue['modules'] ?? array())
+            ),
             'now' => $now,
         ));
     }

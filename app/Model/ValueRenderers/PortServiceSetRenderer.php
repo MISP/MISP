@@ -25,6 +25,14 @@ class PortServiceSetRenderer extends ValueRendererBase
 
     public $templates = array('ip-port', 'http-request');
 
+    public $modules = array(
+        'beaconbeagle', 'censys_enrich', 'hunt_io', 'ivre', 'lastline_query',
+        'modat', 'netlas', 'offensive_agency_lookup', 'onyphe', 'onyphe_full',
+        'reversinglabs_spectra_analyze', 'shodan', 'shodan_internetdb',
+        'sophos_audit', 'ssllabs', 'url_dns', 'validin', 'vmware_nsx',
+        'zoomeye',
+    );
+
     public $compact = 'Values/Renderers/port_service_set_compact';
 
     public $full = 'Values/Renderers/port_service_set_full';

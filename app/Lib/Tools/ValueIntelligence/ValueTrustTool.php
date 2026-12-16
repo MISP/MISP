@@ -337,12 +337,21 @@ class ValueTrustTool
      * to answer in a shape a signal weighs by grade. Any other module's
      * answers are drawn and never scored, so its grade changes nothing.
      *
+     * Read from what modules declare they return where the caller has
+     * the listing (`ValueRendererTool::answering`), from the renderers'
+     * lists otherwise, and from the list alone for a renderer that
+     * `$gradesListedModulesOnly`.
+     *
      * @param string|null $signalId One signal's, or every signal's
+     * @param array $declared module => what it returns,
+     *     `ValueRendererTool::declaredIn`
      * @return array module => the shapes it is scored through
      */
-    public static function scoringModules($signalId = null)
-    {
+    public static function scoringModules($signalId = null,
+        array $declared = array()
+    ) {
         $renderers = ValueRendererTool::renderers();
+        $answering = ValueRendererTool::answering($declared);
         $signals = ValueSignalLoader::classes(
             ValueSignalLoader::SUBJECT_SIGNAL
         );
@@ -357,7 +366,10 @@ class ValueTrustTool
                 if (!isset($renderers[$shape])) {
                     continue;
                 }
-                foreach ((array)$renderers[$shape]->modules as $module) {
+                $modules = $renderers[$shape]->gradesListedModulesOnly
+                    ? (array)$renderers[$shape]->modules
+                    : ($answering[$shape] ?? array());
+                foreach ($modules as $module) {
                     $out[(string)$module][] = $shape;
                 }
             }

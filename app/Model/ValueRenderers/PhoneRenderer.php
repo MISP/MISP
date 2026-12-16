@@ -17,6 +17,10 @@ class PhoneRenderer extends ValueRendererBase
 
     public $templates = array('phone', 'phone-number');
 
+    public $modules = array(
+        'phone_number_info',
+    );
+
     public $compact = 'Values/Renderers/phone_compact';
 
     public $full = 'Values/Renderers/phone_full';

@@ -11308,6 +11308,49 @@ a.vp-hx-event:focus-visible {
     font-size: 0.65rem;
 }
 
+.vp-eb-cell-ask {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 5px;
+    max-width: 100%;
+    margin-top: 2px;
+    padding: 2px 8px;
+    font-size: 0.7rem;
+    line-height: 1.4;
+}
+
+.vp-eb-cell-ask > i {
+    flex: 0 0 auto;
+    font-size: 0.58rem;
+}
+
+.vp-eb-cell-ask-l {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Who was asked, or is about to be. */
+.vp-eb-cell-mods {
+    overflow: hidden;
+    color: var(--bs-secondary-color);
+    font-size: 0.62rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-eb-cell-note {
+    color: var(--bs-secondary-color);
+    font-size: 0.62rem;
+    line-height: 1.35;
+}
+
+.vp-eb-cell-asking {
+    font-style: normal;
+}
+
 /* The instance's auto-run policy, where this reader's profile ran into
    it. Kept out of the failure line above: that one collects modules
    that could not answer, and this is not about a module - it is about

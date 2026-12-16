@@ -32,6 +32,24 @@ class ResolutionTimelineRenderer extends ValueRendererBase
         'dns-record',
     );
 
+    public $modules = array(
+        'anyrun_lookup', 'apivoid', 'cape_sandbox', 'certat_passivedns',
+        'circl_passivedns', 'dns', 'dnsdumpster', 'dnslytics', 'dnstwist',
+        'domaintools_history', 'domaintools_iris_enrich',
+        'domaintools_iris_investigate', 'domaintools_iris_pivot',
+        'domaintools_reverse', 'domaintools_reverse_whois_report',
+        'email_security_check', 'farsight_passivedns',
+        'google_threat_intelligence', 'hostio', 'hunt_io', 'ipgeolocation',
+        'ipinfo', 'ivre', 'joesandbox_query', 'kaspersky', 'lastline_query',
+        'maltiverse', 'microsoft_threat_intelligence', 'mnemonic_pdns', 'modat',
+        'nerd', 'netlas', 'offensive_agency_lookup', 'onyphe', 'onyphe_full',
+        'otilabs', 'ptrclassify', 'pulsedive', 'reversedns',
+        'reversinglabs_spectra_analyze', 'robtex', 'securitytrails', 'shodan',
+        'sophoslabs_intelix', 'tweetfeed', 'urlscan', 'validin', 'virustotal',
+        'virustotal_public', 'vmware_nsx', 'whisper', 'xforceexchange', 'yeti',
+        'zetalytics',
+    );
+
     public $compact = 'Values/Renderers/resolution_timeline_compact';
 
     public $full = 'Values/Renderers/resolution_timeline_full';
