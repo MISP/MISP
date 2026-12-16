@@ -3802,6 +3802,7 @@ class ValueIntelligence extends AppModel
                 ),
                 'conditions' => $conditions,
                 'group' => array('ShadowAttribute.old_id'),
+                'order' => false,
                 'recursive' => -1,
             ));
             foreach ($counts as $count) {
@@ -6548,16 +6549,16 @@ class ValueIntelligence extends AppModel
         $conditions['AND'][] = $this->model('Value')
             ->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
-        $rows = $attributes->find('all', array(
+        $params = $this->model('Value')->occurrenceQuery(array(
             'fields' => array(
                 'Object.name',
                 'COUNT(DISTINCT Attribute.object_id) AS objects',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Object.name'),
         ));
+        $rows = $attributes->find('all', $params);
         $templates = array();
         $total = 0;
         foreach ($rows as $row) {
@@ -19531,12 +19532,14 @@ class ValueIntelligence extends AppModel
             return $empty;
         }
         $flaggedIds = array_map('intval', $flaggedIds);
+        $EventTag = ClassRegistry::init('EventTag');
+        $eventId = $EventTag->getDataSource()->name('EventTag.event_id');
         $flaggedCount = empty($flaggedIds)
             ? 'SUM(0) AS flagged'
-            : 'COUNT(DISTINCT CASE WHEN EventTag.event_id IN ('
+            : 'COUNT(DISTINCT CASE WHEN ' . $eventId . ' IN ('
                 . implode(',', $flaggedIds)
-                . ') THEN EventTag.event_id END) AS flagged';
-        $rows = ClassRegistry::init('EventTag')->find('all', array(
+                . ') THEN ' . $eventId . ' END) AS flagged';
+        $rows = $EventTag->find('all', array(
             'fields' => array(
                 'Tag.name',
                 'COUNT(DISTINCT EventTag.event_id) AS events',
