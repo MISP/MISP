@@ -1,8 +1,9 @@
 <?php
 /**
  * SqlPortabilityCheckTrait: class 1, an alias PostgreSQL receives unquoted;
- * class 2, an ungrouped column; class 3, a boolean used as an integer. Run
- * through both shipped drivers, connectionless.
+ * class 2, an ungrouped column; class 3, a boolean used as an integer;
+ * class 4, a MySQL-only function. Run through both shipped drivers,
+ * connectionless.
  */
 
 require_once __DIR__ . '/DatasourceCapabilitiesTest.php';
@@ -539,7 +540,13 @@ class SqlPortabilityCheckTest extends TestCase
         $cases = array();
         foreach (array('raise', 'pass') as $outcome) {
             foreach ($shapes[$outcome] as $shape) {
-                $cases["$outcome: {$shape['label']}"] = array($shape['query'], $shape['finding'] ?? null, $shape['boolean'] ?? null);
+                $cases["$outcome: {$shape['label']}"] = array(
+                    $shape['query'],
+                    $shape['finding'] ?? null,
+                    $shape['boolean'] ?? null,
+                    $shape['function'] ?? null,
+                    $shape['dialect'] ?? array(),
+                );
             }
         }
         return $cases;
@@ -548,10 +555,11 @@ class SqlPortabilityCheckTest extends TestCase
     /**
      * @dataProvider capturedShapes
      */
-    public function testCapturedValueStatementsBeforeAndAfterTheirFix(array $query, $finding, $boolean)
+    public function testCapturedValueStatementsBeforeAndAfterTheirFix(array $query, $finding, $boolean, $function, array $dialect)
     {
         list($query, $model) = $this->revived($query);
         foreach ($this->drivers() as $name => $db) {
+            $this->primed($db, $dialect);
             $this->assertGroupingFinding($finding, function () use ($db, $query, $model) {
                 return $db->buildStatement($this->query($query), $model);
             }, $name);
@@ -681,7 +689,7 @@ class SqlPortabilityCheckTest extends TestCase
      *
      * @dataProvider capturedShapes
      */
-    public function testCapturedValueStatementsUseNoBooleanAsAnInteger(array $query, $finding, $boolean)
+    public function testCapturedValueStatementsUseNoBooleanAsAnInteger(array $query, $finding, $boolean, $function, array $dialect)
     {
         list($query, $model) = $this->revived($query);
         foreach ($this->drivers() as $name => $db) {
@@ -751,6 +759,222 @@ class SqlPortabilityCheckTest extends TestCase
             $db->buildStatement($this->query(array('conditions' => array('Attribute.deleted = 0'))), $this->model());
         }
         $this->addToAssertionCount(1);
+    }
+
+    // -------------------------------------------------------------- class 4
+
+    /**
+     * Statement parts written for one driver, and the call that is a finding
+     * (null: none). Fields go through fields(), written so that class 1
+     * passes them.
+     */
+    private function functionShapes($db)
+    {
+        $n = function ($name) use ($db) {
+            return $db->name($name);
+        };
+        $join = function ($table, $alias, $conditions) {
+            return array('table' => $table, 'alias' => $alias, 'type' => 'LEFT', 'conditions' => $conditions);
+        };
+        $event = $join('events', 'Event', array('Attribute.event_id = Event.id'));
+        $ts = $n('Attribute.timestamp');
+        return array(
+            '#11423: DATE_FORMAT(FROM_UNIXTIME())' => array(array('fields' => array("DATE_FORMAT(FROM_UNIXTIME($ts), '%Y-%m') AS month", 'COUNT(*) AS n'), 'group' => 'month'), 'DATE_FORMAT()'),
+            '#11423: SUBSTRING_INDEX(GROUP_CONCAT())' => array(array('fields' => array('SUBSTRING_INDEX(GROUP_CONCAT(' . $n('Event.id') . " ORDER BY $ts DESC), ',', 1) AS event_id"), 'joins' => array($event), 'group' => 'Attribute.comment'), 'SUBSTRING_INDEX()'),
+            '#11423: IF()' => array(array('fields' => array('(IF(' . $n('Attribute.object_id') . " > 0, 'o', 'a')) AS kind")), 'IF()'),
+            'fixed: CASE WHEN' => array(array('fields' => array('(CASE WHEN ' . $n('Attribute.object_id') . " > 0 THEN 'o' ELSE 'a' END) AS kind")), null),
+            '#11423: YEAR(FROM_UNIXTIME())' => array(array('fields' => array("YEAR(FROM_UNIXTIME($ts)) AS year", 'COUNT(*) AS n'), 'group' => 'year'), 'YEAR()'),
+            'fixed: EXTRACT(YEAR FROM)' => array(array('fields' => array('EXTRACT(YEAR FROM ' . $n('Event.date') . ') AS year'), 'joins' => array($event)), null),
+            '#11423: COUNT(DISTINCT a, b)' => array(array('fields' => array('COUNT(DISTINCT ' . $n('Attribute.comment') . ', ' . $n('Event.orgc_id') . ') AS comments'), 'joins' => array($event)), 'COUNT(DISTINCT Attribute.comment, Event.orgc_id)'),
+            'COUNT(DISTINCT) of one expression' => array(array('fields' => array("COUNT(DISTINCT CONCAT('o', " . $n('Attribute.object_id') . ')) AS units')), null),
+            'IFNULL in a condition string' => array(array('conditions' => array('IFNULL(Attribute.first_seen, 0) > 0')), 'IFNULL()'),
+            'fixed: COALESCE' => array(array('conditions' => array('COALESCE(Attribute.first_seen, 0) > 0')), null),
+            'in a condition key' => array(array('conditions' => array('YEAR(Attribute.first_seen) >' => 2020)), 'YEAR()'),
+            'in an expression object' => array(array('conditions' => array(new DboSqlFragment('expression', 'FIND_IN_SET(' . $n('Attribute.type') . ", 'ip-src,ip-dst')"))), 'FIND_IN_SET()'),
+            'in GROUP BY' => array(array('fields' => array('COUNT(*) AS n'), 'group' => array('MONTH(Attribute.timestamp)')), 'MONTH()'),
+            'in ORDER BY' => array(array('order' => array("FIELD(Attribute.type, 'ip-src', 'ip-dst')")), 'FIELD()'),
+            'in HAVING' => array(array('fields' => array('COUNT(*) AS n'), 'group' => 'Attribute.type', 'having' => array('MAX(UNIX_TIMESTAMP(Attribute.timestamp)) >' => 0)), 'UNIX_TIMESTAMP()'),
+            'in a join condition' => array(array('joins' => array($join('events', 'Event', array('Event.id = Attribute.event_id', 'DATEDIFF(Event.date, Attribute.timestamp) < 7')))), 'DATEDIFF()'),
+            'in a raw join string' => array(array('joins' => array('LEFT JOIN tags AS Tag ON (Tag.id = ' . $n('Attribute.id') . ' AND LCASE(Tag.name) = ' . $n('Attribute.value1') . ')')), 'LCASE()'),
+            'in a derived table' => array(array('joins' => array($join('(SELECT id, INET_ATON(value1) AS ip FROM attributes)', 'Probe', array('Probe.id = Attribute.id')))), 'INET_ATON()'),
+            'in a string literal' => array(array('conditions' => array("Attribute.comment = 'IF(a, b, c)'")), null),
+            'a longer name ending in one' => array(array('conditions' => array("NULLIF(Attribute.comment, '') IS NULL")), null),
+            'lower case, a space before the parenthesis' => array(array('conditions' => array('ifnull (Attribute.first_seen, 0) > 0')), 'IFNULL()'),
+            'the first in text order' => array(array('conditions' => array('IFNULL(UNIX_TIMESTAMP(Event.date), 0) > 0'), 'joins' => array($event)), 'IFNULL()'),
+        );
+    }
+
+    public function testMySqlOnlyFunctionsRaiseOnBothDrivers()
+    {
+        $model = $this->model();
+        foreach ($this->drivers() as $name => $db) {
+            foreach ($this->functionShapes($db) as $label => list($parts, $use)) {
+                $this->assertFunctionFinding($use, function () use ($db, $model, $parts) {
+                    if (isset($parts['fields'])) {
+                        $parts['fields'] = $db->fields($model, null, $parts['fields']);
+                    }
+                    return $db->buildStatement($this->query($parts), $model);
+                }, "$name, $label");
+            }
+        }
+    }
+
+    /**
+     * SqlDialect's spellings pass on both drivers, as a field and inside a
+     * condition: PostgreSQL's are portable, MySQL's are recorded on the
+     * connection that rendered them. Another connection, or a MySQL-only
+     * call around them, still raises (each case: its MySQL spelling's first
+     * call).
+     */
+    public function testSqlDialectSpellingsPassWhereverTheyAreEmbedded()
+    {
+        $cases = array(
+            'formatYearMonth(fromUnixtime())' => array(function ($d, $n) {
+                return $d->formatYearMonth($d->fromUnixtime($n('Attribute.timestamp')));
+            }, 'DATE_FORMAT()'),
+            'yearOf(fromUnixtime())' => array(function ($d, $n) {
+                return $d->yearOf($d->fromUnixtime($n('Attribute.timestamp')));
+            }, 'YEAR()'),
+            'unixTimestamp()' => array(function ($d, $n) {
+                return $d->unixTimestamp($n('Event.publish_timestamp'));
+            }, 'UNIX_TIMESTAMP()'),
+            'latestBy()' => array(function ($d, $n) {
+                return $d->latestBy($n('Event.id'), $n('Attribute.timestamp'));
+            }, 'SUBSTRING_INDEX()'),
+            'countDistinctPair()' => array(function ($d, $n) {
+                return $d->countDistinctPair($n('Attribute.comment'), $n('Event.orgc_id'));
+            }, 'COUNT(DISTINCT Attribute.comment, Event.orgc_id)'),
+            'sha256Prefix()' => array(function ($d, $n) {
+                return $d->sha256Prefix($n('Attribute.value1'), 8);
+            }, 'UNHEX()'),
+        );
+        $model = $this->model();
+        foreach ($cases as $label => list($render, $handWritten)) {
+            foreach ($this->drivers() as $name => $db) {
+                $sql = $render(new SqlDialect($db), array($db, 'name'));
+                $parts = array(
+                    'fields' => $db->fields($model, null, array($sql . ' AS probe')),
+                    'conditions' => array("($sql) IS NOT NULL"),
+                );
+                $this->assertFunctionFinding(null, function () use ($db, $model, $parts) {
+                    return $db->buildStatement($this->query($parts), $model);
+                }, "$name, $label");
+                $this->assertFunctionFinding('IFNULL()', function () use ($db, $model, $sql) {
+                    return $db->buildStatement($this->query(array('conditions' => array("IFNULL($sql, 0) > 0"))), $model);
+                }, "$name, $label, inside IFNULL()");
+                if ($name === 'mysql') {
+                    $other = $this->drivers()['mysql'];
+                    $this->assertFunctionFinding($handWritten, function () use ($other, $model, $parts) {
+                        return $other->buildStatement($this->query($parts), $model);
+                    }, "$name, $label, on another connection");
+                }
+            }
+        }
+    }
+
+    public function testNothingIsRecordedWithDebugOff()
+    {
+        $model = $this->model();
+        $db = $this->drivers()['mysql'];
+        Configure::write('debug', 0);
+        $sql = (new SqlDialect($db))->fromUnixtime($db->name('Attribute.timestamp'));
+        Configure::write('debug', 1);
+        $this->assertFunctionFinding('FROM_UNIXTIME()', function () use ($db, $model, $sql) {
+            return $db->buildStatement($this->query(array('conditions' => array("$sql IS NOT NULL"))), $model);
+        }, 'rendered with debug off');
+    }
+
+    /**
+     * The value-intelligence statements, class 4 alone: MISP 3.0.0's raise on
+     * their first MySQL-only call, the fixed ones pass once the SqlDialect
+     * calls that rendered them are recorded.
+     *
+     * @dataProvider capturedShapes
+     */
+    public function testCapturedValueStatementsCallNoMySqlOnlyFunction(array $query, $finding, $boolean, $function, array $dialect)
+    {
+        list($query, $model) = $this->revived($query);
+        foreach ($this->drivers() as $name => $db) {
+            $this->primed($db, $dialect);
+            $check = new ReflectionMethod($db, 'checkFunctions');
+            $check->setAccessible(true);
+            $this->assertFunctionFinding($function, function () use ($check, $db, $query, $model) {
+                $check->invoke($db, $this->query($query), $model);
+                return 'SELECT (not built)';
+            }, $name);
+        }
+    }
+
+    public function testTheFunctionMessageNamesTheCallAndTheFix()
+    {
+        $db = $this->drivers()['mysql'];
+        foreach (array(
+            'IFNULL(Attribute.first_seen, 0) > 0' => 'refuses IFNULL(), MySQL-only SQL: use COALESCE() instead.',
+            "SUBSTRING_INDEX(Attribute.value1, ':', 1) = 'x'" => 'refuses SUBSTRING_INDEX(), MySQL-only SQL: render it through SqlDialect',
+        ) as $condition => $explanation) {
+            try {
+                $db->buildStatement($this->query(array('conditions' => array($condition))), $this->model());
+                $this->fail('no finding');
+            } catch (SqlPortabilityException $e) {
+                $this->assertSame(SqlPortabilityException::MYSQL_ONLY_FUNCTION, $e->portabilityClass);
+                $this->assertSame($condition, $e->fragment);
+                $this->assertStringContainsString('class 4, in a Attribute query', $e->getMessage());
+                $this->assertStringContainsString($explanation, $e->getMessage());
+            }
+        }
+    }
+
+    public function testNoFunctionCheckWithDebugOff()
+    {
+        Configure::write('debug', 0);
+        foreach ($this->drivers() as $db) {
+            $db->buildStatement($this->query(array('conditions' => array('IFNULL(Attribute.first_seen, 0) > 0'))), $this->model());
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * Records the MySQL SQL of SqlDialect calls on a connection, as the
+     * dialect does on the connection it renders for.
+     *
+     * @param DboSource $db
+     * @param array $calls Each [method, argument...], an array argument a call
+     */
+    private function primed($db, array $calls)
+    {
+        $dialect = new SqlDialect(new MigrationTestMysqlExtended());
+        $render = function (array $call) use (&$render, $dialect, $db) {
+            $method = array_shift($call);
+            foreach ($call as $i => $argument) {
+                if (is_array($argument)) {
+                    $call[$i] = $render($argument);
+                }
+            }
+            $sql = $dialect->$method(...$call);
+            $db->recordDialectFragment($sql);
+            return $sql;
+        };
+        foreach ($calls as $call) {
+            $render($call);
+        }
+    }
+
+    /**
+     * @param string|null $use The call named in the message, or null for none
+     * @param callable $build Returns the SQL
+     * @param string $label
+     */
+    private function assertFunctionFinding($use, callable $build, $label)
+    {
+        try {
+            $sql = $build();
+            $this->assertNull($use, "$label: no finding in $sql");
+            $this->assertStringStartsWith('SELECT ', $sql, $label);
+        } catch (SqlPortabilityException $e) {
+            $this->assertSame(SqlPortabilityException::MYSQL_ONLY_FUNCTION, $e->portabilityClass, "$label: " . $e->getMessage());
+            $this->assertNotNull($use, "$label: " . $e->getMessage());
+            $this->assertStringContainsString(" refuses $use, ", $e->getMessage(), $label);
+        }
     }
 
     /**

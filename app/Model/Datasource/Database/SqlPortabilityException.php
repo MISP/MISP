@@ -9,6 +9,7 @@ class SqlPortabilityException extends RuntimeException
     const UNQUOTED_ALIAS = 1;
     const UNGROUPED_COLUMN = 2;
     const BOOLEAN_AS_INTEGER = 3;
+    const MYSQL_ONLY_FUNCTION = 4;
 
     /** @var int One of the class constants */
     public $portabilityClass;
@@ -124,6 +125,34 @@ class SqlPortabilityException extends RuntimeException
         );
         return new self(
             self::BOOLEAN_AS_INTEGER,
+            $fragment,
+            $modelAlias,
+            $explanation
+        );
+    }
+
+    /**
+     * @param string $use The call, such as IFNULL(), identifiers unquoted
+     * @param string|null $replacement What to write instead, null for none
+     * @param string $fragment
+     * @param string $modelAlias
+     * @return self
+     */
+    public static function mysqlOnlyFunction(
+        $use,
+        $replacement,
+        $fragment,
+        $modelAlias
+    ) {
+        $explanation = sprintf('PostgreSQL refuses %s, MySQL-only SQL: ', $use);
+        if ($replacement === null) {
+            $explanation .= 'render it through SqlDialect, which spells it'
+                . ' for each engine (add a method there if none fits).';
+        } else {
+            $explanation .= sprintf('use %s instead.', $replacement);
+        }
+        return new self(
+            self::MYSQL_ONLY_FUNCTION,
             $fragment,
             $modelAlias,
             $explanation

@@ -32,11 +32,79 @@ App::uses('SqlPortabilityException', 'Model/Datasource/Database');
  *   those reach the statement inside association joins and built
  *   subqueries. A quoted name compared to an integer is therefore skipped
  *   there; a built subquery was checked when it was built.
+ *
+ * Class 4, a function PostgreSQL does not have (IF, GROUP_CONCAT, YEAR, …)
+ * or MySQL's two-argument COUNT(DISTINCT a, b). SqlDialect's MySQL
+ * spellings are recorded on the connection and left alone, wherever they
+ * are embedded.
  */
 trait SqlPortabilityCheckTrait
 {
+    /**
+     * Function => what to write instead, null where only a SqlDialect method
+     * can spell it for both engines.
+     */
+    private const MYSQL_ONLY_FUNCTIONS = array(
+        'IF' => 'CASE WHEN ... THEN ... ELSE ... END',
+        'IFNULL' => 'COALESCE()',
+        'ISNULL' => '... IS NULL',
+        'GROUP_CONCAT' => null,
+        'SUBSTRING_INDEX' => null,
+        'FIND_IN_SET' => null,
+        'FIELD' => null,
+        'ELT' => null,
+        'DATE_FORMAT' => 'SqlDialect::formatYearMonth()',
+        'FROM_UNIXTIME' => 'SqlDialect::fromUnixtime()',
+        'UNIX_TIMESTAMP' => 'SqlDialect::unixTimestamp()',
+        'YEAR' => 'SqlDialect::yearOf()',
+        'MONTH' => 'EXTRACT(MONTH FROM ...)',
+        'DAY' => 'EXTRACT(DAY FROM ...)',
+        'DAYOFMONTH' => 'EXTRACT(DAY FROM ...)',
+        'HOUR' => 'EXTRACT(HOUR FROM ...)',
+        'MINUTE' => 'EXTRACT(MINUTE FROM ...)',
+        'DAYOFWEEK' => null,
+        'DAYOFYEAR' => null,
+        'WEEK' => null,
+        'WEEKDAY' => null,
+        'QUARTER' => null,
+        'DATE_ADD' => null,
+        'DATE_SUB' => null,
+        'ADDDATE' => null,
+        'SUBDATE' => null,
+        'DATEDIFF' => null,
+        'TIMESTAMPDIFF' => null,
+        'TIMESTAMPADD' => null,
+        'STR_TO_DATE' => null,
+        'CURDATE' => 'CURRENT_DATE',
+        'CURTIME' => 'CURRENT_TIME',
+        'UTC_TIMESTAMP' => null,
+        'LCASE' => 'LOWER()',
+        'UCASE' => 'UPPER()',
+        'MID' => 'SUBSTRING()',
+        'LOCATE' => 'POSITION(... IN ...)',
+        'INSTR' => 'POSITION(... IN ...)',
+        'INET_ATON' => null,
+        'INET_NTOA' => null,
+        'INET6_ATON' => null,
+        'INET6_NTOA' => null,
+        'HEX' => null,
+        'UNHEX' => null,
+        'SHA1' => null,
+        'SHA2' => null,
+        'RAND' => null,
+        'JSON_EXTRACT' => null,
+        'JSON_UNQUOTE' => null,
+        'JSON_CONTAINS' => null,
+        'JSON_SEARCH' => null,
+        'JSON_LENGTH' => null,
+        'JSON_KEYS' => null,
+    );
+
     /** @var array table => boolean column (lower case) => true */
     private $portabilityBooleans = array();
+
+    /** @var array SqlDialect's MySQL spellings, sqlShape() => true */
+    private $portabilityDialect = array();
 
     /**
      * @return bool
@@ -44,6 +112,21 @@ trait SqlPortabilityCheckTrait
     protected function portabilityCheckEnabled()
     {
         return Configure::read('debug') > 0;
+    }
+
+    /**
+     * SqlDialect hands over each MySQL-only spelling it returns, for class 4
+     * to leave alone. Kept as its shape, so the record stays as small as the
+     * set of call sites.
+     *
+     * @param string $sql
+     * @return void
+     */
+    public function recordDialectFragment($sql)
+    {
+        if ($this->portabilityCheckEnabled()) {
+            $this->portabilityDialect[self::sqlShape($sql)] = true;
+        }
     }
 
     /**
@@ -83,6 +166,106 @@ trait SqlPortabilityCheckTrait
         }
         self::checkGrouping($query, $Model);
         $this->checkBooleans($query, $Model);
+        $this->checkFunctions($query, $Model);
+    }
+
+    /**
+     * Class 4, the first MySQL-only call in each fragment.
+     *
+     * @param array $query
+     * @param Model $Model
+     * @return void
+     * @throws SqlPortabilityException
+     */
+    private function checkFunctions(array $query, Model $Model)
+    {
+        $pattern = self::mysqlOnlyPattern();
+        foreach (self::statementFragments($query) as list($sql)) {
+            if (!preg_match($pattern, $sql)) {
+                continue;
+            }
+            $use = $this->mysqlOnlyUse($sql, $pattern);
+            if ($use !== null) {
+                throw SqlPortabilityException::mysqlOnlyFunction(
+                    $use[0],
+                    $use[1],
+                    $sql,
+                    $Model->alias
+                );
+            }
+        }
+    }
+
+    /**
+     * @return string A MySQL-only function call, or COUNT(DISTINCT
+     */
+    private static function mysqlOnlyPattern()
+    {
+        static $pattern;
+        if ($pattern === null) {
+            $names = implode('|', array_keys(self::MYSQL_ONLY_FUNCTIONS));
+            $pattern = '/(?<![\w.$@:])(?:(?<function>' . $names . ')\s*\('
+                . '|COUNT\s*\(\s*DISTINCT\b)/i';
+        }
+        return $pattern;
+    }
+
+    /**
+     * The first MySQL-only call in SQL outside the recorded SqlDialect
+     * spellings, which are stripped longest first so that a nested one
+     * goes with its caller.
+     *
+     * @param string $sql
+     * @param string $pattern From mysqlOnlyPattern()
+     * @return array|null [use, replacement]
+     */
+    private function mysqlOnlyUse($sql, $pattern)
+    {
+        $shape = self::sqlShape($sql);
+        if (!empty($this->portabilityDialect)) {
+            $recorded = array_keys($this->portabilityDialect);
+            usort($recorded, function ($a, $b) {
+                return strlen($b) - strlen($a);
+            });
+            $shape = str_ireplace($recorded, ' ? ', $shape);
+        }
+        $flags = PREG_SET_ORDER | PREG_OFFSET_CAPTURE;
+        preg_match_all($pattern, $shape, $matches, $flags);
+        foreach ($matches as $match) {
+            if (($match['function'][1] ?? -1) >= 0) {
+                $function = strtoupper($match['function'][0]);
+                return array(
+                    $function . '()',
+                    self::MYSQL_ONLY_FUNCTIONS[$function],
+                );
+            }
+            $open = strpos($shape, '(', $match[0][1]);
+            $close = self::closingParen($shape, $open);
+            if ($close === null) {
+                continue;
+            }
+            $argument = substr($shape, $open + 1, $close - $open - 1);
+            if (count(self::splitTopLevel($argument)) > 1) {
+                $use = substr($shape, $match[0][1], $close - $match[0][1] + 1);
+                return array($use, 'SqlDialect::countDistinctPair()');
+            }
+        }
+        return null;
+    }
+
+    /**
+     * SQL reduced to what a SqlDialect spelling and its embedding have in
+     * common: literals and numbers masked, identifiers unquoted (Cake quotes
+     * the select list), whitespace collapsed.
+     *
+     * @param string $sql
+     * @return string
+     */
+    private static function sqlShape($sql)
+    {
+        $sql = self::plainSql($sql);
+        $sql = preg_replace('/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/', '?', $sql);
+        return trim(preg_replace('/\s+/', ' ', $sql));
     }
 
     /**
@@ -95,7 +278,7 @@ trait SqlPortabilityCheckTrait
      */
     private function checkBooleans(array $query, Model $Model)
     {
-        $fragments = self::booleanFragments($query);
+        $fragments = self::statementFragments($query);
         $scope = null;
         foreach ($fragments as list($sql, $trustQuoted)) {
             $uses = self::booleanUses(self::maskLiterals($sql), $trustQuoted);
@@ -126,7 +309,7 @@ trait SqlPortabilityCheckTrait
      * @param array $query
      * @return array
      */
-    private static function booleanFragments(array $query)
+    private static function statementFragments(array $query)
     {
         $sql = array();
         if (self::isRawTable($query['table'] ?? null)) {
@@ -373,7 +556,7 @@ trait SqlPortabilityCheckTrait
      *
      * @param array $query
      * @param Model $Model
-     * @param array $fragments From booleanFragments()
+     * @param array $fragments From statementFragments()
      * @return array qualifier => table => true
      */
     private static function booleanScope(
