@@ -1,0 +1,79 @@
+/* Users index (Overmind): the card view (Elements/Users/index_card) on the
+   events index's card (index-cards.css) and grid, then the table,
+   whose cells draw the same pieces (UserProfile helper). The avatar, the
+   user_identity field and the state pills are in user-identity.css. */
+
+.dk-index.usk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.usk-card { height: 100%; }
+.usk-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+
+/* ---------- shared ---------- */
+
+/* when it last happened: a grey badge, as on the user's page; online for
+   the reader's own account alone */
+.usk-when {
+    position: relative; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 999px;
+    font-size: .72rem; line-height: 1; white-space: nowrap; cursor: default;
+    color: var(--dk-ink); background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.usk-when i { font-size: .62rem; }
+.usk-when.is-never { color: var(--dk-ink3); }
+.usk-when.is-online { color: #fff; background: var(--bs-success); border-color: transparent; font-weight: 600; }
+.usk-when.is-online i { font-size: .42rem; }
+
+/* how it is secured: on in colour, off dashed */
+.usk-secs { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.dk-chip.usk-sec { max-width: none; font-size: .7rem; font-weight: 600; padding: 0 6px; }
+.dk-chip.usk-sec i { font-size: .74em; }
+.dk-chip.usk-sec.is-on {
+    color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+}
+.dk-chip.usk-sec.is-off { color: var(--dk-ink3); background: transparent; border-style: dashed; font-weight: 500; }
+
+/* ---------- card view ---------- */
+
+/* head: avatar, the name its own page is headed with, its email */
+.usk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.usk-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.usk-card .dk-title { margin: 0; height: auto; }
+.usk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usk-card.is-off .dk-title a { color: var(--dk-ink2); }
+.usk-mail {
+    position: relative; z-index: 2; cursor: default;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .76rem; color: var(--dk-ink2);
+}
+
+/* organisation, and its role at the other end */
+.usk-org { gap: 8px; }
+.usk-org .org-id { min-width: 0; }
+.dk-chip.usk-role {
+    margin-left: auto; max-width: 48%; font-weight: 600; text-decoration: none; cursor: pointer;
+    color: var(--dk-ink); background: color-mix(in srgb, var(--rc, var(--dk-ink3)) 11%, var(--dk-surface));
+    border-color: color-mix(in srgb, var(--rc, var(--dk-ink3)) 32%, transparent);
+}
+.dk-chip.usk-role i { color: var(--rc); }
+[data-misp-mode="dark"] .dk-chip.usk-role i { color: color-mix(in srgb, var(--rc) 55%, #fff); }
+.dk-chip.usk-role:hover { border-color: color-mix(in srgb, var(--rc, var(--dk-accent)) 65%, transparent); }
+
+/* rows: sign-in, API, security */
+.dk-rows.usk-rows { grid-template-columns: 6.2rem minmax(0, 1fr); margin: 9px 0 10px; }
+.usk-rows dd { margin: 0; }
+
+/* foot */
+.usk-of { font-size: .72rem; font-weight: 500; color: var(--dk-ink3); margin-left: 1px; }
+.usk-notifs b { margin-right: 0; }
+
+/* ---------- table view ---------- */
+.usk-index td.idx-col-role,
+.usk-index td.idx-col-custom { white-space: nowrap; }
+
+.usk-status { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.usk-status i { font-size: .78rem; }
+.usk-status.is-on { color: var(--bs-success-text-emphasis); }
+.usk-status.is-off { color: var(--bs-danger-text-emphasis); }

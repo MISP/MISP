@@ -84,7 +84,7 @@ $flags = [
                 'icon' => $iconClass,
                 'iconStyle' => 'color:' . $palette['tintIcon'] . ';',
                 'tint' => $palette['tintIcon'],
-                'end' => '<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">v' . h((int)($data['version'] ?? 0)) . '</span>',
+                'end' => $this->element('genericElementsBS5/Badges/version', ['version' => (int)($data['version'] ?? 0)]),
                 'editUrl' => !empty($galaxy) && $this->Acl->canModifyGalaxy($galaxy)
                     ? $baseurl . '/galaxies/edit/' . (int)$data['id']
                     : null,

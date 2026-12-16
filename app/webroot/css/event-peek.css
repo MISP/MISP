@@ -1,6 +1,6 @@
 /* An event in an index whose rows come from any event (Events/peek_link): its id
    and icon, and on hover its peek (Events/peek), drawn with the events index
-   card's chips and markings (events-index-cards.css, which peek_link loads). */
+   card's chips and markings (index-cards.css, which peek_link loads). */
 .ev-ref {
     display: inline-flex;
     align-items: center;

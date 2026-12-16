@@ -1,7 +1,7 @@
 <?php
 $template = $data['ObjectTemplate'] ?? [];
 $railCards = $railCards ?? [];
-$elementCount = count($templateElements ?? []);
+$elementCount = (int)($elementCount ?? 0);
 
 $this->set('headerIdentity', $template);
 $this->set('headerTitle', $template['name'] ?? '');
@@ -23,6 +23,10 @@ $this->set('headerBreadcrumb', array(
         __('View'),
     ));
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['object-template-view'],
+]);
+
 echo $this->element('genericElementsBS5/Layout/view_layout', [
     'data' => $data,
     'tabs' => [
@@ -30,15 +34,13 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
             'id' => 'general',
             'title' => __('General'),
             'icon' => 'fas fa-info-circle',
-            'left' => [
-                'ObjectTemplates/View/objectTemplate_general',
-                'ObjectTemplates/View/objectTemplate_elements_card',
-            ],
+            'left' => array_merge(
+                ['ObjectTemplates/View/objectTemplate_general'],
+                $this->RailCard->rail($railCards, ['template-composition'], 'general')
+            ),
             'right' => array_merge([
                 'ObjectTemplates/View/objectTemplate_actions',
-            ], $this->RailCard->rail($railCards, [
-                'template-usage', 'template-inventory', 'template-versions', 'template-required-by',
-            ], 'general')),
+            ], $this->RailCard->rail($railCards, ['template-usage'], 'general')),
         ],
         [
             'id' => 'elements',
@@ -50,7 +52,6 @@ echo $this->element('genericElementsBS5/Layout/view_layout', [
                     'ajax' => sprintf('%s/objectTemplateElements/viewElements/%s/all', $baseurl, (int)$template['id']),
                 ],
             ],
-            'right' => $this->RailCard->rail($railCards, ['template-inventory'], 'elements'),
         ],
     ],
 ]);

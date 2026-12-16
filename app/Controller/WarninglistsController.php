@@ -125,6 +125,7 @@ class WarninglistsController extends AppController
         $this->set('typeOptions', ['' => ''] + $types);
 
         $this->set('warninglists', $warninglists);
+        $this->set('warninglistFacts', $this->Warninglist->indexFacts($warninglists));
         $this->set('matchValues', $matchValues);
         $this->set('matchCounts', $matchCounts);
         $this->set('passedArgsArray', $filters);
@@ -473,7 +474,7 @@ class WarninglistsController extends AppController
         if ($page) {
             $railCards = new WarninglistRailCards();
             $this->set('railCards', RailCard::byId([
-                $railCards->slot('warninglist-inventory', $id),
+                $railCards->slot('warninglist-contents', $id),
             ]));
         }
         if ($this->IndexFilter->isCsv()) {
@@ -504,25 +505,37 @@ class WarninglistsController extends AppController
      */
     public function entries($id)
     {
-        if (!$this->Warninglist->hasAny(['Warninglist.id' => $id])) {
+        $warninglist = $this->Warninglist->find('first', [
+            'recursive' => -1,
+            'conditions' => ['Warninglist.id' => $id],
+            'fields' => ['Warninglist.id', 'Warninglist.type'],
+        ]);
+        if (empty($warninglist)) {
             throw new NotFoundException(__('Warninglist not found.'));
         }
-        $conditions = ['WarninglistEntry.warninglist_id' => $id];
+        $conditions = ['WarninglistEntry.warninglist_id' => $warninglist['Warninglist']['id']];
         $filter = trim((string)($this->passedArgs['filter'] ?? ''));
         if ($filter !== '') {
-            $conditions['WarninglistEntry.value LIKE'] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filter) . '%';
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filter) . '%';
+            $conditions['OR'] = [
+                'WarninglistEntry.value LIKE' => $like,
+                'WarninglistEntry.comment LIKE' => $like,
+            ];
         }
+        // In the order the list was written: sorting a million entries by value would sort them all
         $this->paginate = [
             'WarninglistEntry' => [
                 'conditions' => $conditions,
                 'fields' => ['WarninglistEntry.id', 'WarninglistEntry.value', 'WarninglistEntry.comment'],
                 'order' => ['WarninglistEntry.id' => 'ASC'],
-                'limit' => 50,
+                'limit' => 60,
+                'maxLimit' => 240,
                 'recursive' => -1,
             ],
         ];
-        $this->set('entries', $this->paginate('WarninglistEntry'));
-        $this->set('id', $id);
+        $this->set('entries', $this->paginate('WarninglistEntry', [], ['WarninglistEntry.id', 'id']));
+        $this->set('listType', $warninglist['Warninglist']['type']);
+        $this->set('id', $warninglist['Warninglist']['id']);
         $this->set('passedArgsArray', $this->passedArgs);
         $this->layout = false;
         $this->render('ajax/entries');

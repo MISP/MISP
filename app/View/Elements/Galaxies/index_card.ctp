@@ -2,7 +2,7 @@
 /*
  * One galaxy in the card view of the galaxies index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css); the state, the scope and the
+ * events index's card (index-cards.css); the state, the scope and the
  * version use the table's own elements.
  *
  * $galaxyFacts (cluster counts and a sample by name) comes from

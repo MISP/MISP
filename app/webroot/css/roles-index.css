@@ -1,0 +1,107 @@
+/* Roles index (Overmind). The pieces both views draw (RoleProfile helper),
+   then the card view (Elements/Roles/index_card) on the events index's card
+   (index-cards.css) and grid, then the table. */
+
+/* ---------- shared: states, access level, permission dots, limits ---------- */
+.rlk-flags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.rlk-state {
+    position: relative; z-index: 2;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+}
+.rlk-state i { font-size: .6rem; }
+.rlk-state.is-default { color: var(--bs-primary-text-emphasis); background: var(--bs-primary-bg-subtle); }
+.rlk-state.is-full { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.rlk-state.is-admin { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+.rlk-state.is-restricted { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+
+.rlk-level {
+    position: relative; z-index: 2; align-self: flex-start; max-width: 100%;
+    display: flex; align-items: center; gap: 7px; min-width: 0;
+    font-size: .74rem; line-height: 16px; color: var(--dk-ink2); cursor: default;
+}
+.rlk-meter { flex: none; display: inline-flex; gap: 2px; }
+.rlk-meter > span { width: 10px; height: 5px; border-radius: 2px; background: color-mix(in srgb, var(--dk-ink) 14%, transparent); }
+.rlk-meter > .is-on { background: var(--dk-accent); }
+.rlk-level-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rlk-dot {
+    width: 8px; height: 8px; border-radius: 2px; flex: none; cursor: default;
+    border: 1px solid color-mix(in srgb, var(--dk-ink) 22%, transparent);
+}
+.rlk-dot.is-on { background: var(--dk-accent); border-color: var(--dk-accent); }
+.is-full .rlk-dot.is-on { background: var(--bs-danger); border-color: var(--bs-danger); opacity: .75; }
+
+/* the role's own limit in full ink, the server's quieter */
+.rlk-limit {
+    position: relative; z-index: 2; cursor: default;
+    display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.rlk-limit.is-set { color: var(--dk-ink); }
+.rlk-limit.is-default { color: var(--dk-ink3); }
+
+/* ---------- card view ---------- */
+.dk-index.rlk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.rlk-card { height: 100%; }
+.rlk-card .dk-lead > i { color: var(--dk-ink3); font-size: .78rem; }
+
+/* head: the role's glyph (RoleGlyph), its name, its access to events */
+.rlk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.rlk-glyph {
+    flex: none; width: 38px; height: 38px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 1.05rem;
+    color: var(--rc); background: var(--rt);
+    border: 1px solid color-mix(in srgb, var(--rc) 22%, transparent);
+}
+[data-misp-mode="dark"] .rlk-glyph { color: color-mix(in srgb, var(--rc) 55%, #fff); }
+.rlk-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rlk-card .dk-title { margin: 0; height: auto; }
+.rlk-card .dk-title a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dk-meta.rlk-limits { margin-top: 9px; }
+
+/* rows: a family of flags each, its dots in the same place on every card */
+.dk-rows.rlk-rows { grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 9px; margin: 8px 0 10px; }
+.rlk-rows dd { margin: 0; }
+.rlk-rows .dk-rl { position: relative; z-index: 2; cursor: default; }
+.rlk-dots { position: relative; z-index: 2; display: flex; align-items: center; gap: 2px; height: 21px; }
+.rlk-names {
+    position: relative; z-index: 2; min-width: 0; cursor: default;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .76rem; color: var(--dk-ink);
+}
+.rlk-all { font-size: .72rem; color: var(--bs-danger-text-emphasis); cursor: default; position: relative; z-index: 2; }
+
+/* foot: who holds it, what it grants, when it last changed */
+.rlk-users > i, .rlk-perms > i { color: var(--dk-ink2); }
+.rlk-perms .rlk-of { margin-left: 1px; font-size: .72rem; font-weight: 500; color: var(--dk-ink3); }
+.rlk-card .rlk-perms { cursor: pointer; }
+.rlk-card .dk-foot .dk-xtra i { color: var(--dk-ink3); }
+
+/* ---------- table view ---------- */
+.rlk-index td.idx-col-role_name,
+.rlk-index td.idx-col-role_access_level,
+.rlk-index td.idx-col-role_permissions,
+.rlk-index td.idx-col-role_limit { white-space: nowrap; }
+.rlk-name-cell { display: inline-flex; align-items: center; gap: 6px; }
+.rlk-index td .rlk-level { font-size: .78rem; color: var(--dk-ink); }
+
+/* the families side by side, a wider gap between them */
+.rlk-perm-cell { display: inline-flex; align-items: center; gap: 9px; }
+.rlk-map { display: inline-flex; align-items: center; gap: 5px; }
+.rlk-fam { display: inline-flex; gap: 2px; }
+.rlk-map .rlk-dot { width: 6px; height: 6px; border-radius: 1.5px; }
+
+/* a count: users holding the role, permissions it grants */
+.rlk-count {
+    display: inline-flex; align-items: baseline; gap: 5px;
+    font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--dk-ink2); text-decoration: none;
+}
+.rlk-count > i { font-size: .72rem; color: var(--dk-ink3); }
+.rlk-count b { font-weight: 650; color: var(--dk-ink); }
+.rlk-count small { margin-left: -4px; font-size: .72rem; color: var(--dk-ink3); }
+.rlk-count.is-zero b { font-weight: 500; color: var(--dk-ink3); }
+a.rlk-count:hover b { color: var(--dk-accent); }

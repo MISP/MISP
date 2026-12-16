@@ -17,8 +17,9 @@ $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
-$fields = [];
+$userCounts = $roleUserCounts ?? null;
 
+$fields = [];
 
 $fields[] = [
     'element' => 'checkbox',
@@ -32,117 +33,78 @@ $fields[] = [
     'data_path' => 'Role.id',
     'element' => 'id',
     'url' => $baseurl . '/roles/view/%id%',
-    'card_section' => 'top',
-    'display_in' => ['table', 'card']
-];
-
-$fields[] = [
-    'name' => __('Default'),
-    'sort' => 'Role.default',
-    'data_path' => 'Role.default',
-    'element' => 'default',
-    'card_section' => 'top',
-    'display_in' => ['table', 'card']
+    'display_in' => ['table']
 ];
 
 $fields[] = [
     'name' => __('Name'),
     'sort' => 'Role.name',
     'data_path' => 'Role',
-    'element' => 'role',
-    'card_section' => 'title',
-    'display_in' => ['table', 'card']
+    'element' => 'role_name',
+    'permFlags' => $permFlags,
+    'display_in' => ['table']
+];
+
+$fields[] = [
+    'name' => __('Users'),
+    'header_title' => __('Users holding the role'),
+    'requirement' => $isSiteAdmin && $userCounts !== null,
+    'element' => 'custom',
+    'function' => function (array $row) use ($userCounts, $baseurl) {
+        $id = (int)$row['Role']['id'];
+        $n = (int)($userCounts[$id] ?? 0);
+        $inner = '<i class="fas fa-users" aria-hidden="true"></i><b>' . h($n) . '</b>';
+        return $n
+            ? sprintf('<a class="rlk-count" href="%s" title="%s">%s</a>', h($baseurl . '/admin/users/index/searchrole:' . $id), h(__('Show these users')), $inner)
+            : '<span class="rlk-count is-zero">' . $inner . '</span>';
+    },
+    'display_in' => ['table']
 ];
 
 $fields[] = [
     'name' => __('Access Level'),
     'sort' => 'Role.permission',
-    'element' => 'custom',
-    'function' => function (array $row) use ($options) {
-        return h($options[$row['Role']['permission']] ?? $row['Role']['permission']);
-    },
-    'card_section' => 'tag',
-    'display_in' => ['table', 'card']
+    'data_path' => 'Role',
+    'element' => 'role_access_level',
+    'levels' => $options,
+    'display_in' => ['table']
 ];
 
 $fields[] = [
     'name' => __('Permissions'),
+    'header_title' => __('One dot per permission, by family: access, sync, content, sharing, analysis'),
     'data_path' => 'Role',
     'element' => 'role_permissions',
     'permFlags' => $permFlags,
-    'card_section' => 'galaxy',
-    'display_in' => ['table', 'card']
+    'display_in' => ['table']
 ];
 
-$fields[] = [
-    'name' => __('Memory Limit'),
-    'sort' => 'Role.memory_limit',
-    'requirement' => $isAdmin,
-    'element' => 'custom',
-    'function' => function (array $row) use ($default_memory_limit) {
-        $value = $row['Role']['memory_limit'];
-        return empty($value) ? h($default_memory_limit) : h($value);
-    },
-    'card_section' => 'meta',
-    'display_in' => ['table', 'card']
+$limitDefaults = [$default_memory_limit ?? '', $default_max_execution_time ?? ''];
+$limitColumns = [
+    'memory' => [__('Memory'), __('Memory limit'), 'Role.memory_limit'],
+    'time' => [__('Runtime'), __('Maximum execution time'), 'Role.max_execution_time'],
+    'rate' => [__('Searches'), __('Searches per 15 minutes'), 'Role.rate_limit_count'],
+    'restsearch' => [__('restSearch'), __('Maximum number of attributes returned by restSearch calls. For Objects and Events, this limit is divided by 3 and 10 respectively. If undefined, the server default is used.'), 'Role.restsearch_limit_result'],
 ];
-
-$fields[] = [
-    'name' => __('Max execution time'),
-    'sort' => 'Role.max_execution_time',
-    'requirement' => $isAdmin,
-    'element' => 'custom',
-    'function' => function (array $row) use ($default_max_execution_time) {
-        $value = $row['Role']['max_execution_time'];
-        return (empty($value) ? h($default_max_execution_time) : h($value)) . '&nbsp;s';
-    },
-    'card_section' => 'meta',
-    'display_in' => ['table', 'card']
-];
-
-$fields[] = [
-    'name' => __('Searches / 15 mins'),
-    'sort' => 'Role.rate_limit_count',
-    'requirement' => $isAdmin,
-    'element' => 'custom',
-    'function' => function (array $row) {
-        $value = $row['Role']['rate_limit_count'];
-        if (empty($row['Role']['enforce_rate_limit']) || empty($value)) {
-            return __('Unlimited');
-        }
-        return h($value);
-    },
-    'card_section' => 'meta',
-    'display_in' => ['table', 'card']
-];
-
-$fields[] = [
-    'name' => __('Max result by restSearch'),
-    'header_title' => __('Maximum number of attributes returned by restSearch calls. For Objects and Events, this limit is divided by 3 and 10 respectively. If undefined, the server default is used.'),
-    'sort' => 'Role.restsearch_limit_result',
-    'requirement' => $isAdmin,
-    'element' => 'custom',
-    'function' => function (array $row) {
-        $default = (int) Configure::read('MISP.default_restsearch_limit');
-        $value = $row['Role']['restsearch_limit_result'];
-        if (is_null($value) && empty($row['Role']['perm_site_admin'])) {
-            if ($default == 0) {
-                return __('Undefined - Fallback to <strong>Server Default (Unlimited)</strong>');
-            }
-            return __('Undefined - Fallback to <strong>Server Default (%s)</strong>', h($default));
-        } else if (is_null($value) && !empty($row['Role']['perm_site_admin'])) {
-            return __('Undefined - Fallback to <strong>Unlimited as Site Admin</strong>');
-        }
-        return (empty($value) ? __('Unlimited') : h($value));
-    },
-    'card_section' => 'meta',
-    'display_in' => ['table', 'card']
-];
+foreach ($limitColumns as $limit => [$name, $title, $sort]) {
+    $fields[] = [
+        'name' => $name,
+        'header_title' => $title,
+        'sort' => $sort,
+        'requirement' => $isAdmin,
+        'data_path' => 'Role',
+        'element' => 'role_limit',
+        'limit' => $limit,
+        'defaults' => $limitDefaults,
+        'display_in' => ['table']
+    ];
+}
 
 $fields[] = [
     'name' => __('Actions'),
     'element' => 'row_actions',
     'data_path' => 'Role.id',
+    'card_section' => 'extra',
     'actions' => array_values(array_filter([
         [
             'type' => 'navigate',
@@ -194,11 +156,25 @@ if ($isSiteAdmin) {
     $scaffoldFilterBar['delete_url'] = '/admin/roles/deleteSelection';
 }
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'roles-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index rlk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Roles/index_card',
+            'card_params' => [
+                'permFlags' => $permFlags,
+                'levels' => $options,
+                'userCounts' => $userCounts,
+                'showLimits' => $isAdmin || $isSiteAdmin,
+                'defaultMemoryLimit' => $default_memory_limit ?? '',
+                'defaultMaxExecutionTime' => $default_max_execution_time ?? '',
+            ],
             'primary_id_path' => 'Role.id',
             'row_dblclick_url' => $baseurl . '/roles/view/%id%',
             'filter_bar' => $scaffoldFilterBar,
@@ -207,3 +183,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/roles'
 ]);
+echo '</div>';

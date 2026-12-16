@@ -2,7 +2,7 @@
 /*
  * One event template in the card view of the event templates index, wired in
  * through `card_element` (see genericElementsBS5/IndexTable/index_card).
- * Built on the events index's card (events-index-cards.css). The state, the
+ * Built on the events index's card (index-cards.css). The state, the
  * source and the version use the table's own elements.
  *
  * $templateTagColours (tag name => colour) comes from

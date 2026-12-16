@@ -92,8 +92,10 @@ $groups = [
                         <?= h(Inflector::humanize($template['name'])) ?>
                     </a>
                     <span class="badge rounded-pill text-bg-light border text-secondary fw-normal"><?= h($template['meta-category']) ?></span>
-                    <span class="badge bg-secondary fw-normal"
-                          title="<?= h(__('Installed version; the template asks for %s or later', $detail['minimum_version'])) ?>">v<?= h($template['version']) ?></span>
+                    <?= $this->element('genericElementsBS5/Badges/version', [
+                        'version' => $template['version'],
+                        'title' => __('Installed version; the template asks for %s or later', $detail['minimum_version']),
+                    ]) ?>
                     <?php if (!empty($template['description'])): ?>
                         <span class="ov-obj-template-desc text-muted small text-truncate" title="<?= h($template['description']) ?>"><?= h($template['description']) ?></span>
                     <?php endif; ?>

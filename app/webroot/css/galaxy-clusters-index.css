@@ -1,6 +1,6 @@
 /* Overmind galaxy clusters index. The table borrows the events index's
    publish glyph and counts (events-index-table.css); the cards are the events
-   index's (events-index-cards.css) with the galaxies index's rows
+   index's (index-cards.css) with the galaxies index's rows
    (galaxies-index.css). .dk-index carries the tokens both read. */
 
 .gci-index th.gci-c-state,
@@ -35,7 +35,7 @@
 .gck-fork:hover { color: var(--dk-accent); text-decoration: underline; }
 
 /* rows: each phase in its matrix column's colour, each relation its kind first */
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-chip.gck-tac { border-left: 3px solid var(--kc, var(--dk-line)); padding-left: 6px; }
 [data-misp-mode="dark"] .dk-chip.gck-tac { border-left-color: color-mix(in srgb, var(--kc, var(--dk-line)) 70%, #fff); }

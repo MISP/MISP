@@ -1,0 +1,40 @@
+/* Linked TAXII servers index (Overmind): what is its own, the card
+   (Elements/TaxiiServers/index_card) and the table otherwise drawing the
+   shared parts of index-cards.css (TaxiiServerProfile helper). */
+
+.txs-card.is-off .dk-lead > i { color: var(--dk-ink3); }
+
+/* no API root, no collection: said in amber rather than drawn as a name */
+.txs-index .dk-url.is-missing, .txs-index .dk-path.is-missing { font-family: inherit; font-weight: 600; color: var(--dk-amber-ink); }
+.txs-index .dk-url.is-missing > i, .txs-index .dk-path.is-missing > i { color: var(--dk-amber-line); }
+
+/* a filter rule: its key small, then its values; they shrink before the
+   count of the folded ones does */
+.txs-filters { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.txs-f {
+    position: relative; z-index: 2; flex: 0 1 auto; min-width: 0; cursor: default;
+    display: inline-flex; align-items: baseline; gap: 4px; height: 20px; line-height: 18px; padding: 0 6px; border-radius: 4px;
+    font-family: var(--bs-font-monospace); font-size: .69rem; white-space: nowrap; color: var(--dk-ink);
+    background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.txs-f small { flex: none; font-family: var(--bs-body-font-family); font-size: .64rem; font-weight: 600; color: var(--dk-ink2); }
+.txs-f > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.txs-f.is-not { border-color: color-mix(in srgb, var(--bs-danger) 35%, var(--dk-line)); }
+.txs-f.is-not small { color: var(--bs-danger-text-emphasis); }
+.txs-f.is-short { flex: none; }
+.txs-f.is-fold { flex: none; font-family: var(--bs-body-font-family); font-weight: 600; color: var(--dk-ink2); border-style: dashed; background: transparent; }
+
+/* ---------- table ---------- */
+
+/* the credential's kind, spelt out (the card's foot draws .dk-key) */
+.txs-auth {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: .78rem; color: var(--dk-ink2);
+}
+.txs-auth i { font-size: .72rem; color: var(--dk-ink3); }
+.txs-auth.is-missing { font-weight: 600; color: var(--dk-amber-ink); }
+.txs-auth.is-missing i { color: var(--dk-amber-line); }
+
+.txs-index td.txs-c-name { min-width: 15rem; }
+.txs-index td.txs-c-dest { max-width: 16rem; }
+.txs-index td.txs-c-filters .txs-filters { width: 15rem; }

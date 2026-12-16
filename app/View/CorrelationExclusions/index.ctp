@@ -35,35 +35,7 @@ $this->set('headerBreadcrumb', array(
         __('Index'),
     ));
 
-/**
- * ==============================================================
- * Definition of fields displayed in the scaffold
- * ==============================================================
- *
- * Possible fields for each entry:
- *
- * - name           : Label displayed in the table
- * - sort           : Database field used for sorting
- * - data_path      : Path to the data in the $warninglists array
- * - element        : Template used for rendering
- * - url            : Associated link (supports %id%)
- * - card_section   : Display section in card mode
- * - display_in     : ['table', 'card']
- * - mode           : Specific option for certain elements (ex: timestamp)
- * - actions        : Available actions (for element = selector)
- *
- * Fields specific to actions:
- *
- * - type           : link | ajax | toggle | divider
- * - label          : Displayed text
- * - label_on/off   : Text for toggle
- * - icon           : FontAwesome icon
- * - icon_on/off    : Toggle icon
- * - url            : URL (supports %id% and %action%)
- * - class          : CSS class
- * - requirement    : Permission check function
- * - state_path     : Path to the boolean value (toggle)
- */
+$cp = $this->CorrelationExclusionProfile;
 
 $fields = [
     [
@@ -77,29 +49,24 @@ $fields = [
         'data_path' => 'CorrelationExclusion.id',
         'element' => 'id',
         'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Value'),
-        'data_path' => 'CorrelationExclusion.value',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'sort' => 'CorrelationExclusion.value',
+        'element' => 'custom',
+        'function' => function (array $row) use ($cp) {
+            return $cp->identity($row['CorrelationExclusion']);
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Comment'),
-        'data_path' => 'CorrelationExclusion.comment',
-        'element' => 'comment',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('JSON source'),
-        'sort' => 'CorrelationExclusion.from_json',
-        'data_path' => 'CorrelationExclusion.from_json',
-        'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'name' => __('Matching'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($cp) {
+            return $cp->matching($row['CorrelationExclusion']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -126,32 +93,23 @@ $fields = [
     ]
 ];
 
-
-/**
- * ==============================================================
- * Call the generic scaffold
- * ==============================================================
- *
- * Main parameters:
- *
- * - scaffold_data.data.data       : Main dataset
- * - scaffold_data.data.filter_bar    : Filter bar configuration
- * - scaffold_data.data.fields     : Column definitions
- * - index_url                     : Base URL for pagination / filters
- */
-
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'correlation-exclusions-index'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index cxk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'CorrelationExclusions/index_card',
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
                     [
                         'type' => 'search',
                         'button' => 'Search',
-                        'placeholder' => 'Search by exclusion value',
+                        'placeholder' => __('Search by value or comment'),
                         'name'        => 'value',
                         'mode'        => 'quickFilter',
                     ],
@@ -163,5 +121,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/correlation_exclusions'
 ]);
-
-?>
+echo '</div>';

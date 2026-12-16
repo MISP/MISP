@@ -21,6 +21,9 @@ $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
 
+$sp = $this->SightingdbProfile;
+$owners = $sightingdbOwners ?? [];
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -32,94 +35,84 @@ $fields = [
         'sort' => 'Sightingdb.id',
         'data_path' => 'Sightingdb.id',
         'element' => 'id',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Name'),
         'sort' => 'Sightingdb.name',
         'data_path' => 'Sightingdb.name, Sightingdb.description',
         'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'class' => 'sdk-c-name',
+        'display_in' => ['table']
     ],
     [
-
-        'name' => __('Host'),
+        'name' => __('Endpoint'),
+        'header_title' => __('Its host and port, and the namespace values are looked up in'),
         'sort' => 'Sightingdb.host',
-        'data_path' => 'Sightingdb.host, Sightingdb.port',
-        'element' => 'host_port',
-        'card_section' => 'tag',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('Namespace'),
-        'sort' => 'Sightingdb.namespace',
-        'data_path' => 'Sightingdb.namespace',
-        'element' => 'namespace',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return '<span class="dk-stack">' . $sp->endpoint($row['Sightingdb']) . $sp->namespaceName($row['Sightingdb']) . '</span>';
+        },
+        'class' => 'sdk-c-dest',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Owner'),
         'sort' => 'Sightingdb.owner',
-        'data_path' => 'Sightingdb.owner',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp, $owners) {
+            return $sp->owner($row['Sightingdb'], $owners);
+        },
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Open to'),
+        'header_title' => __('The organisations whose users see its sightings'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return $sp->audience($row['Sightingdb']);
+        },
+        'display_in' => ['table']
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'Sightingdb.enabled',
         'data_path' => 'Sightingdb.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Skip Proxy'),
+        'name' => __('Skip proxy'),
+        'header_title' => __('Reached directly, ignoring the configured proxy'),
         'sort' => 'Sightingdb.skip_proxy',
         'data_path' => 'Sightingdb.skip_proxy',
         'element' => 'proxy',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Skip SSL'),
+        'name' => __('TLS'),
+        'header_title' => __('Whether its certificate is verified'),
         'sort' => 'Sightingdb.ssl_skip_verification',
-        'data_path' => 'Sightingdb.ssl_skip_verification',
-        'element' => 'ssl',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp) {
+            return $sp->tlsGlyph($row['Sightingdb']);
+        },
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Org restrictions'),
-        'data_path' => 'Sightingdb.Organisation',
-        'element' => 'org_list',
-        'card_section' => 'meta',
-        'display_in' => ['table','card']
-    ],
-    [
-        'name' => __('Test'),
-        'data_path' => 'Sightingdb.id',
-        'element' => 'on_demand',
-        'url' => $baseurl . '/sightingdb/requestStatus/%id%.json',
-        'button' => __('Run'),
-        'icon' => 'plug',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('Quick Search'),
-        'data_path' => 'Sightingdb.id',
-        'element' => 'on_demand',
-        'url' => $baseurl . '/sightingdb/search/%id%.json',
-        'button' => '',
-        'title' => __('Search'),
-        'icon' => 'magnifying-glass',
-        'text_input' => true,
-        'placeholder' => __('Value'),
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card']
+        'name' => __('Test & look up'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($sp, $baseurl) {
+            return $sp->probe($row, $baseurl, true);
+        },
+        'class' => 'sdk-c-probe',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Actions'),
@@ -146,18 +139,25 @@ $fields = [
     ],
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'sightingdb-index'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index sdk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Sightingdb/index_card',
+            'card_params' => ['sightingdbOwners' => $owners],
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
                     [
                         'type' => 'search',
                         'button' => 'Search',
-                        'placeholder' => 'Search in all fields',
+                        'placeholder' => __('Search by name, owner or host'),
                         'name'        => '',
                         'mode'        => 'quickFilter',
                     ],
@@ -170,3 +170,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/sightingdb'
 ]);
+echo '</div>';

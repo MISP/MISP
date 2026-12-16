@@ -2,7 +2,7 @@
 /*
  * One tag in the card view of a taxonomy's Tags tab, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css) like a galaxy's clusters; its
+ * events index's card (index-cards.css) like a galaxy's clusters; its
  * own parts are .ttk-* in taxonomy-tags.css. The tag is drawn as the table
  * draws it (tag_name), its meaning under it.
  *

@@ -22,6 +22,9 @@ $this->set('headerActions', $headerActions);
 
 
 
+$tp = $this->TaxiiServerProfile;
+$owners = $taxiiOwners ?? [];
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -34,57 +37,74 @@ $fields = [
         'data_path' => 'TaxiiServer.id',
         'element' => 'id',
         'url' => $baseurl . '/taxiiServers/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('UUID'),
-        'sort' => 'TaxiiServer.uuid',
-        'data_path' => 'TaxiiServer.uuid',
-        'element' => 'uuid',
-        'url' => $baseurl . '/taxiiServers/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Name'),
         'sort' => 'TaxiiServer.name',
         'data_path' => 'TaxiiServer.name, TaxiiServer.description',
         'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'link_to_view' => true,
+        'class' => 'txs-c-name',
+        'display_in' => ['table']
     ],
     [
-
-        'name' => __('Discovery URL'),
-        'sort' => 'TaxiiServer.discovery_url',
-        'data_path' => 'TaxiiServer.discovery_url',
-        'element' => 'links',
-        'card_section' => 'tag',
-        'display_in' => ['table', 'card']
+        'name' => __('Pushes to'),
+        'header_title' => __('Its API root, and the collection events land in'),
+        'sort' => 'TaxiiServer.api_root',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return '<span class="dk-stack">' . $tp->endpoint($row['TaxiiServer']) . $tp->collection($row['TaxiiServer']) . '</span>';
+        },
+        'class' => 'txs-c-dest',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Owner'),
         'sort' => 'TaxiiServer.owner',
-        'data_path' => 'TaxiiServer.owner',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp, $owners) {
+            return $tp->owner($row['TaxiiServer'], $owners);
+        },
+        'display_in' => ['table']
     ],
     [
-        'name' => __('Skip Proxy'),
+        'name' => __('Filter'),
+        'header_title' => __('The restSearch filter that picks the events pushed'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return '<span class="txs-filters">' . $tp->filters($row['TaxiiServer']) . '</span>';
+        },
+        'class' => 'txs-c-filters',
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Auth'),
+        'sort' => 'TaxiiServer.auth_type',
+        'element' => 'custom',
+        'function' => function (array $row) use ($tp) {
+            return $tp->auth($row['TaxiiServer'], true);
+        },
+        'display_in' => ['table']
+    ],
+    [
+        'name' => __('Skip proxy'),
+        'header_title' => __('Reached directly, ignoring the configured proxy'),
         'sort' => 'TaxiiServer.skip_proxy',
         'data_path' => 'TaxiiServer.skip_proxy',
         'element' => 'proxy',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'TaxiiServer.enabled',
         'data_path' => 'TaxiiServer.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'class' => 'dk-c-flag',
+        'header_class' => 'dk-c-flag',
+        'display_in' => ['table']
     ],
     [
         'name' => __('Actions'),
@@ -133,11 +153,18 @@ $fields = [
     ]
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'taxii-servers-index'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index txs-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'TaxiiServers/index_card',
+            'card_params' => ['taxiiOwners' => $owners],
+            'cards_per_row' => 3,
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -158,3 +185,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/taxiiServers'
 ]);
+echo '</div>';

@@ -1,17 +1,9 @@
 /* Taxonomy view (Overmind): what only a taxonomy's Vocabulary card draws
-   (Taxonomies/Rail/vocabulary), its rules and its predicate rows. The frame,
-   the bar and the chart are the shared Composition (rail-cards.css, .cmp-*). */
+   (Taxonomies/Rail/vocabulary), its predicate rows. The frame, the bar, the
+   rules and the chart are the shared Composition (rail-cards.css, .cmp-*). */
 
 /* a wider figure column: its legend counts run to four digits */
 .cmp-wrap.txv { --cmp-first: 11.6rem; }
-
-/* rules, under the legend */
-.txv-rules {
-    list-style: none; margin: 10px 0 0; padding: 9px 0 0; display: flex; flex-direction: column; gap: 4px;
-    border-top: 1px dashed var(--bs-border-color); font-size: .76rem; color: var(--bs-secondary-color); cursor: default;
-}
-.txv-rules li { display: grid; grid-template-columns: 1em minmax(0, 1fr); gap: 6px; align-items: baseline; }
-.txv-rules i { text-align: center; font-size: .7rem; color: var(--bs-tertiary-color); }
 
 /* chart: the part not created here, and a tag's own colour */
 .txv .cmp-dot.txv-dot-defined { background: color-mix(in srgb, var(--cmp-accent) 24%, var(--bs-body-bg)); }

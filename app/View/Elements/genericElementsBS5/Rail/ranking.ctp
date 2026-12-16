@@ -2,8 +2,9 @@
 /*
  * The body of a Most used card: how many of a library's items are in use
  * (a figure and a coverage bar), then the most used, ranked, a bar behind
- * each name as long as its count. Drawn by Galaxies/Rail/usage and
- * Taxonomies/Rail/usage; styles in rail-cards.css (.rnk-*).
+ * each name as long as its count. Drawn by Galaxies/Rail/usage,
+ * Taxonomies/Rail/usage and ObjectTemplates/Rail/usage; styles in
+ * rail-cards.css (.rnk-*).
  *
  *   $inUse      int    items in use
  *   $total      int    items there are

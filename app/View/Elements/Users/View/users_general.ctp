@@ -1,15 +1,8 @@
 <?php
 /*
- * The user's identity card: the role, drawn large, over the fields that
- * describe the account.
- *
- * The disc is the only thing in the aside — name, email, organisation and
- * role all belong to the rows beside it, and repeating them twice on one card
- * is what the banner used to do. What the rows cannot say is which role this
- * is at a glance, so that is what the aside is for. RoleGlyph is the one table
- * that knows what a role looks like (icon, ink, tint at 12%), so the disc
- * here, the chip in the Role row and the badge in the users index cannot
- * drift apart.
+ * The user's identity card: the user's avatar, drawn large, beside the fields
+ * that describe the account. The avatar is the one the users index draws
+ * (UserProfileHelper, user-identity.css), so a user looks the same on both.
  *
  * The two sit side by side, the aside on the left, and stack only when the
  * page is too narrow to hold them.
@@ -135,25 +128,20 @@ if (!empty($server['id'])) {
 }
 ?>
 
+<?= $this->element('genericElements/assetLoader', ['css' => ['user-identity']]) ?>
+
 <!-- ══ IDENTITY ════════════════════════════════════════════════════════ -->
 <div class="card shadow-sm mb-3 overflow-hidden">
     <div class="row g-0">
 
-        <!-- ASIDE — the role, and nothing else -->
-        <div class="col-12 col-md-4 col-xl-3 ov-identity-aside p-3 d-flex flex-column gap-3"
-             style="background:linear-gradient(180deg, <?= h($glyph['tint']) ?> 0%, transparent 90%);">
+        <!-- ASIDE — the user's avatar -->
+        <div class="col-12 col-md-4 col-xl-3 ov-identity-aside usk-aside<?= empty($u['disabled']) ? '' : ' is-off' ?> p-3 d-flex flex-column gap-3"
+             style="--uh: <?= (int)$this->UserProfile->hue($u) ?>;">
 
             <div class="align-self-start"><?= $loginPill ?></div>
 
             <div class="d-flex justify-content-center align-items-center flex-grow-1 pb-2">
-                <div class="rounded-circle d-flex align-items-center justify-content-center"
-                     style="width:110px; height:110px;
-                            background:<?= h($glyph['tint']) ?>;
-                            border:2px solid <?= h($glyph['colour']) ?>33;
-                            color:<?= h($glyph['colour']) ?>;"
-                     title="<?= h($role['name'] ?? __('No role')) ?>">
-                    <i class="<?= h($glyph['icon']) ?> fa-3x"></i>
-                </div>
+                <?= $this->UserProfile->avatar($u, 'is-lg') ?>
             </div>
         </div>
 

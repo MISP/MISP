@@ -1,10 +1,10 @@
 /* Taxonomies index (Overmind), card view (Elements/Taxonomies/index_card):
-   the events index's card (events-index-cards.css) and grid, as tall as
+   the events index's card (index-cards.css) and grid, as tall as
    what the taxonomy carries. */
 
 .dk-index.txk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.txk-card { height: 100%; }
 .txk-card .dk-lead > .misp-icon { color: var(--bs-tag); }
@@ -34,7 +34,6 @@
 /* source line: the library or an import, the version on the right */
 .txk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
 .txk-card .dk-marks > * { position: relative; z-index: 2; }
-.txk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }
 .dk-mk.txk-behind {
     --c: var(--dk-amber-line); align-items: center; gap: 4px; cursor: default;
     background: var(--dk-amber-bg); color: var(--dk-amber-ink); font-weight: 600;

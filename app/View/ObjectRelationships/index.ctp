@@ -25,6 +25,23 @@ $this->set('headerBreadcrumb', array(
         __('Index'),
     ));
 
+$rp = $this->ObjectRelationshipProfile;
+$library = $relationshipLibrary ?? ['version' => null, 'names' => []];
+$usageColumn = function ($kind, $title) use ($rp) {
+    return [
+        'header_html' => $rp->usageHeader($kind),
+        'header_title' => $title,
+        'sort' => 'usage_' . $kind,
+        'element' => 'custom',
+        'function' => function (array $row) use ($rp, $kind) {
+            return $rp->usageCount($row, $kind);
+        },
+        'class' => 'ork-num',
+        'header_class' => 'ork-num',
+        'display_in' => ['table'],
+    ];
+};
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -37,48 +54,48 @@ $fields = [
         'sort' => 'id',
         'data_path' => 'id',
         'element' => 'id',
-        'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
         'sort' => 'name',
-        'data_path' => 'name, description',
-        'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($rp, $library) {
+            return $rp->identity($row, $library);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
-        'data_path' => 'version',
-        'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'sort' => 'version',
+        'element' => 'custom',
+        'function' => function (array $row) use ($rp, $library) {
+            return '<span class="ork-meta">' . $rp->origin($row, $library) . '</span>';
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Highlighted'),
         'sort' => 'highlighted',
-        'data_path' => 'highlighted',
-        'element' => 'highlighted',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($rp) {
+            $pill = $rp->highlighted($row);
+            return $pill === '' ? '<span class="text-muted">&mdash;</span>' : $pill;
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Formats'),
-        'data_path' => 'format',
-        'element' => 'format_list',
-        'card_section' => 'tag',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($rp) {
+            $formats = $rp->formats($row);
+            return $formats === '' ? '<span class="text-muted">&mdash;</span>' : $formats;
+        },
+        'display_in' => ['table'],
     ],
-    [
-        'name' => __('Usage'),
-        'sort' => 'usage_all',
-        'data_path' => 'usage',
-        'element' => 'relationship_usage',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card']
-    ],
+    $usageColumn('object_reference', __('Object references')),
+    $usageColumn('tag_relationship', __('Tag relationships')),
+    $usageColumn('analyst_relationship', __('Analyst relationships')),
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
@@ -123,11 +140,18 @@ $fields = [
     ]
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'object-relationships-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index ork-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => 4,
+            'card_element' => 'ObjectRelationships/index_card',
+            'card_params' => ['relationshipLibrary' => $library],
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -163,4 +187,5 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/object_relationships'
 ]);
+echo '</div>';
 ?>

@@ -1967,6 +1967,87 @@ function initTomSelect(container) {
     });
 }
 
+/**
+ * A TomSelect whose dropdown is a picker list (`.om-pick`, mainOvermind.css
+ * PICKER LISTS), as the inline category / type picker draws it: a head with
+ * the field's name and how many options it offers, the filter box in the
+ * panel, one line per option (a check on the picked one, its name, its
+ * description) and a note under the list.
+ *
+ * config:
+ *   label     string    the field's name, in the head
+ *   noun      string    what the options are, plural ('types')
+ *   mono      bool      names in the monospace font
+ *   describe  function  value → its description, '' for none
+ *   note      function  () → the note under the list, '' for none
+ *   settings  object    more TomSelect settings; its `render` is merged
+ */
+function pickerTomSelect(el, config) {
+    var describe = config.describe || function () { return ''; };
+    var settings = Object.assign({}, config.settings || {});
+    settings.render = Object.assign({
+        option: function (data, escape) {
+            var desc = data.desc !== undefined ? data.desc : describe(data.value);
+            return '<div class="om-pick-opt"' + (desc ? ' title="' + escape(desc) + '"' : '') + '>'
+                + '<i class="fas fa-check om-pick-check" aria-hidden="true"></i>'
+                + '<span class="om-pick-name">' + escape(data.text) + '</span>'
+                + (desc ? '<span class="om-pick-desc">' + escape(desc) + '</span>' : '')
+                + '</div>';
+        },
+        no_results: function () {
+            return '<div class="no-results om-pick-none">No ' + escapeHtml(config.noun) + ' match.</div>';
+        }
+    }, settings.render || {});
+    settings.create = false;
+    settings.maxOptions = null;
+    settings.plugins = (settings.plugins || []).concat(['dropdown_input']);
+    settings.searchField = ['text', 'desc'];
+    settings.dropdownClass = 'ts-dropdown om-pick' + (config.mono ? ' is-mono' : '');
+    var onOpen = settings.onDropdownOpen;
+    settings.onDropdownOpen = function () {
+        refresh(this);
+        if (onOpen) { onOpen.apply(this, arguments); }
+    };
+    var ts = new TomSelect(el, settings);
+
+    var head = document.createElement('div');
+    head.className = 'om-pick-head';
+    head.innerHTML = '<span class="om-pick-label"></span><span class="om-pick-count"></span>';
+    head.firstChild.textContent = config.label;
+    ts.dropdown.insertBefore(head, ts.dropdown.firstChild);
+    // The plugin's input, in the look of the inline picker's filter box.
+    var wrap = ts.dropdown.querySelector('.dropdown-input-wrap');
+    if (wrap) {
+        wrap.classList.add('om-pick-search');
+        wrap.insertAdjacentHTML('afterbegin', '<i class="fas fa-search" aria-hidden="true"></i>');
+        ts.control_input.classList.remove('dropdown-input');
+        ts.control_input.classList.add('form-control', 'form-control-sm');
+        ts.control_input.placeholder = 'Filter ' + config.noun + '…';
+    }
+    var foot = document.createElement('div');
+    foot.className = 'om-pick-foot';
+    foot.hidden = true;
+    foot.innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i><span></span>';
+    ts.dropdown.appendChild(foot);
+
+    // Descriptions are searched too: options added later get theirs here.
+    function refresh(self) {
+        var values = Object.keys(self.options).filter(function (value) {
+            return value !== '';
+        });
+        values.forEach(function (value) {
+            if (self.options[value].desc === undefined) {
+                self.options[value].desc = describe(value);
+            }
+        });
+        head.lastChild.textContent = values.length + ' ' + config.noun;
+        var note = config.note ? config.note() : '';
+        foot.hidden = !note;
+        foot.lastChild.textContent = note || '';
+    }
+    return ts;
+}
+
 function initCollectionForm(container) {
     const distributionSelect = container.querySelector('#distribution-select');
     const sgContainer = container.querySelector('#sg-container');
@@ -5578,7 +5659,11 @@ function toggleCollapsible(btn, targetId, showLabel, hideLabel) {
  * @param {number}  currentDist  Initial distribution value (0–5)
  * @param {boolean} isEdit       True when editing an existing attribute
  *******************************/
-function initAttributeForm(currentDist, isEdit) {
+function initAttributeForm(currentDist, isEdit, prefix) {
+    /* The proposal modal (ShadowAttributes/edit) draws the same fields under
+     * its own model name. */
+    prefix = prefix || 'Attribute';
+    function byId(field) { return document.getElementById(prefix + field); }
 
     /* Show/hide the sharing-group select */
     function toggleSg(val) {
@@ -5592,23 +5677,22 @@ function initAttributeForm(currentDist, isEdit) {
     var ON_BLUE = 'var(--misp-tone-blue-solid, #0d6efd)';
     var ON_YELLOW = 'var(--misp-tone-yellow-solid, #ffc107)';
     var ON_GREEN = 'var(--misp-tone-green-solid, #198754)';
-    var CARD_CFG = {
-        AttributeBatchImport: {
-            card: 'card-batch', icon: 'icon-batch',
-            on:  { border: ON_BLUE, color: ON_BLUE, iconClass: null },
-            off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
-        },
-        AttributeToIds: {
-            card: 'card-ids', icon: 'icon-ids',
-            on:  { border: ON_YELLOW, color: ON_YELLOW, iconClass: null },
-            off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
-        },
-        AttributeCorrelate: {
-            card: 'card-correl', icon: 'icon-correl',
-            on:  { border: ON_GREEN, color: ON_GREEN, iconClass: 'fas fa-link' },
-            off: { border: OFF_LINE, color: OFF_ICON,
-                   iconClass: 'fas fa-link-slash' }
-        }
+    var CARD_CFG = {};
+    CARD_CFG[prefix + 'BatchImport'] = {
+        card: 'card-batch', icon: 'icon-batch',
+        on:  { border: ON_BLUE, color: ON_BLUE, iconClass: null },
+        off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
+    };
+    CARD_CFG[prefix + 'ToIds'] = {
+        card: 'card-ids', icon: 'icon-ids',
+        on:  { border: ON_YELLOW, color: ON_YELLOW, iconClass: null },
+        off: { border: OFF_LINE, color: OFF_ICON, iconClass: null }
+    };
+    CARD_CFG[prefix + 'Correlate'] = {
+        card: 'card-correl', icon: 'icon-correl',
+        on:  { border: ON_GREEN, color: ON_GREEN, iconClass: 'fas fa-link' },
+        off: { border: OFF_LINE, color: OFF_ICON,
+               iconClass: 'fas fa-link-slash' }
     };
 
     function applyCardStyle(checkboxId) {
@@ -5638,7 +5722,7 @@ function initAttributeForm(currentDist, isEdit) {
 
     /* Filter the Type TomSelect to the types allowed for the selected category */
     function applyTypeFilter(selectedCategory, preserveValue) {
-        var typeEl  = document.getElementById('AttributeType');
+        var typeEl  = byId('Type');
         if (!typeEl) { return; }
 
         /* Capture current value before clearing options */
@@ -5684,56 +5768,87 @@ function initAttributeForm(currentDist, isEdit) {
             ts.addOptions(allowed.map(function (t) { return { value: t, text: t }; }));
             ts.setValue(nextVal, true);
             ts.settings.placeholder = prompt;
-            ts.control_input.placeholder = prompt;
+            /* In a picker list the input filters, in the dropdown: the
+             * prompt is the control's placeholder (dropdown_input plugin). */
+            var hold = ts.control.querySelector('.items-placeholder');
+            if (hold) { hold.placeholder = prompt; } else { ts.control_input.placeholder = prompt; }
             ts.refreshItems();
             if (locked) { ts.disable(); }
         }
 
-        formTypeChanged('Attribute');
+        formTypeChanged(prefix);
         /* The type changed silently: no change event reaches the value strip */
         if (refreshValueFoot) { refreshValueFoot(); }
     }
 
+    /* Descriptions of the categories and types, for their picker lists */
+    function describeIn(map) {
+        return function (value) {
+            return (map && map[value]) || '';
+        };
+    }
+
     /* TomSelect: Category */
     function initCategorySelect() {
-        var el = document.getElementById('AttributeCategory');
+        var el = byId('Category');
         if (!el || el.tomselect) { return; }
-        new TomSelect(el, {
-            create: false,
-            render: {
-                item: function (data, escape) {
-                    return '<div><span class="om-category">' + escape(data.text) + '</span></div>';
-                }
+        pickerTomSelect(el, {
+            label: 'Category',
+            noun: 'categories',
+            describe: describeIn(window.category_descriptions),
+            note: function () {
+                var typeEl = byId('Type');
+                return typeEl && typeEl.value && !typeEl.disabled
+                    ? 'Another category clears the type.'
+                    : '';
             },
-            onChange: function (val) {
-                applyTypeFilter(val);
-                if (val === 'Internal reference') {
-                    var distEl = document.getElementById('AttributeDistribution');
-                    if (distEl && distEl.tomselect) {
-                        distEl.tomselect.setValue('0');
-                    } else {
-                        toggleSg(0);
+            settings: {
+                render: {
+                    item: function (data, escape) {
+                        return '<div><span class="om-category">' + escape(data.text) + '</span></div>';
                     }
+                },
+                onChange: function (val) {
+                    applyTypeFilter(val);
+                    if (val === 'Internal reference') {
+                        var distEl = byId('Distribution');
+                        if (distEl && distEl.tomselect) {
+                            distEl.tomselect.setValue('0');
+                        } else {
+                            toggleSg(0);
+                        }
+                    }
+                    checkNoticeList('attribute');
                 }
-                checkNoticeList('attribute');
             }
         });
     }
 
     /* TomSelect: Type */
     function initTypeSelect() {
-        var el = document.getElementById('AttributeType');
+        var el = byId('Type');
         if (!el || el.tomselect) { return; }
-        new TomSelect(el, {
-            create: false,
-            render: {
-                item: function (data, escape) {
-                    return '<div><span class="om-type">' + escape(data.text) + '</span></div>';
-                }
+        pickerTomSelect(el, {
+            label: 'Type',
+            noun: 'types',
+            mono: true,
+            describe: describeIn(window.type_descriptions),
+            note: function () {
+                var catEl = byId('Category');
+                return catEl && catEl.value
+                    ? 'The types of ' + catEl.value + '.'
+                    : 'Every type: a category narrows the list.';
             },
-            onChange: function () {
-                formTypeChanged('Attribute');
-                checkNoticeList('attribute');
+            settings: {
+                render: {
+                    item: function (data, escape) {
+                        return '<div><span class="om-type">' + escape(data.text) + '</span></div>';
+                    }
+                },
+                onChange: function () {
+                    formTypeChanged(prefix);
+                    checkNoticeList('attribute');
+                }
             }
         });
     }
@@ -5742,14 +5857,14 @@ function initAttributeForm(currentDist, isEdit) {
      * Reuses the server-side AttributeValidationTool via an AJAX endpoint so
      * the rules stay in sync with what MISP will actually accept. */
     function setupValueValidation() {
-        var valueEl = document.getElementById('AttributeValue');
-        var typeEl  = document.getElementById('AttributeType');
+        var valueEl = byId('Value');
+        var typeEl  = byId('Type');
         if (!valueEl || !typeEl) { return; }
 
-        var batchEl = document.getElementById('AttributeBatchImport');
+        var batchEl = byId('BatchImport');
         var form    = valueEl.form || (valueEl.closest && valueEl.closest('form'));
         var base    = (typeof baseurl !== 'undefined') ? baseurl : '';
-        var errorId = 'AttributeValueError';
+        var errorId = prefix + 'ValueError';
         var lastValid = true;   // best-effort submit guard
         var seq = 0;            // ignore out-of-order responses
 
@@ -5838,15 +5953,15 @@ function initAttributeForm(currentDist, isEdit) {
      * much it holds — characters, or values when Batch import splits it. */
     var refreshValueFoot = null;
     function setupValueFoot() {
-        var valueEl = document.getElementById('AttributeValue');
+        var valueEl = byId('Value');
         var box = valueEl && valueEl.closest('.ov-form-field');
         var labelsEl = box && box.querySelector('[data-value-labels]');
         if (!labelsEl) { return; }
         var labels = readJsonPayload(labelsEl) || {};
         var checkEl = box.querySelector('[data-value-check]');
         var countEl = box.querySelector('[data-value-count]');
-        var typeEl = document.getElementById('AttributeType');
-        var batchEl = document.getElementById('AttributeBatchImport');
+        var typeEl = byId('Type');
+        var batchEl = byId('BatchImport');
 
         function update() {
             var type = typeEl ? typeEl.value : '';
@@ -5879,14 +5994,14 @@ function initAttributeForm(currentDist, isEdit) {
 
     initCategorySelect();
     initTypeSelect();
-    initDistributionSelect('AttributeDistribution', function (val) { toggleSg(val); });
+    initDistributionSelect(prefix + 'Distribution', function (val) { toggleSg(val); });
     setupCardListeners();
     setupValueValidation();
     setupValueFoot();
     if (typeof initCollectionForm === 'function') { initCollectionForm(document); }
 
     toggleSg(currentDist);
-    var initCat = document.getElementById('AttributeCategory');
+    var initCat = byId('Category');
     applyTypeFilter(initCat ? initCat.value : '', true);
     if (isEdit) { checkNoticeList('attribute'); }
 }

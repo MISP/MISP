@@ -24,6 +24,15 @@ $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
 
+$op = $this->OrgProfile;
+$canListUsers = function (array $org) use ($isSiteAdmin, $me) {
+    return !empty($isSiteAdmin) || (
+        !empty($me['Role']['perm_admin'])
+        && isset($org['id'])
+        && $org['id'] == ($me['org_id'] ?? null)
+    );
+};
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -36,18 +45,7 @@ $fields = [
         'data_path' => 'Organisation.id',
         'element' => 'id',
         'url' => $baseurl . '/organisations/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('UUID'),
-        'sort' => 'Organisation.uuid',
-        'data_path' => 'Organisation.uuid',
-        'element' => 'uuid',
-        'url' => $baseurl . '/organisations/view/%id%',
-        'requirement' => $isSiteAdmin,
-        'card_section' => 'top',
-        'display_in' => ['card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
@@ -55,16 +53,25 @@ $fields = [
         'data_path' => 'Organisation',
         'element' => 'organisation',
         'show_description' => true,
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Nationality'),
-        'sort' => 'Organisation.nationality',
-        'data_path' => 'Organisation.nationality',
-        'element' => 'analyst_language',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'name' => __('Users'),
+        'sort' => 'user_count',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $baseurl, $canListUsers) {
+            $org = $row['Organisation'];
+            $url = $canListUsers($org) ? $baseurl . '/admin/users/index/searchorg:' . $org['id'] : null;
+            return $op->users($org, $url);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Type'),
+        'sort' => 'Organisation.type',
+        'data_path' => 'Organisation.type',
+        'element' => 'type',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Sector'),
@@ -72,91 +79,41 @@ $fields = [
         'data_path' => 'Organisation.sector',
         'element' => 'labeled_text',
         'icon' => 'industry',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Type'),
-        'sort' => 'Organisation.type',
-        'data_path' => 'Organisation.type',
-        'element' => 'type',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Contacts'),
-        'data_path' => 'Organisation.contacts',
-        'element' => 'labeled_text',
-        'icon' => 'address-book',
-        'card_section' => 'meta',
-        'display_in' => ['card'],
-    ],
-    [
-        'name' => __('Added by'),
-        'sort' => 'created_by_email',
-        'data_path' => 'Organisation.created_by_email',
-        'element' => 'labeled_text',
-        'icon' => 'user-plus',
-        'requirement' => $isSiteAdmin,
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'name' => __('Nationality'),
+        'sort' => 'Organisation.nationality',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            $country = $op->country($row['Organisation']);
+            return $country === '' ? '<span class="text-muted">&mdash;</span>' : $country;
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Local'),
         'sort' => 'Organisation.local',
         'element' => 'custom',
-        'function' => function (array $row) {
-            $local = !empty($row['Organisation']['local']);
-            return sprintf(
-                '<span class="badge %s">%s</span>',
-                $local ? 'text-bg-success' : 'text-bg-danger',
-                $local ? __('Local') : __('Remote')
-            );
+        'function' => function (array $row) use ($op) {
+            return $op->state($row['Organisation']);
         },
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Users'),
-        'sort' => 'user_count',
-        'data_path' => 'Organisation.user_count',
-        'element' => 'custom',
-        'function' => function (array $row) use ($baseurl, $isSiteAdmin, $me) {
-            $count = (int) Hash::get($row, 'Organisation.user_count');
-            $orgId = Hash::get($row, 'Organisation.id');
-            $badge = sprintf(
-                '<span class="badge %s rounded-pill px-3 py-2 shadow-sm"><i class="fas fa-layer-group me-1"></i>%s</span>',
-                $count === 0 ? 'bg-secondary' : 'bg-primary',
-                h($count)
-            );
-            $canFilterUsers = !empty($isSiteAdmin)
-                || (!empty($me['Role']['perm_admin']) && $orgId !== null && $orgId == ($me['org_id'] ?? null));
-            if ($canFilterUsers && $count > 0 && $orgId !== null) {
-                return sprintf(
-                    '<a href="%s/admin/users/index/searchorg:%s" class="text-decoration-none" title="%s">%s</a>',
-                    h($baseurl),
-                    h($orgId),
-                    h(__('View users in this organisation')),
-                    $badge
-                );
-            }
-            return $badge;
-        },
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Email restrictions'),
         'sort' => 'Organisation.restricted_to_domain',
-        'data_path' => 'Organisation.restricted_to_domain',
-        'element' => 'domain_restrictions',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->domains($row['Organisation']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'Organisation.id',
+        'card_section' => 'extra',
         'actions' => array_values(array_filter([
             [
                 'type' => 'navigate',
@@ -216,12 +173,23 @@ if ($isSiteAdmin) {
 }
 
 echo $this->OrgGrade->config($orgGrading ?? null);
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'organisations-index'],
+    'js' => ['events-index-cards'],
+]);
 
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index ogk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Organisations/index_card',
+            'card_params' => [
+                'meOrgId' => $me['org_id'] ?? null,
+                'canListUsers' => $canListUsers,
+                'showUuid' => $isSiteAdmin,
+            ],
             'primary_id_path' => 'Organisation.id',
             'row_dblclick_url' => $baseurl . '/organisations/view/%id%',
             'filter_bar' => $scaffoldFilterBar,
@@ -230,3 +198,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/organisations'
 ]);
+echo '</div>';

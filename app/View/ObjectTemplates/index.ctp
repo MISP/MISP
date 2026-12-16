@@ -25,6 +25,12 @@ $this->set('headerBreadcrumb', array(
         __('Index'),
     ));
 
+$op = $this->ObjectTemplateProfile;
+$facts = $templateFacts ?? [];
+$factOf = function (array $row) use ($facts) {
+    return $facts[(int)$row['ObjectTemplate']['id']] ?? ['count' => 0, 'types' => 0, 'shipped' => null];
+};
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -37,62 +43,73 @@ $fields = [
         'data_path' => 'ObjectTemplate.id',
         'element' => 'id',
         'url' => $baseurl . '/objectTemplates/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('UUID'),
-        'sort' => 'ObjectTemplate.uuid',
-        'data_path' => 'ObjectTemplate.uuid',
-        'element' => 'uuid',
-        'url' => $baseurl . '/objectTemplates/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
         'sort' => 'ObjectTemplate.name',
-        'data_path' => 'ObjectTemplate.name, ObjectTemplate.description',
-        'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $baseurl) {
+            $t = $row['ObjectTemplate'];
+            return $op->identity($t, $baseurl . '/objectTemplates/view/' . (int)$t['id']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Meta-category'),
         'sort' => 'ObjectTemplate.meta-category',
-        'data_path' => 'ObjectTemplate.meta-category',
-        'element' => 'category',
-        'card_section' => 'category',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->family($row['ObjectTemplate']['meta-category'] ?? '');
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Version'),
-        'data_path' => 'ObjectTemplate.version',
-        'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'sort' => 'ObjectTemplate.version',
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $factOf) {
+            return '<span class="otk-vers">' . $op->version($row['ObjectTemplate'], $factOf($row)['shipped']) . '</span>';
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Active'),
         'sort' => 'ObjectTemplate.active',
-        'data_path' => 'ObjectTemplate.active',
-        'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            return $op->state($row['ObjectTemplate']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Requirements'),
-        'data_path' => 'ObjectTemplate.requirements',
-        'element' => 'object_template_requirements',
-        'card_section' => 'tag',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($op) {
+            $t = $row['ObjectTemplate'];
+            $lanes = $op->requirementLane($t, 'required') . $op->requirementLane($t, 'requiredOneOf');
+            if ($lanes === '') {
+                return '<span class="text-muted">&mdash;</span>';
+            }
+            return sprintf(
+                '<div class="otk-reqs" data-dk-root="1" data-dk-label="%s">%s%s</div>',
+                h(__('Requirements of %s', $t['name'])),
+                $lanes,
+                $op->requirementsPopover($t)
+            );
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Owner Org'),
-        'data_path' => 'Organisation',
-        'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['card']
+        'header_html' => '<span class="otk-hicon"><i class="misp-icon misp-icon-attribute misp-simple text-attribute"></i></span>',
+        'header_title' => __('Attributes'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($op, $factOf, $baseurl) {
+            return $op->attributeCount($factOf($row), $baseurl . '/objectTemplates/view/' . (int)$row['ObjectTemplate']['id'] . '#tab-elements');
+        },
+        'class' => 'otk-num',
+        'header_class' => 'otk-num',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -145,11 +162,19 @@ $fields = [
     ],
 ];
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'object-templates-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index;
+// .dk-lanes has events-index-cards.js fit the table's requirement lanes
+echo '<div class="dk-index dk-lanes otk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $data,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'ObjectTemplates/index_card',
+            'card_params' => ['templateFacts' => $facts],
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -171,3 +196,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/objectTemplates'
 ]);
+echo '</div>';

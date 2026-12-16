@@ -1,0 +1,65 @@
+/* Jobs index (Overmind): what only its card draws (Elements/Jobs/index_card,
+   through the JobProfile helper). The card, its grid and the parts it
+   shares are index-cards.css's; the table keeps its own markup. */
+
+/* kicker: the queue as a dot in the table badge's colour, the state at the end */
+.jbk-queue {
+    display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; cursor: default; color: var(--dk-ink2);
+}
+.jbk-queue::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--jbk-q); }
+.jbk-queue.is-danger { --jbk-q: var(--bs-danger); }
+.jbk-queue.is-info { --jbk-q: var(--bs-info); }
+.jbk-queue.is-warning { --jbk-q: var(--bs-warning); }
+.jbk-queue.is-primary { --jbk-q: var(--bs-primary); }
+.jbk-queue.is-secondary { --jbk-q: var(--bs-secondary-color); }
+
+.jbk-card.is-failed .dk-desc { color: var(--bs-danger-text-emphasis); }
+
+/* context rows */
+.jbk-input, .jbk-pid { font-family: var(--bs-font-monospace); font-size: .76rem; }
+a.jbk-input { color: var(--dk-accent); text-decoration: none; }
+a.jbk-input:hover { text-decoration: underline; }
+.jbk-pid { color: var(--dk-ink2); }
+.jbk-system { color: var(--dk-ink2); }
+.jbk-system > i { margin-right: 5px; font-size: .72rem; color: var(--dk-ink3); }
+/* the organisation's tile with the grade in its corner, whole */
+.jbk-card .jbk-by { height: 26px; }
+.jbk-card .dk-ctx.jbk-by { overflow: visible; }
+.jbk-card .dk-ctx.jbk-by .org-id { --org-id-size: 20px; position: relative; z-index: 2; font-size: .8rem; }
+
+/* how far a job that has not completed got */
+.jbk-meter {
+    display: flex; align-items: center; gap: 10px; margin-top: 12px;
+    font-size: .72rem; color: var(--dk-ink2); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.jbk-track { flex: 1; min-width: 0; height: 6px; border-radius: 999px; overflow: hidden; background: var(--bs-tertiary-bg); }
+.jbk-fill { height: 100%; border-radius: inherit; background-color: var(--jbk-meter); transition: width .4s ease; }
+.jbk-meter.is-running { --jbk-meter: var(--bs-info); }
+.jbk-meter.is-waiting { --jbk-meter: var(--dk-amber-line); }
+.jbk-meter.is-failed { --jbk-meter: var(--bs-danger); }
+.jbk-meter.is-unknown { --jbk-meter: var(--dk-ink3); }
+.jbk-meter.is-indeterminate .jbk-fill {
+    background-image: linear-gradient(45deg, rgba(255, 255, 255, .38) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, .38) 50%, rgba(255, 255, 255, .38) 75%, transparent 75%, transparent);
+    background-size: 12px 12px;
+    animation: jbk-stripes 1s linear infinite;
+}
+@keyframes jbk-stripes { from { background-position: 12px 0; } to { background-position: 0 0; } }
+.jbk-meter-label { flex: none; }
+.jbk-error {
+    position: relative; z-index: 2; flex: none; display: inline-flex; align-items: center; gap: 5px;
+    font-weight: 600; color: var(--bs-danger-text-emphasis); text-decoration: none;
+}
+.jbk-error:hover { color: var(--bs-danger-text-emphasis); text-decoration: underline; }
+.jbk-error > i { font-size: .7rem; }
+
+/* foot: when it was queued, how long it ran */
+.jbk-card .dk-foot { gap: 14px; }
+.jbk-when, .jbk-took { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 5px; cursor: default; font-variant-numeric: tabular-nums; }
+.jbk-when > i, .jbk-took > i { font-size: .8rem; color: var(--dk-ink3); }
+.jbk-took { margin-left: auto; color: var(--dk-ink2); }
+
+@media (prefers-reduced-motion: reduce) {
+    .jbk-fill { transition: none; }
+    .jbk-meter.is-indeterminate .jbk-fill { animation: none; }
+}

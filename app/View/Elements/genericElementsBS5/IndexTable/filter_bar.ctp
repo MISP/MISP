@@ -885,7 +885,8 @@ $hasMassActions = !empty($filter_bar['delete'])
     || !empty($filter_bar['enable'])
     || !empty($filter_bar['require'])
     || !empty($filter_bar['highlight'])
-    || !empty($filter_bar['activate']);
+    || !empty($filter_bar['activate'])
+    || !empty($filter_bar['custom_actions']);
 ?>
 
 <?php if ($hasMassActions): ?>

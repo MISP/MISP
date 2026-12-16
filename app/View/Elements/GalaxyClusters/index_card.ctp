@@ -2,7 +2,7 @@
 /*
  * One cluster in the card view of a galaxy's clusters index, wired in through
  * `card_element` (see genericElementsBS5/IndexTable/index_card). Built on the
- * events index's card (events-index-cards.css) and the galaxies index's rows
+ * events index's card (index-cards.css) and the galaxies index's rows
  * (galaxies-index.css); its own parts are .gck-* in galaxy-clusters-index.css.
  *
  * $clusterFacts (external ids, kill chain phases, relations) comes from
@@ -167,7 +167,7 @@ $relationsTitle = __('%s to other clusters, %s from them', number_format($facts[
         ]) ?>
         <?php if ($version && !$changed): ?>
             <span class="dk-marks">
-                <span class="dk-mk is-clear" title="<?= h(__('Version %s', $version)) ?>"><small>v</small><?= h($version) ?></span>
+                <?= $this->element('genericElementsBS5/Badges/version', ['version' => $version, 'title' => __('Version %s', $version)]) ?>
             </span>
         <?php endif; ?>
     </div>

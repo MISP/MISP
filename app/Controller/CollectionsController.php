@@ -11,6 +11,8 @@ App::uses('ComplexQueryTool', 'Tools');
 
 class CollectionsController extends AppController
 {
+    /** Above this many members, the index card shows a collection's total only. */
+    const INDEX_MIX_CAP = 50000;
 
     public $components = ['Session', 'RequestHandler'];
 
@@ -238,11 +240,13 @@ class CollectionsController extends AppController
 
     /**
      * For the index page: the saved graphs the user may see on each
-     * collection, and what waits for a publish on the shared ones.
+     * collection, what waits for a publish on the shared ones, and what
+     * each holds by kind.
      *
      * @param array $user
      * @param array $collections A page of the index
-     * @return array The same, with graph_count, changes and _canPublish
+     * @return array The same, with graph_count, changes, _canPublish and,
+     *               up to INDEX_MIX_CAP members, element_mix
      */
     private function __withIndexTallies(array $user, array $collections)
     {
@@ -275,8 +279,20 @@ class CollectionsController extends AppController
             $graphs[$key] = ($graphs[$key] ?? 0) + (int)$row[0]['graph_count'];
         }
         $changes = $this->Collection->pendingChanges($withheld);
+        // The card's breakdown by kind reads every member row: left out above the cap
+        $mixable = [];
+        foreach ($collections as $collection) {
+            $n = (int)($collection['Collection']['element_count'] ?? 0);
+            if ($n > 0 && $n <= self::INDEX_MIX_CAP) {
+                $mixable[] = (int)$collection['Collection']['id'];
+            }
+        }
+        $mix = $this->Collection->CollectionElement->kindCounts($mixable);
         foreach ($collections as $k => $collection) {
             $id = (int)$collection['Collection']['id'];
+            if (in_array($id, $mixable, true)) {
+                $collections[$k]['Collection']['element_mix'] = $mix[$id] ?? [];
+            }
             $collections[$k]['Collection']['graph_count'] = $graphs[strtolower((string)$collection['Collection']['uuid'])] ?? 0;
             $collections[$k]['Collection']['changes'] = $changes[$id] ?? null;
             $collections[$k]['Collection']['_canPublish'] = $this->Collection->canPublish($user, $collection['Collection']);

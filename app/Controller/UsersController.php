@@ -658,6 +658,33 @@ class UsersController extends AppController
             $users = $this->paginate();
         }
         $this->set('users', $users);
+        $this->set('userKeyCounts', $this->__liveKeyCountsByUser(Hash::extract($users, '{n}.User.id')));
+    }
+
+    /**
+     * @param array $userIds
+     * @return array user id => auth keys that have not expired
+     */
+    private function __liveKeyCountsByUser(array $userIds)
+    {
+        if (empty($userIds)) {
+            return [];
+        }
+        $this->loadModel('AuthKey');
+        $counts = array_fill_keys(array_map('intval', $userIds), 0);
+        $rows = $this->AuthKey->find('all', [
+            'recursive' => -1,
+            'fields' => ['AuthKey.user_id', 'COUNT(AuthKey.id) AS key_count'],
+            'conditions' => [
+                'AuthKey.user_id' => $userIds,
+                'OR' => ['AuthKey.expiration' => 0, 'AuthKey.expiration >' => time()],
+            ],
+            'group' => ['AuthKey.user_id'],
+        ]);
+        foreach ($rows as $row) {
+            $counts[(int)$row['AuthKey']['user_id']] = (int)$row[0]['key_count'];
+        }
+        return $counts;
     }
 
     public function admin_filterUserIndex()

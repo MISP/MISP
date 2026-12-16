@@ -12,6 +12,7 @@ if (!$default && $mayModify) {
         'url' => "$baseurl/warninglists/edit/$warninglistId",
         'onclick' => "event.preventDefault(); openModal('$baseurl/warninglists/edit/$warninglistId');",
         'icon' => 'fas fa-pen',
+        'entity' => 'warninglist',
         'label' => __('Edit Warninglist'),
         'short' => __('Edit')
     ];
@@ -24,9 +25,9 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/warninglists/toggleEnable/$warninglistId",
             'id' => $warninglistId,
             'icon' => 'fas fa-toggle-on',
+            'entity' => 'success',
             'label' => __('Enable Warninglist'),
             'short' => __('Enable'),
-            'class' => 'text-success'
         ];
     } else {
         $actions[] = [
@@ -34,9 +35,9 @@ if ($isSiteAdmin) {
             'url' => "$baseurl/warninglists/toggleEnable/$warninglistId",
             'id' => $warninglistId,
             'icon' => 'fas fa-toggle-off',
+            'entity' => 'warning',
             'label' => __('Disable Warninglist'),
             'short' => __('Disable'),
-            'class' => 'text-warning'
         ];
     }
 }

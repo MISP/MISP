@@ -1,7 +1,7 @@
 /* A taxonomy's Tags tab (Elements/Taxonomies/View/taxonomies_tags). The
    table borrows the events index's glyphs and counts (events-index-table.css)
    as a galaxy's clusters do; the cards are the events index's
-   (events-index-cards.css), Elements/Taxonomies/tag_card. */
+   (index-cards.css), Elements/Taxonomies/tag_card. */
 
 /* ---------- table ---------- */
 .ttk-index th.ttk-c-state,
@@ -34,7 +34,7 @@
 
 /* ---------- card view ---------- */
 .dk-index.ttk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.ttk-card { height: 100%; }
 .ttk-card .dk-lead > .misp-icon { color: var(--bs-tag); }

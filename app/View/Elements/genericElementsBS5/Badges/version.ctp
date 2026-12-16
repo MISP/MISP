@@ -1,15 +1,17 @@
 <?php
 /*
  * Expected:
- * $version (int)
- * $full (bool) → Print label or just icon
+ * $version (int|string)
+ * $title   (string, optional)
+ *
+ * Index cards shrink it through .misp-version (index-cards.css).
  */
 
-$version = isset($version) ? (int)$version : null;
+$version = isset($version) ? (string)$version : '';
+$title = isset($title) ? (string)$title : '';
 
-?>
-
-
-<span class="badge bg-primary-subtle text-primary-emphasis fw-semibold px-3 py-2">
-    v<?= h($version) ?>
-</span>
+printf(
+    '<span class="badge misp-version bg-primary-subtle text-primary-emphasis fw-semibold px-3 py-2"%s>v%s</span>',
+    $title === '' ? '' : ' title="' . h($title) . '"',
+    h($version)
+);

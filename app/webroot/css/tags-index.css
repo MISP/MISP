@@ -12,7 +12,7 @@
 
 /* ---------- card view ---------- */
 .dk-index.tgk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.tgk-card { height: 100%; }
 .tgk-card .dk-lead > i { color: var(--dk-ink3); }

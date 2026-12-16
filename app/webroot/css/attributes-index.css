@@ -1,6 +1,6 @@
 /* Attribute indexes (Overmind): the card view (Elements/Attributes/index_card_tile),
    sized and spaced as the objects index's cards (objects-index.css), and lit,
-   selected and opened as the events index's (events-index-cards.css). */
+   selected and opened as the events index's (index-cards.css). */
 
 .ai-tile {
     display: flex;

@@ -13,6 +13,14 @@ $currentCat  = $saData['category'] ?? '';
 $currentType = $saData['type']     ?? '';
 $toIdsChecked = !empty($saData['to_ids']);
 
+/* What the controller keeps from the attribute, whatever is posted: an
+ * attachment's category and type, an object attribute's type. */
+$lockedMessage = !empty($attachment)
+    ? __('The category and type of an attachment cannot be changed.')
+    : __('The type comes from the object template and cannot be changed on an attribute that belongs to an object.');
+$categoryLocked = !empty($attachment);
+$typeLocked = !empty($attachment) || !empty($objectAttribute);
+
 
 $this->Form->unlockField('ShadowAttribute.proposal_to_delete');
 
@@ -61,24 +69,44 @@ echo $this->Form->create('ShadowAttribute', [
                     <?= $this->element('genericElementsBS5/Forms/section_label', [
                         'accent' => 'attribute',
                         'label' => __('Category'),
+                        'required' => true,
+                        'for' => 'ShadowAttributeCategory',
                     ]) ?>
-                    <?= $this->Form->select('category', $categories, [
-                        'id'    => 'ShadowAttributeCategory',
-                        'class' => 'form-select',
+                    <?= $this->element('genericElementsBS5/Forms/input_field', [
+                        'type' => 'select',
+                        'field' => 'category',
+                        'id' => 'ShadowAttributeCategory',
+                        'accent' => 'attribute',
+                        'icon' => 'fas fa-layer-group',
+                        'options' => $categories,
                         'value' => $currentCat,
-                        'empty' => __('(choose one)'),
+                        'empty' => __('Choose a category'),
+                        'locked' => $categoryLocked,
+                        'lockedTitle' => $lockedMessage,
                     ]) ?>
                 </div>
                 <div class="col-md-6">
                     <?= $this->element('genericElementsBS5/Forms/section_label', [
                         'accent' => 'attribute',
                         'label' => __('Type'),
+                        'required' => true,
+                        'for' => 'ShadowAttributeType',
                     ]) ?>
-                    <?= $this->Form->select('type', $types, [
-                        'id'    => 'ShadowAttributeType',
-                        'class' => 'form-select',
+                    <?= $this->element('genericElementsBS5/Forms/input_field', [
+                        'type' => 'select',
+                        'field' => 'type',
+                        'id' => 'ShadowAttributeType',
+                        'accent' => 'attribute',
+                        'icon' => 'fas fa-shapes',
+                        'options' => $types,
                         'value' => $currentType,
-                        'empty' => __('(choose one)'),
+                        'empty' => __('Choose a category first'),
+                        'locked' => $typeLocked,
+                        'lockedTitle' => $lockedMessage,
+                        'inputAttrs' => [
+                            'data-placeholder-first' => __('Choose a category first'),
+                            'data-placeholder-pick' => __('Choose a type'),
+                        ],
                     ]) ?>
                 </div>
             </div>
@@ -87,51 +115,86 @@ echo $this->Form->create('ShadowAttribute', [
                 <?= $this->element('genericElementsBS5/Forms/section_label', [
                     'accent' => 'attribute',
                     'label' => __('Value'),
+                    'required' => true,
+                    'for' => 'ShadowAttributeValue',
                 ]) ?>
-                <?= $this->Form->textarea('value', [
-                    'id'    => 'ShadowAttributeValue',
-                    'class' => 'w-100 rounded-2 p-3',
-                    'style' => 'background:var(--bs-tertiary-bg, #f8f9fa);'
-                        . ' border:1px solid var(--misp-field-line, #d8dde3); resize:vertical; outline:none;'
-                        . ' font-size:.9rem; min-height:88px; color:inherit; font-family:inherit;',
-                    'rows'  => 4,
+                <?= $this->element('genericElementsBS5/Forms/input_field', [
+                    'type' => 'textarea',
+                    'field' => 'value',
+                    'id' => 'ShadowAttributeValue',
+                    'accent' => 'attribute',
+                    'mono' => true,
+                    'rows' => 3,
+                    'placeholder' => __('Enter the indicator value, hash, IP, domain, or raw observable…'),
+                    /* initAttributeForm() fills both halves as the value and
+                     * the type change. */
+                    'footHtml' => sprintf(
+                        '<span data-value-check></span><span data-value-count></span>'
+                            . '<script type="application/json" data-value-labels>%s</script>',
+                        json_encode([
+                            'checked' => __('Checked as'),
+                            'pick' => __('Pick a type to check the value'),
+                            'char' => __('1 character'),
+                            'chars' => __('%s characters'),
+                        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)
+                    ),
                 ]) ?>
             </div>
 
             <div class="w-100">
                 <?= $this->element('genericElementsBS5/Forms/section_label', [
                     'accent' => 'attribute',
-                    'label' => __('Contextual Comment'),
+                    'label' => __('Comment'),
+                    'for' => 'ShadowAttributeComment',
                 ]) ?>
-                <?= $this->Form->text('comment', [
-                    'id'    => 'ShadowAttributeComment',
-                    'class' => 'w-100 border-0 bg-transparent py-1',
-                    'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important; outline:none; font-size:.925rem;',
+                <?= $this->element('genericElementsBS5/Forms/input_field', [
+                    'type' => 'textarea',
+                    'field' => 'comment',
+                    'id' => 'ShadowAttributeComment',
+                    'accent' => 'attribute',
+                    'icon' => 'fas fa-comment',
+                    'rows' => 2,
                     'placeholder' => __('Add a contextual comment…'),
                 ]) ?>
             </div>
 
-            <label id="proposalIdsCard"
-                   class="d-flex align-items-center gap-3 rounded-2 p-3 user-select-none mb-0"
-                   style="cursor:pointer; border:1px solid <?= $toIdsChecked ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-line, #dee2e6)' ?>; transition:border-color .15s;">
-                <?= $this->Form->checkbox('to_ids', [
-                    'id'    => 'ShadowAttributeToIds',
-                    'class' => 'form-check-input flex-shrink-0',
-                    'style' => 'margin-top:0;',
-                    'checked' => $toIdsChecked,
+            <div class="w-100">
+                <?= $this->element('genericElementsBS5/Forms/section_label', [
+                    'accent' => 'attribute',
+                    'label' => __('Settings'),
                 ]) ?>
-                <div class="flex-fill">
-                    <div class="fw-bold text-uppercase"
-                         style="font-size:.72rem; letter-spacing:.06em; line-height:1.2;">
-                        <?= __('For IDS') ?>
+                <label id="card-ids"
+                       class="d-flex align-items-center gap-3 rounded-2 p-3 user-select-none mb-3"
+                       style="cursor:pointer; border:1px solid <?= $toIdsChecked ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-line, #dee2e6)' ?>; transition:border-color .15s;">
+                    <?= $this->Form->checkbox('to_ids', [
+                        'id'    => 'ShadowAttributeToIds',
+                        'class' => 'form-check-input flex-shrink-0',
+                        'style' => 'margin-top:0;',
+                        'checked' => $toIdsChecked,
+                    ]) ?>
+                    <div class="flex-fill">
+                        <div class="fw-bold text-uppercase"
+                             style="font-size:.72rem; letter-spacing:.06em; line-height:1.2;">
+                            <?= __('For IDS') ?>
+                        </div>
+                        <div class="text-muted" style="font-size:.76rem; margin-top:.2rem; line-height:1.3;">
+                            <?= __('Send to Intrusion Detection System') ?>
+                        </div>
                     </div>
-                    <div class="text-muted" style="font-size:.76rem; margin-top:.2rem; line-height:1.3;">
-                        <?= __('Send to Intrusion Detection System') ?>
+                    <i id="icon-ids" class="fas fa-shield-halved"
+                       style="font-size:.95rem; color:<?= $toIdsChecked ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-icon, #adb5bd)' ?>; transition:color .15s;"></i>
+                </label>
+
+                <div class="d-flex align-items-start gap-2 rounded-2 p-2 small"
+                     style="background:rgba(162, 177, 24, 0.05);
+                            border:1px solid rgba(174, 177, 24, 0.25);">
+                    <i class="fas fa-triangle-exclamation text-warning mt-1"></i>
+                    <div>
+                        <strong><?= __('FOR IDS') ?></strong>
+                        <?= __('means that this attribute should trigger detection rules and is not for contextual reference.') ?>
                     </div>
                 </div>
-                <i id="proposalIdsIcon" class="fas fa-shield-halved"
-                   style="font-size:.95rem; color:<?= $toIdsChecked ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-icon, #adb5bd)' ?>; transition:color .15s;"></i>
-            </label>
+            </div>
 
         </fieldset>
 
@@ -161,6 +224,16 @@ echo $this->Form->create('ShadowAttribute', [
 <?= $this->Form->end() ?>
 
 <script>
+window.category_type_mapping = <?= json_encode(array_map(function (array $v) {
+    return $v['types'];
+}, $categoryDefinitions)) ?>;
+window.category_descriptions = <?= json_encode(array_map(function (array $v) {
+    return $v['desc'] ?? '';
+}, $categoryDefinitions), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+window.type_descriptions = <?= json_encode(array_map(function (array $v) {
+    return $v['desc'] ?? '';
+}, $typeDefinitions), JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+
 (function () {
     var form        = document.getElementById('proposalForm');
     if (!form) { return; }
@@ -190,16 +263,7 @@ echo $this->Form->create('ShadowAttribute', [
     toggle.addEventListener('change', syncDeletion);
     syncDeletion();
 
-    // IDS checkbox card colours
-    var idsCheckbox = document.getElementById('ShadowAttributeToIds');
-    var idsCard     = document.getElementById('proposalIdsCard');
-    var idsIcon     = document.getElementById('proposalIdsIcon');
-    function syncIds() {
-        if (!idsCheckbox) { return; }
-        var on = idsCheckbox.checked;
-        if (idsCard) { idsCard.style.borderColor = on ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-line, #dee2e6)'; }
-        if (idsIcon) { idsIcon.style.color = on ? 'var(--misp-tone-yellow-solid, #ffc107)' : 'var(--misp-check-off-icon, #adb5bd)'; }
-    }
-    if (idsCheckbox) { idsCheckbox.addEventListener('change', syncIds); syncIds(); }
+    // The attribute modal's fields: category and type lists, value check, IDS card.
+    initAttributeForm(5, true, 'ShadowAttribute');
 }());
 </script>

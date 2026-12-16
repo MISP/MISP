@@ -12,8 +12,9 @@ if (empty($email)) {
 $uid = Hash::get($row, $field['id_path'] ?? 'User.id');
 
 echo sprintf(
-    '<a href="%s/users/view/%s">%s</a>',
+    '<a href="%s/users/view/%s" title="%s">%s</a>',
     h($baseurl),
     h($uid),
+    h($email),
     h($email)
 );

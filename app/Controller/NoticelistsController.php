@@ -1,6 +1,7 @@
 <?php
 App::uses('AppController', 'Controller');
 App::uses('NoticelistRailCards', 'Tools/RailCards');
+App::uses('NoticelistRules', 'Tools');
 
 class NoticelistsController extends AppController
 {
@@ -29,6 +30,7 @@ class NoticelistsController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('noticelistFacts', $this->Noticelist->indexFacts($this->viewVars['data'] ?? []));
         $this->set('menuData', array('menuList' => 'noticelist', 'menuItem' => 'list_noticelists'));
     }
 
@@ -196,11 +198,102 @@ class NoticelistsController extends AppController
             return $this->restResponsePayload;
         }
         $railCards = new NoticelistRailCards();
+        $noticelist = $this->viewVars['data'];
         $this->set('railCards', RailCard::byId([
-            $railCards->fires($this->viewVars['data']),
+            $railCards->coverage($noticelist),
+            $railCards->tags($noticelist),
         ]));
+        $this->set('noticelistRules', $railCards->read($noticelist));
         $this->set('id', $id);
         $this->set('menuData', array('menuList' => 'noticelist', 'menuItem' => 'view_noticelist'));
+    }
+
+    /**
+     * A noticelist's Notices tab: its rules as an index, in their order, with
+     * the Filters panel of NoticelistRuleFilters.
+     *
+     * @param int $id
+     */
+    public function notices($id)
+    {
+        App::uses('CustomPaginationTool', 'Tools');
+        App::uses('NoticelistRuleFilters', 'Tools');
+        $noticelist = $this->Noticelist->find('first', [
+            'recursive' => -1,
+            'contain' => ['NoticelistEntry'],
+            'conditions' => ['Noticelist.id' => (int)$id],
+        ]);
+        if (empty($noticelist)) {
+            throw new NotFoundException(__('Noticelist not found.'));
+        }
+        $noticelist['Noticelist']['NoticelistEntry'] = $noticelist['NoticelistEntry'];
+        $read = (new NoticelistRailCards())->read($noticelist);
+        $near = [];
+        foreach ($read['unknown'] as list(, $value, $position, $guess)) {
+            $near[$position][$value] = $guess;
+        }
+        $tagNames = [];
+        foreach ($read['rules'] as $rule) {
+            foreach ($rule['tags'] as $tag) {
+                $tagNames[NoticelistRailCards::tagName($tag)] = true;
+            }
+        }
+        $colours = empty($tagNames) ? [] : ClassRegistry::init('Tag')->find('list', [
+            'fields' => ['Tag.name', 'Tag.colour'],
+            'conditions' => ['Tag.name' => array_map('strval', array_keys($tagNames))],
+        ]);
+
+        $search = trim((string)($this->passedArgs['filter'] ?? ''));
+        $rows = [];
+        foreach ($read['rules'] as $rule) {
+            $values = [];
+            foreach ($rule['values'] as $value => $known) {
+                $values[] = ['value' => (string)$value, 'known' => $known, 'near' => $near[$rule['position']][$value] ?? null];
+            }
+            $tags = [];
+            foreach ($rule['tags'] as $tag) {
+                $name = NoticelistRailCards::tagName($tag);
+                $tags[$name] = $colours[$name] ?? null;
+            }
+            $message = NoticelistRules::message($rule);
+            $haystack = implode("\n", array_merge(array_column($values, 'value'), $rule['messages'], array_keys($tags)));
+            if ($search !== '' && mb_stripos($haystack, $search) === false) {
+                continue;
+            }
+            $rows[] = [
+                'id' => $rule['position'],
+                'position' => $rule['position'],
+                'fields' => $rule['fields'],
+                'checked' => $rule['checked'],
+                'values' => $values,
+                'value_count' => count($values),
+                'message' => $message,
+                'messages' => $rule['messages'],
+                'tags' => $tags,
+                'shown' => $rule['shown'],
+            ];
+        }
+
+        $panelFilters = NoticelistRuleFilters::fromParams($this->params['named']);
+        $panel = NoticelistRuleFilters::apply(
+            array_map([NoticelistRuleFilters::class, 'row'], $rows),
+            $panelFilters
+        );
+        if ($panel['ids'] !== null) {
+            $rows = array_values(array_intersect_key($rows, array_flip($panel['ids'])));
+        }
+        $this->set('panelCounts', $panel['counts']);
+        $this->set('panelFilters', $panelFilters);
+        $this->set('noticelistId', (int)$id);
+        $this->set('enabled', !empty($noticelist['Noticelist']['enabled']));
+
+        $customPagination = new CustomPaginationTool();
+        $params = $customPagination->applyRulesOnArray($rows, $this->passedArgs, 'Noticelist', 'position');
+        $params['options'] = array_filter(['filter' => $search]) + $panelFilters;
+        $this->params->params['paging'] = [$this->modelClass => $params];
+        $this->set('rules', $rows);
+        $this->layout = false;
+        $this->render('ajax/notices');
     }
 
     public function delete($id)

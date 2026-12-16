@@ -7105,10 +7105,12 @@ class GalaxyClusterRelationHiddenTarget(unittest.TestCase):
             '%s/galaxy_cluster_relations/index/searchall:%s/sort:TargetCluster.value/direction:%s'
             % (url, self.token, direction), allow_redirects=False)
         self.assertEqual(200, page.status_code, page.headers.get('Location'))
+        # The Filters panel above the table lists every relationship type too
+        rows = page.text[page.text.index('<tbody'):]
         relations = (self.relation, self.last_relation, self.visible_relation)
         for relation in relations:
-            self.assertIn(relation['kind'], page.text, 'a seeded relation was not listed')
-        return [r['kind'] for r in sorted(relations, key=lambda r: page.text.index(r['kind']))]
+            self.assertIn(relation['kind'], rows, 'a seeded relation was not listed')
+        return [r['kind'] for r in sorted(relations, key=lambda r: rows.index(r['kind']))]
 
     def test_reader_cannot_see_the_target(self):
         hidden = self.reader._prepare_request('GET', 'galaxy_clusters/view/%d' % self.target['id'])

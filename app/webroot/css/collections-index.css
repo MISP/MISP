@@ -1,17 +1,7 @@
-/* Overmind collections index: the events index's publish glyph and counts
-   (events-index-table.css), with the tokens they read. */
-
-.ci-index {
-    --dk-ink: var(--bs-body-color);
-    --dk-amber-ink: #9a5b00;
-    --dk-amber-bg: #fff3d6;
-    --dk-amber-line: #f0b429;
-}
-[data-misp-mode="dark"] .ci-index {
-    --dk-amber-ink: #f0a02a;
-    --dk-amber-bg: #3a2c10;
-    --dk-amber-line: #a8741a;
-}
+/* Overmind collections index: what is its own, the table drawing the events
+   index's publish glyph and counts (events-index-table.css), the card
+   (Elements/Collections/index_card) the shared parts of index-cards.css
+   (CollectionProfile helper). */
 
 .ci-index th.ci-c-state,
 .ci-index td.ci-c-state { width: 34px; text-align: center; }
@@ -21,3 +11,25 @@
 .ci-index .te-st.te-faint { cursor: default; }
 .ci-index .ci-tally { font-size: .8rem; color: var(--bs-secondary-color); white-space: nowrap; }
 .ci-index .ci-tally.te-zero { color: var(--bs-tertiary-color); }
+
+/* ---------- card view ---------- */
+
+.cok-type, .cok-analysis { position: relative; z-index: 2; cursor: default; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cok-analysis { flex: none; }
+.cok-analysis::before {
+    content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--cok-tone); margin-right: 5px; vertical-align: 1px;
+}
+
+/* six kinds at most: they wrap rather than hide */
+.cok-kinds { flex-wrap: wrap; gap: 4px 5px; height: auto; min-height: 21px; }
+.cok-kind {
+    position: relative; z-index: 2; flex: none; cursor: default;
+    display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; border-radius: 5px;
+    font-size: .72rem; font-variant-numeric: tabular-nums; color: var(--dk-ink);
+    background: color-mix(in srgb, var(--cok-k) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cok-k) 28%, var(--dk-line));
+}
+.cok-kind .misp-icon { width: 13px; height: 13px; flex: none; color: var(--cok-k); }
+.cok-kind b { font-weight: 650; }
+[data-misp-mode="dark"] .cok-kind .misp-icon { color: color-mix(in srgb, var(--cok-k) 70%, #fff); }

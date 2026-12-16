@@ -45,24 +45,13 @@ $fields = [
         'data_path' => 'Job.id',
         'element' => 'id',
         'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
-    [
-        'name' => __('ID'),
-        'sort' => 'Job.process_id',
-        'data_path' => 'Job.process_id',
-        'element' => 'uuid',
-        'url' => '#',
-        'card_section' => 'top',
-        'display_in' => ['card']
+        'display_in' => ['table']
     ],
     [
         'name' => __('Queue / Type'),
         'sort' => 'worker',
         'element' => 'custom',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
         'function' => function (array $row) use ($workerVariant) {
             $worker = $row['Job']['worker'] ?? '';
             $type = $row['Job']['job_type'] ?? '';
@@ -83,8 +72,7 @@ $fields = [
     [
         'name' => __('Details'),
         'element' => 'custom',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
         'style' => 'max-width: 320px;',
         'function' => function (array $row) {
             $input = trim((string)($row['Job']['job_input'] ?? ''));
@@ -109,8 +97,7 @@ $fields = [
         'name' => __('Organisation'),
         'sort' => 'Org.name',
         'element' => 'custom',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
         'function' => function (array $row) {
             return isset($row['Org']['name'])
                 ? $this->element('genericElementsBS5/Badges/organisation', ['org' => $row['Org']])
@@ -123,23 +110,13 @@ $fields = [
         'sort' => 'date_created',
         'data_path' => 'Job.date_created',
         'element' => 'datetime',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Modified'),
-        'sort' => 'date_modified',
-        'data_path' => 'Job.date_modified',
-        'element' => 'datetime',
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Status'),
         'sort' => 'status',
         'element' => 'custom',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
         'function' => function (array $row) use ($baseurl) {
             $status = $row['Job']['job_status'] ?? __('Unknown');
             $failed = !empty($row['Job']['failed'])
@@ -171,8 +148,7 @@ $fields = [
         'sort' => 'progress',
         'element' => 'progress',
         'style' => 'min-width: 200px;',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
         'function' => function (array $row) {
             $job = $row['Job'];
             $failed = !empty($job['failed'])
@@ -250,6 +226,10 @@ if ($isSiteAdmin) {
     $scaffoldFilterBar['delete_url'] = '/jobs/deleteSelection';
 }
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'jobs-index'],
+]);
+echo '<div class="dk-index jbk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
@@ -257,31 +237,79 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'primary_id_path' => 'Job.id',
             'fields' => $fields,
             'filter_bar' => $scaffoldFilterBar,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Jobs/index_card',
+            'cards_per_row' => 3,
         ],
     ],
     'item_url' => '/jobs',
 ]);
+echo '</div>';
 ?>
 <script>
 (function () {
     var baseurl = <?= json_encode($baseurl) ?>;
+    var statePills = <?= json_encode($this->JobProfile->statePills()) ?>;
+    var startedLabel = <?= json_encode(__('Started')) ?>;
+    var stoppedLabel = <?= json_encode(__('Stopped at %s')) ?>;
     var refreshIds = [];
     document.querySelectorAll('[data-progress-refresh="1"]').forEach(function (barWrap) {
         var tr = barWrap.closest('tr[data-primary-id]');
         if (tr) { refreshIds.push(tr.dataset.primaryId); }
     });
-    if (!refreshIds.length) { return; }
+    var cardIds = [];
+    document.querySelectorAll('.jbk-card [data-job-meter]').forEach(function (meter) {
+        cardIds.push(meter.closest('.jbk-card').dataset.jobId);
+    });
+    if (!refreshIds.length && !cardIds.length) { return; }
+
+    // A card follows its job until it ends; a failed one shows its stack trace link after a reload.
+    function updateCard(id, data) {
+        var card = document.querySelector('.jbk-card[data-job-id="' + id + '"]');
+        var meter = card && card.querySelector('[data-job-meter]');
+        if (!meter) { return; }
+        var progress = parseInt(data.progress, 10) || 0;
+        var state = data.job_status === 'Failed' ? 'failed'
+            : (progress >= 100 || data.job_status === 'Completed') ? 'completed'
+            : data.job_status === 'Running' ? 'running'
+            : data.job_status === 'Waiting' ? 'waiting' : null;
+        if (state === null) { return; }
+        var pill = card.querySelector('.dk-job');
+        if (pill && !pill.classList.contains('is-' + state)) {
+            pill.outerHTML = statePills[state];
+        }
+        card.className = card.className.replace(/\bis-(failed|running|waiting|completed|unknown)\b/, 'is-' + state);
+        var failed = state === 'failed';
+        if (state === 'completed' || (failed && (progress === 0 || progress >= 100))) {
+            meter.remove();
+        } else {
+            var indeterminate = !failed && progress === 0;
+            meter.className = 'jbk-meter is-' + state + (indeterminate ? ' is-indeterminate' : '');
+            meter.querySelector('.jbk-fill').style.width = (indeterminate ? 100 : progress) + '%';
+            meter.querySelector('.jbk-track').setAttribute('aria-valuenow', progress);
+            var label = meter.querySelector('.jbk-meter-label');
+            if (!(indeterminate && state === 'waiting')) {
+                label.textContent = failed ? stoppedLabel.replace('%s', progress + '%')
+                    : indeterminate ? startedLabel : progress + '%';
+            }
+            if (failed) { meter.removeAttribute('data-job-meter'); }
+        }
+        if (state === 'completed' || state === 'failed') {
+            cardIds = cardIds.filter(function (e) { return e != id; });
+        }
+    }
 
     var interval = setInterval(function () {
         if (document.hidden) { return; }
-        if (!refreshIds.length) { clearInterval(interval); return; }
-        fetch(baseurl + '/jobs/getGenerateCorrelationProgress/' + refreshIds.join(','), {
+        var ids = refreshIds.concat(cardIds.filter(function (e) { return refreshIds.indexOf(e) === -1; }));
+        if (!ids.length) { clearInterval(interval); return; }
+        fetch(baseurl + '/jobs/getGenerateCorrelationProgress/' + ids.join(','), {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         }).then(function (r) { return r.ok ? r.json() : {}; })
           .then(function (allData) {
             Object.keys(allData).forEach(function (id) {
                 var data = allData[id];
+                if (cardIds.indexOf(id) !== -1) { updateCard(id, data); }
+                if (refreshIds.indexOf(id) === -1) { return; }
                 var tr = document.querySelector('tr[data-primary-id="' + id + '"]');
                 if (!tr) { return; }
                 var bar = tr.querySelector('.progress-bar');
