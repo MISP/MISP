@@ -22,7 +22,6 @@
  * reaches the keyboard, which a native `title` does not.
  *
  * @var array $target
- * @var string|null $url Where the target opens, or null
  * @var array $kindWords Model name => the word for it in a sentence
  */
 $view = $this;

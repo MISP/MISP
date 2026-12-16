@@ -264,7 +264,6 @@ $row = function (array $threat, $folded) use (
                     'Values/View/value_claim_target_card',
                     array(
                         'target' => $threat['target'],
-                        'url' => $url,
                         'kindWords' => $targetKindWords,
                     )
                 ) ?>
