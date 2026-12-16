@@ -117,7 +117,7 @@
 
 /* A category or type changed in place (Badges/category and Badges/type given
    `edit`, js/attribute-inline-edit.js): a pen on hover, then a list under the
-   chip, which stays in place. */
+   chip, which stays in place. In a form (`select`) the pen is always shown. */
 .ai-edit {
     gap: 4px;
     margin: -2px -4px;
@@ -143,6 +143,7 @@
 .ai-edit.is-open {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bs-primary) 55%, var(--bs-border-color));
 }
+.ai-edit.is-local .ai-edit-hint,
 .ai-edit:hover .ai-edit-hint,
 .ai-edit:focus-visible .ai-edit-hint,
 .ai-edit.is-open .ai-edit-hint,

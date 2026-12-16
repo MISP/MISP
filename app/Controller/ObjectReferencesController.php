@@ -385,14 +385,30 @@ class ObjectReferencesController extends AppController
         ]);
         $relationships[] = 'custom';
 
+        $answer = [
+            'relationships' => $relationships,
+            'targets' => $targets,
+            'truncated' => count($objects) >= $limit || count($attributes) >= $limit,
+            'windowed' => $windowed,
+            'window' => self::TARGET_SEARCH_WINDOW,
+        ];
+        // The type picker's choices, for the first call rather than each search.
+        if ($search === '') {
+            $vocabulary = $this->_tagRelationshipVocabulary();
+            $suggested = array_column(array_filter($vocabulary, function ($rel) {
+                return $rel['highlighted'];
+            }), 'name');
+            $used = array_keys($this->ObjectReference->recentRelationshipUsage());
+            $answer['vocabulary'] = $vocabulary;
+            $answer['suggested'] = array_slice(
+                array_values(array_unique(array_merge($suggested, $used))),
+                0,
+                8
+            );
+        }
+
         return new CakeResponse([
-            'body' => json_encode([
-                'relationships' => $relationships,
-                'targets' => $targets,
-                'truncated' => count($objects) >= $limit || count($attributes) >= $limit,
-                'windowed' => $windowed,
-                'window' => self::TARGET_SEARCH_WINDOW,
-            ]),
+            'body' => json_encode($answer),
             'status' => 200,
             'type' => 'json',
         ]);

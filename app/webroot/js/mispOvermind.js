@@ -686,6 +686,29 @@ window.notifyAttributesChanged = notifyAttributesChanged;
     });
 })();
 
+/*
+ * Content carrying [data-modal-static] closes through its own buttons only: a
+ * click on the backdrop or Escape bounces the dialog instead. #mainModal keeps
+ * one Bootstrap instance for every content, so its config is set from whatever
+ * is inside each time that changes, by any of the helpers that fill it.
+ */
+(function () {
+    const modalEl = document.getElementById('mainModal');
+    const body = document.getElementById('mainModalBody');
+    if (!modalEl || !body || !window.bootstrap || modalEl._dismissalBound) {
+        return;
+    }
+    modalEl._dismissalBound = true;
+    function syncDismissal() {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const sticky = !!body.querySelector('[data-modal-static]');
+        modal._config.backdrop = sticky ? 'static' : true;
+        modal._config.keyboard = !sticky;
+    }
+    new MutationObserver(syncDismissal).observe(body, { childList: true });
+    modalEl.addEventListener('show.bs.modal', syncDismissal);
+})();
+
 // Once #mainModal is fully closed, remove any leftover backdrops and restore body scrolling.
 (function () {
     const modalEl = document.getElementById('mainModal');
@@ -8106,19 +8129,19 @@ document.addEventListener('DOMContentLoaded', function () {
 /*******************************
  * Object add / edit form
  *
- * Two screens share this entry point, told apart by which JSON payload the
- * fragment carries: the template picker (#objectPickerData) and the form
- * itself (#objectFormData). The picker's list is never sent with the form, so
- * choosing a template is a navigation between the two rather than a reload of
- * one big fragment.
+ * Four steps over one form (Objects/add.ctp): the template with the object's
+ * own fields, its attributes, its relationships, a review. The Attributes step
+ * belongs to the template, so picking another one on the first step fetches
+ * that step alone (Objects/add_attributes_step.ctp) and swaps it in.
  *******************************/
 
 function initObjectForm(container) {
     if (!container) { return; }
-    var pickerData = container.querySelector('#objectPickerData');
-    if (pickerData) { initObjectTemplatePicker(container, pickerData); }
-    var formData = container.querySelector('#objectFormData');
-    if (formData) { initObjectAddForm(container, formData); }
+    var payload = container.querySelector('#objectFormData');
+    if (payload && !payload.dataset.bound) {
+        payload.dataset.bound = '1';
+        initObjectWizard(container, payload);
+    }
 }
 
 function readJsonPayload(el) {
@@ -8129,180 +8152,45 @@ function readJsonPayload(el) {
     }
 }
 
-/* -- step 1: the template picker ---------------------------------------- */
-
-function initObjectTemplatePicker(container, payloadEl) {
-    var data = readJsonPayload(payloadEl);
-    if (!data) { return; }
-
-    var select  = container.querySelector('#objectTemplateSelect');
-    var nextBtn = container.querySelector('#objNextBtn');
-    var preview = container.querySelector('#templateDescPreview');
-    if (!select) { return; }
-
-    var byId = {};
-    data.templates.forEach(function (t) { byId[t.id] = t; });
-
-    function describe(value) {
-        var t = value ? byId[value] : null;
-        if (nextBtn) { nextBtn.disabled = !t; }
-        if (!preview) { return; }
-        if (!t) {
-            preview.classList.add('d-none');
-            return;
-        }
-        preview.classList.remove('d-none');
-        preview.innerHTML = '<strong>' + escapeHtml(t.name) + '</strong>'
-            + ' <span class="badge bg-secondary ms-1">v' + escapeHtml(t.version) + '</span>'
-            + ' <span class="badge rounded-pill text-bg-light border text-secondary fw-normal ms-1">'
-            + escapeHtml(t.meta) + '</span>'
-            + '<br><small class="text-muted">' + escapeHtml(t.desc) + '</small>';
-    }
-
-    function go(value) {
-        if (!value) { return; }
-        var url = data.formUrl + '/' + encodeURIComponent(value);
-        if (typeof openModal === 'function') {
-            openModal(url);
-        } else {
-            window.location.href = url;
-        }
-    }
-
-    if (typeof TomSelect === 'undefined') {
-        /* No TomSelect: a plain grouped <select> still gets the job done. */
-        var groups = {};
-        data.templates.forEach(function (t) {
-            (groups[t.meta] = groups[t.meta] || []).push(t);
-        });
-        select.add(new Option('', ''));
-        Object.keys(groups).sort().forEach(function (meta) {
-            var og = document.createElement('optgroup');
-            og.label = meta;
-            groups[meta].forEach(function (t) { og.appendChild(new Option(t.name, t.id)); });
-            select.appendChild(og);
-        });
-        select.addEventListener('change', function () { describe(select.value); });
-        bindMetaButtons(container, function (meta) {
-            select.querySelectorAll('optgroup').forEach(function (og) {
-                og.hidden = meta !== '' && og.label !== meta;
-            });
-        });
-        if (nextBtn) {
-            nextBtn.addEventListener('click', function () { go(select.value); });
-        }
-        describe('');
-        return;
-    }
-
-    /* The meta-category is an optgroup rather than a row of filter buttons:
-     * the buttons used to rebuild all 378 options on every click and drop the
-     * current selection while doing it. Searching covers the description too,
-     * which is the only way to find `x509-fingerprint` by typing "certificate". */
-    var metas = [];
-    data.templates.forEach(function (t) {
-        if (metas.indexOf(t.meta) === -1) { metas.push(t.meta); }
-    });
-    metas.sort();
-
-    var ts = new TomSelect(select, {
-        options: data.templates,
-        optgroups: metas.map(function (m) { return { value: m, label: m }; }),
-        optgroupField: 'meta',
-        optgroupOrder: metas,
-        valueField: 'id',
-        labelField: 'name',
-        searchField: ['name', 'desc'],
-        /* Insertion order stops mattering, so re-adding options on the way back
-         * to "All" cannot scramble the list. */
-        sortField: [{ field: '$score', direction: 'desc' }, { field: 'name', direction: 'asc' }],
-        score: function (query) {
-            var anyField = this.getScoreFunction(query);
-            var nameOnly = this.sifter.getScoreFunction(
-                query, Object.assign(this.getSearchOptions(), { fields: ['name'] })
-            );
-            this.settings.optgroupField = query.trim() ? '' : 'meta';
-            return function (t) {
-                if (anyField(t) <= 0) { return 0; }
-                var byName = nameOnly(t);
-                return byName > 0 ? 10 + byName : 1;
-            };
-        },
-        maxOptions: null,
-        create: false,
-        placeholder: select.dataset.placeholder || '-- Select a template --',
-        render: {
-            option: function (t, escape) {
-                return '<div class="py-1">'
-                    + '<span class="fw-semibold">' + escape(t.name) + '</span>'
-                    + ' <span class="badge bg-secondary fw-normal">v' + escape(t.version) + '</span>'
-                    + '<div class="text-muted small text-truncate">' + escape(t.desc) + '</div>'
-                    + '</div>';
-            },
-            item: function (t, escape) { return '<div>' + escape(t.name) + '</div>'; }
-        },
-        onChange: describe
-    });
-
-    /* A meta-category narrows the option set for real. Scoring the others out
-     * is not enough: sifter skips the score function entirely when the search
-     * box is empty, so the unfiltered list would come back whole. What stays is
-     * the part that used to be wrong - the pick survives, because the selected
-     * template is never one of the options taken away. */
-    bindMetaButtons(container, function (meta) {
-        var selected = ts.getValue();
-        var wanted = {};
-        data.templates.forEach(function (t) {
-            if (!meta || t.meta === meta || t.id === selected) { wanted[t.id] = t; }
-        });
-
-        Object.keys(ts.options).forEach(function (id) {
-            if (!wanted[id]) { ts.removeOption(id, true); }
-        });
-        var missing = Object.keys(wanted)
-            .filter(function (id) { return !ts.options[id]; })
-            .map(function (id) { return wanted[id]; });
-        if (missing.length) { ts.addOptions(missing); }
-
-        ts.refreshOptions(ts.isOpen);
-    });
-
-    if (nextBtn) {
-        nextBtn.addEventListener('click', function () { go(ts.getValue()); });
-    }
-    describe('');
-}
-
-/* The row of meta-category buttons above the picker. "All" is the one that
- * starts pressed; the caller decides what narrowing actually means. */
-function bindMetaButtons(container, onChange) {
-    var buttons = container.querySelectorAll('.meta-cat-btn');
-    buttons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            buttons.forEach(function (other) {
-                var pressed = other === btn;
-                other.classList.toggle('active', pressed);
-                other.setAttribute('aria-pressed', pressed ? 'true' : 'false');
-                /* The count sits on the accent the pressed button is filled
-                 * with, so it has to invert with it or it reads as a blank. */
-                var count = other.querySelector('.ov-obj-step-badge');
-                if (count) { count.classList.toggle('is-on', pressed); }
-            });
-            onChange(btn.dataset.meta || '');
-        });
-    });
-}
-
-/* -- step 2/3: the form -------------------------------------------------- */
-
-function initObjectAddForm(container, payloadEl) {
+function initObjectWizard(container, payloadEl) {
     var data = readJsonPayload(payloadEl);
     if (!data) { return; }
 
     var form = container.querySelector('#objectAddForm');
-    if (!form) { return; }
+    var wizard = container.querySelector('#objWizard');
+    var pane = container.querySelector('#objAttributesPane');
+    if (!form || !wizard || !pane) { return; }
 
+    var STEPS = ['template', 'attributes', 'relationships', 'review'];
+    var txt = data.texts || {};
+    var body = container.querySelector('#objWizardBody');
     var errorBox = container.querySelector('#objFormError');
+    var submitBtn = container.querySelector('#submitButton');
+    var prevBtn = container.querySelector('#objPrevBtn');
+    var nextBtn = container.querySelector('#objNextBtn');
+
+    var step = 'template';
+    var visited = { template: true };
+    /* The template the Attributes step was drawn for: null until one is loaded. */
+    var template = null;
+    var loadingTemplate = false;
+    var pendingSwap = null;
+    var sending = false;
+    /* The server's verdict on the values: unchecked, checking, ok or bad. */
+    var valueState = 'unchecked';
+    var valueProblems = [];
+    /* The frames around what is missing wait until the step has been left. */
+    var attributesLeft = false;
+    /* Kept until the object exists: a reference needs something to hang off. */
+    var pendingRelationships = [];
+    /* Already on the object (edit mode). */
+    var savedRelationships = (data.existingRelationships || []).slice();
+    /* Ids of saved ones to delete, once the object itself is saved. */
+    var removedRelationships = [];
+
+    function fmt(text, value) {
+        return String(text || '').replace('%s', value);
+    }
 
     function showError(message) {
         if (!errorBox) {
@@ -8311,22 +8199,583 @@ function initObjectAddForm(container, payloadEl) {
         }
         errorBox.textContent = message;
         errorBox.classList.remove('d-none');
-        errorBox.scrollIntoView({ block: 'nearest' });
     }
 
     function clearError() {
         if (errorBox) { errorBox.classList.add('d-none'); }
     }
 
-    /* ---- one row ------------------------------------------------------- */
+    /* ---- steps ---------------------------------------------------------- */
+
+    function stepIndex(name) {
+        return STEPS.indexOf(name);
+    }
+
+    /* Leaving the first step needs a template, and not one still in question. */
+    function canLeaveTemplate() {
+        return !!template && !loadingTemplate && pendingSwap === null;
+    }
+
+    function attributeProblems() {
+        return requirementsUnmet() || valueState === 'bad';
+    }
+
+    function stepState(name) {
+        var i = stepIndex(name);
+        var now = stepIndex(step);
+        if (i === now) { return 'now'; }
+        if (name === 'template' && !template) { return 'warn'; }
+        if (name === 'attributes' && template && (visited.attributes || i < now) && attributeProblems()) {
+            return 'warn';
+        }
+        return i < now ? 'done' : 'next';
+    }
+
+    function setButtonLabel(btn, text) {
+        var label = btn.querySelector('[data-wiz-label]');
+        if (label) { label.textContent = text; }
+    }
+
+    function renderSteps() {
+        var free = canLeaveTemplate();
+        wizard.querySelectorAll('[data-wiz-step]').forEach(function (btn) {
+            var name = btn.dataset.wizStep;
+            var state = stepState(name);
+            btn.className = 'ov-wiz-step is-' + state;
+            if (state === 'now') {
+                btn.setAttribute('aria-current', 'step');
+            } else {
+                btn.removeAttribute('aria-current');
+            }
+            btn.disabled = name !== 'template' && !free;
+            var dot = btn.querySelector('.ov-wiz-step-dot');
+            if (dot) {
+                dot.textContent = state === 'done' ? '✓'
+                    : (state === 'warn' ? '!' : String(stepIndex(name) + 1));
+            }
+        });
+
+        var attrSub = wizard.querySelector('[data-wiz-sub="attributes"]');
+        if (attrSub && template) {
+            attrSub.textContent = fmt(txt.attributesSub, savedRows().length);
+        }
+        var relSub = wizard.querySelector('[data-wiz-sub="relationships"]');
+        if (relSub) {
+            var relChanges = [];
+            if (pendingRelationships.length) {
+                relChanges.push(fmt(txt.relationshipsSub, pendingRelationships.length));
+            }
+            if (removedRelationships.length) {
+                relChanges.push(fmt(txt.relationshipsSubRemove, removedRelationships.length));
+            }
+            relSub.textContent = relChanges.length ? relChanges.join(' · ') : txt.noRelationship;
+        }
+
+        if (templateCard) { templateCard.classList.toggle('d-none', step === 'review'); }
+
+        var i = stepIndex(step);
+        if (prevBtn) {
+            prevBtn.classList.toggle('d-none', i === 0);
+            setButtonLabel(prevBtn, '← ' + (txt.steps[i - 1] || ''));
+        }
+        if (nextBtn) {
+            nextBtn.classList.toggle('d-none', i === STEPS.length - 1);
+            nextBtn.disabled = i === 0 && !free;
+            setButtonLabel(nextBtn, (txt.steps[i + 1] || '') + ' →');
+        }
+        if (submitBtn) {
+            /* Short of the Review it leads there; the step just before has
+             * Next for that. */
+            var saving = step === 'review';
+            submitBtn.classList.toggle('btn-object', saving);
+            submitBtn.classList.toggle('text-white', saving);
+            submitBtn.classList.toggle('btn-outline-object', !saving);
+            submitBtn.classList.toggle('d-none', STEPS[i + 1] === 'review');
+            setButtonLabel(submitBtn, saving ? txt.save : txt.review);
+            var saveIcon = submitBtn.querySelector('[data-wiz-icon]');
+            if (saveIcon) { saveIcon.classList.toggle('d-none', !saving); }
+            if (!sending) { submitBtn.disabled = !free; }
+        }
+
+        var note = container.querySelector('#objStepNote');
+        if (note) {
+            var problem = step === 'review' ? reviewProblem() : '';
+            note.classList.remove('text-danger', 'text-success');
+            if (step !== 'review') {
+                note.textContent = fmt(txt.stepOf, i + 1);
+            } else if (problem) {
+                note.textContent = problem;
+                note.classList.add('text-danger');
+            } else if (valueState === 'checking') {
+                note.textContent = txt.checking;
+            } else if (valueState === 'ok') {
+                note.textContent = txt.readyToSave;
+                note.classList.add('text-success');
+            } else {
+                note.textContent = '';
+            }
+        }
+        renderReviewProblem();
+        renderMissing();
+    }
+
+    function go(name) {
+        if (stepIndex(name) === -1) { return; }
+        if (name !== 'template' && !canLeaveTemplate()) {
+            name = 'template';
+            if (!template && !loadingTemplate) { showError(txt.chooseTemplate); }
+        } else {
+            clearError();
+        }
+        if ((step === 'attributes' && name !== 'attributes') || stepIndex(name) > stepIndex('attributes')) {
+            attributesLeft = true;
+        }
+        step = name;
+        visited[name] = true;
+        wizard.querySelectorAll('[data-wiz-pane]').forEach(function (section) {
+            section.hidden = section.dataset.wizPane !== name;
+        });
+        if (body) {
+            body.classList.toggle('is-sheet', name === 'template');
+            body.scrollTop = 0;
+        }
+        if (name === 'relationships') {
+            renderRelationshipSource();
+            loadRelationshipChoices();
+        }
+        if (name === 'review') { enterReview(); }
+        renderSteps();
+    }
+
+    wizard.addEventListener('click', function (event) {
+        var target = event.target.closest('[data-wiz-step], [data-wiz-go]');
+        if (!target || !wizard.contains(target)) { return; }
+        go(target.dataset.wizStep || target.dataset.wizGo);
+    });
+    if (prevBtn) {
+        prevBtn.addEventListener('click', function () { go(STEPS[stepIndex(step) - 1]); });
+    }
+    if (nextBtn) {
+        nextBtn.addEventListener('click', function () { go(STEPS[stepIndex(step) + 1]); });
+    }
+    if (submitBtn) {
+        submitBtn.addEventListener('click', function (event) {
+            if (step === 'review') { return; }
+            event.preventDefault();
+            go('review');
+        });
+    }
+
+    /* Enter in a one-line field would submit the whole form from any step. */
+    form.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' || event.defaultPrevented) { return; }
+        var field = event.target;
+        if (field.matches && field.matches('input')
+            && !field.matches('[type="submit"], [type="button"], [type="checkbox"], [type="radio"]')) {
+            event.preventDefault();
+        }
+    });
+
+    /* ---- what stands in the way of a save -------------------------------- */
+
+    /* One line for the Review step: the precise checks run again on save. */
+    function reviewProblem() {
+        if (!template) { return txt.chooseTemplate; }
+        if (requirementsUnmet()) { return txt.requirementsMissing; }
+        if (valueState === 'bad') { return fmt(txt.valuesBad, valueProblems.length); }
+        return '';
+    }
+
+    function renderReviewProblem() {
+        var box = container.querySelector('#objReviewProblem');
+        if (!box) { return; }
+        var problem = step === 'review' ? reviewProblem() : '';
+        box.classList.toggle('d-none', !problem);
+        var text = box.querySelector('[data-problem-text]');
+        if (text) { text.textContent = problem; }
+        var fix = box.querySelector('[data-wiz-go]');
+        if (fix) { fix.dataset.wizGo = template ? 'attributes' : 'template'; }
+    }
+
+    /* ---- the template --------------------------------------------------- */
+
+    var searchInput = container.querySelector('#objTemplateSearch');
+    var resultsBox = container.querySelector('#objTemplateResults');
+    var popularBox = container.querySelector('#objTemplatePopular');
+    var templateCard = container.querySelector('#objTemplateCard');
+    var swapBox = container.querySelector('#objTemplateSwap');
+    var templateIdField = form.querySelector('#ObjectTemplateId');
+    var templates = data.templates || [];
+    var templatesById = {};
+    templates.forEach(function (t) { templatesById[t.id] = t; });
+    /* The template shown as chosen: ahead of `template` while the Attributes
+     * step of a new pick loads or a swap waits for an answer. */
+    var pickedId = '';
+    var resultIds = [];
+    var activeIndex = -1;
+    var MAX_RESULTS = 50;
+
+    function pickerPiece(name, value) {
+        var pieces = container.querySelector('#objPickerPieces');
+        var el = pieces && pieces.content.querySelector('[data-piece="' + CSS.escape(name) + '"]');
+        if (!el) { return ''; }
+        return el.innerHTML.split('__V__').join(escapeHtml(value == null ? '' : String(value)));
+    }
+
+    function highlight(text, tokens) {
+        var lower = text.toLowerCase();
+        var marked = [];
+        tokens.forEach(function (token) {
+            var from = 0;
+            var at;
+            while ((at = lower.indexOf(token, from)) !== -1) {
+                for (var i = at; i < at + token.length; i++) { marked[i] = true; }
+                from = at + token.length;
+            }
+        });
+        var html = '';
+        var open = false;
+        for (var i = 0; i < text.length; i++) {
+            if (!!marked[i] !== open) {
+                html += open ? '</mark>' : '<mark>';
+                open = !open;
+            }
+            html += escapeHtml(text[i]);
+        }
+        return html + (open ? '</mark>' : '');
+    }
+
+    /* The template's framed glyph from the misp-iconify font, as
+     * Objects/object_header puts it. */
+    function objectIcon(glyph) {
+        return /^[0-9a-f]+$/.test(glyph || '')
+            ? '<span class="ov-obj-icon" style="--ov-obj-glyph:&quot;\\' + glyph + '&quot;;" aria-hidden="true"></span>'
+            : '<span class="ov-obj-icon is-generic" aria-hidden="true">'
+                + '<span class="misp-icon misp-icon-object misp-simple"></span></span>';
+    }
+
+    /* As Objects/object_header draws an object: the glyph, then its
+     * meta-category and name over the description, the version in place of
+     * the attribute count. */
+    function templateHead(t, tokens) {
+        return '<span class="ov-obj-head">' + objectIcon(t.glyph)
+            + '<span class="ov-obj-title"><span class="ov-obj-name">'
+            + '<span class="ov-obj-family" title="' + escapeHtml(fmt(txt.metaTitle, t.meta)) + '">'
+            + '<i class="' + escapeHtml(t.icon) + '" aria-hidden="true"></i>'
+            + '<span class="ov-obj-family-label">' + highlight(t.metaLabel, tokens) + '</span></span>'
+            + '<span class="text-truncate">' + highlight(t.name, tokens) + '</span>'
+            + pickerPiece('version', t.version)
+            + '</span>'
+            + (t.desc ? '<span class="ov-obj-desc">' + escapeHtml(t.desc) + '</span>' : '')
+            + '</span></span>';
+    }
+
+    /* Every word has to be found somewhere; a hit in the name outranks one
+     * in the meta-category, which outranks one in the description. */
+    function scoreTemplate(t, tokens) {
+        var name = t.name.toLowerCase();
+        var words = name.split(/[-_.\s]+/);
+        var meta = (t.meta + ' ' + t.metaLabel).toLowerCase();
+        var desc = (t.desc || '').toLowerCase();
+        var score = 0;
+        for (var i = 0; i < tokens.length; i++) {
+            var token = tokens[i];
+            var startsWord = words.some(function (w) { return w.indexOf(token) === 0; });
+            if (name === token) {
+                score += 100;
+            } else if (name.indexOf(token) === 0) {
+                score += 40;
+            } else if (startsWord) {
+                score += 30;
+            } else if (name.indexOf(token) !== -1) {
+                score += 20;
+            } else if (meta.indexOf(token) !== -1) {
+                score += 8;
+            } else if (desc.indexOf(token) !== -1) {
+                score += 2;
+            } else {
+                return 0;
+            }
+        }
+        return score;
+    }
+
+    function searchTemplates(query) {
+        var tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+        var hits = [];
+        templates.forEach(function (t) {
+            var score = scoreTemplate(t, tokens);
+            if (score > 0) { hits.push({ t: t, score: score }); }
+        });
+        /* Between equals, the ones this instance uses most come first. */
+        hits.sort(function (a, b) {
+            if (b.score !== a.score) { return b.score - a.score; }
+            var ra = a.t.rank == null ? Infinity : a.t.rank;
+            var rb = b.t.rank == null ? Infinity : b.t.rank;
+            if (ra !== rb) { return ra - rb; }
+            return a.t.name.localeCompare(b.t.name);
+        });
+        return { tokens: tokens, hits: hits };
+    }
+
+    function setActive(index, reveal) {
+        activeIndex = index;
+        var activeEl = null;
+        resultsBox.querySelectorAll('.ov-tpl-option').forEach(function (el, n) {
+            var on = n === index;
+            el.classList.toggle('is-active', on);
+            el.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on) { activeEl = el; }
+        });
+        if (activeEl) {
+            searchInput.setAttribute('aria-activedescendant', activeEl.id);
+            if (reveal) { activeEl.scrollIntoView({ block: 'nearest' }); }
+        } else {
+            searchInput.removeAttribute('aria-activedescendant');
+        }
+    }
+
+    function renderResults() {
+        if (!searchInput || !resultsBox) { return; }
+        var query = searchInput.value.trim();
+        var open = query !== '';
+        resultsBox.hidden = !open;
+        searchInput.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (popularBox) { popularBox.hidden = open; }
+        if (!open) {
+            resultsBox.innerHTML = '';
+            resultIds = [];
+            setActive(-1);
+            return;
+        }
+        var found = searchTemplates(query);
+        var shown = found.hits.slice(0, MAX_RESULTS);
+        resultIds = shown.map(function (hit) { return hit.t.id; });
+        var html = shown.length
+            ? '<div class="ov-tpl-results-head">' + escapeHtml(fmt(
+                found.hits.length > MAX_RESULTS ? txt.searchFirst : txt.searchCount,
+                found.hits.length
+            )) + '</div>'
+            : '<div class="ov-tpl-empty">' + escapeHtml(txt.searchNone) + '</div>';
+        shown.forEach(function (hit) {
+            var t = hit.t;
+            html += '<div class="ov-tpl-option" role="option" id="objTplOpt' + escapeHtml(t.id) + '"'
+                + ' data-template-id="' + escapeHtml(t.id) + '" aria-selected="false">'
+                + '<span class="ov-tpl-option-main">' + templateHead(t, found.tokens) + '</span>'
+                + (t.id === pickedId
+                    ? '<i class="fas fa-check ov-tpl-option-picked" title="' + escapeHtml(txt.picked) + '"></i>'
+                    : '')
+                + '</div>';
+        });
+        resultsBox.innerHTML = html;
+        resultsBox.scrollTop = 0;
+        setActive(shown.length ? 0 : -1, false);
+    }
+
+    function setPicked(id) {
+        pickedId = id ? String(id) : '';
+        var t = pickedId ? templatesById[pickedId] : null;
+        /* An object being edited has its template drawn by the server. */
+        if (templateCard && !data.isEdit) {
+            templateCard.hidden = !t;
+            templateCard.innerHTML = t ? templateHead(t, []) : '';
+        }
+        if (popularBox) {
+            popularBox.querySelectorAll('[data-template-id]').forEach(function (chip) {
+                var on = chip.dataset.templateId === pickedId;
+                chip.classList.toggle('is-on', on);
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        }
+    }
+
+    function chooseTemplate(id) {
+        if (!templatesById[id]) { return; }
+        searchInput.value = '';
+        renderResults();
+        onTemplatePicked(id);
+    }
+
+    function hideSwap() {
+        pendingSwap = null;
+        if (swapBox) { swapBox.classList.add('d-none'); }
+    }
+
+    function onTemplatePicked(id) {
+        setPicked(id || (template ? template.id : ''));
+        hideSwap();
+        clearError();
+        if (!id || (template && String(template.id) === String(id))) {
+            renderSteps();
+            return;
+        }
+        var filled = savedRows().length;
+        if (template && filled && swapBox) {
+            pendingSwap = id;
+            swapBox.querySelector('[data-swap-text]').textContent = fmt(txt.swapLoses, filled);
+            swapBox.querySelector('[data-swap="cancel"]').textContent = fmt(txt.swapKeep, template.name);
+            swapBox.classList.remove('d-none');
+            renderSteps();
+            return;
+        }
+        loadTemplate(id);
+    }
+
+    if (swapBox) {
+        swapBox.addEventListener('click', function (event) {
+            var btn = event.target.closest('[data-swap]');
+            if (!btn) { return; }
+            var id = pendingSwap;
+            hideSwap();
+            if (btn.dataset.swap === 'confirm' && id) {
+                loadTemplate(id);
+            } else {
+                setPicked(template ? template.id : '');
+                renderSteps();
+            }
+        });
+    }
+
+    /* TomSelect keeps a reference of its own, so a card being thrown away has
+     * to hand its instances back before it leaves the document. */
+    function destroyRow(row) {
+        row.querySelectorAll('select').forEach(function (sel) {
+            if (sel.tomselect) { sel.tomselect.destroy(); }
+        });
+    }
+
+    var loadSeq = 0;
+
+    function loadTemplate(id) {
+        var seq = ++loadSeq;
+        loadingTemplate = true;
+        attributesLeft = false;
+        pane.querySelectorAll('.attribute_row').forEach(destroyRow);
+        template = null;
+        if (templateIdField) { templateIdField.value = ''; }
+        pane.innerHTML = '<div class="ov-wiz-empty"><span class="misp-loader misp-loader-sm" role="status"></span>'
+            + '<div>' + escapeHtml(txt.loadingTemplate) + '</div></div>';
+        renderSteps();
+
+        var url = data.attributesUrl + '/' + encodeURIComponent(id) + '?attributes=1';
+        if ((data.groupIds || []).length) {
+            url += '&group=' + data.groupIds.map(Number).join(',');
+        }
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) {
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                return r.text();
+            })
+            .then(function (html) {
+                if (seq !== loadSeq) { return; }
+                if (html.indexOf('ov-obj-step-attrs') === -1) {
+                    showToastsOnly(html);
+                    throw new Error('not the attributes step');
+                }
+                pane.innerHTML = html;
+                bindAttributesPane();
+            })
+            .catch(function () {
+                if (seq !== loadSeq) { return; }
+                pane.innerHTML = '<div class="ov-wiz-empty"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>'
+                    + '<div>' + escapeHtml(txt.templateFailed) + '</div></div>';
+                showError(txt.templateFailed);
+            })
+            .then(function () {
+                if (seq !== loadSeq) { return; }
+                loadingTemplate = false;
+                renderSteps();
+            });
+    }
+
+    /* `/` puts the cursor in the search, from anywhere on the first step but
+     * a field. The listener goes once the form has left the page. */
+    function onSlashKey(event) {
+        if (!wizard.isConnected) {
+            document.removeEventListener('keydown', onSlashKey);
+            return;
+        }
+        if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+        var target = event.target;
+        if (target.isContentEditable || (target.closest && target.closest('input, textarea, select'))) {
+            return;
+        }
+        if (step !== 'template' || !searchInput.offsetParent) { return; }
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+    }
+
+    function initTemplatePicker() {
+        if (!searchInput || !resultsBox) { return; }
+        setPicked(template ? template.id : '');
+
+        searchInput.addEventListener('input', renderResults);
+        searchInput.addEventListener('keydown', function (event) {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (!resultIds.length) { return; }
+                event.preventDefault();
+                var n = resultIds.length;
+                setActive((activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + n) % n, true);
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                if (activeIndex >= 0) { chooseTemplate(resultIds[activeIndex]); }
+            } else if (event.key === 'Escape' && searchInput.value !== '') {
+                /* Kept from the modal, which would take it for a dismissal. */
+                event.preventDefault();
+                event.stopPropagation();
+                searchInput.value = '';
+                renderResults();
+            }
+        });
+        resultsBox.addEventListener('click', function (event) {
+            var option = event.target.closest('[data-template-id]');
+            if (option) { chooseTemplate(option.dataset.templateId); }
+        });
+        resultsBox.addEventListener('mousemove', function (event) {
+            var option = event.target.closest('[data-template-id]');
+            var index = option ? resultIds.indexOf(option.dataset.templateId) : -1;
+            if (index !== -1 && index !== activeIndex) { setActive(index, false); }
+        });
+        if (popularBox) {
+            popularBox.addEventListener('click', function (event) {
+                var chip = event.target.closest('[data-template-id]');
+                if (chip) { chooseTemplate(chip.dataset.templateId); }
+            });
+        }
+        document.addEventListener('keydown', onSlashKey);
+
+        /* A new object starts with the search; the modal moves the focus to
+         * itself once it is shown, hence the second try. */
+        if (!template) {
+            var focusSearch = function () {
+                if (searchInput.isConnected && step === 'template') {
+                    searchInput.focus({ preventScroll: true });
+                }
+            };
+            var modalEl = wizard.closest('.modal');
+            if (modalEl) {
+                modalEl.addEventListener('shown.bs.modal', focusSearch, { once: true });
+            }
+            requestAnimationFrame(focusSearch);
+        }
+    }
+
+    var fitBtn = container.querySelector('#objFitTemplatesBtn');
+    if (fitBtn && typeof openModal === 'function') {
+        fitBtn.addEventListener('click', function () { openModal(fitBtn.dataset.url); });
+    }
+
+    /* ---- the attributes step -------------------------------------------- */
 
     function rowParts(row) {
         return {
-            card:   row,
-            save:   row.querySelector('input[type="hidden"][id$="Save"]'),
-            value:  row.querySelector('.Attribute_value'),
+            save: row.querySelector('input[type="hidden"][id$="Save"]'),
+            value: row.querySelector('.Attribute_value'),
             select: row.querySelector('.Attribute_value_select'),
-            file:   row.querySelector('.Attribute_attachment')
+            file: row.querySelector('.Attribute_attachment')
         };
     }
 
@@ -8339,22 +8788,42 @@ function initObjectAddForm(container, payloadEl) {
         return p.value ? p.value.value.trim() : '';
     }
 
+    /* The cards whose value will be posted: one left empty is dropped
+     * server-side rather than failing validation. */
+    function savedRows() {
+        var rows = [];
+        pane.querySelectorAll('.attribute_row').forEach(function (row) {
+            var save = row.querySelector('input[type="hidden"][id$="Save"]');
+            if (save && save.value === '1') { rows.push(row); }
+        });
+        return rows;
+    }
+
+    function rowsChanged() {
+        syncOneOfFrame();
+        renderSteps();
+    }
+
+    /* A value edited since the server last judged it is no longer known bad. */
+    function forgetValueProblem(row) {
+        clearRowError(row);
+        if (valueState === 'unchecked') { return; }
+        valueProblems = valueProblems.filter(function (item) { return item.row !== row; });
+        valueState = valueProblems.length ? 'bad' : 'unchecked';
+    }
+
     function bindRow(row) {
         var p = rowParts(row);
 
-        /* A card the user left empty is dropped server-side rather than failing
-         * validation; nothing about that shows in the card itself. */
         function syncSave() {
             if (!p.save) { return; }
             p.save.value = rowValue(row) !== '' ? '1' : '0';
-            syncOneOfFrame();
+            rowsChanged();
         }
 
-        /* One value per line: a pasted list becomes one card per entry, the first
-         * staying in the card being typed into. Only a repeatable relation can do
-         * this — a single-occurrence one has nowhere to put the rest, so its text
-         * is left exactly as it was pasted. A card driven by a <select> has no
-         * free-text field to split. */
+        /* One value per line: a pasted list becomes one card per entry, the
+         * first staying in the card being typed into. Only a repeatable relation
+         * can do this, and only from a free-text field. */
         var SPLIT_LIMIT = 100;
 
         function splitPastedLines() {
@@ -8380,7 +8849,6 @@ function initObjectAddForm(container, payloadEl) {
             var group = groupOfCard(row);
             var anchor = row;
             var last = null;
-
             rest.forEach(function (line) {
                 var card = addCard(relation, group, anchor);
                 if (!card) { return; }
@@ -8409,24 +8877,30 @@ function initObjectAddForm(container, payloadEl) {
 
         if (p.value) {
             p.value.addEventListener('input', function () {
-                clearRowError(row);
+                forgetValueProblem(row);
                 splitPastedLines();
                 syncSave();
             });
         }
-        if (p.file)   { p.file.addEventListener('change', syncSave); }
+        if (p.file) {
+            p.file.addEventListener('change', function () {
+                forgetValueProblem(row);
+                syncSave();
+            });
+        }
         if (p.select) {
             p.select.addEventListener('change', function () {
                 if (p.value) {
                     p.value.classList.toggle('d-none', p.select.value !== 'Enter value manually');
                 }
+                forgetValueProblem(row);
                 syncSave();
             });
             if (p.value) {
                 p.value.classList.toggle('d-none', p.select.value !== 'Enter value manually');
             }
         }
-        syncSave();
+        if (p.save) { p.save.value = rowValue(row) !== '' ? '1' : '0'; }
 
         /* IDS / Correlate tiles: the colours are CSS, this only names the state. */
         row.querySelectorAll('.ov-obj-toggle').forEach(function (tile) {
@@ -8440,9 +8914,24 @@ function initObjectAddForm(container, payloadEl) {
             });
         });
 
-        /* The three selects get the same treatment as the rest of the theme:
-         * the distribution one through the shared renderers, so a level looks the
-         * same here as in the event form, and the other two searchable. */
+        /* Once opened the comment stays: folding it on blur would move the
+         * cards below under a click already on its way. */
+        var note = row.querySelector('.ov-obj-row-note');
+        var noteBtn = row.querySelector('.ov-obj-comment-toggle');
+        var noteField = note ? note.querySelector('.ov-obj-row-comment') : null;
+        if (note && noteBtn && noteField) {
+            var openNote = function (open) {
+                note.hidden = !open;
+                noteBtn.hidden = open;
+                noteBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            };
+            openNote(noteField.value.trim() !== '');
+            noteBtn.addEventListener('click', function () {
+                openNote(true);
+                noteField.focus();
+            });
+        }
+
         var dist = row.querySelector('.Attribute_distribution_select');
         var sgWrap = row.querySelector('.ov-obj-sg-wrap');
 
@@ -8458,10 +8947,14 @@ function initObjectAddForm(container, payloadEl) {
             revealSg();
         }
 
+        /* The category is picked through its chip (attribute-inline-edit.js),
+         * which writes to the hidden select. */
+        var category = row.querySelector('.Attribute_category_select');
+        var categoryText = row.querySelector('.ai-edit[data-ai-select] .om-category');
+        if (category && categoryText) { categoryText.textContent = category.value; }
+
         if (typeof TomSelect !== 'undefined') {
-            row.querySelectorAll(
-                '.Attribute_category_select, .Attribute_sharing_group_id_select'
-            ).forEach(function (sel) {
+            row.querySelectorAll('.Attribute_sharing_group_id_select').forEach(function (sel) {
                 if (sel.tomselect) { return; }
                 new TomSelect(sel, {
                     create: false,
@@ -8473,20 +8966,8 @@ function initObjectAddForm(container, payloadEl) {
         }
     }
 
-    /* TomSelect keeps a reference of its own, so a card being thrown away has to
-     * hand its instances back before it leaves the document. */
-    function destroyRow(row) {
-        row.querySelectorAll('select').forEach(function (sel) {
-            if (sel.tomselect) { sel.tomselect.destroy(); }
-        });
-    }
-
-    form.querySelectorAll('.attribute_row').forEach(bindRow);
-
-    /* ---- "Add another …" ----------------------------------------------- */
-
-    /* The row is a clone of the template's own row with a bumped index, so the
-     * adder costs nothing rather than a round trip to get_row per click. */
+    /* A new card is a clone of the relation's <template> with a bumped index,
+     * so adding one costs no round trip. */
     function reindexValue(value, from, to) {
         return value
             .replace('[Attribute][' + from + ']', '[Attribute][' + to + ']')
@@ -8496,7 +8977,7 @@ function initObjectAddForm(container, payloadEl) {
     }
 
     function reindexRow(node, from, to) {
-        var attrs = ['id', 'name', 'for', 'aria-controls', 'aria-labelledby'];
+        var attrs = ['id', 'name', 'for', 'aria-controls', 'aria-labelledby', 'data-ai-select'];
         var visit = function (el) {
             attrs.forEach(function (a) {
                 if (el.hasAttribute(a)) {
@@ -8527,14 +9008,11 @@ function initObjectAddForm(container, payloadEl) {
         });
     }
 
-    /* ---- the attribute palettes -------------------------------------- */
-
     /* The requiredOneOf frame is dashed while the requirement is open and solid
-     * once it is met. It follows the values, not the cards: a card added and left
-     * empty satisfies nothing, so a solid border there would be a lie. */
+     * once a card in it holds a value. */
     function syncOneOfFrame() {
-        var frame = form.querySelector('.ov-obj-palette[data-palette="oneof"]');
-        var cards = form.querySelector('.ov-obj-cards[data-group="oneof"]');
+        var frame = pane.querySelector('.ov-obj-palette[data-palette="oneof"]');
+        var cards = pane.querySelector('.ov-obj-cards[data-group="oneof"]');
         if (!frame || !cards) { return; }
         var met = Array.prototype.some.call(
             cards.querySelectorAll('.attribute_row'),
@@ -8544,23 +9022,18 @@ function initObjectAddForm(container, payloadEl) {
     }
 
     function nextRowIndex() {
-        var lastRow = form.querySelector('#last-row');
+        var lastRow = pane.querySelector('#last-row');
         if (!lastRow) { return null; }
         var next = parseInt(lastRow.dataset.lastRow, 10) + 1;
         lastRow.dataset.lastRow = next;
         return next;
     }
 
-    /* A relation's palette button, if it has one. */
-    function pickButton(relation) {
-        return form.querySelector('.ov-obj-pick[data-add-relation="' + CSS.escape(relation) + '"]');
-    }
-
     /* A single-occurrence relation is spent once a card for it exists. */
     function syncPickButton(relation) {
-        var btn = pickButton(relation);
+        var btn = pane.querySelector('.ov-obj-pick[data-add-relation="' + CSS.escape(relation) + '"]');
         if (!btn || btn.dataset.multiple === '1') { return; }
-        btn.disabled = !!form.querySelector(
+        btn.disabled = !!pane.querySelector(
             '.ov-obj-cards .attribute_row[data-object-relation="' + CSS.escape(relation) + '"]'
         );
     }
@@ -8568,10 +9041,8 @@ function initObjectAddForm(container, payloadEl) {
     /* `after` places the new card straight below an existing one instead of at
      * the end of the group, which is what keeps a pasted list in order. */
     function addCard(relation, group, after) {
-        var source = form.querySelector(
-            '.ov-obj-row-source[data-relation="' + CSS.escape(relation) + '"]'
-        );
-        var target = form.querySelector('.ov-obj-cards[data-group="' + CSS.escape(group) + '"]');
+        var source = pane.querySelector('.ov-obj-row-source[data-relation="' + CSS.escape(relation) + '"]');
+        var target = pane.querySelector('.ov-obj-cards[data-group="' + CSS.escape(group) + '"]');
         var next = nextRowIndex();
         if (!source || (!target && !after) || next === null) { return null; }
 
@@ -8593,56 +9064,45 @@ function initObjectAddForm(container, payloadEl) {
         return host ? host.dataset.group : 'other';
     }
 
-    form.querySelectorAll('.ov-obj-pick').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var card = addCard(btn.dataset.addRelation, btn.dataset.target);
+    pane.addEventListener('click', function (event) {
+        var pick = event.target.closest('.ov-obj-pick');
+        if (pick && pane.contains(pick)) {
+            var card = addCard(pick.dataset.addRelation, pick.dataset.target);
             if (!card) { return; }
             card.scrollIntoView({ block: 'nearest' });
-            var first = card.querySelector(
-                '.Attribute_value_select, .Attribute_value, .Attribute_attachment'
-            );
+            var first = card.querySelector('.Attribute_value_select, .Attribute_value, .Attribute_attachment');
             if (first) { first.focus(); }
-        });
-    });
-
-    /* Removing a card hands its slot back to the palette. */
-    form.addEventListener('click', function (event) {
+            rowsChanged();
+            return;
+        }
+        /* Removing a card hands its slot back to the palette. */
         var remove = event.target.closest('.ov-obj-row-remove');
-        if (!remove || !form.contains(remove)) { return; }
-        var card = remove.closest('.attribute_row');
-        if (!card) { return; }
-        var relation = card.dataset.objectRelation;
-        destroyRow(card);
-        card.remove();
+        var row = remove ? remove.closest('.attribute_row') : null;
+        if (!row || !pane.contains(row)) { return; }
+        var relation = row.dataset.objectRelation;
+        forgetValueProblem(row);
+        destroyRow(row);
+        row.remove();
         syncPickButton(relation);
-        syncOneOfFrame();
         clearError();
+        rowsChanged();
     });
 
-    form.querySelectorAll('.ov-obj-pick').forEach(function (btn) {
-        syncPickButton(btn.dataset.addRelation);
-    });
-    syncOneOfFrame();
-
-    /* ---- change template ------------------------------------------------ */
-
-    var changeBtn = container.querySelector('#objChangeTemplateBtn');
-    if (changeBtn && typeof openModal === 'function') {
-        changeBtn.addEventListener('click', function () {
-            openModal(changeBtn.dataset.pickerUrl);
+    function bindAttributesPane() {
+        var payload = pane.querySelector('.ov-obj-template-data');
+        template = payload ? readJsonPayload(payload) : null;
+        if (templateIdField) { templateIdField.value = template ? template.id : ''; }
+        valueState = 'unchecked';
+        valueProblems = [];
+        lastSimilarKey = null;
+        pane.querySelectorAll('.ov-obj-cards .attribute_row').forEach(bindRow);
+        pane.querySelectorAll('.ov-obj-pick').forEach(function (btn) {
+            syncPickButton(btn.dataset.addRelation);
         });
-    }
-
-    /* ---- collected state ------------------------------------------------ */
-
-    function savedRows() {
-        var rows = [];
-        form.querySelectorAll('.attribute_row').forEach(function (row) {
-            var save = row.querySelector('input[type="hidden"][id$="Save"]');
-            if (!save || save.value !== '1') { return; }
-            rows.push(row);
-        });
-        return rows;
+        syncOneOfFrame();
+        var title = container.querySelector('#objTitleName');
+        if (title) { title.textContent = template ? '· ' + template.name : ''; }
+        renderSteps();
     }
 
     function describeRow(row) {
@@ -8664,7 +9124,7 @@ function initObjectAddForm(container, payloadEl) {
         };
     }
 
-    /* ---- what is wrong with the form ------------------------------------- */
+    /* ---- what is wrong with the attributes ------------------------------ */
 
     function clearRowError(row) {
         row.classList.remove('ov-obj-row-invalid');
@@ -8672,25 +9132,21 @@ function initObjectAddForm(container, payloadEl) {
         if (line) { line.remove(); }
     }
 
-    function clearRowErrors() {
-        form.querySelectorAll('.attribute_row').forEach(clearRowError);
-    }
-
     function markRowError(row, message) {
         clearRowError(row);
         row.classList.add('ov-obj-row-invalid');
-        var body = row.querySelector('.card-body');
-        if (!body) { return; }
+        var cardBody = row.querySelector('.card-body');
+        if (!cardBody) { return; }
         var line = document.createElement('div');
         line.className = 'ov-obj-row-error';
         line.textContent = message;
-        body.appendChild(line);
+        cardBody.appendChild(line);
     }
 
     /* The format of a value is the server's to judge — the same endpoint the
      * attribute form checks against, one call per filled card. */
     function validateValues() {
-        var rows = savedRows().filter(function (row) { return rowValue(row) !== ''; });
+        var rows = savedRows();
         if (!rows.length || typeof baseurl === 'undefined') {
             return Promise.resolve([]);
         }
@@ -8714,196 +9170,215 @@ function initObjectAddForm(container, payloadEl) {
                         ? { row: row, message: res.message || 'Invalid value.' }
                         : null;
                 })
-                /* A check that cannot run must not block a save the server would
-                 * have accepted; it will have the last word anyway. */
+                /* A check that cannot run must not block a save the server
+                 * would have accepted; it will have the last word anyway. */
                 .catch(function () { return null; });
         })).then(function (list) {
             return list.filter(Boolean);
         });
     }
 
-    /* Requirements first — they are instant and tell the user what is missing —
-     * then the value formats. Resolves to whether the form is good to go. */
+    var valueSeq = 0;
+
+    /* Resolves to whether every value passed. */
+    function checkValues() {
+        if (!template) { return Promise.resolve(false); }
+        var seq = ++valueSeq;
+        valueState = 'checking';
+        renderSteps();
+        return validateValues().then(function (bad) {
+            if (seq !== valueSeq) { return bad.length === 0; }
+            pane.querySelectorAll('.attribute_row').forEach(clearRowError);
+            bad.forEach(function (item) { markRowError(item.row, item.message); });
+            valueProblems = bad;
+            valueState = bad.length ? 'bad' : 'ok';
+            renderSteps();
+            return bad.length === 0;
+        });
+    }
+
+    function missingRequirements() {
+        var present = {};
+        savedRows().forEach(function (row) { present[row.dataset.objectRelation] = true; });
+        var missing = (template.required || []).filter(function (relation) {
+            return !present[relation];
+        });
+        var oneOf = template.requiredOneOf || [];
+        var satisfied = oneOf.length === 0 || oneOf.some(function (r) { return present[r]; });
+        return { missing: missing, oneOfUnmet: satisfied ? [] : oneOf };
+    }
+
+    /* Nothing filled in at all counts only for a template that requires
+     * nothing in particular. */
+    function requirementsUnmet() {
+        if (!template) { return true; }
+        var check = missingRequirements();
+        return check.missing.length > 0 || check.oneOfUnmet.length > 0 || savedRows().length === 0;
+    }
+
+    function frameMissing(el, text) {
+        el.classList.add('is-missing');
+        if (!text) { return; }
+        var note = document.createElement('div');
+        note.className = 'ov-obj-missing-note';
+        note.innerHTML = '<i class="fas fa-circle-exclamation" aria-hidden="true"></i>';
+        note.appendChild(document.createTextNode(text));
+        el.insertAdjacentElement('beforebegin', note);
+    }
+
+    /* Once the step has been left, what a save still needs is framed in red
+     * with the reason above it, and goes as soon as a value fills it. */
+    function renderMissing() {
+        pane.querySelectorAll('.ov-obj-missing-note').forEach(function (note) { note.remove(); });
+        pane.querySelectorAll('.is-missing').forEach(function (el) { el.classList.remove('is-missing'); });
+        if (!template || !attributesLeft) { return; }
+        var check = missingRequirements();
+        check.missing.forEach(function (relation) {
+            pane.querySelectorAll('.ov-obj-cards .attribute_row[data-object-relation="' + CSS.escape(relation) + '"]')
+                .forEach(function (row, n) { frameMissing(row, n === 0 ? txt.missingRequired : ''); });
+        });
+        if (check.oneOfUnmet.length) {
+            var palette = pane.querySelector('.ov-obj-palette[data-palette="oneof"]');
+            if (palette) { frameMissing(palette, txt.missingOneOf); }
+            pane.querySelectorAll('.ov-obj-cards[data-group="oneof"] .attribute_row').forEach(function (row, n) {
+                frameMissing(row, !palette && n === 0 ? txt.missingOneOf : '');
+            });
+        }
+        if (!check.missing.length && !check.oneOfUnmet.length && savedRows().length === 0) {
+            var other = pane.querySelector('.ov-obj-palette[data-palette="other"]');
+            if (other) { frameMissing(other, txt.missingAny); }
+        }
+    }
+
+    /* The checks a save runs: the requirements, instant, then the formats. On a
+     * problem the form goes back to the attributes, next to what to fix. */
     function runChecks() {
         clearError();
-        clearRowErrors();
-
-        var problem = requirementMessage();
-        if (problem) {
-            showError(problem);
+        if (requirementsUnmet()) {
+            attributesLeft = true;
+            go(template ? 'attributes' : 'template');
+            var first = pane.querySelector('.ov-obj-missing-note, .is-missing');
+            if (first) { first.scrollIntoView({ block: 'nearest' }); }
             return Promise.resolve(false);
         }
-        return validateValues().then(function (bad) {
-            if (!bad.length) { return true; }
-            bad.forEach(function (item) { markRowError(item.row, item.message); });
-            var names = bad.map(function (item) {
-                return item.row.dataset.objectRelation;
-            });
-            showError(bad.length === 1
-                ? names[0] + ': ' + bad[0].message
-                : bad.length + ' attributes have an invalid value: ' + names.join(', '));
-            bad[0].row.scrollIntoView({ block: 'nearest' });
+        /* Each refused value is marked on its card, with the reason. */
+        return checkValues().then(function (sound) {
+            if (sound) { return true; }
+            go('attributes');
+            valueProblems[0].row.scrollIntoView({ block: 'nearest' });
             return false;
         });
     }
 
-    /* ---- required fields ------------------------------------------------ */
-
-    function missingRequirements() {
-        var present = {};
-        savedRows().forEach(function (row) {
-            if (rowValue(row) !== '') { present[row.dataset.objectRelation] = true; }
-        });
-        var problems = [];
-        (data.template.required || []).forEach(function (relation) {
-            if (!present[relation]) { problems.push(relation); }
-        });
-        var oneOf = data.template.requiredOneOf || [];
-        var satisfied = oneOf.length === 0 || oneOf.some(function (r) { return present[r]; });
-        return { missing: problems, oneOfUnmet: satisfied ? [] : oneOf };
-    }
-
-    /* The precise complaints come first: with the palette layout an empty form is
-     * the normal starting point, so "nothing is filled in" is the least useful
-     * thing to say about it. */
-    function requirementMessage() {
-        var check = missingRequirements();
-        if (check.missing.length) {
-            return 'This template requires a value for: ' + check.missing.join(', ') + '.';
-        }
-        if (check.oneOfUnmet.length) {
-            var shown = check.oneOfUnmet.slice(0, 6).join(', ');
-            if (check.oneOfUnmet.length > 6) {
-                shown += ' … (' + (check.oneOfUnmet.length - 6) + ' more)';
-            }
-            return 'This template requires a value for at least one of: ' + shown + '.';
-        }
-        if (savedRows().length === 0) {
-            return 'Add an attribute and give it a value before saving.';
-        }
-        return '';
-    }
-
     /* ---- review --------------------------------------------------------- */
 
-    /* A piece of the review as the object index draws it: Objects/add.ctp
-     * renders the shared elements into #objReviewPieces, so the markup is
-     * theirs rather than a copy kept in step by hand. */
-    function reviewPiece(name, value) {
-        var pieces = container.querySelector('#objReviewPieces');
-        var el = pieces && pieces.content.querySelector('[data-piece="' + name + '"]');
-        if (!el) { return ''; }
-        return el.innerHTML.split('__V__').join(escapeHtml(value == null ? '' : String(value)));
+    function fieldValue(selector) {
+        var el = container.querySelector(selector);
+        return el ? String(el.value || '').trim() : '';
     }
 
-    function buildReview() {
-        var rows = savedRows().map(describeRow);
+    function syncClassifiedWarning() {
         var distEl = container.querySelector('#ObjectDistribution');
-        var dist = distEl ? parseInt(distEl.value, 10) : 0;
-
         var warn = container.querySelector('#objWarningMessage');
-        if (warn) { warn.classList.toggle('d-none', dist < 3); }
-
-        var body = container.querySelector('#objReviewBody');
-        if (!body) { return rows; }
-
-        if (!rows.length) {
-            body.innerHTML = '<p class="text-muted fst-italic mb-3">'
-                + '<i class="fas fa-circle-info me-1"></i>'
-                + 'No attributes will be saved.</p>';
-            return rows;
-        }
-
-        /* Same markup as Elements/Objects/object_header.ctp, so the summary reads
-         * like the card the object will become rather than like a second design. */
-        var distCfg = DIST_MAP[dist] || DIST_MAP[0];
-        var html = '<div class="ov-obj-head mb-2">'
-            + '<span class="ov-obj-dist" style="--ov-dist-bg:' + distCfg.bg
-            + ';--ov-dist-ink:' + distCfg.color + ';">'
-            + '<i class="' + distCfg.icon + '"></i></span>'
-            + '<span class="ov-obj-title">'
-            + '<span class="ov-obj-name">'
-            + reviewPiece('family')
-            + '<span class="text-truncate">' + escapeHtml(data.template.name) + '</span>'
-            + '<span class="ov-obj-count">'
-            + '<span class="misp-icon misp-icon-attribute misp-simple"></span> '
-            + rows.length + '</span>'
-            + '</span></span>'
-            + '</div>';
-
-        /* The columns of the object index's attribute table (Objects/object_attribute_table). */
-        html += '<div class="table-responsive"><table class="table table-hover align-middle mb-3 ix-table">'
-            + '<thead><tr>'
-            + '<th>Value</th><th>Category</th><th>Type</th><th>IDS</th><th>Correlate</th>'
-            + '</tr></thead><tbody>';
-
-        rows.forEach(function (a) {
-            html += '<tr>'
-                + '<td class="text-break"><div class="attr-value"><div class="attr-value-line">'
-                + reviewPiece('dist-' + a.distribution)
-                + '<p class="fw-semibold mb-0">' + escapeHtml(a.value || '—') + '</p>'
-                + '</div>' + (a.comment ? reviewPiece('comment', a.comment) : '') + '</div></td>'
-                + '<td><div class="d-flex align-items-center gap-1">'
-                + reviewPiece('category', a.category)
-                + (a.relation ? reviewPiece('relation', a.relation) : '')
-                + '</div></td>'
-                + '<td>' + reviewPiece('type', a.type) + '</td>'
-                + '<td><i class="fas fa-shield-halved om-flag '
-                + (a.to_ids ? 'text-warning' : 'text-secondary') + '"></i></td>'
-                + '<td><i class="fas om-flag '
-                + (a.correlate ? 'fa-link text-success' : 'fa-link-slash text-secondary')
-                + '"></i></td>'
-                + '</tr>';
-        });
-
-        html += '</tbody></table></div>';
-
-        html += relationshipsSummary();
-
-        var problem = requirementMessage();
-        if (problem) {
-            html += '<div class="alert alert-warning py-2 mb-0">'
-                + '<i class="fas fa-triangle-exclamation me-1"></i>'
-                + escapeHtml(problem) + '</div>';
-        }
-
-        body.innerHTML = html;
-        return rows;
+        if (warn && distEl) { warn.classList.toggle('d-none', parseInt(distEl.value, 10) < 3); }
     }
 
-    /* What the object will point at once saved: the ones it already has, plus
-     * the ones this form is about to create. */
-    function relationshipsSummary() {
-        var all = savedRelationships.map(function (rel) {
-            return { rel: rel, note: '' };
-        }).concat(pendingRelationships.map(function (rel) {
-            return { rel: rel, note: 'to be created' };
-        }));
-        if (!all.length) { return ''; }
+    function enterReview() {
+        syncClassifiedWarning();
+        loadPreview();
+        fetchSimilar();
+        checkValues();
+    }
 
-        var html = '<div class="ov-obj-group-label mt-3">'
-            + '<i class="fas fa-link me-1"></i>'
-            + (all.length === 1 ? '1 relationship' : all.length + ' relationships')
-            + '</div><ul class="list-group mb-3">';
-        all.forEach(function (entry) {
-            html += '<li class="list-group-item d-flex align-items-center gap-2 py-2">'
-                + '<span class="badge bg-object">' + escapeHtml(entry.rel.type) + '</span>'
-                + '<span class="text-muted small">' + escapeHtml(entry.rel.kind) + '</span>'
-                + '<span class="text-break">' + escapeHtml(entry.rel.label) + '</span>'
-                + (entry.rel.comment
-                    ? '<span class="text-muted fst-italic small">'
-                        + escapeHtml(entry.rel.comment) + '</span>'
-                    : '')
-                + (entry.note
-                    ? '<span class="badge bg-secondary-subtle text-secondary ms-auto">'
-                        + escapeHtml(entry.note) + '</span>'
-                    : '')
-                + '</li>';
+    /* What the card needs, not the whole form: no attachment is uploaded. */
+    function previewPayload() {
+        var payload = new FormData();
+        payload.append('data[Object][distribution]', fieldValue('#ObjectDistribution'));
+        payload.append('data[Object][comment]', fieldValue('#ObjectComment'));
+        payload.append('data[Object][first_seen]', fieldValue('#ObjectFirstSeen'));
+        payload.append('data[Object][last_seen]', fieldValue('#ObjectLastSeen'));
+        savedRows().map(describeRow).forEach(function (a, i) {
+            var key = 'data[Attribute][' + i + ']';
+            payload.append(key + '[object_relation]', a.relation);
+            payload.append(key + '[type]', a.type);
+            payload.append(key + '[category]', a.category);
+            /* A file input reads C:\fakepath\name; the attribute keeps the name. */
+            payload.append(key + '[value]', a.value.replace(/^.*fakepath[\\\/]/i, ''));
+            payload.append(key + '[to_ids]', a.to_ids ? '1' : '0');
+            payload.append(key + '[disable_correlation]', a.correlate ? '0' : '1');
+            payload.append(key + '[distribution]', String(a.distribution));
+            payload.append(key + '[comment]', a.comment);
         });
-        return html + '</ul>';
+        pendingRelationships.forEach(function (rel, i) {
+            var key = 'data[Reference][' + i + ']';
+            payload.append(key + '[relationship_type]', rel.type);
+            payload.append(key + '[referenced_uuid]', rel.uuid);
+            payload.append(key + '[referenced_type]', rel.kind);
+            payload.append(key + '[comment]', rel.comment);
+        });
+        removedRelationships.forEach(function (id) {
+            payload.append('data[RemovedReference][]', id);
+        });
+        return payload;
+    }
+
+    var previewSeq = 0;
+    var reviewBody = container.querySelector('#objReviewBody');
+
+    function loadPreview() {
+        if (!reviewBody || !template || !data.previewUrl) { return; }
+        var seq = ++previewSeq;
+        if (reviewBody.children.length) {
+            reviewBody.classList.add('is-busy');
+        } else {
+            reviewBody.innerHTML = '<div class="ov-wiz-empty"><span class="misp-loader misp-loader-sm" role="status"></span>'
+                + '<div>' + escapeHtml(txt.previewLoading) + '</div></div>';
+        }
+        var url = data.previewUrl + '/' + encodeURIComponent(template.id)
+            + (data.objectId ? '/' + encodeURIComponent(data.objectId) : '');
+        fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: previewPayload(),
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (r) {
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                return r.text();
+            })
+            .then(function (html) {
+                if (seq !== previewSeq) { return; }
+                if (html.indexOf('ov-obj-preview') === -1) { throw new Error('not a preview'); }
+                reviewBody.innerHTML = html;
+            })
+            .catch(function () {
+                if (seq !== previewSeq) { return; }
+                reviewBody.innerHTML = '<div class="ov-wiz-empty"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>'
+                    + '<div>' + escapeHtml(txt.previewFailed) + '</div></div>';
+            })
+            .then(function () {
+                if (seq === previewSeq) { reviewBody.classList.remove('is-busy'); }
+            });
+    }
+
+    /* The row's attribute toggle: the objects index's handler only serves
+     * its own lists, which fetch the attributes on the way. */
+    if (reviewBody) {
+        reviewBody.addEventListener('click', function (event) {
+            var toggle = event.target.closest('[data-oi-expand]');
+            var row = toggle && toggle.closest('tr');
+            var detail = row && row.nextElementSibling;
+            if (!detail || !detail.classList.contains('oi-detail')) { return; }
+            var open = toggle.getAttribute('aria-expanded') !== 'true';
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            row.classList.toggle('oi-open', open);
+            detail.hidden = !open;
+        });
     }
 
     /* ---- similar objects ------------------------------------------------ */
+
+    var lastSimilarKey = null;
 
     function renderSimilar(result) {
         var box = container.querySelector('#objSimilarObjects');
@@ -8923,7 +9398,6 @@ function initObjectAddForm(container, payloadEl) {
             + '<div class="text-muted small mb-2">'
             + 'Saving will create another one. Edit the existing object instead if this is the same observation.'
             + '</div>';
-
         result.objects.forEach(function (o) {
             html += '<div class="d-flex align-items-start gap-2 mb-1">'
                 + '<a class="text-nowrap" target="_blank" rel="noopener"'
@@ -8935,102 +9409,181 @@ function initObjectAddForm(container, payloadEl) {
                 }).join(', ')
                 + '</span></div>';
         });
-
         box.innerHTML = html + '</div></div>';
     }
 
+    /* Asked again only when the values changed since the last answer. */
     function fetchSimilar() {
         var box = container.querySelector('#objSimilarObjects');
-        var rows = savedRows();
-        if (!box || !rows.length || data.isEdit) { return; }
+        if (!box || data.isEdit || !template) { return; }
+        var rows = savedRows().map(describeRow);
+        var key = template.id + JSON.stringify(rows.map(function (a) {
+            return [a.relation, a.type, a.value];
+        }));
+        if (key === lastSimilarKey) { return; }
+        lastSimilarKey = key;
+        if (!rows.length) {
+            box.innerHTML = '';
+            return;
+        }
 
         var payload = new FormData();
-        rows.forEach(function (row, i) {
-            var a = describeRow(row);
-            if (a.value === '') { return; }
+        rows.forEach(function (a, i) {
             payload.append('data[Attribute][' + i + '][object_relation]', a.relation);
             payload.append('data[Attribute][' + i + '][type]', a.type);
             payload.append('data[Attribute][' + i + '][value]', a.value);
         });
-
         box.innerHTML = '<div class="text-muted small">'
             + '<span class="spinner-border spinner-border-sm me-2"></span>'
             + 'Looking for objects that already carry these values…</div>';
-
-        fetch(data.similarUrl, {
+        fetch(template.similarUrl, {
             method: 'POST',
             body: payload,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
             .then(function (r) { return r.ok ? r.json() : null; })
-            .then(renderSimilar)
+            .then(function (result) {
+                if (key === lastSimilarKey) { renderSimilar(result); }
+            })
             .catch(function () { box.innerHTML = ''; });
     }
 
     /* ---- relationships (optional step) ---------------------------------- */
 
-    /* Kept until the object exists: a reference needs something to hang off, and
-     * the object has no id until it is saved. */
-    var pendingRelationships = [];
-    /* Already on the object (edit mode). These have an id, so removing one is a
-     * request rather than a splice. */
-    var savedRelationships = (data.existingRelationships || []).slice();
     var relationshipsLoaded = false;
-
-    var relBtn = container.querySelector('#objRelationshipBtn');
     var relTypeEl = container.querySelector('#objRelType');
-    var relCustomEl = container.querySelector('#objRelTypeCustom');
+    var relTypeHelpEl = container.querySelector('#objRelTypeDesc');
     var relTargetEl = container.querySelector('#objRelTarget');
+    var relTargetHelpEl = container.querySelector('#objRelTargetHint');
     var relCommentEl = container.querySelector('#objRelComment');
     var relAddBtn = container.querySelector('#objRelAddBtn');
     var relListEl = container.querySelector('#objRelList');
+    var relEmptyEl = container.querySelector('#objRelEmpty');
+    var relCountEl = container.querySelector('#objRelCount');
+    var relSourceEl = container.querySelector('#objRelSource');
+    var relSuggestedEl = container.querySelector('#objRelSuggested');
+    /* name => {name, description, highlighted}, from the object-relationship table */
+    var relVocabulary = {};
+    var relTargetHint = txt.relTargetHint || '';
+    var relKinds = txt.relKind || {};
+    var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    function relTypeValue() {
-        var picked = relTypeEl ? relTypeEl.value : '';
-        if (picked === 'custom') {
-            return relCustomEl ? relCustomEl.value.trim() : '';
+    function selectValue(el) {
+        if (!el) { return ''; }
+        return String((el.tomselect ? el.tomselect.getValue() : el.value) || '').trim();
+    }
+
+    function relationshipKey(rel) {
+        return rel.type + '|' + String(rel.uuid).toLowerCase();
+    }
+
+    /* The object reads as the first word of the sentence the step builds. */
+    function renderRelationshipSource() {
+        if (!relSourceEl) { return; }
+        relSourceEl.innerHTML = template
+            ? objectIcon(template.glyph)
+                + '<span class="text-truncate">' + escapeHtml(template.name) + '</span>'
+            : '';
+    }
+
+    function setTargetHelp(text, warn) {
+        if (!relTargetHelpEl) { return; }
+        relTargetHelpEl.textContent = text;
+        relTargetHelpEl.classList.toggle('is-warn', !!warn);
+    }
+
+    function syncRelComposer() {
+        var type = selectValue(relTypeEl);
+        if (relTypeHelpEl) {
+            var known = relVocabulary[type];
+            relTypeHelpEl.textContent = !type ? '' : (known ? known.description : txt.relTypeOwn);
         }
-        return picked;
+        if (relSuggestedEl) {
+            relSuggestedEl.querySelectorAll('[data-rel-type]').forEach(function (chip) {
+                var on = chip.dataset.relType === type;
+                chip.classList.toggle('is-on', on);
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        }
+        setTargetHelp(relTargetHint, false);
+        if (relAddBtn) { relAddBtn.disabled = !(type && selectValue(relTargetEl)); }
     }
 
-    function syncRelAddBtn() {
-        if (!relAddBtn) { return; }
-        relAddBtn.disabled = !(relTypeValue() && relTargetEl && relTargetEl.value);
+    /* What a relationship points at, as the objects index's relationship
+     * menu names it: the kind, the label, then its context. */
+    function relationshipTarget(item, escape, inline) {
+        var esc = escape || escapeHtml;
+        var icon = item.kind === 'uuid'
+            ? '<i class="fas fa-fingerprint ov-rel-kind" aria-hidden="true"></i>'
+            : '<i class="misp-icon misp-icon-' + (item.kind === 'object' ? 'object' : 'attribute')
+                + ' misp-simple ov-rel-kind" aria-hidden="true"></i>';
+        var context = [item.context, inline ? '' : item.comment].filter(Boolean).join(' · ');
+        return '<span class="visually-hidden">' + esc(relKinds[item.kind] || '') + '</span>' + icon
+            + '<span class="ov-rel-target' + (inline ? ' is-inline' : '') + '">'
+            + '<span class="ov-rel-label' + (item.kind === 'uuid' ? ' font-monospace' : '') + '">'
+            + esc(item.label) + '</span>'
+            + (context ? '<span class="ov-rel-context">' + esc(context) + '</span>' : '')
+            + '</span>';
     }
 
-    function relationshipRow(rel, attr, note) {
-        return '<li class="list-group-item d-flex align-items-center gap-2 py-2">'
-            + '<span class="badge bg-object">' + escapeHtml(rel.type) + '</span>'
-            + '<span class="text-muted small">' + escapeHtml(rel.kind) + '</span>'
-            + '<span class="text-break">' + escapeHtml(rel.label) + '</span>'
-            + (rel.comment
-                ? '<span class="text-muted fst-italic small">'
-                    + escapeHtml(rel.comment) + '</span>'
+    function isRemoved(rel) {
+        return removedRelationships.indexOf(String(rel.id)) !== -1;
+    }
+
+    /* state: new (created on save), removed (deleted on save) or '' */
+    function relationshipRow(rel, attr, state) {
+        var flag = state === 'new'
+            ? [txt.relNew, txt.relNewTitle]
+            : (state === 'removed' ? [txt.relRemoved, txt.relRemovedTitle] : null);
+        var action = state === 'removed'
+            ? [txt.relRestore, 'fa-rotate-left']
+            : [txt.relRemove, 'fa-trash'];
+        return '<li class="ov-rel-row' + (state ? ' is-' + state : '') + '"'
+            + ' data-rel-key="' + escapeHtml(relationshipKey(rel)) + '">'
+            + '<span class="badge bg-object ov-rel-type">' + escapeHtml(rel.type) + '</span>'
+            + '<i class="fas fa-arrow-right-long ov-rel-row-arrow" aria-hidden="true"></i>'
+            + relationshipTarget(rel)
+            + (flag
+                ? '<span class="ov-rel-flag" title="' + escapeHtml(flag[1]) + '">' + escapeHtml(flag[0]) + '</span>'
                 : '')
-            + (note
-                ? '<span class="badge bg-secondary-subtle text-secondary">'
-                    + escapeHtml(note) + '</span>'
-                : '')
-            + '<button type="button" class="btn btn-sm ov-obj-row-remove ms-auto"'
-            + ' ' + attr + ' title="Remove this relationship">'
-            + '<i class="fas fa-trash"></i></button>'
+            + '<button type="button" class="btn btn-sm ov-obj-row-remove" ' + attr
+            + ' title="' + escapeHtml(action[0]) + '" aria-label="' + escapeHtml(action[0]) + '">'
+            + '<i class="fas ' + action[1] + '" aria-hidden="true"></i></button>'
             + '</li>';
     }
 
     function renderRelationships() {
         if (!relListEl) { return; }
-        if (!savedRelationships.length && !pendingRelationships.length) {
-            relListEl.innerHTML = '';
-            return;
+        var total = savedRelationships.length + pendingRelationships.length;
+        if (relEmptyEl) { relEmptyEl.classList.toggle('d-none', total > 0); }
+        relListEl.hidden = !total;
+        if (relCountEl) {
+            relCountEl.hidden = !total;
+            relCountEl.textContent = String(total);
         }
-        var html = '<ul class="list-group">';
+        var html = '';
         savedRelationships.forEach(function (rel) {
-            html += relationshipRow(rel, 'data-saved-rel="' + escapeHtml(rel.id) + '"', '');
+            html += isRemoved(rel)
+                ? relationshipRow(rel, 'data-restore-rel="' + escapeHtml(rel.id) + '"', 'removed')
+                : relationshipRow(rel, 'data-saved-rel="' + escapeHtml(rel.id) + '"', '');
         });
         pendingRelationships.forEach(function (rel, i) {
-            html += relationshipRow(rel, 'data-drop-rel="' + i + '"', 'pending');
+            html += relationshipRow(rel, 'data-drop-rel="' + i + '"', 'new');
         });
-        relListEl.innerHTML = html + '</ul>';
+        relListEl.innerHTML = html;
+        renderSteps();
+    }
+
+    function flashRelationship(key) {
+        if (!relListEl) { return; }
+        var row = Array.prototype.find.call(relListEl.children, function (li) {
+            return li.dataset.relKey === key;
+        });
+        if (!row) { return; }
+        row.classList.remove('is-flash');
+        void row.offsetWidth;
+        row.classList.add('is-flash');
+        row.scrollIntoView({ block: 'nearest' });
     }
 
     if (relListEl) {
@@ -9041,148 +9594,241 @@ function initObjectAddForm(container, payloadEl) {
                 renderRelationships();
                 return;
             }
-            /* One that already exists has to be deleted server-side. */
+            /* One already saved stays until the object is saved, and until
+             * then can be taken back. */
             var saved = event.target.closest('[data-saved-rel]');
-            if (!saved || !data.relationshipDeleteUrl) { return; }
-            var id = saved.dataset.savedRel;
-            saved.disabled = true;
-            fetch(data.relationshipDeleteUrl + encodeURIComponent(id), {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-Token': typeof getCsrfToken === 'function' ? getCsrfToken() : ''
-                }
-            })
-                .then(function (r) { return r.ok ? r.json() : { saved: false }; })
-                .then(function (res) {
-                    if (!res || !res.saved) {
-                        saved.disabled = false;
-                        showError('The relationship could not be removed.');
-                        return;
-                    }
-                    savedRelationships = savedRelationships.filter(function (rel) {
-                        return String(rel.id) !== String(id);
-                    });
-                    renderRelationships();
-                })
-                .catch(function () {
-                    saved.disabled = false;
-                    showError('The relationship could not be removed.');
+            if (saved) {
+                removedRelationships.push(String(saved.dataset.savedRel));
+                renderRelationships();
+                return;
+            }
+            var restore = event.target.closest('[data-restore-rel]');
+            if (restore) {
+                removedRelationships = removedRelationships.filter(function (id) {
+                    return id !== String(restore.dataset.restoreRel);
                 });
+                renderRelationships();
+            }
         });
     }
-    renderRelationships();
 
-    /* The choices are fetched the first time the step is opened, not with the
-     * form: an event's objects and attributes are none of the add form's
-     * business until somebody asks for a relationship. */
-    function loadRelationshipChoices() {
-        if (relationshipsLoaded || !data.relationshipTargetsUrl) {
-            return Promise.resolve();
-        }
-        relationshipsLoaded = true;
-        return fetch(data.relationshipTargetsUrl, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-            .then(function (r) { return r.json(); })
-            .then(function (res) {
-                (res.relationships || []).forEach(function (name) {
-                    relTypeEl.add(new Option(name, name));
-                });
-                if (typeof TomSelect !== 'undefined') {
-                    var relTypeSelect = new TomSelect(relTypeEl, { create: false, placeholder: 'Relationship type' });
-                    relTypeSelect.clear(true);
-                    initRelationshipTargetSelect(res.targets || []);
-                } else {
-                    (res.targets || []).forEach(function (target) {
-                        relTargetEl.add(new Option(target.label, target.uuid));
-                    });
-                }
-                syncRelAddBtn();
-            })
-            .catch(function () {
-                relationshipsLoaded = false;
-                showError('Could not load the relationship choices.');
-            });
+    function withoutSelf(targets) {
+        return (targets || []).filter(function (t) {
+            return !data.objectUuid || t.uuid !== data.objectUuid;
+        });
     }
 
-    /* Typing searches the event server-side — the list is capped, so a big event
-     * is found by searching rather than by scrolling. */
+    /* Free text with suggestions, as the tag relationship picker: a type
+     * missing from the table is saved as typed. */
+    function initRelationshipTypeSelect(vocabulary, suggested) {
+        var options = [];
+        vocabulary.forEach(function (rel) {
+            var entry = {
+                name: String(rel.name),
+                description: rel.description || '',
+                highlighted: !!rel.highlighted
+            };
+            relVocabulary[entry.name] = entry;
+            options.push(entry);
+        });
+        suggested = suggested.map(String);
+        suggested.forEach(function (name) {
+            if (!relVocabulary[name]) {
+                options.push({ name: name, description: '', highlighted: false });
+            }
+        });
+        var ts = new TomSelect(relTypeEl, {
+            valueField: 'name',
+            labelField: 'name',
+            searchField: ['name', 'description'],
+            options: options,
+            maxOptions: null,
+            persist: false,
+            placeholder: txt.relTypePlaceholder,
+            create: function (input) {
+                input = input.trim();
+                return input ? { name: input, description: '', highlighted: false } : false;
+            },
+            createFilter: function (input) { return input.trim() !== ''; },
+            render: {
+                option: function (item, escape) {
+                    return '<div class="ov-rel-type-option"><div>'
+                        + (item.highlighted
+                            ? '<i class="fas fa-highlighter ov-rel-hl" title="' + escape(txt.relHighlighted) + '"></i>'
+                            : '')
+                        + escape(item.name) + '</div>'
+                        + (item.description ? '<div class="small text-muted">' + escape(item.description) + '</div>' : '')
+                        + '</div>';
+                },
+                item: function (item, escape) {
+                    return '<div><span class="badge bg-object">' + escape(item.name) + '</span></div>';
+                },
+                option_create: function (item, escape) {
+                    return '<div class="create">' + escape(fmt(txt.relTypeCustom, item.input)) + '</div>';
+                }
+            },
+            onChange: syncRelComposer
+        });
+        if (relVocabulary['related-to']) {
+            ts.setValue('related-to', true);
+        } else {
+            ts.clear(true);
+        }
+
+        if (relSuggestedEl && suggested.length) {
+            relSuggestedEl.insertAdjacentHTML('beforeend', suggested.map(function (name) {
+                var rel = relVocabulary[name];
+                return '<button type="button" class="ov-tpl-chip" data-rel-type="' + escapeHtml(name) + '"'
+                    + ' aria-pressed="false" title="' + escapeHtml(rel && rel.description ? rel.description : name) + '">'
+                    + (rel && rel.highlighted ? '<i class="fas fa-highlighter ov-rel-hl" aria-hidden="true"></i>' : '')
+                    + escapeHtml(name) + '</button>';
+            }).join(''));
+            relSuggestedEl.hidden = false;
+        }
+    }
+
+    /* Typing searches the event server-side - the list is capped, so a big
+     * event is found by searching rather than by scrolling. */
     function initRelationshipTargetSelect(initial) {
         var ts = new TomSelect(relTargetEl, Object.assign({
             valueField: 'uuid',
             labelField: 'label',
             searchField: ['label', 'context', 'uuid'],
             options: initial,
-            create: false,
-            placeholder: 'Search the event by name, value or uuid',
-        }, referenceTargetSearch(data.relationshipTargetsUrl), {
+            persist: false,
+            /* Focused again after each add: open it only once asked to. */
+            openOnFocus: false,
+            placeholder: txt.relTargetPlaceholder,
+            /* An older target than the search window reaches, by its uuid. */
+            create: function (input) {
+                input = input.trim();
+                return { uuid: input.toLowerCase(), label: input, kind: 'uuid', context: '' };
+            },
+            createFilter: function (input) {
+                input = input.trim();
+                return UUID_PATTERN.test(input) && input.toLowerCase() !== String(data.objectUuid).toLowerCase();
+            }
+        }, referenceTargetSearch(data.relationshipTargetsUrl, withoutSelf, function (res) {
+            relTargetHint = res.windowed ? txt.relTargetWindowed : txt.relTargetHint;
+            setTargetHelp(relTargetHint, false);
+        }), {
             render: {
-                /* Objects often share a name: the uuid is what tells them apart. */
                 option: function (item, escape) {
-                    return '<div class="py-1">'
-                        + '<span class="badge bg-secondary me-1">' + escape(item.kind) + '</span>'
-                        + escape(item.label)
-                        + '<div class="text-muted small">' + escape(item.context) + '</div>'
-                        + '<div class="text-muted small font-monospace text-truncate">' + escape(item.uuid) + '</div>'
-                        + '</div>';
+                    return '<div class="ov-rel-target-option">' + relationshipTarget(item, escape) + '</div>';
                 },
                 item: function (item, escape) {
-                    return '<div class="d-flex align-items-center gap-2 text-truncate">'
-                        + '<span>' + escape(item.label) + '</span>'
-                        + '<span class="text-muted small font-monospace">' + escape(item.uuid) + '</span>'
-                        + '</div>';
+                    return '<div class="ov-rel-target-item">' + relationshipTarget(item, escape, true) + '</div>';
+                },
+                option_create: function (item, escape) {
+                    return '<div class="create"><i class="fas fa-fingerprint me-1" aria-hidden="true"></i>'
+                        + escape(txt.relUseUuid) + ': <code>' + escape(item.input) + '</code></div>';
                 }
             },
-            onChange: syncRelAddBtn
+            onChange: syncRelComposer
         }));
         relTargetEl.tomselect = ts;
     }
 
-    if (relBtn) {
-        relBtn.addEventListener('click', function () {
-            loadRelationshipChoices();
-            var el = container.querySelector('#objCollapseRel');
-            if (el) { bootstrap.Collapse.getOrCreateInstance(el).show(); }
-        });
+    /* The choices are fetched the first time the step is opened: an event's
+     * objects and attributes are none of the form's business until then. */
+    function loadRelationshipChoices() {
+        if (relationshipsLoaded || !data.relationshipTargetsUrl || !relTypeEl || !relTargetEl) {
+            return;
+        }
+        relationshipsLoaded = true;
+        fetch(data.relationshipTargetsUrl, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (r) {
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                return r.json();
+            })
+            .then(function (res) {
+                var vocabulary = res.vocabulary || (res.relationships || [])
+                    .filter(function (name) { return name !== 'custom'; })
+                    .map(function (name) { return { name: name }; });
+                if (typeof TomSelect === 'undefined') {
+                    vocabulary.forEach(function (rel) { relTypeEl.add(new Option(rel.name, rel.name)); });
+                    withoutSelf(res.targets).forEach(function (target) {
+                        relTargetEl.add(new Option(target.label, target.uuid));
+                    });
+                } else {
+                    initRelationshipTypeSelect(vocabulary, res.suggested || []);
+                    initRelationshipTargetSelect(withoutSelf(res.targets));
+                }
+                relTargetHint = res.windowed ? txt.relTargetWindowed : txt.relTargetHint;
+                syncRelComposer();
+            })
+            .catch(function () {
+                relationshipsLoaded = false;
+                showError(txt.relChoicesFailed);
+            });
     }
 
-    if (relTypeEl) {
-        relTypeEl.addEventListener('change', function () {
-            if (relCustomEl) {
-                relCustomEl.classList.toggle('d-none', relTypeEl.value !== 'custom');
-            }
-            syncRelAddBtn();
+    function addRelationship() {
+        var type = selectValue(relTypeEl);
+        var uuid = selectValue(relTargetEl);
+        if (!type || !uuid) { return; }
+        var rel = { type: type, uuid: uuid };
+        var key = relationshipKey(rel);
+        var removedTwin = savedRelationships.find(function (other) {
+            return isRemoved(other) && relationshipKey(other) === key;
         });
-    }
-    if (relCustomEl) { relCustomEl.addEventListener('input', syncRelAddBtn); }
-
-    if (relAddBtn) {
-        relAddBtn.addEventListener('click', function () {
-            var type = relTypeValue();
-            var uuid = relTargetEl ? relTargetEl.value : '';
-            if (!type || !uuid) { return; }
-            var option = relTargetEl.tomselect
-                ? relTargetEl.tomselect.options[uuid]
-                : null;
-            pendingRelationships.push({
-                type: type,
-                uuid: uuid,
-                kind: option ? option.kind : '',
-                label: option ? option.label : uuid,
-                comment: relCommentEl ? relCommentEl.value.trim() : ''
+        if (removedTwin) {
+            removedRelationships = removedRelationships.filter(function (id) {
+                return id !== String(removedTwin.id);
             });
             renderRelationships();
-            if (relCommentEl) { relCommentEl.value = ''; }
+            flashRelationship(key);
             if (relTargetEl.tomselect) { relTargetEl.tomselect.clear(); }
-            syncRelAddBtn();
+            syncRelComposer();
+            return;
+        }
+        var listed = savedRelationships.concat(pendingRelationships).some(function (other) {
+            return relationshipKey(other) === key;
+        });
+        if (listed) {
+            flashRelationship(key);
+            setTargetHelp(txt.relDuplicate, true);
+            return;
+        }
+        var option = relTargetEl.tomselect ? relTargetEl.tomselect.options[uuid] : null;
+        rel.kind = option ? option.kind : 'uuid';
+        rel.label = option ? option.label : uuid;
+        rel.context = option ? (option.context || '') : '';
+        rel.comment = relCommentEl ? relCommentEl.value.trim() : '';
+        pendingRelationships.push(rel);
+        renderRelationships();
+        flashRelationship(key);
+        if (relCommentEl) { relCommentEl.value = ''; }
+        if (relTargetEl.tomselect) {
+            relTargetEl.tomselect.clear();
+            relTargetEl.tomselect.focus();
+        }
+        syncRelComposer();
+    }
+
+    if (relTypeEl) { relTypeEl.addEventListener('change', syncRelComposer); }
+    if (relAddBtn) { relAddBtn.addEventListener('click', addRelationship); }
+    if (relCommentEl) {
+        relCommentEl.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') { return; }
+            event.preventDefault();
+            addRelationship();
+        });
+    }
+    if (relSuggestedEl) {
+        relSuggestedEl.addEventListener('click', function (event) {
+            var chip = event.target.closest('[data-rel-type]');
+            if (!chip || !relTypeEl.tomselect) { return; }
+            relTypeEl.tomselect.setValue(chip.dataset.relType);
+            if (relTargetEl.tomselect && !selectValue(relTargetEl)) { relTargetEl.tomselect.focus(); }
         });
     }
 
     /* Posted one by one once the object has an id. A reference that fails is
-     * reported rather than swallowed — the object itself is already saved, so
-     * silently dropping it would leave the user believing otherwise. */
+     * reported rather than swallowed: the object itself is already saved. */
     function createRelationships(objectId, csrfToken) {
         if (!pendingRelationships.length || !data.relationshipAddUrl) {
             return Promise.resolve([]);
@@ -9192,15 +9838,14 @@ function initObjectAddForm(container, payloadEl) {
                 return { rel: rel, reason: 'the object id did not come back' };
             }));
         }
-        /* The token the save answered with, not the page's: csrfUseOnce means the
-         * one the layout rendered may long since have been spent or evicted. */
-        var token = csrfToken
-            || (typeof getCsrfToken === 'function' ? getCsrfToken() : '');
+        /* The token the save answered with: csrfUseOnce means the one the
+         * layout rendered may long since have been spent or evicted. */
+        var token = csrfToken || (typeof getCsrfToken === 'function' ? getCsrfToken() : '');
         return Promise.all(pendingRelationships.map(function (rel) {
-            var body = new URLSearchParams();
-            body.set('data[ObjectReference][referenced_uuid]', rel.uuid);
-            body.set('data[ObjectReference][relationship_type]', rel.type);
-            body.set('data[ObjectReference][comment]', rel.comment);
+            var params = new URLSearchParams();
+            params.set('data[ObjectReference][referenced_uuid]', rel.uuid);
+            params.set('data[ObjectReference][relationship_type]', rel.type);
+            params.set('data[ObjectReference][comment]', rel.comment);
             return fetch(data.relationshipAddUrl + encodeURIComponent(objectId), {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -9209,11 +9854,10 @@ function initObjectAddForm(container, payloadEl) {
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-Token': token
                 },
-                body: body.toString()
+                body: params.toString()
             })
                 .then(function (r) {
-                    /* A blackholed post answers with an error page, not JSON, so
-                     * the status is what says what happened. */
+                    /* A blackholed post answers with an error page, not JSON. */
                     if (!r.ok) {
                         return { saved: false, errors: 'HTTP ' + r.status };
                     }
@@ -9222,9 +9866,7 @@ function initObjectAddForm(container, payloadEl) {
                     });
                 })
                 .then(function (res) {
-                    return (res && res.saved)
-                        ? null
-                        : { rel: rel, reason: (res && res.errors) || 'refused' };
+                    return (res && res.saved) ? null : { rel: rel, reason: (res && res.errors) || 'refused' };
                 })
                 .catch(function () {
                     return { rel: rel, reason: 'request failed' };
@@ -9234,107 +9876,102 @@ function initObjectAddForm(container, payloadEl) {
         });
     }
 
-    /* ---- navigation between the two steps ------------------------------- */
-
-    /* There is one of these at the end of each step the user can stop on, so the
-     * handler works off the class and holds them all while the checks run. */
-    var reviewBtns = container.querySelectorAll('.ov-obj-review-btn');
-    reviewBtns.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            /* Reviewing is where problems surface: if the form is not sound the
-             * user stays on it, next to the fields to fix, rather than being sent
-             * to a summary of something that cannot be saved. */
-            reviewBtns.forEach(function (b) { b.disabled = true; });
-            runChecks()
-                .then(function (sound) {
-                    if (!sound) { return; }
-                    buildReview();
-                    fetchSimilar();
-                    var el = container.querySelector('#objCollapse3');
-                    if (el) { bootstrap.Collapse.getOrCreateInstance(el).show(); }
+    /* The saved ones removed on the Relationships step, deleted once the
+     * object is saved: discarding the form keeps them. */
+    function deleteRelationships(csrfToken) {
+        if (!removedRelationships.length || !data.relationshipDeleteUrl) {
+            return Promise.resolve([]);
+        }
+        var token = csrfToken || (typeof getCsrfToken === 'function' ? getCsrfToken() : '');
+        return Promise.all(removedRelationships.map(function (id) {
+            var rel = savedRelationships.find(function (r) { return String(r.id) === id; }) || { type: id };
+            return fetch(data.relationshipDeleteUrl + encodeURIComponent(id), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-Token': token
+                }
+            })
+                .then(function (r) {
+                    if (!r.ok) {
+                        return { saved: false, errors: 'HTTP ' + r.status };
+                    }
+                    return r.json().catch(function () {
+                        return { saved: false, errors: 'unreadable answer' };
+                    });
                 })
-                .then(function () {
-                    reviewBtns.forEach(function (b) { b.disabled = false; });
+                .then(function (res) {
+                    return (res && res.saved) ? null : { rel: rel, reason: (res && res.errors) || 'refused' };
+                })
+                .catch(function () {
+                    return { rel: rel, reason: 'request failed' };
                 });
-        });
-    });
-
-    var backBtn = container.querySelector('#objPrevBtn3');
-    if (backBtn) {
-        backBtn.addEventListener('click', function () {
-            var el = container.querySelector('#objCollapse3');
-            if (el) { bootstrap.Collapse.getOrCreateInstance(el).hide(); }
-        });
-    }
-
-    var objDist = container.querySelector('#ObjectDistribution');
-    if (objDist) {
-        objDist.addEventListener('change', function () {
-            var warn = container.querySelector('#objWarningMessage');
-            if (warn) { warn.classList.toggle('d-none', parseInt(objDist.value, 10) < 3); }
+        })).then(function (list) {
+            return list.filter(Boolean);
         });
     }
 
     /* ---- submit ---------------------------------------------------------- */
 
-    /* Land on the objects tab, the way the controller's redirect used to. Which
-     * tab was open decides how: the objects one only needs its contents
-     * refreshed, any other has to be switched to — its own shown.bs.tab is what
-     * fetches the fragment. Reloading the page instead would drop the user back
-     * on whichever tab they started from, with the new object out of sight.
+    /* Land on the objects tab: the objects one only needs its contents
+     * refreshed, any other has to be switched to. Reloading the page would drop
+     * the user back on the tab they started from.
      * @return {boolean} whether the event view took care of it
      */
     function showObjectsTab() {
-        var btn = document.querySelector(
-            '.nav-link[data-bs-toggle="tab"][href="#tab-objects"]'
-        );
+        var btn = document.querySelector('.nav-link[data-bs-toggle="tab"][href="#tab-objects"]');
         if (!btn) { return false; }
-        var pane = document.querySelector('#tab-objects .ajax-tab-content');
-
+        var tabPane = document.querySelector('#tab-objects .ajax-tab-content');
         if (!btn.classList.contains('active')) {
-            /* loadAjaxContainer() serves a fragment once and then caches it on
-             * data-loaded, so a tab that had already been opened would come back
-             * exactly as it was, without the object just added. */
-            if (pane) { delete pane.dataset.loaded; }
+            /* loadAjaxContainer() caches a fragment on data-loaded. */
+            if (tabPane) { delete tabPane.dataset.loaded; }
             bootstrap.Tab.getOrCreateInstance(btn).show();
             return true;
         }
         if (reloadEventViewIndexTab()) { return true; }
-
-        if (pane && typeof loadAjaxContainer === 'function') {
-            delete pane.dataset.loaded;
-            loadAjaxContainer(pane);
+        if (tabPane && typeof loadAjaxContainer === 'function') {
+            delete tabPane.dataset.loaded;
+            loadAjaxContainer(tabPane);
             return true;
         }
         return false;
     }
 
-    /* Posting through fetch() keeps the event view standing: a rejected save
-     * leaves this form exactly as the user left it, and an accepted one reloads
-     * the objects tab rather than the whole page. */
-    var submitBtn = container.querySelector('#submitButton');
+    function finishSending() {
+        sending = false;
+        renderSteps();
+    }
 
     form.addEventListener('submit', function (event) {
-        if (event.defaultPrevented) { return; }
-        event.preventDefault();
-
-        if (submitBtn) { submitBtn.disabled = true; }
-        /* The same checks Review runs, because a save can be asked for without
-         * ever opening it. */
-        runChecks().then(function (sound) {
-            if (!sound) {
-                if (submitBtn) { submitBtn.disabled = false; }
-                return;
+        if (event.defaultPrevented) {
+            /* The date guard refused a date: the dates are on the first step. */
+            var bad = Array.prototype.find.call(form.querySelectorAll('[data-date-field]'), function (wrap) {
+                return wrap.ovDateField && wrap.ovDateField.validate(true);
+            });
+            if (bad) {
+                go('template');
+                bad.ovDateField.focus();
             }
-            sendForm();
+            return;
+        }
+        event.preventDefault();
+        if (sending) { return; }
+        sending = true;
+        if (submitBtn) { submitBtn.disabled = true; }
+        runChecks().then(function (sound) {
+            if (sound) {
+                sendForm();
+            } else {
+                finishSending();
+            }
         });
     });
 
+    /* No `Accept: application/json`: _isRest() reads that header, and the REST
+     * branch of add()/edit() answers in another shape. This is the
+     * session-backed ajax branch. */
     function sendForm() {
-
-        /* No `Accept: application/json` here: _isRest() reads that header, and the
-         * REST branch of add()/edit() answers in a different shape and with a
-         * 403 on a rejected save. This is the session-backed ajax branch. */
         fetch(form.action, {
             method: 'POST',
             body: new FormData(form),
@@ -9343,18 +9980,23 @@ function initObjectAddForm(container, payloadEl) {
             .then(function (r) { return r.json(); })
             .then(function (result) {
                 if (!result || !result.saved) {
-                    if (submitBtn) { submitBtn.disabled = false; }
-                    /* csrfUseOnce spends the token this post carried, and the form
-                     * stays up, so the next attempt needs the replacement. */
+                    /* csrfUseOnce spends the token this post carried, and the
+                     * form stays up, so the next attempt needs the replacement. */
                     if (result && result.csrfToken) {
                         var field = form.querySelector('input[name="data[_Token][key]"]');
                         if (field) { field.value = result.csrfToken; }
                     }
+                    finishSending();
                     showError((result && result.errors) || 'Object could not be saved.');
                     return;
                 }
-                /* The object exists now, so its relationships can be hung off it. */
-                createRelationships(result.id, result.csrfToken).then(function (failed) {
+                /* The object exists now, so its relationships can hang off it. */
+                Promise.all([
+                    createRelationships(result.id, result.csrfToken),
+                    deleteRelationships(result.csrfToken)
+                ]).then(function (outcome) {
+                    var failed = outcome[0];
+                    var notRemoved = outcome[1];
                     var modalEl = document.getElementById('mainModal');
                     var modal = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
                     if (modal) { modal.hide(); }
@@ -9370,9 +10012,14 @@ function initObjectAddForm(container, payloadEl) {
                         showToast(failed.length + ' relationship'
                             + (failed.length === 1 ? '' : 's')
                             + ' could not be created — '
-                            + failed.map(function (f) {
-                                return f.rel.type + ': ' + f.reason;
-                            }).join('; '),
+                            + failed.map(function (f) { return f.rel.type + ': ' + f.reason; }).join('; '),
+                            'danger');
+                    }
+                    if (notRemoved.length) {
+                        showToast(notRemoved.length + ' relationship'
+                            + (notRemoved.length === 1 ? '' : 's')
+                            + ' could not be removed — '
+                            + notRemoved.map(function (f) { return f.rel.type + ': ' + f.reason; }).join('; '),
                             'danger');
                     }
                     if (!showObjectsTab()) {
@@ -9382,10 +10029,22 @@ function initObjectAddForm(container, payloadEl) {
                 });
             })
             .catch(function () {
-                if (submitBtn) { submitBtn.disabled = false; }
+                finishSending();
                 showError('Request failed — please try again.');
             });
     }
+
+    /* ---- start ----------------------------------------------------------- */
+
+    var objDist = container.querySelector('#ObjectDistribution');
+    if (objDist) { objDist.addEventListener('change', syncClassifiedWarning); }
+
+    if (pane.querySelector('.ov-obj-step-attrs')) {
+        bindAttributesPane();
+    }
+    initTemplatePicker();
+    renderRelationships();
+    go('template');
 }
 
 /* A full-page render of objects/add or objects/edit - a rejected save on a

@@ -1157,6 +1157,63 @@ class MispObject extends AppModel
     }
 
     /**
+     * Template uuids by how often the latest objects of the instance use them,
+     * most used first. Only the newest $window objects are counted, so the cost
+     * stays the same however large the instance grows.
+     *
+     * @param int $window
+     * @return array [template_uuid => count]
+     */
+    public function recentTemplateUsage($window = 20000)
+    {
+        $key = 'misp:objects:recent_template_usage';
+        $redis = null;
+        try {
+            $redis = RedisTool::init();
+            $cached = $redis->get($key);
+            if (is_string($cached)) {
+                return JsonTool::decode($cached);
+            }
+        } catch (Exception $e) {
+            $redis = null;
+        }
+
+        $last = $this->find('first', [
+            'fields' => ['MAX(Object.id) AS last_id'],
+            'recursive' => -1,
+        ]);
+        $lastId = (int)($last[0]['last_id'] ?? 0);
+        $usage = [];
+        if ($lastId > 0) {
+            $rows = $this->find('all', [
+                'fields' => ['Object.template_uuid', 'COUNT(*) AS uses'],
+                'conditions' => [
+                    'Object.id >' => $lastId - $window,
+                    'Object.deleted' => 0,
+                ],
+                'group' => ['Object.template_uuid'],
+                'recursive' => -1,
+            ]);
+            foreach ($rows as $row) {
+                $uuid = $row['Object']['template_uuid'];
+                if (!empty($uuid)) {
+                    $usage[$uuid] = (int)$row[0]['uses'];
+                }
+            }
+            arsort($usage);
+        }
+
+        if ($redis) {
+            try {
+                $redis->setex($key, 3600, JsonTool::encode((object)$usage));
+            } catch (Exception $e) {
+                // ignore
+            }
+        }
+        return $usage;
+    }
+
+    /**
      * The relations one installed template defines, in its ui-priority
      * order, for the objects index's relation picker.
      *

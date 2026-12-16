@@ -409,6 +409,62 @@ class ObjectReference extends AppModel
         return !empty($targetEventFromExtension) && $targetEventFromExtension['Event']['id'] == $targetEventID;
     }
 
+    /**
+     * How often each relationship type was used by the newest references:
+     * a window of the id range rather than the whole table, cached an hour.
+     *
+     * @param int $window how many of the newest reference ids to read
+     * @return array relationship_type => uses, most used first
+     */
+    public function recentRelationshipUsage($window = 20000)
+    {
+        $key = 'misp:object_references:recent_relationship_usage';
+        $redis = null;
+        try {
+            $redis = RedisTool::init();
+            $cached = $redis->get($key);
+            if (is_string($cached)) {
+                return JsonTool::decode($cached);
+            }
+        } catch (Exception $e) {
+            $redis = null;
+        }
+
+        $last = $this->find('first', [
+            'fields' => ['MAX(ObjectReference.id) AS last_id'],
+            'recursive' => -1,
+        ]);
+        $lastId = (int)($last[0]['last_id'] ?? 0);
+        $usage = [];
+        if ($lastId > 0) {
+            $rows = $this->find('all', [
+                'fields' => ['ObjectReference.relationship_type', 'COUNT(*) AS uses'],
+                'conditions' => [
+                    'ObjectReference.id >' => $lastId - $window,
+                    'ObjectReference.deleted' => 0,
+                ],
+                'group' => ['ObjectReference.relationship_type'],
+                'recursive' => -1,
+            ]);
+            foreach ($rows as $row) {
+                $type = trim((string)$row['ObjectReference']['relationship_type']);
+                if ($type !== '') {
+                    $usage[$type] = ($usage[$type] ?? 0) + (int)$row[0]['uses'];
+                }
+            }
+            arsort($usage);
+        }
+
+        if ($redis) {
+            try {
+                $redis->setex($key, 3600, JsonTool::encode((object)$usage));
+            } catch (Exception $e) {
+                // ignore
+            }
+        }
+        return $usage;
+    }
+
     public function countForObject(): array
     {
         $this->virtualFields['reference_count'] = 'COUNT(ObjectReference.id)';
