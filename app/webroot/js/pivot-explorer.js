@@ -1,19 +1,7 @@
 // Pivot Explorer — the object-reference graph on the event view's
-// "Pivot Explorer" tab (Elements/Events/View/event_pivot_explorer.ctp), and the
-// factory other graphs of MISP records build on (window.MispPivotExplorer).
-//
-// The element owns the markup and the server-side values; this file owns all
-// behaviour. The event page's config is read off #pe-card's data-* attributes:
-//
-//   [data-pe-event-id]     event whose graph is fetched from /events/graph/{id}.json
-//   [data-pe-baseurl]      MISP $baseurl, prefixed onto every request
-//   [data-pe-can-edit]     "1" when the viewer may add object references
-//   [data-pe-can-tag]      "1" when the viewer may edit the event's tags
-//   [data-pe-can-cluster]  "1" when the viewer may edit its galaxy clusters
-//   [data-pe-value-card]   "1" when MISP.value_hover_card is on
-//   [data-pe-can-enrich]   "1" when the viewer may run enrichment modules
-//   [data-pe-lib-missing]  translated error: pivotick failed to load
-//   [data-pe-load-failed]  translated error: the event fetch failed
+// "Pivot Explorer" tab, and the factory other graphs of MISP records build on
+// (window.MispPivotExplorer). The event tab itself is started by
+// event-pivot-explorer.js, which reads its config off #pe-card.
 //
 // Requires window.Pivotick (pivotick.iife.js) and window.MispPivotNodes
 // (misp-pivot-nodes.js, the node drawings); the element's assetLoader call
@@ -44,6 +32,11 @@
     //                               this stored graph, and the Save pill writes it
     //   graphUuid()               → the stored graph the canvas draws: while it
     //                               is the active one, nothing is offered to it
+    //   openGraph(uuid)           → shows a graph just saved from the canvas;
+    //                               its page opens in a new tab without it
+    //   graphSwitch(kit)          → { type, uuid, structureUrl }: the record whose
+    //                               saved graphs the top bar offers to open;
+    //                               structureUrl opens the record's own graph
     //   collect: true             → "Save canvas as collection…"
     //   copyOf()                  → { uuid, name, type }, the collection drawn,
     //                               when the user cannot edit it: "Copy as my
@@ -4430,7 +4423,10 @@
             _graph.notifier.success(title, '“' + saved.name + '”', {
                 action: {
                     label:   'Open graph',
-                    onClick: function () { openInTab('/analyst_graphs/view/' + encodeURIComponent(saved.uuid)); }
+                    onClick: function () {
+                        if (host.openGraph) host.openGraph(saved.uuid);
+                        else openInTab('/analyst_graphs/view/' + encodeURIComponent(saved.uuid));
+                    }
                 }
             });
         }
@@ -4789,6 +4785,140 @@
                     }
                     return entries;
                 }
+            }];
+        }
+
+        /* ── the graph on the canvas, and the others to open ───── */
+        // A record's own graph is its Pivot Explorer tab; each graph saved on
+        // it has its own page. The pill names the one drawn and opens another.
+        var _switch = null;        // { target, graphs }
+        var _switchDown = false;   // the pointer went down on the pill while its menu was open
+
+        function loadGraphSwitch() {
+            var target = host.graphSwitch ? host.graphSwitch(kit) : null;
+            if (!target || !target.type || !target.uuid) return;
+            var path = '/analyst_graphs/forTarget/' + encodeURIComponent(target.type) + '/'
+                + encodeURIComponent(target.uuid) + '.json';
+            fetch(baseurl + path, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }).then(function (out) {
+                _switch = { target: target, graphs: (out && out.Graph) || [] };
+                refreshSaveControls();
+            }).catch(function () { /* nothing to switch to */ });
+        }
+
+        function watchGraphSwitch() {
+            if (!host.graphSwitch) return;
+            loadGraphSwitch();
+            document.addEventListener('intel-graph:graphs', function (e) {
+                var t = e.detail && e.detail.target;
+                if (!_switch || !t || t.type !== _switch.target.type) return;
+                if (String(t.uuid).toLowerCase() === String(_switch.target.uuid).toLowerCase()) loadGraphSwitch();
+            });
+            // Pivotick closes an open menu on pointerdown, so by the click
+            // that follows it can no longer tell a second click from a first.
+            window.addEventListener('pointerdown', function (e) {
+                var pill = e.target && e.target.closest
+                    ? e.target.closest('.pvt-topbar-action[data-action="graph-switch"]') : null;
+                var caret = pill && host.containerEl && host.containerEl.contains(pill)
+                    ? pill.querySelector('.pvt-topbar-caret') : null;
+                _switchDown = !!caret && caret.getAttribute('aria-expanded') === 'true';
+            }, true);
+        }
+
+        function switchCurrent() {
+            var uuid = host.graphUuid ? host.graphUuid() : null;
+            return uuid ? String(uuid).toLowerCase() : null;
+        }
+
+        function switchShown() {
+            var current = switchCurrent();
+            if (!current || !_switch) return null;
+            return _switch.graphs.filter(function (g) { return String(g.uuid).toLowerCase() === current; })[0] || null;
+        }
+
+        function switchTo(url, e) {
+            if (e && (e.ctrlKey || e.metaKey || e.shiftKey)) window.open(url, '_blank', 'noopener');
+            else window.location.href = url;
+        }
+
+        function switchRow(name, sub, current, url) {
+            var label = document.createElement('span');
+            label.className = 'pe-switch-label';
+            var n = document.createElement('span');
+            n.className = 'pe-switch-name';
+            n.textContent = name;
+            label.appendChild(n);
+            if (sub) {
+                var s = document.createElement('span');
+                s.className = 'pe-switch-sub';
+                s.textContent = sub;
+                label.appendChild(s);
+            }
+            return {
+                text:      label,
+                title:     current ? 'On the canvas' : name,
+                iconClass: current ? 'fas fa-check' : '',
+                onclick:   current || !url ? undefined : function (e) { switchTo(url, e); }
+            };
+        }
+
+        function graphSwitchMenu() {
+            if (!_switch) return [];
+            var current = switchCurrent();
+            var noun = TARGET_NAMES[_switch.target.type] || 'record';
+            var rows = [];
+            if (!current || _switch.target.structureUrl) {
+                rows.push(switchRow('Structure', 'Built from the ' + noun, !current, _switch.target.structureUrl));
+            }
+            _switch.graphs.forEach(function (g, i) {
+                var count = g.node_count || 0;
+                var sub = [(g.Orgc && g.Orgc.name) || '', count + (count === 1 ? ' node' : ' nodes')]
+                    .filter(Boolean).join(' · ');
+                var row = switchRow(g.name || g.uuid, sub, String(g.uuid).toLowerCase() === current,
+                                    baseurl + '/analyst_graphs/view/' + encodeURIComponent(g.uuid));
+                if (i === 0 && rows.length) row.dividerBefore = true;
+                rows.push(row);
+            });
+            return rows;
+        }
+
+        function graphSwitchActions() {
+            if (!host.graphSwitch) return [];
+            return [{
+                id:        'graph-switch',
+                placement: 'start',
+                iconClass: host.graphUuid ? 'misp-icon misp-icon-analyst-graph misp-simple' : 'fas fa-sitemap',
+                visible:   function () {
+                    if (!_switch) return false;
+                    var current = switchCurrent();
+                    return (!!current && !!_switch.target.structureUrl) || _switch.graphs.some(function (g) {
+                        return String(g.uuid).toLowerCase() !== current;
+                    });
+                },
+                text:      function () {
+                    var shown = switchShown();
+                    if (shown) return truncate(shown.name || shown.uuid, 32);
+                    return switchCurrent() ? 'Saved graph' : 'Structure';
+                },
+                title:     function () {
+                    var shown = switchShown();
+                    var noun = (_switch && TARGET_NAMES[_switch.target.type]) || 'record';
+                    return (shown ? '“' + shown.name + '”. ' : '')
+                        + 'Open the ' + noun + '’s structure or another graph saved on it';
+                },
+                onclick:   function (e) {
+                    var reopen = !_switchDown;
+                    _switchDown = false;
+                    var caret = e && e.currentTarget && e.currentTarget.querySelector
+                        ? e.currentTarget.querySelector('.pvt-topbar-caret') : null;
+                    if (reopen && caret) caret.click();
+                },
+                menu:      graphSwitchMenu
             }];
         }
 
@@ -5647,7 +5777,7 @@
                         renderGroupExtra: groupTooltipExtra
                     },
                     simplify: simplifyOption(),
-                    topBar: { actions: saveGraphActions() },
+                    topBar: { actions: graphSwitchActions().concat(saveGraphActions()) },
                     mainHeader: { render: sidebarHeader },
                     neighborsPanel: { graph: neighborsGraph() },
                     propertiesPanel: {
@@ -5835,6 +5965,7 @@
                         declareAllFeedPotential(_graph);
                         loadCorrelationCounts(_graph);
                     }
+                    watchGraphSwitch();
                     return true;
                 })
                 .catch(function (err) {
@@ -6284,71 +6415,5 @@
         return { init: initGraph, kit: kit, graph: function () { return _graph; }, collect: collectDialog };
     }
 
-    /* ── boot ──────────────────────────────────────────────── */
-    // The element loads this via assetLoader, i.e. ahead of its own markup, so
-    // #pe-card is not there yet on a normal page load. Checking readyState also
-    // covers the tab arriving after load.
-    function readJson(raw, fallback, what) {
-        try {
-            return JSON.parse(raw || fallback);
-        } catch (e) {
-            console.error('[pivot-explorer] unreadable ' + what + ':', e);
-            return JSON.parse(fallback);
-        }
-    }
-
-    function boot() {
-        var cardEl = document.getElementById('pe-card');
-        if (!cardEl) return;
-
-        var d = cardEl.dataset;
-        var explorer = createExplorer({
-            cardEl:      cardEl,
-            loaderEl:    document.getElementById('pivot-explorer-loader'),
-            containerEl: document.getElementById('pivot-explorer-graph'),
-            collect:     true,
-            config: {
-                eventId:        d.peEventId || '',
-                baseurl:        d.peBaseurl || '',
-                canEdit:        d.peCanEdit === '1',
-                canAnalyst:     d.peCanAnalyst === '1',
-                canTag:         d.peCanTag === '1',
-                canCluster:     d.peCanCluster === '1',
-                analystSharing: readJson(d.peAnalystSharing, '{}', 'analyst sharing options'),
-                graphSharing:   readJson(d.peGraphSharing, 'null', 'graph sharing options'),
-                uiPriorities:   readJson(d.peUiPriorities, '{}', 'object template priorities'),
-                labelPlan:      readJson(d.peLabelPlan, 'null', 'analyst profile priorities'),
-                permitted:      readJson(d.pePermitted, 'null', 'analyst profile priorities'),
-                valueCard:      d.peValueCard === '1',
-                canEnrich:      d.peCanEnrich === '1',
-                orgUuid:        d.peOrgUuid || '',
-                siteAdmin:      d.peSiteAdmin === '1',
-                text: {
-                    libMissing: d.peLibMissing || 'Graph library failed to load.',
-                    loadFailed: d.peLoadFailed || 'Failed to load event graph.'
-                }
-            }
-        });
-
-        // Lazy-load: build the graph only once its tab is actually shown.
-        document.addEventListener('shown.bs.tab', function (e) {
-            if (e.target && e.target.getAttribute('href') === '#tab-pivot-explorer') {
-                explorer.init();
-            }
-        });
-
-        var pane = document.getElementById('tab-pivot-explorer');
-        if (pane && pane.classList.contains('active')) {
-            explorer.init();
-        }
-    }
-
     window.MispPivotExplorer = { create: createExplorer };
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', boot);
-    } else {
-        boot();
-    }
-
 }());

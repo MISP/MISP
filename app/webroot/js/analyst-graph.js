@@ -784,6 +784,8 @@
             },
             load: load,
             graphUuid: function () { return state.uuid; },
+            graphSwitch: config.graphSwitch ? function () { return config.graphSwitch; } : null,
+            openGraph: config.openGraph || null,
             copyOf: config.copyOf ? function () { return config.copyOf; } : null,
             graphTarget: function () {
                 var g = state.payload && state.payload.Graph;
