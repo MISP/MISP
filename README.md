@@ -1,133 +1,90 @@
-MISP - Threat Intelligence Sharing Platform
--------------------------------------------
-<img align="right" alt="MISP logo" src="./INSTALL/logos/misp-2-verti.png"/>
+# MISP - Threat Intelligence Sharing Platform
 
-MISP is an open source software solution for collecting, storing, distributing and sharing cyber security indicators and threats about cyber security incidents analysis and malware analysis. MISP is designed by and for incident analysts, security and ICT professionals or malware reversers to support their day-to-day operations to share structured information efficiently.
+<img align="right" width="128" alt="MISP logo" src="./INSTALL/logos/misp-2-verti.png"/>
 
-The objective of MISP is to foster the sharing of structured information within the security community and abroad. MISP provides functionalities to support the exchange of information but also the consumption of said information by Network Intrusion Detection Systems (NIDS), LIDS but also log analysis tools, SIEMs.
+MISP is an open source platform for collecting, analysing and sharing threat intelligence. Incident responders, security analysts and researchers use it to connect observations across investigations and share findings with trusted partners.
 
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#core-functions">Core functions</a>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#website--support">Website / Support</a>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#installation">Installation</a>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#documentation">Documentation</a>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#contributing">Contributing</a><br>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#privacy">Privacy</a>
-  &nbsp;&nbsp;&#x25CF;&nbsp;&nbsp;<a href="#license">License</a>
+A MISP **event** brings a report and its evidence together. For example, an analyst can record a suspicious email, link it to a URL and a file, and check where other teams have seen the same URL. Readers can follow the evidence in the report, and security tools can consume the structured data through the API.
 
-<table>
-<tr>
-  <td>Latest Release</td>
-  <td><a href="https://badge.fury.io/gh/MISP%2FMISP"><img src="https://badge.fury.io/gh/MISP%2FMISP.svg" alt="GitHub version" height="25"></a></td>
-</tr><tr>
-  <td>CI</td>
-  <td><a href="https://github.com/MISP/MISP/actions?query=workflow%3Amisp"><img src="https://img.shields.io/github/actions/workflow/status/MISP/MISP/main.yml?label=test" height="25" /></a></td>
-</tr>
-<tr>
-  <td>Gitter</td>
-  <td><a href="https://gitter.im/MISP/MISP?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge"><img src="https://badges.gitter.im/MISP/MISP.svg" height="25" /></a></td>
-</tr>
-<tr>
-  <td>Mastodon</td>
-  <td><a href="https://misp-community.org/@misp"><img src="https://img.shields.io/badge/follow-@misp-purple" height="25" /></a></td>
-</tr><tr>
-<tr>
-  <td>Twitter</td>
-  <td><a href="https://twitter.com/MISPProject"><img src="https://img.shields.io/badge/follow-@MISPProject-blue" height="25" /></a></td>
-</tr><tr>
-  <td>Localization</td>
-  <td><a href="https://crowdin.com/project/misp"><img src="https://badges.crowdin.net/misp/localized.svg" height="25" /></a></td>
-</tr>
-<tr>
-   <td>Contributors</td>
-  <td><img src="https://img.shields.io/github/contributors/MISP/MISP.svg" height="25" /></td>
-  </tr><tr>
-     <td>License</td>
-  <td><img src="https://img.shields.io/github/license/MISP/MISP.svg" height="25" /></td>
-    </tr><tr>
-    <td>Software Heritage ID</td>
-  <td> <a href="https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/MISP/MISP">
-  <img src="https://archive.softwareheritage.org/badge/origin/https://github.com/MISP/MISP/" alt="Archived | https://github.com/MISP/MISP"/>
-</a> </td>
-</tr>
-</table>
+[Quick start](https://circl.lu/doc/misp/quick-start/) · [MISP book](https://circl.lu/doc/misp/) · [Installation](#installation) · [Contributing](#contributing)
 
-[![CLA FREE initiative](https://raw.githubusercontent.com/ossbase-org/ossbase.org/main/logos/cla-free-small.png)](https://ossbase.org/initiatives/cla-free/)
+[![Latest release](https://badge.fury.io/gh/MISP%2FMISP.svg)](https://badge.fury.io/gh/MISP%2FMISP)
+[![MISP 3.0 CI](https://img.shields.io/github/actions/workflow/status/MISP/MISP/main.yml?branch=3.0&label=3.0%20CI)](https://github.com/MISP/MISP/actions/workflows/main.yml?query=branch%3A3.0)
+[![Contributors](https://img.shields.io/github/contributors/MISP/MISP.svg)](AUTHORS)
+[![License](https://img.shields.io/github/license/MISP/MISP.svg)](LICENSE)
+[![Localisation](https://badges.crowdin.net/misp/localized.svg)](https://crowdin.com/project/misp)
 
-Core functions
-------------------
-- A **complete and robust threat intelligence sharing platform** that can be deployed on-premise, in the cloud, or as a SaaS solution, suitable for organizations of all sizes. 
-- **Threat intelligence, ranging from indicators, through techniques to tactics, can be easily described in MISP**, from machine-readable actionable data to detailed reports in Markdown format.
-- A flexible reporting system is integrated into MISP, enabling the description of threat intelligence with cross-references to the machine-readable components, including objects and attributes.
-- A **fast and efficient database for atomic data points, indicators to complex objects and selectors**, enabling the storage of both technical and non-technical information related to cybersecurity intelligence as well as broader intelligence contexts.
-- Automatic **correlation** engine, revealing relationships between attributes and indicators of malware, attack campaigns, analyses or other described threats. The correlation engine handles the interlinking of matching attributes as well as more advanced correlation patterns such as fuzzy hashing overlaps (e.g. ssdeep) and CIDR block matching. Correlations can also be enabled or event disabled at different levels of granularity.
-- A **flexible data model**, where complex [objects](https://www.misp-project.org/objects.html) can be expressed and **linked together to express threat intelligence, incidents or connected elements**.
-- Built-in **sharing functionality** to ease information exchange, using different, customisable, models of distribution. MISP can automatically synchronize events and attributes as well as higher level threat intelligence among different MISP instances. Advanced filtering functionalities can be used to meet each organization's sharing policy including a **flexible sharing group** capability and granularity up to the atomic attribute level.
-- An **intuitive user-interface** for end-users to create, update and collaborate on events and attributes/indicators, in addition to a **graphical interface** to navigate seamlessly between events and their correlations as well as an **event graph** functionality to create and view relationships between objects and attributes. Advanced filtering functionalities and [warning lists](https://github.com/MISP/misp-warninglists) to help the analysts to contribute events and attributes and limit the risk of false-positives.
-- A comprehensive **workflow system** to facilitate automatic, customisable data pipelines in MISP, including data qualification, automated analysis, modification, and publication control.
-- **Storing data** in a structured format, enabling automated use of the database for various purposes, with extensive support for cybersecurity indicators, fraud indicators (e.g., in the financial sector), and broader intelligence contexts.
-- All intelligence and information stored in MISP is accessible via the UI but also an [extensive ReST API described as OpenAPI](https://www.misp-project.org/openapi/).
-- **Export**: Generate outputs in various formats, including various native IDS formats, OpenIOC, plain text, CSV, MISP JSON, STIX (XML and JSON) versions 1 and 2, NIDS exports (Suricata, Snort, and Bro/Zeek), RPZ zones, and cache formats for forensic tools. Additional formats, such as PDF, can be easily added and are available via the [misp-modules](https://github.com/MISP/misp-modules) or customised as built in export modules.
-- **Import**: Support for free-text import, URL import, bulk import, batch import, and importing from formats a long list of formats, including MISP's own standard format, STIX 1.x/2.0, CSV, or various proprietary formats. Additional formats can be easily added via the [misp-modules](https://github.com/MISP/misp-modules) system.
-- Flexible **free-text import** tool to simplify the integration of unstructured reports into MISP, with automatic detection and conversion of external reports via provided URLs and text reports with an automatic conversion into MISP reports, objects, and attributes.
-- A user-friendly system to **collaborate** on events and attributes allowing MISP users to propose changes or updates to attributes/indicators or provide own perspectives or counter-analyses to shared information.
-- An **extensive data analyst feature** allowing analysts to add opinions, relationships, or comments to any intelligence in MISP, which can be shared using MISP's sharing mechanisms.
-- **Data sharing**: Automatically exchange and synchronize information in real-time with other parties and trust groups using MISP, with support for granular sharing levels and custom sharing groups.
-- **delegating of sharing**: allows for a simple, pseudo-anonymous mechanism to delegate the publication of MISP data to communities.
-- Flexible **API** to integrate MISP with your own solutions. MISP is bundled with [PyMISP](https://github.com/MISP/PyMISP) which is a flexible Python Library to fetch, add or update events attributes, handle malware samples or search for attributes. An exhaustive restSearch API to easily search for indicators in MISP and exports those in all the format supported by MISP.
-- Built in tooling to build, test and analyse complex queries directly in the MISP GUI using a highly context aware, templated API client.
-- **Adjustable taxonomy** to classify and tag events following your own classification schemes or [existing classification](https://github.com/MISP/misp-taxonomies). The taxonomy can be local to your MISP but also shareable among MISP instances.
-- **Intelligence vocabularies** called MISP galaxy and bundled with existing [threat actors, malware, RAT, ransomware or MITRE ATT&CK](https://www.misp-project.org/galaxy.html) which can be easily linked with events, reports and attributes in MISP.
-- **Expansion modules in Python** to expand MISP with your own services or activate already available [misp-modules](https://github.com/MISP/misp-modules).
-- **Sighting support** to get observations from organizations concerning shared indicators and attributes. Sighting [can be contributed](https://www.circl.lu/doc/misp/automation/index.html#sightings-api) via the MISP user-interface and the API as MISP data or STIX sighting documents.
-- **MISP Standard Format** support is integrated into MISP and used by a long list of tools and organisations worldwide. The [MISP standard format](https://www.misp-standard.org/) is stable and backward compatible with older datasets.
-- **STIX support**: Import and export data in STIX versions 1 and 2 formats, leveraging the powerful [misp-stix library](https://github.com/misp/misp-stix).
-- **Integrated encryption and signing of the notifications** via GnuPG and/or S/MIME depending on the user's preferences.
-- **Dashboard feature**: Integrated into MISP, allowing users and organizations to create and share custom composited dashboard configurations as well as build bespoke monitoring solutions directly in a drag and drop interface.
-- **Real-time** publish-subscribe channel within MISP to automatically get all changes (e.g. new events, indicators, sightings or tagging) in ZMQ (e.g. [SkillAegis](https://github.com/MISP/SkillAegis)) or Kafka publishing.
-- **Flexible logging** subsystems to help with the auditing of the system as well as the user-base's actions on the system, with various output formats supported as well as a wide range of transport mechanisms for centralised logging needs.
-- **Customisable RBAC**, allowing configurations of MISP to be run both as a permissive in-house tool as well as tightly regulated community instances.
-- **Information signing and validation** for more diverse and sensitive information sharing communities.
-- **Batteries included**: A long list of tooling for backups, integration with identity providers and authentication systems, information leakage prevention safety nets (such as [MISP-Guard](https://github.com/MISP/misp-guard)) as well as system monitoring tools.
-- **Open-source commitment**: MISP and its copyright is fully owned by an interlocked license among all contributors, ensuring that no single organisation or company can ever change the license or model of MISP. Users of MISP can rely on the tool never turning into a closed source / proprietary / semi-open multi-tier model tool.
+## MISP 3.0
 
-## Main advantages
+### Follow connections with Pivot Explorer
 
-The main benefit of using MISP is its ability to serve as a **comprehensive and robust platform for threat intelligence sharing and collaboration**, enabling organizations of all sizes to:
+How can you tell when three reports describe the same threat actor under different names? In this example, **Pivot Explorer** connects a domain from ThreatFox to a CIRCL report. That report and two others share the same **Callisto** galaxy cluster.
 
-- **Centralize and manage intelligence:** Store, structure, and analyze both technical and non-technical threat intelligence efficiently.
-- **Enhance collaboration:** Share information securely and flexibly with trust groups, leveraging granular sharing mechanisms and real-time synchronization.
-- **Improve detection and response:** Correlate indicators, enrich intelligence, and automate workflows to enhance detection, analysis, and response capabilities.
-- **Foster integration and interoperability:** Seamlessly integrate with existing tools and systems using APIs, modular extensions, and support for standard formats like STIX and MISP's own standardized format.
-- **Enable actionable insights:** Provide actionable, machine-readable intelligence while also supporting detailed reporting for strategic and operational decision-making.
+![Pivot Explorer graph linking a ThreatFox domain to a report and the Callisto cluster shared by three reports](INSTALL/screenshots/pivot-explorer.png)
 
-MISP empowers cybersecurity teams with a scalable, flexible, and user-friendly platform to streamline their threat intelligence processes and improve their collective defense capabilities.
+You can also start from the cluster itself. Choose **Events with this tag** to list the three reports in the **Review** table, then select which ones to add to the graph.
 
-![MISP 2.5 overview](https://raw.githubusercontent.com/MISP/MISP/2.5/INSTALL/screenshots/misp-panorama.png)
+![Callisto cluster graph with three events from CIRCL and CUDESO in the Review table](INSTALL/screenshots/pivot-explorer-callisto.png)
 
-A sample event encoded in MISP:
+*Pivot Explorer screenshots from [Follow the lead: investigating across all your sources with the Pivot Explorer](https://www.misp-project.org/2026/12/15/pivot-explorer.html/) by the MISP Project team ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)).*
 
-![MISP event view](./INSTALL/screenshots/event-view.png?raw=true "MISP")
+### Review events and values
 
-Website / Support
-------------------
+The **Overmind** interface puts the event report, distribution, sightings and publication status on the General tab. Switch tabs to inspect objects and attributes, follow correlations or review the timeline.
 
-Checkout the [website](https://www.misp-project.org) for more information about MISP software, standards, tools and communities.
+![MISP 3.0 event overview showing a training report, its distribution, sightings and indicator inventory](INSTALL/screenshots/event-view.png)
 
-Information, news and updates are also regularly posted on the MISP project [Mastodon account](https://misp-community.org/@misp), [twitter account](https://twitter.com/MISPProject) and [news page](https://www.misp-project.org/news/).
+[Value Intelligence](https://circl.lu/doc/misp/value-intelligence/) shows where a URL, IP address or file hash appears across events you can access. In this example, three events mention the same URL. Two record it as a URL and one quotes it in a comment. You can compare the original reports, check sightings and review the evidence behind the assessment.
 
-Installation
--------------
-For test- or production-installations we recommend you check out the possible options on [misp-project.org/download](https://www.misp-project.org/download/).
+![Value Intelligence showing the same URL in three events, including one where it appears only in a comment](INSTALL/screenshots/value-intelligence.png)
 
-Documentation
--------------
+*These two screenshots use fictional training data from the MISP book’s [event](https://circl.lu/doc/misp/using-the-system/) and [Value Intelligence](https://circl.lu/doc/misp/value-intelligence/) walkthroughs.*
 
-[MISP user-guide (MISP-book)](https://github.com/MISP/misp-book) is available [online](https://www.circl.lu/doc/misp/) or as [PDF](https://www.circl.lu/doc/misp/book.pdf) or as [EPUB](https://www.circl.lu/doc/misp/book.epub) or as [MOBI/Kindle](https://www.circl.lu/doc/misp/book.mobi).
+### Tools for analysts
 
-It is also recommended to read the [FAQ](https://github.com/MISP/MISP/wiki/Frequently-Asked-Questions)
+- **Assess the evidence.** [Analyst Profiles](https://circl.lu/doc/misp/analyst-profiles/) let you choose how much weight to give each signal and see how it contributes to an assessment.
+- **Work across events.** Use a [collection as your workspace](docs/workspace-and-saved-graphs.md) to gather records and values as you browse. Trace relationships in **Pivot Explorer**, save a graph for a colleague or turn selected findings into a new event.
+- **Search with [MispQL](docs/mispql.md).** Run read-only, SQL-like queries in the console, from the command line or through the API. Queries use the same access controls as [complex searches in `restSearch`](docs/restsearch-complex-query.md).
+- **Standardise recurring reports.** [Event templates](docs/event-templates-quickstart.md) turn a form into an event with predefined attributes, objects, relationships and tags.
 
-Privacy
--------
+## Core functions
+
+### Collect and describe intelligence
+
+- Import MISP JSON or STIX, subscribe to feeds or extract attributes from free text. An attribute records a typed value, such as a filename. [Objects](https://www.misp-project.org/objects.html) group related attributes, such as a file’s name, size and hashes.
+- Link attributes and objects directly from Markdown event reports. Classify them with [taxonomies](https://github.com/MISP/misp-taxonomies) and add context such as threat actors, malware or MITRE ATT&CK techniques with [MISP galaxies](https://www.misp-project.org/galaxy.html).
+- Correlate matching attributes across events, including IP addresses within CIDR ranges. Check [warning lists](https://github.com/MISP/misp-warninglists) for potential false positives and record [sightings](https://circl.lu/doc/misp/sightings/) to tell partners what you observed.
+
+### Collaborate and control distribution
+
+- Share notes, opinions and relationships with other analysts. Propose corrections to another organisation’s attributes or extend its event with your own findings.
+- Set the audience for an event with distribution settings and sharing groups. Restrict individual objects and attributes further when needed. Use tags to communicate handling guidance.
+- Synchronise with other MISP instances. Preview how many events match your push or pull rules before saving them. Delegate publication to another organisation or sign events so recipients can verify them.
+
+### Automate and integrate
+
+- Use [workflows](https://circl.lu/doc/misp/workflows/) to check data, apply tags and control publication. Connect [misp-modules](https://github.com/MISP/misp-modules) for enrichment, import and export.
+- Search and update records through the [REST API](https://www.misp-project.org/openapi/) or [PyMISP](https://github.com/MISP/PyMISP). Subscribe to changes through ZeroMQ or Kafka.
+- Exchange data in the [MISP standard format](https://www.misp-standard.org/) or STIX. Export selected indicators as CSV, plain text, Suricata or Snort rules, or DNS response policy zones (RPZ).
+- Configure roles and permissions for each community, review activity in audit logs and track trends with custom dashboards.
+
+## Installation
+
+- **New instance** — Choose a [deployment option](https://www.misp-project.org/download/) or follow the [3.0 installation notes](INSTALL/README.md). The installers use MariaDB. Manual installations can also use MySQL or [PostgreSQL](docs/CONFIG.postgresql.md).
+- **Upgrading from 2.5** — Read the [3.0 upgrade guide](docs/UPGRADE.md) before updating the code. Plan downtime and disk space for the offline database migration.
+- **Already on 3.0** — Follow the [point release update instructions](docs/UPDATE.md).
+
+## Documentation
+
+The [MISP book](https://circl.lu/doc/misp/) is the user guide for MISP 3.0. Start with the [first event walkthrough](https://circl.lu/doc/misp/quick-start/), explore the [API guide](https://circl.lu/doc/misp/automation/) or consult the [FAQ](https://circl.lu/doc/misp/faq/).
+
+Download the book as a [PDF](https://circl.lu/doc/misp/book.pdf) or [EPUB](https://circl.lu/doc/misp/book.epub), or [contribute to the guide](https://github.com/MISP/misp-book).
+
+## Website / Support
+
+Visit the [MISP project website](https://www.misp-project.org/) for community resources and [project news](https://www.misp-project.org/news/). Ask questions on [Gitter](https://gitter.im/MISP/MISP) or follow MISP on [Mastodon](https://misp-community.org/@misp) and [X](https://twitter.com/MISPProject).
+
+## Privacy
 
 MISP is software that organisations operate in their own environments. Privacy
 and data-protection responsibilities therefore depend on the relevant instance,
@@ -137,31 +94,17 @@ frameworks may apply instead of, or in addition to, it. See the
 [MISP privacy statement](PRIVACY.md) for details and a reference to the
 project's GDPR guidance.
 
-Contributing
-------------
+## Contributing
 
-If you are interested to contribute to the MISP project, review our [contributing page](CONTRIBUTING.md). There are many ways to contribute
-and participate to the project.
+Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](code_of_conduct.md). Use [GitHub issues](https://github.com/MISP/MISP/issues) to report bugs or suggest features. For security reports, follow the [security policy](SECURITY.md).
 
-Please see our [Code of conduct](code_of_conduct.md).
+[3.0](https://github.com/MISP/MISP/tree/3.0) is the default branch and the one used by the installers. Ongoing development takes place on [develop](https://github.com/MISP/MISP/tree/develop). The [2.5 branch](https://github.com/MISP/MISP/tree/2.5) remains available for that release series.
 
-Feel free to fork the code, play with it, make some patches and send us the pull requests via the [issues](https://github.com/MISP/MISP/issues).
+[![CLA FREE initiative](https://raw.githubusercontent.com/ossbase-org/ossbase.org/main/logos/cla-free-small.png)](https://ossbase.org/initiatives/cla-free/)
 
-Feel free to contact us, create [issues](https://github.com/MISP/MISP/issues), if you have questions, remarks or bug reports.
+## License
 
-The stable release branches are available on GitHub.
-
-- [3.0](https://github.com/MISP/MISP/tree/3.0) is the branch used by the MISP 3.0 installers.
-- [2.5](https://github.com/MISP/MISP/tree/2.5) (current stable version): what we consider as stable with frequent updates as hot-fixes.
-
-Along with the development branch:
-- [develop](https://github.com/MISP/MISP/tree/develop) (main dev branch): The branch containing all ongoing work, to be merged into the release branches at each release
-
-
-License
--------
-
-This software is licensed under [GNU Affero General Public License version 3](http://www.gnu.org/licenses/agpl-3.0.html)
+This software is licensed under [GNU Affero General Public License version 3](https://www.gnu.org/licenses/agpl-3.0.html)
 
 * Copyright (C) 2012-2026 Christophe Vandeplas
 * Copyright (C) 2012 Belgian Defence
@@ -176,3 +119,5 @@ This software is licensed under [GNU Affero General Public License version 3](ht
 * Copyright (C) 2020-2026 Jakub Onderka
 
 For more information, [the list of authors and contributors](AUTHORS) is available.
+
+[![Archived by Software Heritage](https://archive.softwareheritage.org/badge/origin/https://github.com/MISP/MISP/)](https://archive.softwareheritage.org/browse/origin/?origin_url=https://github.com/MISP/MISP)
