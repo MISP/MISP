@@ -2,7 +2,7 @@
     "uuid": "6e2679bc-ebb0-417f-90d8-16cb1d0144ba",
     "name": "default",
     "description": "The Analyst Profile MISP ships with, and the one every value page is scored by until somebody enables another. Take a copy rather than editing it - the profile nearest the reader wins.",
-    "version": 27,
+    "version": 28,
     "parameters": {
         "format": 1,
         "signals": [
@@ -125,6 +125,9 @@
                 "points": { "per_verdict": 12, "cap": 24, "per_agreeing": 6, "agreeing_cap": 12 },
                 "config": {
                     "window_hours": 168,
+                    "known_good_window_hours": 8760,
+                    "file_verdict_window_hours": 720,
+                    "window_hours_by_module": {},
                     "abuse_confidence_min": 75,
                     "malicious_ratio": 5,
                     "benign_engines": 40

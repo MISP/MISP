@@ -4885,6 +4885,9 @@ body[data-controller="values"] .vp-verdict-act:disabled {
     letter-spacing: 0;
     cursor: help;
 }
+/* Their colour is explained on hover. */
+.vp-pts[title] { cursor: help; }
+.vp-vh-ebd { margin-top: .6rem; }
 
 .vp-vv-line {
     display: grid;

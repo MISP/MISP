@@ -1,13 +1,17 @@
 <?php
 /**
- * The full comparison: the profile in force beside the candidate, then
- * the value under assessment read by both, row by row, and the values
- * pinned. In force is grey and the candidate the primary colour all the
- * way down, so a number says whose it is before it is read. It computes
- * and writes nothing. Shared by the view's modal and the simulate page.
+ * The full comparison: the profile picked beside this one, then the
+ * value under assessment read by both, row by row, and the values
+ * pinned. The other profile is grey and this one the primary colour all
+ * the way down, so a number says whose it is before it is read. It
+ * computes and writes nothing. Shared by the view's modal and the
+ * simulate page.
  *
- * @var array $base The candidate profile
- * @var array|null $in_force
+ * @var array $base This profile
+ * @var array|null $against The profile it is compared with
+ * @var string $against_kind `saved`, `in_force` or `other`
+ * @var array $against_options The picker's groups (`__againstOptions()`)
+ * @var bool $edited Whether this side carries an unsaved change
  * @var array|null $detail
  * @var string|null $focus
  * @var array $values
@@ -34,8 +38,23 @@ $bench = array(
 );
 $benched = !empty($values) ? $values[0] : null;
 $isPinned = $benched !== null && in_array($benched, $comparison_set, true);
+$edited = !empty($edited);
+$sides = array(
+    'was' => $against === null
+        ? __('nothing')
+        : array('saved' => __('saved'), 'in_force' => __('in force'),
+            'other' => __('other'))[$against_kind],
+    'now' => $edited ? __('edited') : __('this profile'),
+);
+$picked = $against === null
+    ? ''
+    : ($against_kind === 'saved' ? 'saved' : (string)$against['id']);
+$againstQuery = ($modal ? array('full' => 1) : array())
+    + ($benched === null ? array() : array('value' => $benched));
+$againstUrl = $this->Html->url(array('action' => 'simulate', $base['id']))
+    . (empty($againstQuery) ? '' : '?' . http_build_query($againstQuery));
 ?>
-<div class="ap-compare">
+<div class="ap-compare" data-ap-compare-board>
     <div class="ap-cmp-value">
         <div class="ap-cmp-value-main">
             <span class="ap-cmp-value-k"><?= h(__('Value under assessment')) ?></span>
@@ -76,22 +95,45 @@ $isPinned = $benched !== null && in_array($benched, $comparison_set, true);
     <div class="ap-compare-sides">
         <div class="ap-side is-was">
             <span class="ap-key is-was"><span class="ap-key-dot" aria-hidden="true"></span><?=
-                h(__('in force')) ?></span>
+                h($sides['was']) ?></span>
             <div class="ap-side-t">
-                <b><?= h($in_force === null ? __('Nothing') : $in_force['name']) ?></b>
-                <span><?= h($in_force === null
+                <label class="visually-hidden" for="ap-against"><?= h(__('Compare with')) ?></label>
+                <select id="ap-against" class="form-select form-select-sm ap-against"
+                        data-ap-against data-ap-against-url="<?= h($againstUrl) ?>">
+                    <?php if ($against === null): ?>
+                        <option value="" selected><?= h(__('Nothing: no profile is in force')) ?></option>
+                    <?php endif; ?>
+                    <?php foreach ($against_options as $group): ?>
+                        <optgroup label="<?= h($group['label']) ?>">
+                            <?php foreach ($group['options'] as $option): ?>
+                                <option value="<?= h($option['value']) ?>"<?=
+                                    $option['value'] === $picked ? ' selected' : '' ?>><?=
+                                    h($option['in_force']
+                                        ? sprintf(__('%s (in force)'), $option['label'])
+                                        : $option['label']) ?></option>
+                            <?php endforeach; ?>
+                        </optgroup>
+                    <?php endforeach; ?>
+                </select>
+                <span><?= h($against === null
                     ? __('No profile applies to you, so this column is what no'
                         . ' scoring at all looks like.')
-                    : __('The column your pages are scored by today.')) ?></span>
+                    : array(
+                        'saved' => __('This profile as it was last saved.'),
+                        'in_force' => __('The profile your pages are scored by today.'),
+                        'other' => __('Not the profile your pages are scored by.'),
+                    )[$against_kind]) ?></span>
             </div>
         </div>
         <span class="ap-compare-vs" aria-hidden="true"><?= h(__('vs')) ?></span>
         <div class="ap-side is-now">
             <span class="ap-key is-now"><span class="ap-key-dot" aria-hidden="true"></span><?=
-                h(__('candidate')) ?></span>
+                h($sides['now']) ?></span>
             <div class="ap-side-t">
                 <b><?= h($base['name']) ?></b>
-                <span><?= h(__('Scored in memory, never written.')) ?></span>
+                <span><?= h($edited
+                    ? __('With your unsaved changes, scored in memory and never written.')
+                    : __('As saved.')) ?></span>
             </div>
         </div>
     </div>
@@ -117,6 +159,7 @@ $isPinned = $benched !== null && in_array($benched, $comparison_set, true);
             'full' => true,
             'modal' => $modal,
             'profileId' => $base['id'],
+            'sides' => $sides,
         )) ?>
     </div>
     <p class="ap-compare-note">

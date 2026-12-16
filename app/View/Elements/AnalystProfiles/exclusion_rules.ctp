@@ -45,6 +45,13 @@ $reading = function (array $field) {
         return (string)$field['read_as'];
     }
     $value = $field['value'] === null ? $field['default'] : $field['value'];
+    if ($field['value'] === null && isset($field['follows'], $field['resolved'])) {
+        $resolved = (string)$field['resolved'];
+        if (!empty($field['unit'])) {
+            $resolved .= ' ' . $field['unit'];
+        }
+        return sprintf(__('%1$s · follows %2$s'), $resolved, $field['follows']);
+    }
     if ($value === null || $value === '') {
         return __('not set');
     }
@@ -139,6 +146,13 @@ $group = null;
                             . ' multiplied by how much the reporting organisation is trusted.')) ?>"><?=
                             h(__('trust weighted')) ?></span>
                     <?php endif; ?>
+                    <?php if ($benchValue !== null && isset($item['breakdown'])): ?>
+                        <?= $this->element('Values/View/value_enrichment_breakdown_button', array(
+                            'value' => $benchValue,
+                            'counted' => $item['breakdown']['counted'],
+                            'profileId' => $profile['id'] ?? null,
+                        )) ?>
+                    <?php endif; ?>
                 </p>
                 <?php if (!empty($item['description']) || $help !== null): ?>
                     <p class="ap-rule-desc">
@@ -160,11 +174,33 @@ $group = null;
                     <span class="ap-rule-none"><?= h(__('Nothing to set')) ?></span>
                 <?php endif; ?>
                 <?php foreach ($settings as $map => $fields): ?>
-                    <?php $mapped = $byMap !== null && isset($byMap[$map]); ?>
+                    <?php
+                    $mapped = $byMap !== null && isset($byMap[$map]);
+                    // A signal that tables its tuning by kind of answer; anything the table leaves out stays a card.
+                    $kinds = $map === 'config' && !empty($item['by_kind']) ? $item['by_kind'] : null;
+                    $tabled = array();
+                    if ($kinds !== null) {
+                        $tabled = $fields;
+                        $fields = array_values(array_filter($fields, function ($field) use ($kinds) {
+                            return !in_array($field['key'], $kinds['keys'], true);
+                        }));
+                    }
+                    ?>
                     <?php if ($mapped): ?>
                         <div class="ap-rule-map">
                         <p class="ap-rule-sub"><?= h($byMap[$map]) ?></p>
-                        <div class="ap-rule-map-sets">
+                        <div class="<?= $kinds === null ? 'ap-rule-map-sets' : 'ap-rule-map-kinds' ?>">
+                    <?php endif; ?>
+                    <?php if ($kinds !== null): ?>
+                        <?= $this->element('AnalystProfiles/tuning_by_kind', array(
+                            'item' => $item,
+                            'fields' => $tabled,
+                            'editable' => $editable,
+                            'reading' => $reading,
+                        )) ?>
+                        <?php if (!empty($fields)): ?>
+                            <div class="ap-rule-map-sets">
+                        <?php endif; ?>
                     <?php endif; ?>
                     <?php foreach ($fields as $field): ?>
                         <div class="ap-rule-set" data-ap-set="<?= h(implode('.', $field['path'])) ?>">
@@ -177,11 +213,14 @@ $group = null;
                                     'unit' => $map === 'points' ? null : ($field['unit'] ?? null),
                                 )) ?>
                             <?php else: ?>
-                                <b class="ap-rule-v"><?= h($reading($field)) ?><?php if (!empty($field['unit'])): ?>
+                                <b class="ap-rule-v"><?= h($reading($field)) ?><?php if (!empty($field['unit']) && !($field['value'] === null && isset($field['follows']))): ?>
                                     <span class="wb-unit"><?= h($field['unit']) ?></span><?php endif; ?></b>
                             <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
+                    <?php if ($kinds !== null && !empty($fields)): ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($mapped): ?>
                         </div>
                         </div>
@@ -195,17 +234,16 @@ $group = null;
                  * the recompute can rewrite it; a row that weighs the record
                  * takes the carries/lacks ink rather than the lean's pair.
                  */
-                $contribution = isset($ledger[$item['id']]) ? (int)$ledger[$item['id']] : null;
+                $parts = isset($ledger[$item['id']]) ? $ledger[$item['id']] : null;
                 ?>
                 <div class="ap-rule-contrib<?= $readsValue ? '' : ' is-weighs' ?>"<?=
                     $missing ? '' : ' data-ap-contrib="' . h($item['id']) . '"' ?>>
                     <?php if ($missing): ?>
                         <span class="wb-sub"><?= h(__('not counted')) ?></span>
-                    <?php elseif ($contribution === null): ?>
+                    <?php elseif (empty($parts)): ?>
                         <div class="wb-sub"><?= h(__('did not fire')) ?></div>
                     <?php else: ?>
-                        <div class="num fw-bold <?= $contribution > 0 ? 'd-up' : ($contribution < 0 ? 'd-dn' : 'd-0') ?>"><?=
-                            h($contribution > 0 ? '+' . $contribution : $contribution) ?></div>
+                        <?= $this->element('AnalystProfiles/contrib_parts', array('parts' => $parts)) ?>
                     <?php endif; ?>
                 </div>
             <?php endif; ?>

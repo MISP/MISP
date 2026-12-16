@@ -33,7 +33,7 @@ echo $this->element('genericElements/assetLoader', array(
     'js' => array(
         'Chart.min', 'misp-brush', 'misp-matrix', 'tile-drawer',
         'value-intelligence', 'value-findings', 'value-enrichment-timeline',
-        'value-new-event',
+        'value-new-event', 'value-enrichment-breakdown',
     ),
 ));
 

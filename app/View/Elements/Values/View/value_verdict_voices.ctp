@@ -147,7 +147,10 @@ $leanWeight = (int)($verdict['lean_weight'] ?? 0);
         <div class="vp-vv-section">
             <div class="vp-vv-section-h">
                 <?= h(__('What else argued the reading')) ?>
-                <span class="vp-vv-section-n" title="<?= h(__('Not part of the signal strength.')) ?>"><?= h(($leanWeight > 0 ? '+' : '') . $leanWeight) ?></span>
+                <span class="vp-vv-section-n" title="<?= h(__('These rows together, counted toward the reading.'
+                    . ' A plus backs the reading and a minus argues with it. They say what the value is,'
+                    . ' not how well it is documented, so they are not part of the signal strength.')) ?>"><?=
+                    h(($leanWeight > 0 ? '+' : '') . $leanWeight) ?></span>
             </div>
             <?php foreach ($leanRows as $row): ?>
                 <?php
@@ -156,7 +159,11 @@ $leanWeight = (int)($verdict['lean_weight'] ?? 0);
                 ?>
                 <div class="vp-vv-line">
                     <span class="vp-pts is-<?= $argues === 'threat' ? 'down' : 'up' ?>"
-                          title="<?= h($argues === 'threat' ? __('Argues threat') : __('Argues harmless')) ?>"><?= h(($points > 0 ? '+' : '') . $points) ?></span>
+                          title="<?= h($argues === 'threat'
+                              ? __('Red: this argues the value is a threat. It is not a penalty; the number is'
+                                  . ' how strongly it argues, and it stays out of the signal strength.')
+                              : __('Green: this argues the value is harmless. The number is how strongly it'
+                                  . ' argues, and it stays out of the signal strength.')) ?>"><?= h(($points > 0 ? '+' : '') . $points) ?></span>
                     <span><span class="vp-vv-line-t"><?= h($row['signal']) ?></span>
                         <span class="vp-vv-line-e"><?= h($row['evidence']) ?></span></span>
                 </div>
