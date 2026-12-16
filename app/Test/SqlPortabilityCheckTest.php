@@ -1,7 +1,8 @@
 <?php
 /**
- * SqlPortabilityCheckTrait, class 1: an alias PostgreSQL receives unquoted.
- * Run through both shipped drivers, connectionless.
+ * SqlPortabilityCheckTrait: class 1, an alias PostgreSQL receives unquoted;
+ * class 2, an ungrouped column; class 3, a boolean used as an integer. Run
+ * through both shipped drivers, connectionless.
  */
 
 require_once __DIR__ . '/DatasourceCapabilitiesTest.php';
@@ -38,6 +39,63 @@ if (!class_exists('SqlPortabilityTestModel', false)) {
     }
 }
 
+if (!trait_exists('SqlPortabilityTestDescriptions', false)) {
+    /**
+     * What describe() and listSources() answer in place of a connection.
+     */
+    trait SqlPortabilityTestDescriptions
+    {
+        /** @var array table => column => type */
+        public $descriptions = array();
+
+        /** @var array The tables describe() was asked about */
+        public $described = array();
+
+        /** @var array|null What listSources() lists; null: the described tables */
+        public $sources = null;
+
+        public function describing(array $descriptions)
+        {
+            $this->descriptions = $descriptions;
+            $this->connected = true;
+            return $this;
+        }
+
+        public function describe($model)
+        {
+            $this->described[] = $model;
+            if (!isset($this->descriptions[$model])) {
+                throw new PDOException("Table '$model' doesn't exist");
+            }
+            $columns = array();
+            foreach ($this->descriptions[$model] as $column => $type) {
+                $columns[$column] = array('type' => $type);
+            }
+            return $columns;
+        }
+
+        public function listSources($data = null)
+        {
+            return $this->sources ?? array_keys($this->descriptions);
+        }
+
+        public function __destruct()
+        {
+            // Nothing to close.
+        }
+    }
+
+    class SqlPortabilityTestMysql extends MigrationTestMysqlExtended
+    {
+        use SqlPortabilityTestDescriptions;
+    }
+
+    class SqlPortabilityTestPostgres extends DatasourceTestPostgresObserverExtended
+    {
+        use SqlPortabilityTestDescriptions;
+    }
+}
+
 class SqlPortabilityCheckTest extends TestCase
 {
     private $debug;
@@ -58,13 +116,28 @@ class SqlPortabilityCheckTest extends TestCase
         Configure::write('debug', $this->debug);
     }
 
-    /** @return array name => datasource */
+    /** @return array name => datasource, describing MISP's boolean columns */
     private function drivers()
     {
         return array(
-            'mysql' => new MigrationTestMysqlExtended(),
-            'postgres' => new DatasourceTestPostgresObserverExtended(),
+            'mysql' => (new SqlPortabilityTestMysql())->describing(self::schema()),
+            'postgres' => (new SqlPortabilityTestPostgres())->describing(self::schema()),
         );
+    }
+
+    /** @return array table => column => type */
+    private static function schema()
+    {
+        static $schema;
+        if ($schema === null) {
+            $fixture = json_decode(file_get_contents(__DIR__ . '/SqlPortability/boolean_columns.json'), true);
+            $schema = array('sightings' => array('type' => 'integer'));
+            foreach ($fixture['tables'] as $table => $columns) {
+                $schema[$table] = array('id' => 'integer') + array_fill_keys($columns, 'boolean');
+            }
+            $schema['attributes'] += array('distribution' => 'integer', 'timestamp' => 'integer');
+        }
+        return $schema;
     }
 
     private function model($alias = 'Attribute')
@@ -466,7 +539,7 @@ class SqlPortabilityCheckTest extends TestCase
         $cases = array();
         foreach (array('raise', 'pass') as $outcome) {
             foreach ($shapes[$outcome] as $shape) {
-                $cases["$outcome: {$shape['label']}"] = array($shape['query'], $shape['finding'] ?? null);
+                $cases["$outcome: {$shape['label']}"] = array($shape['query'], $shape['finding'] ?? null, $shape['boolean'] ?? null);
             }
         }
         return $cases;
@@ -475,7 +548,21 @@ class SqlPortabilityCheckTest extends TestCase
     /**
      * @dataProvider capturedShapes
      */
-    public function testCapturedValueStatementsBeforeAndAfterTheirFix(array $query, $finding)
+    public function testCapturedValueStatementsBeforeAndAfterTheirFix(array $query, $finding, $boolean)
+    {
+        list($query, $model) = $this->revived($query);
+        foreach ($this->drivers() as $name => $db) {
+            $this->assertGroupingFinding($finding, function () use ($db, $query, $model) {
+                return $db->buildStatement($this->query($query), $model);
+            }, $name);
+        }
+    }
+
+    /**
+     * @param array $query A captured statement
+     * @return array [the statement with its objects, its model]
+     */
+    private function revived(array $query)
     {
         $revive = function ($value) use (&$revive) {
             if (!is_array($value)) {
@@ -493,12 +580,7 @@ class SqlPortabilityCheckTest extends TestCase
         };
         $model = $this->model($query['model']);
         unset($query['model']);
-        $query = $revive($query);
-        foreach ($this->drivers() as $name => $db) {
-            $this->assertGroupingFinding($finding, function () use ($db, $query, $model) {
-                return $db->buildStatement($this->query($query), $model);
-            }, $name);
-        }
+        return array($revive($query), $model);
     }
 
     public function testNoGroupingCheckWithDebugOff()
@@ -508,6 +590,185 @@ class SqlPortabilityCheckTest extends TestCase
             $db->buildStatement($this->query(array('fields' => array('`Attribute`.`type`', 'COUNT(*) AS n'))), $this->model());
         }
         $this->addToAssertionCount(1);
+    }
+
+    // -------------------------------------------------------------- class 3
+
+    /**
+     * Statement parts written for one driver, and the use that is a finding
+     * (null: none). Fields go through fields(), written so that class 1
+     * passes them: names quoted with $db->name() or a bare FUNC(Alias.col).
+     */
+    private function booleanShapes($db)
+    {
+        $n = function ($name) use ($db) {
+            return $db->name($name);
+        };
+        $join = function ($table, $alias, $conditions) {
+            return array('table' => $table, 'alias' => $alias, 'type' => 'LEFT', 'conditions' => $conditions);
+        };
+        $event = $join('events', 'Event', array('Attribute.event_id = Event.id'));
+        $attributeTag = $join('attribute_tags', 'AttributeTag', array('AttributeTag.attribute_id = Attribute.id'));
+        $tag = $join('tags', 'Tag', array('Tag.id = AttributeTag.tag_id'));
+        $tagModel = new SqlPortabilityTestModel('Tag', array('id', 'hide_tag'), 'tags');
+        $cakeJoin = function ($conditions) use ($join, $tagModel) {
+            return $join($tagModel, 'Tag', $conditions);
+        };
+        $shadow = 'SELECT old_id FROM shadow_attributes WHERE deleted = ';
+        $built = 'SELECT ' . $n('ShadowAttribute.old_id') . ' FROM ' . $n('shadow_attributes') . ' AS ' . $n('ShadowAttribute')
+            . ' WHERE ' . $n('ShadowAttribute.deleted') . ' = 0';
+        return array(
+            '#11423: a flag compared to 1' => array(array('fields' => array('COUNT(DISTINCT CASE WHEN ' . $n('Event.published') . ' = 1 THEN ' . $n('Event.id') . ' END) AS published'), 'joins' => array($event)), 'Event.published = 1'),
+            'fixed: compared to TRUE' => array(array('fields' => array('COUNT(DISTINCT CASE WHEN ' . $n('Event.published') . ' = TRUE THEN ' . $n('Event.id') . ' END) AS published'), 'joins' => array($event)), null),
+            '#11423: a flag compared to 0' => array(array('fields' => array('SUM(CASE WHEN ' . $n('Attribute.to_ids') . ' = 0 THEN 1 ELSE 0 END) AS no')), 'Attribute.to_ids = 0'),
+            'fixed: compared to FALSE' => array(array('fields' => array('SUM(CASE WHEN ' . $n('Attribute.to_ids') . ' = FALSE THEN 1 ELSE 0 END) AS no')), null),
+            '#11423: MIN of a flag' => array(array('fields' => array('MIN(AttributeTag.local) AS local'), 'joins' => array($attributeTag)), 'MIN(AttributeTag.local)'),
+            'fixed: MIN of a CASE' => array(array('fields' => array('MIN(CASE WHEN ' . $n('AttributeTag.local') . ' = TRUE THEN 1 ELSE 0 END) AS local'), 'joins' => array($attributeTag)), null),
+            'SUM of a flag' => array(array('fields' => array('SUM(Attribute.to_ids) AS flagged')), 'SUM(Attribute.to_ids)'),
+            'MAX(DISTINCT) of a flag' => array(array('fields' => array('MAX(DISTINCT Event.published) AS published'), 'joins' => array($event)), 'MAX(DISTINCT Event.published)'),
+            '#11423: SUM of a condition' => array(array('fields' => array('SUM(' . $n('Attribute.first_seen') . ' IS NOT NULL) AS dated')), 'SUM(Attribute.first_seen IS NOT NULL)'),
+            'fixed: SUM of a CASE' => array(array('fields' => array('SUM(CASE WHEN ' . $n('Attribute.first_seen') . ' IS NOT NULL THEN 1 ELSE 0 END) AS dated')), null),
+            'an integer column compared to an integer' => array(array('fields' => array('SUM(CASE WHEN ' . $n('Attribute.distribution') . ' = 5 THEN 1 ELSE 0 END) AS shared')), null),
+            'MIN of an integer column' => array(array('fields' => array('MIN(Attribute.timestamp) AS first')), null),
+            '#11423: a flag in a condition string' => array(array('conditions' => array('Attribute.id IN (' . $shadow . '0)')), 'deleted = 0'),
+            'fixed: FALSE in the condition string' => array(array('conditions' => array('Attribute.id IN (' . $shadow . 'FALSE)')), null),
+            'a flag compared to a string literal' => array(array('conditions' => array("Attribute.deleted = '0'")), null),
+            'SQL in a string literal' => array(array('conditions' => array("Attribute.comment = 'deleted = 0'")), null),
+            'an alias the subquery declares' => array(array('conditions' => array('EXISTS (SELECT 1 FROM tags AS InUseTag WHERE InUseTag.hide_tag = 0)')), 'InUseTag.hide_tag = 0'),
+            "a joined table's flag" => array(array('conditions' => array('Tag.is_galaxy = 1'), 'joins' => array($attributeTag, $tag)), 'Tag.is_galaxy = 1'),
+            'the integer first' => array(array('conditions' => array('1 = Attribute.to_ids')), '1 = Attribute.to_ids'),
+            '<>' => array(array('conditions' => array('Attribute.deleted <> 0')), 'Attribute.deleted <> 0'),
+            '!=' => array(array('conditions' => array('OR' => array('Event.published != 1')), 'joins' => array($event)), 'Event.published != 1'),
+            'IN a list of integers' => array(array('conditions' => array('Attribute.to_ids IN (0, 1)')), 'Attribute.to_ids IN (0, 1)'),
+            "Cake's own key => value pairs" => array(array('conditions' => array('Attribute.deleted' => 0, 'Event.published !=' => 1), 'joins' => array($event)), null),
+            'SQL in a condition key' => array(array('group' => 'Attribute.id', 'having' => array('SUM(Attribute.to_ids) >' => 0)), 'SUM(Attribute.to_ids)'),
+            'an expression object' => array(array('conditions' => array(new DboSqlFragment('expression', $n('Attribute.deleted') . ' = 0'))), 'Attribute.deleted = 0'),
+            'a quoted name outside a subquery' => array(array('conditions' => array($n('Attribute.deleted') . ' = 0')), 'Attribute.deleted = 0'),
+            "a built subquery's rendering" => array(array('conditions' => array('Attribute.id IN (' . $built . ')')), null),
+            'MIN of a flag in a built subquery' => array(array('conditions' => array('Attribute.id IN (SELECT MIN(' . $n('ShadowAttribute.deleted') . ') FROM ' . $n('shadow_attributes') . ' AS ' . $n('ShadowAttribute') . ')')), 'MIN(ShadowAttribute.deleted)'),
+            "Cake's rendering of an association join" => array(array('joins' => array($cakeJoin($n('Tag.id') . ' = ' . $n('Attribute.id') . ' AND ' . $n('Tag.hide_tag') . ' = 0'))), null),
+            'an unqualified flag in an association join' => array(array('joins' => array($cakeJoin($n('Tag.id') . ' = ' . $n('Attribute.id') . ' AND hide_tag = 0'))), 'hide_tag = 0'),
+            "a quoted flag in the developer's own join" => array(array('joins' => array($join('tags', 'Tag', array($n('Tag.hide_tag') . ' = 0')))), 'Tag.hide_tag = 0'),
+            'a raw join string' => array(array('joins' => array('LEFT JOIN tags AS Tag ON (Tag.id = 1 AND Tag.exportable = 0)')), 'Tag.exportable = 0'),
+            'a derived main table' => array(array('table' => '(SELECT id FROM attributes WHERE to_ids = 1)'), 'to_ids = 1'),
+            'ORDER BY' => array(array('order' => array('Attribute.to_ids = 1 DESC')), 'Attribute.to_ids = 1'),
+            'GROUP BY' => array(array('fields' => array('COUNT(*) AS n'), 'group' => array('(Attribute.deleted = 0)')), 'Attribute.deleted = 0'),
+            'an alias without a table' => array(array('conditions' => array('Probe.deleted = 0'), 'joins' => array($join('(SELECT 1 AS deleted)', 'Probe', array('Probe.deleted = Attribute.deleted')))), null),
+            'a table the connection does not list' => array(array('conditions' => array('EXISTS (SELECT 1 FROM scratch WHERE scratch.flag = 1)')), null),
+            'a column the table does not have' => array(array('conditions' => array('Attribute.flagged = 1')), null),
+        );
+    }
+
+    public function testBooleansUsedAsIntegersRaiseOnBothDrivers()
+    {
+        $model = $this->model();
+        foreach ($this->drivers() as $name => $db) {
+            foreach ($this->booleanShapes($db) as $label => list($parts, $use)) {
+                $this->assertBooleanFinding($use, function () use ($db, $model, $parts) {
+                    if (isset($parts['fields'])) {
+                        $parts['fields'] = $db->fields($model, null, $parts['fields']);
+                    }
+                    return $db->buildStatement($this->query($parts), $model);
+                }, "$name, $label");
+            }
+        }
+    }
+
+    /**
+     * The value-intelligence statements of the class 2 tests, class 3 alone:
+     * MISP 3.0.0's raise on their first boolean use, the fixed ones pass
+     * (and pass the whole check, in the class 2 test).
+     *
+     * @dataProvider capturedShapes
+     */
+    public function testCapturedValueStatementsUseNoBooleanAsAnInteger(array $query, $finding, $boolean)
+    {
+        list($query, $model) = $this->revived($query);
+        foreach ($this->drivers() as $name => $db) {
+            $check = new ReflectionMethod($db, 'checkBooleans');
+            $check->setAccessible(true);
+            $this->assertBooleanFinding($boolean, function () use ($check, $db, $query, $model) {
+                $check->invoke($db, $this->query($query), $model);
+                return 'SELECT (not built)';
+            }, $name);
+        }
+    }
+
+    public function testTheBooleanMessageNamesTheUseAndTheFix()
+    {
+        $db = $this->drivers()['mysql'];
+        try {
+            $db->buildStatement($this->query(array('conditions' => array('Attribute.id IN (SELECT old_id FROM shadow_attributes WHERE deleted = 0)'))), $this->model());
+            $this->fail('no finding');
+        } catch (SqlPortabilityException $e) {
+            $this->assertSame(SqlPortabilityException::BOOLEAN_AS_INTEGER, $e->portabilityClass);
+            $this->assertSame('Attribute.id IN (SELECT old_id FROM shadow_attributes WHERE deleted = 0)', $e->fragment);
+            $this->assertStringContainsString('class 3, in a Attribute query', $e->getMessage());
+            $this->assertStringContainsString('refuses deleted = 0: it uses a boolean as an integer', $e->getMessage());
+            $this->assertStringContainsString('TRUE or FALSE', $e->getMessage());
+            $this->assertStringContainsString('CASE WHEN ... THEN 1 ELSE 0 END', $e->getMessage());
+        }
+    }
+
+    /**
+     * Each table is described once, and only one the connection lists;
+     * one it cannot describe, or an unconnected datasource, has no booleans.
+     */
+    public function testBooleanColumnsComeFromDescribe()
+    {
+        $query = $this->query(array(
+            'conditions' => array(
+                'object_id = 0',
+                'EXISTS (SELECT 1 FROM objects AS Obj JOIN scratch ON scratch.id = Obj.id WHERE Obj.deleted = 0)',
+            ),
+            'joins' => array(array('table' => 'events', 'alias' => 'Event', 'type' => 'LEFT', 'conditions' => array('Event.id = 1'))),
+        ));
+        $db = (new SqlPortabilityTestMysql())->describing(array(
+            'attributes' => array('id' => 'integer', 'object_id' => 'integer'),
+            'objects' => array('id' => 'integer', 'deleted' => 'boolean'),
+        ));
+        $db->sources = array('attributes', 'events', 'objects');
+        foreach (array('first', 'second') as $run) {
+            try {
+                $db->buildStatement($query, $this->model());
+                $this->fail("$run run: no finding");
+            } catch (SqlPortabilityException $e) {
+                $this->assertStringContainsString('refuses Obj.deleted = 0', $e->getMessage(), $run);
+            }
+        }
+        $this->assertSame(array('attributes', 'events', 'objects'), $db->described, 'once each; events fails, scratch is not listed');
+
+        $offline = new SqlPortabilityTestMysql();
+        $offline->descriptions = $db->descriptions;
+        $offline->buildStatement($query, $this->model());
+        $this->assertSame(array(), $offline->described, 'unconnected');
+    }
+
+    public function testNoBooleanCheckWithDebugOff()
+    {
+        Configure::write('debug', 0);
+        foreach ($this->drivers() as $db) {
+            $db->buildStatement($this->query(array('conditions' => array('Attribute.deleted = 0'))), $this->model());
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param string|null $use The use named in the message, or null for none
+     * @param callable $build Returns the SQL
+     * @param string $label
+     */
+    private function assertBooleanFinding($use, callable $build, $label)
+    {
+        try {
+            $sql = $build();
+            $this->assertNull($use, "$label: no finding in $sql");
+            $this->assertStringStartsWith('SELECT ', $sql, $label);
+        } catch (SqlPortabilityException $e) {
+            $this->assertSame(SqlPortabilityException::BOOLEAN_AS_INTEGER, $e->portabilityClass, "$label: " . $e->getMessage());
+            $this->assertNotNull($use, "$label: " . $e->getMessage());
+            $this->assertStringContainsString(" refuses $use: ", $e->getMessage(), $label);
+        }
     }
 
     /**

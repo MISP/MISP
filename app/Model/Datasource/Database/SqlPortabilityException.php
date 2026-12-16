@@ -8,6 +8,7 @@ class SqlPortabilityException extends RuntimeException
 {
     const UNQUOTED_ALIAS = 1;
     const UNGROUPED_COLUMN = 2;
+    const BOOLEAN_AS_INTEGER = 3;
 
     /** @var int One of the class constants */
     public $portabilityClass;
@@ -103,5 +104,29 @@ class SqlPortabilityException extends RuntimeException
             . ' \'order\' => false).',
             $column
         ));
+    }
+
+    /**
+     * @param string $use The comparison or aggregate, identifiers unquoted
+     * @param string $fragment
+     * @param string $modelAlias
+     * @return self
+     */
+    public static function booleanAsInteger($use, $fragment, $modelAlias)
+    {
+        $explanation = sprintf(
+            'PostgreSQL refuses %s: it uses a boolean as an integer. A'
+            . ' boolean column or condition compares only to TRUE or FALSE,'
+            . ' and MIN, MAX, SUM and AVG take none: aggregate'
+            . ' CASE WHEN ... THEN 1 ELSE 0 END instead. MySQL reads both'
+            . ' spellings.',
+            $use
+        );
+        return new self(
+            self::BOOLEAN_AS_INTEGER,
+            $fragment,
+            $modelAlias,
+            $explanation
+        );
     }
 }

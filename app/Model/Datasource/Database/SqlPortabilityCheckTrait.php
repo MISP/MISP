@@ -22,9 +22,22 @@ App::uses('SqlPortabilityException', 'Model/Datasource/Database');
  * SELECT DISTINCT, ORDER BY may only name what is selected. Only plain
  * column references are checked; expressions and select aliases are
  * trusted.
+ *
+ * Class 3, boolean used as an integer: a boolean column compared to an
+ * integer or inside MIN/MAX/SUM/AVG, or a condition inside one of those.
+ * Boolean columns come from describe(), which reports MySQL's tinyint(1)
+ * as boolean; string conditions are scanned too.
+ * - MySQL renders Cake's own key => value condition on a flag as
+ *   `Alias`.`flag` = 0 (MysqlExtended::value() leaves integers bare), and
+ *   those reach the statement inside association joins and built
+ *   subqueries. A quoted name compared to an integer is therefore skipped
+ *   there; a built subquery was checked when it was built.
  */
 trait SqlPortabilityCheckTrait
 {
+    /** @var array table => boolean column (lower case) => true */
+    private $portabilityBooleans = array();
+
     /**
      * @return bool
      */
@@ -69,6 +82,419 @@ trait SqlPortabilityCheckTrait
             self::checkUnquotedAliases($sql, $sql, $Model);
         }
         self::checkGrouping($query, $Model);
+        $this->checkBooleans($query, $Model);
+    }
+
+    /**
+     * Class 3, in the order the uses appear in each fragment.
+     *
+     * @param array $query
+     * @param Model $Model
+     * @return void
+     * @throws SqlPortabilityException
+     */
+    private function checkBooleans(array $query, Model $Model)
+    {
+        $fragments = self::booleanFragments($query);
+        $scope = null;
+        foreach ($fragments as list($sql, $trustQuoted)) {
+            $uses = self::booleanUses(self::maskLiterals($sql), $trustQuoted);
+            foreach ($uses as list($use, $ref)) {
+                if ($ref !== null) {
+                    if ($scope === null) {
+                        $scope = self::booleanScope($query, $Model, $fragments);
+                    }
+                    if (!$this->isBooleanColumn($ref, $scope)) {
+                        continue;
+                    }
+                }
+                throw SqlPortabilityException::booleanAsInteger(
+                    $use,
+                    $sql,
+                    $Model->alias
+                );
+            }
+        }
+    }
+
+    /**
+     * Every piece of SQL in the statement, each as [sql, whether quoted
+     * names are Cake's]: the select list, GROUP BY and ORDER BY keys, string
+     * conditions and the SQL in condition keys, expression objects, raw
+     * tables and joins.
+     *
+     * @param array $query
+     * @return array
+     */
+    private static function booleanFragments(array $query)
+    {
+        $sql = array();
+        if (self::isRawTable($query['table'] ?? null)) {
+            $sql[] = array($query['table'], false);
+        }
+        $listed = function ($value) {
+            return is_array($value) ? $value : array($value);
+        };
+        $items = array_merge(
+            $listed($query['fields'] ?? array()),
+            $listed($query['group'] ?? array()),
+            array_column(self::orderKeys($query['order'] ?? null), 0)
+        );
+        foreach (array('conditions', 'having') as $key) {
+            $conditions = self::conditionFragments($query[$key] ?? null);
+            $items = array_merge($items, $conditions);
+        }
+        foreach ($items as $item) {
+            $sql[] = array($item, false);
+        }
+        foreach ((array)($query['joins'] ?? array()) as $join) {
+            if (!is_array($join)) {
+                $sql[] = array($join, false);
+                continue;
+            }
+            $table = $join['table'] ?? null;
+            if (self::isRawTable($table)) {
+                $sql[] = array($table, false);
+            }
+            $conditions = self::conditionFragments($join['conditions'] ?? null);
+            foreach ($conditions as $condition) {
+                $sql[] = array($condition, $table instanceof Model);
+            }
+        }
+        $fragments = array();
+        foreach ($sql as list($item, $trustQuoted)) {
+            if (self::isExpression($item)) {
+                $item = (string)$item->value;
+            }
+            if (is_string($item) && trim($item) !== '') {
+                $fragments[] = array($item, $trustQuoted);
+            }
+        }
+        return $fragments;
+    }
+
+    /**
+     * The SQL in conditions as DboSource::conditionKeysToString() reads
+     * them: string conditions, nested groups, keys (a name, or SQL such as
+     * `COUNT(*) >`) and expression values. Plain values are data.
+     *
+     * @param mixed $conditions
+     * @return array
+     */
+    private static function conditionFragments($conditions)
+    {
+        if (!is_array($conditions)) {
+            return $conditions === null ? array() : array($conditions);
+        }
+        $bool = array(
+            'and', 'or', 'not', 'and not', 'or not', 'xor', '||', '&&',
+        );
+        $fragments = array();
+        foreach ($conditions as $key => $value) {
+            $nested = is_numeric($key)
+                || in_array(strtolower(trim($key)), $bool, true);
+            if (!$nested) {
+                $fragments[] = $key;
+                if (!self::isExpression($value)) {
+                    continue;
+                }
+            }
+            $fragments = array_merge(
+                $fragments,
+                self::conditionFragments($value)
+            );
+        }
+        return $fragments;
+    }
+
+    /**
+     * Candidate uses in SQL from maskLiterals(), by offset: a name compared
+     * to an integer or IN a list of them, a name inside MIN/MAX/SUM/AVG
+     * (each [use, name parts], booleans only), and a condition inside one
+     * of those ([use, null]).
+     *
+     * @param string $sql
+     * @param bool $trustQuoted Quoted names in comparisons are Cake's
+     * @return array
+     */
+    private static function booleanUses($sql, $trustQuoted)
+    {
+        $name = '(?:`[^`]*`|"[^"]*"|[A-Za-z_]\w*)';
+        $ref = "$name(?:\s*\.\s*$name){0,2}";
+        $start = '(?<![\w.$@:`"])';
+        $op = '(?:<>|!=|<=|>=|=|<|>)';
+        $int = '[-+]?\d+';
+        $comparisons = array(
+            "/$start($ref)\s*$op\s*$int(?![\w.])/i",
+            "/$start$int\s*$op\s*($ref)(?![\w`\"]|\s*[.(])/i",
+            "/$start($ref)\s+(?:NOT\s+)?IN\s*\(\s*$int(?:\s*,\s*$int)*\s*\)/i",
+        );
+        $aggregate = "/\b(?:MIN|MAX|SUM|AVG)\s*\(\s*(?:DISTINCT\s+)?($ref)"
+            . '\s*\)/i';
+        $subqueries = self::subquerySpans($sql);
+        $uses = array();
+        foreach (array_merge($comparisons, array($aggregate)) as $pattern) {
+            $flags = PREG_SET_ORDER | PREG_OFFSET_CAPTURE;
+            preg_match_all($pattern, $sql, $matches, $flags);
+            foreach ($matches as $match) {
+                list($use, $offset) = $match[0];
+                $parts = preg_split('/\s*\.\s*/', $match[1][0]);
+                $quoted = strpbrk(substr(end($parts), 0, 1), '`"') !== false;
+                if (
+                    $pattern !== $aggregate
+                    && $quoted
+                    && ($trustQuoted || self::inSpans($offset, $subqueries))
+                ) {
+                    continue;
+                }
+                $parts = array_map(function ($part) {
+                    return trim($part, '`"');
+                }, $parts);
+                $uses[$offset] = array(self::unquoted($use), $parts);
+            }
+        }
+        foreach (self::aggregatedConditions($sql) as $offset => $use) {
+            $uses[$offset] = array($use, null);
+        }
+        ksort($uses);
+        return array_values($uses);
+    }
+
+    /**
+     * MIN/MAX/SUM/AVG of a condition, such as SUM(x IS NOT NULL), by offset.
+     * CASE expressions and nested parentheses are left out of the test.
+     *
+     * @param string $sql From maskLiterals()
+     * @return array offset => use
+     */
+    private static function aggregatedConditions($sql)
+    {
+        $call = '/\b(?:MIN|MAX|SUM|AVG)\s*\(/i';
+        $condition = '/<>|!=|<=|>=|=|<|>|\b(?:IS|LIKE|IN|BETWEEN|NOT|AND|OR'
+            . '|XOR|REGEXP|RLIKE)\b/i';
+        preg_match_all($call, $sql, $matches, PREG_OFFSET_CAPTURE);
+        $uses = array();
+        foreach ($matches[0] as list($function, $offset)) {
+            $open = $offset + strlen($function) - 1;
+            $close = self::closingParen($sql, $open);
+            if ($close === null) {
+                continue;
+            }
+            $argument = substr($sql, $open + 1, $close - $open - 1);
+            $argument = preg_replace('/`[^`]*`|"[^"]*"/', 'q', $argument);
+            $argument = self::withoutCase(self::flattenParens($argument));
+            $argument = str_replace(array('->>', '->'), ' ', $argument);
+            if (preg_match($condition, $argument)) {
+                $use = substr($sql, $offset, $close - $offset + 1);
+                $uses[$offset] = self::unquoted($use);
+            }
+        }
+        return $uses;
+    }
+
+    /**
+     * @param string $sql
+     * @return string Each parenthesised group's contents left out
+     */
+    private static function flattenParens($sql)
+    {
+        $flat = '';
+        $depth = 0;
+        for ($i = 0, $length = strlen($sql); $i < $length; $i++) {
+            if ($sql[$i] === '(') {
+                $flat .= $depth++ === 0 ? '(' : '';
+            } elseif ($sql[$i] === ')') {
+                $flat .= --$depth === 0 ? ')' : '';
+            } elseif ($depth === 0) {
+                $flat .= $sql[$i];
+            }
+        }
+        return $flat;
+    }
+
+    /**
+     * @param string $sql
+     * @return string Each outermost CASE … END replaced by `?`
+     */
+    private static function withoutCase($sql)
+    {
+        $pattern = '/\b(?:CASE|END)\b/i';
+        preg_match_all($pattern, $sql, $words, PREG_OFFSET_CAPTURE);
+        $result = '';
+        $depth = 0;
+        $from = 0;
+        foreach ($words[0] as list($word, $offset)) {
+            if (strtoupper($word) === 'CASE') {
+                if ($depth++ === 0) {
+                    $result .= substr($sql, $from, $offset - $from);
+                }
+            } elseif ($depth > 0 && --$depth === 0) {
+                $result .= ' ? ';
+                $from = $offset + strlen($word);
+            }
+        }
+        return $depth > 0 ? $result : $result . substr($sql, $from);
+    }
+
+    /**
+     * @param string $sql
+     * @return array [open, close] offsets of each parenthesised subquery
+     */
+    private static function subquerySpans($sql)
+    {
+        preg_match_all('/\(\s*SELECT\b/i', $sql, $matches, PREG_OFFSET_CAPTURE);
+        $spans = array();
+        foreach ($matches[0] as list(, $open)) {
+            $close = self::closingParen($sql, $open);
+            $spans[] = array($open, $close === null ? strlen($sql) : $close);
+        }
+        return $spans;
+    }
+
+    /**
+     * @param int $offset
+     * @param array $spans From subquerySpans()
+     * @return bool
+     */
+    private static function inSpans($offset, array $spans)
+    {
+        foreach ($spans as list($open, $close)) {
+            if ($offset > $open && $offset < $close) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Every name a column can be qualified with, lower case, and its
+     * tables: the statement's aliases and tables, and those the SQL in it
+     * declares (`FROM tags AS Tag`, `JOIN shadow_attributes`).
+     *
+     * @param array $query
+     * @param Model $Model
+     * @param array $fragments From booleanFragments()
+     * @return array qualifier => table => true
+     */
+    private static function booleanScope(
+        array $query,
+        Model $Model,
+        array $fragments
+    ) {
+        $declared = array();
+        foreach (self::statementTables($query, $Model) as $alias => $entry) {
+            if ($entry['table'] !== null) {
+                $declared[] = array($entry['table'], $alias);
+            }
+        }
+        $pattern = '/\b(?:FROM|JOIN)\s+([A-Za-z_][\w.]*)'
+            . '(?:\s+(?:AS\s+)?([A-Za-z_]\w*))?/i';
+        $keywords = array(
+            'WHERE', 'ON', 'USING', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'OUTER',
+            'CROSS', 'NATURAL', 'JOIN', 'STRAIGHT_JOIN', 'GROUP', 'ORDER',
+            'HAVING', 'LIMIT', 'OFFSET', 'UNION', 'EXCEPT', 'INTERSECT',
+            'WINDOW', 'FOR', 'LOCK', 'USE', 'FORCE', 'IGNORE', 'PARTITION',
+        );
+        foreach ($fragments as list($sql)) {
+            $sql = self::plainSql($sql);
+            preg_match_all($pattern, $sql, $matches, PREG_SET_ORDER);
+            foreach ($matches as $match) {
+                $names = explode('.', $match[1]);
+                $alias = $match[2] ?? '';
+                $keyword = in_array(strtoupper($alias), $keywords, true);
+                $declared[] = array(end($names), $keyword ? '' : $alias);
+            }
+        }
+        $scope = array();
+        foreach ($declared as list($table, $alias)) {
+            $table = strtolower($table);
+            $scope[$table][$table] = true;
+            if ($alias !== '') {
+                $scope[strtolower($alias)][$table] = true;
+            }
+        }
+        return $scope;
+    }
+
+    /**
+     * An unqualified name is looked up in every table of the statement:
+     * no MISP column name is boolean in one table and not in another.
+     *
+     * @param array $ref Name parts, the column last
+     * @param array $scope From booleanScope()
+     * @return bool
+     */
+    private function isBooleanColumn(array $ref, array $scope)
+    {
+        $column = strtolower(end($ref));
+        if (count($ref) > 1) {
+            $tables = $scope[strtolower($ref[count($ref) - 2])] ?? array();
+        } else {
+            $tables = array();
+            foreach ($scope as $qualified) {
+                $tables += $qualified;
+            }
+        }
+        foreach (array_keys($tables) as $table) {
+            if (isset($this->booleanColumns($table)[$column])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A table's boolean columns, from describe(). None for a table the
+     * connection does not list or cannot describe.
+     *
+     * @param string $table
+     * @return array column (lower case) => true
+     */
+    private function booleanColumns($table)
+    {
+        if (isset($this->portabilityBooleans[$table])) {
+            return $this->portabilityBooleans[$table];
+        }
+        $booleans = array();
+        $listed = $this->connected
+            && in_array($table, (array)$this->listSources(), true);
+        if ($listed) {
+            try {
+                $columns = $this->describe($table);
+            } catch (Exception $e) {
+                $columns = array();
+            }
+            foreach ((array)$columns as $column => $meta) {
+                if (($meta['type'] ?? null) === 'boolean') {
+                    $booleans[strtolower($column)] = true;
+                }
+            }
+        }
+        return $this->portabilityBooleans[$table] = $booleans;
+    }
+
+    /**
+     * @param string $sql
+     * @return string Without identifier quotes
+     */
+    private static function unquoted($sql)
+    {
+        return str_replace(array('`', '"'), '', $sql);
+    }
+
+    /**
+     * String literals and comments masked; identifiers keep their quotes.
+     *
+     * @param string $sql
+     * @return string
+     */
+    private static function maskLiterals($sql)
+    {
+        $quoted = '/\'(?:[^\'\\\\]|\\\\.|\'\')*\'|\/\*.*?\*\/'
+            . '|`(?:[^`]|``)*`|"(?:[^"]|"")*"/s';
+        return preg_replace_callback($quoted, function ($match) {
+            return in_array($match[0][0], ['`', '"'], true) ? $match[0] : ' ? ';
+        }, $sql);
     }
 
     /**
