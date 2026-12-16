@@ -7,6 +7,7 @@
 class SqlPortabilityException extends RuntimeException
 {
     const UNQUOTED_ALIAS = 1;
+    const UNGROUPED_COLUMN = 2;
 
     /** @var int One of the class constants */
     public $portabilityClass;
@@ -58,6 +59,49 @@ class SqlPortabilityException extends RuntimeException
             strtolower($alias),
             $alias,
             $alias
+        ));
+    }
+
+    /**
+     * @param string $column Alias.column
+     * @param string $clause Where it was found: the select list or ORDER BY
+     * @param string $fragment
+     * @param string $modelAlias
+     * @return self
+     */
+    public static function ungroupedColumn(
+        $column,
+        $clause,
+        $fragment,
+        $modelAlias
+    ) {
+        return new self(self::UNGROUPED_COLUMN, $fragment, $modelAlias, sprintf(
+            'PostgreSQL, and MySQL with ONLY_FULL_GROUP_BY, refuse %s in the'
+            . ' %s of an aggregate query: it is neither grouped nor'
+            . ' aggregated, and its table\'s primary key is not grouped.'
+            . ' Group it, aggregate it or drop it. Usual sources: contain'
+            . ' adds the contained models\' primary keys (join them'
+            . ' instead), and a model\'s default order (pass'
+            . ' \'order\' => false).',
+            $column,
+            $clause
+        ));
+    }
+
+    /**
+     * @param string $column Alias.column
+     * @param string $fragment
+     * @param string $modelAlias
+     * @return self
+     */
+    public static function orderNotSelected($column, $fragment, $modelAlias)
+    {
+        return new self(self::UNGROUPED_COLUMN, $fragment, $modelAlias, sprintf(
+            'PostgreSQL refuses %s in the ORDER BY of a SELECT DISTINCT: it'
+            . ' is not in the select list. Select it or drop it from the'
+            . ' order. Usual source: a model\'s default order (pass'
+            . ' \'order\' => false).',
+            $column
         ));
     }
 }

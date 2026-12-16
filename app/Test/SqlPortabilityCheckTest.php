@@ -29,7 +29,11 @@ if (!class_exists('SqlPortabilityTestModel', false)) {
             if ($field === null) {
                 return $this->virtualFields;
             }
-            return $this->isVirtualField($field) ? $this->virtualFields[$field] : null;
+            if (!$this->isVirtualField($field)) {
+                return null;
+            }
+            $name = strpos($field, '.') === false ? $field : explode('.', $field, 2)[1];
+            return $this->virtualFields[$name];
         }
     }
 }
@@ -235,7 +239,7 @@ class SqlPortabilityCheckTest extends TestCase
         };
         return array(
             'condition strings' => array(array('conditions' => array('Attribute.event_id = Event.id', 'Attribute.id >' => 0)), null),
-            'grouped and ordered' => array(array('group' => array('Attribute.event_id'), 'order' => array('MAX(Attribute.id) DESC')), null),
+            'grouped and ordered' => array(array('fields' => array('`Attribute`.`event_id`'), 'group' => array('Attribute.event_id'), 'order' => array('MAX(Attribute.id) DESC')), null),
             'derived table, fields quoted' => array(array('joins' => array($join($subquery('`Attribute`.`event_id`')))), null),
             'derived table, its own bare alias' => array(array('joins' => array($join('(SELECT Tag.id FROM tags AS Tag)'))), null),
             'derived table, field left bare' => array(array('joins' => array($join($subquery('Attribute.event_id')))), 'Attribute'),
@@ -253,6 +257,7 @@ class SqlPortabilityCheckTest extends TestCase
                     $this->assertNull($alias, "$name, $label: no finding in $sql");
                     $this->assertStringStartsWith('SELECT ', $sql);
                 } catch (SqlPortabilityException $e) {
+                    $this->assertSame(SqlPortabilityException::UNQUOTED_ALIAS, $e->portabilityClass, $e->getMessage());
                     $this->assertSame($alias, $this->aliasNamed($e), "$name, $label: " . $e->getMessage());
                 }
             }
@@ -303,6 +308,227 @@ class SqlPortabilityCheckTest extends TestCase
             $this->assertStringContainsString('alias Event unquoted and folds it to event', $e->getMessage());
             $this->assertStringContainsString("\$db->name('Event.column')", $e->getMessage());
             $this->assertStringEndsWith('Fragment: SUM(CASE WHEN Event.published = 1 THEN 1 ELSE 0 END) AS p', $e->getMessage());
+        }
+    }
+
+    // -------------------------------------------------------------- class 2
+
+    /**
+     * Field lists as written (each driver renders them through fields()),
+     * the other statement parts, and the column that is a finding with its
+     * clause (null: none).
+     */
+    public function groupingShapes()
+    {
+        $tag = array('table' => 'tags', 'alias' => 'Tag', 'type' => 'INNER', 'conditions' => array('Tag.id = Attribute.id'));
+        $event = array('table' => 'events', 'alias' => 'Event', 'type' => 'LEFT', 'conditions' => array('Attribute.event_id = Event.id'));
+        $derived = array('table' => '(SELECT id, name FROM tags)', 'alias' => 'Probe', 'type' => 'INNER', 'conditions' => array('Probe.id = Attribute.id'));
+        return array(
+            'no aggregate' => array(array('Attribute.id', 'Event.id'), array('joins' => array($event)), null),
+            'an aggregate alone' => array(array('COUNT(DISTINCT Attribute.id) AS n'), array(), null),
+            'a key contain adds beside an aggregate' => array(array('COUNT(DISTINCT Attribute.id) AS n', 'Event.id'), array('joins' => array($event)), array('Event.id', 'select list')),
+            'a grouped column' => array(array('Attribute.type', 'COUNT(*) AS n'), array('group' => array('Attribute.type')), null),
+            'an ungrouped column' => array(array('Attribute.type', 'Attribute.value1', 'COUNT(*) AS n'), array('group' => 'Attribute.type'), array('Attribute.value1', 'select list')),
+            'two keys in one GROUP BY string' => array(array('Attribute.type', 'Attribute.value1', 'COUNT(*) AS n'), array('group' => 'Attribute.type, Attribute.value1'), null),
+            'its own primary key grouped, which MariaDB refuses' => array(array('Attribute.id', 'Attribute.type', 'MAX(Event.id) AS e'), array('group' => array('Attribute.id'), 'joins' => array($event)), null),
+            'a joined table, its primary key grouped' => array(array('Tag.id', 'Tag.name', 'COUNT(DISTINCT Attribute.id) AS occurrences'), array('group' => array('Tag.id'), 'joins' => array($tag)), null),
+            'a primary key groups its own table only' => array(array('Tag.name', 'Attribute.type', 'COUNT(*) AS n'), array('group' => array('Tag.id'), 'joins' => array($tag)), array('Attribute.type', 'select list')),
+            'a derived table has no primary key' => array(array('Probe.id', 'Probe.name', 'COUNT(*) AS n'), array('group' => array('Probe.id'), 'joins' => array($derived)), array('Probe.name', 'select list')),
+            'a default order beside GROUP BY' => array(array('Attribute.type', 'COUNT(*) AS n'), array('group' => 'Attribute.type', 'order' => array(array('Attribute.event_id' => 'DESC'))), array('Attribute.event_id', 'ORDER BY')),
+            'a default order beside an aggregate' => array(array('COUNT(*) AS n'), array('order' => array('Attribute.event_id DESC')), array('Attribute.event_id', 'ORDER BY')),
+            'order => false' => array(array('COUNT(*) AS n'), array('order' => array(false)), null),
+            'ORDER BY a select alias and a grouped column' => array(array('Tag.name', 'COUNT(*) AS occurrences'), array('group' => 'Tag.id', 'joins' => array($tag), 'order' => array('occurrences DESC', 'Tag.name ASC')), null),
+            'ORDER BY an aggregate' => array(array('Attribute.type', 'COUNT(*) AS n'), array('group' => 'Attribute.type', 'order' => array('MAX(Attribute.id) DESC')), null),
+            'ORDER BY an aggregate makes an aggregate query' => array(array('Attribute.type'), array('order' => array('MAX(Attribute.id) DESC')), array('Attribute.type', 'select list')),
+            'an aggregate inside a field subquery' => array(array('Attribute.id', '(SELECT COUNT(*) FROM tags AS Tag WHERE Tag.id > 0) AS c'), array(), null),
+            'a window function' => array(array('Attribute.id', 'COUNT(*) OVER (PARTITION BY Attribute.event_id) AS c'), array(), null),
+            'an aggregate in a string literal' => array(array('Attribute.id', "CONCAT('MAX(', `Attribute`.`type`) AS c"), array(), null),
+            'HAVING' => array(array('Attribute.type'), array('having' => array('COUNT(*) >' => 1)), array('Attribute.type', 'select list')),
+            'DISTINCT, ordered by the selected column' => array(array('DISTINCT Attribute.event_id'), array('order' => array('Attribute.event_id DESC')), null),
+            'DISTINCT, a default order on another column' => array(array('DISTINCT Attribute.value1'), array('order' => array(array('Attribute.event_id' => 'DESC'))), array('Attribute.event_id', 'ORDER BY of a SELECT DISTINCT')),
+            'DISTINCT, ordered by a bare selected name' => array(array('DISTINCT Attribute.event_id'), array('order' => 'event_id'), null),
+            'DISTINCT, ordered by an expression' => array(array('DISTINCT Attribute.value1'), array('order' => array('LOWER(Attribute.value1)')), null),
+            'COUNT(DISTINCT) is no SELECT DISTINCT' => array(array('Attribute.type', 'COUNT(DISTINCT Attribute.id) AS n'), array('group' => 'Attribute.type', 'order' => 'Attribute.value1'), array('Attribute.value1', 'ORDER BY')),
+            'DISTINCT beside GROUP BY, grouped but not selected' => array(array('DISTINCT Attribute.type', 'COUNT(*) AS n'), array('group' => array('Attribute.type', 'Attribute.value1'), 'order' => 'Attribute.value1'), array('Attribute.value1', 'ORDER BY of a SELECT DISTINCT')),
+        );
+    }
+
+    public function testUngroupedColumnsRaiseOnBothDrivers()
+    {
+        foreach ($this->groupingShapes() as $label => list($fields, $parts, $finding)) {
+            foreach ($this->drivers() as $name => $db) {
+                $this->assertGroupingFinding($finding, function () use ($db, $fields, $parts) {
+                    $model = $this->model();
+                    $parts['fields'] = $db->fields($model, null, $fields);
+                    return $db->buildStatement($this->query($parts), $model);
+                }, "$name, $label");
+            }
+        }
+    }
+
+    /**
+     * Fields handed straight to buildStatement(), as Cake-built subqueries
+     * and MISP's own pass them, and the shapes fields() would render
+     * differently on PostgreSQL.
+     */
+    public function testUngroupedColumnsInFieldsHandedStraightToBuildStatement()
+    {
+        $model = $this->model();
+        $tag = function ($table) {
+            return 'LEFT JOIN ' . $table . ' AS Tag ON (`Tag`.`id` = `Attribute`.`id`)';
+        };
+        foreach (array(
+            'every column, primary key grouped' => array(array('fields' => array('`Attribute`.*', 'COUNT(*) AS n'), 'group' => 'Attribute.id'), null),
+            'every column, another key grouped' => array(array('fields' => array('Attribute.*', 'COUNT(*) AS n'), 'group' => 'Attribute.event_id'), array('Attribute.*', 'select list')),
+            'GROUP BY a select alias' => array(array('fields' => array('`Attribute`.`type` AS kind', 'COUNT(*) AS n'), 'group' => 'kind'), null),
+            'a bare GROUP BY name' => array(array('fields' => array('type', 'COUNT(*) AS n'), 'group' => 'type'), null),
+            'a bare primary key name' => array(array('fields' => array('Attribute.type', 'COUNT(*) AS n'), 'group' => 'id'), null),
+            'grouped by an expression' => array(array('fields' => array('(FLOOR(`Attribute`.`first_seen` / 1000)) AS d', 'COUNT(*) AS n'), 'group' => '(FLOOR(`Attribute`.`first_seen` / 1000))'), null),
+            'PostgreSQL rendering' => array(array('fields' => array('"Attribute"."type" AS "Attribute__type"', '"Attribute"."value1" AS "Attribute__value1"', 'COUNT(*) AS n'), 'group' => 'Attribute.type'), array('Attribute.value1', 'select list')),
+            'a raw join string' => array(array('fields' => array('`Tag`.`name`', 'COUNT(*) AS n'), 'joins' => array($tag('tags')), 'group' => 'Tag.id'), null),
+            'a raw join string to a derived table' => array(array('fields' => array('`Tag`.`name`', 'COUNT(*) AS n'), 'joins' => array($tag('(SELECT id, name FROM tags)')), 'group' => 'Tag.id'), array('Tag.name', 'select list')),
+            'ORDER BY an expression object' => array(array('fields' => array('`Attribute`.`type`'), 'group' => 'Attribute.type', 'order' => array(new DboSqlFragment('expression', 'MAX(`Attribute`.`id`)'))), null),
+            'DISTINCT every column, ordered by one' => array(array('fields' => array('DISTINCT `Attribute`.*'), 'order' => 'Attribute.event_id'), null),
+            'DISTINCT, ordered by a select alias' => array(array('fields' => array('DISTINCT `Attribute`.`event_id` AS e'), 'order' => 'e DESC'), null),
+            'an aggregate only in an ORDER BY expression object' => array(array('fields' => array('`Attribute`.`type`'), 'order' => array(new DboSqlFragment('expression', 'MAX(`Attribute`.`id`)'))), array('Attribute.type', 'select list')),
+        ) as $label => list($parts, $finding)) {
+            foreach ($this->drivers() as $name => $db) {
+                $this->assertGroupingFinding($finding, function () use ($db, $parts, $model) {
+                    return $db->buildStatement($this->query($parts), $model);
+                }, "$name, $label");
+            }
+        }
+    }
+
+    /**
+     * The primary key comes from the join's model where the statement carries
+     * one, as Cake's own belongsTo joins do.
+     */
+    public function testAJoinedModelGivesItsOwnPrimaryKey()
+    {
+        $tag = new SqlPortabilityTestModel('Tag', array('uuid', 'name'), 'tags');
+        $tag->primaryKey = 'uuid';
+        $join = array('table' => $tag, 'alias' => 'Tag', 'type' => 'LEFT', 'conditions' => '`Tag`.`uuid` = `Attribute`.`value1`');
+        foreach ($this->drivers() as $name => $db) {
+            foreach (array('Tag.uuid' => null, 'Tag.id' => array('Tag.name', 'select list')) as $group => $finding) {
+                $this->assertGroupingFinding($finding, function () use ($db, $join, $group) {
+                    $parts = array('fields' => array('`Tag`.`name`', 'COUNT(*) AS n'), 'joins' => array($join), 'group' => $group);
+                    return $db->buildStatement($this->query($parts), $this->model());
+                }, "$name, $group");
+            }
+        }
+    }
+
+    public function testVirtualFieldsInOrderAndGroupAreExpressions()
+    {
+        $model = $this->model();
+        $model->virtualFields = array('kind' => 'LOWER(Attribute.type)');
+        foreach ($this->drivers() as $db) {
+            $parts = array('fields' => array('(LOWER(`Attribute`.`type`)) AS `Attribute__kind`', 'COUNT(*) AS n'), 'group' => 'kind', 'order' => array('Attribute.kind ASC', 'kind'));
+            $db->buildStatement($this->query($parts), $model);
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * #11232: ShadowAttribute's default order beside its own GROUP BY.
+     */
+    public function testTheMessageNamesTheColumnTheClauseAndTheFix()
+    {
+        $model = $this->model('ShadowAttribute');
+        $db = new MigrationTestMysqlExtended();
+        $parts = array(
+            'alias' => 'ShadowAttribute',
+            'table' => 'shadow_attributes',
+            'fields' => $db->fields($model, null, array('ShadowAttribute.event_id', 'COUNT(*) AS count')),
+            'group' => array('ShadowAttribute.event_id'),
+            'order' => array(array('ShadowAttribute.event_id' => 'DESC', 'ShadowAttribute.type' => 'ASC')),
+        );
+        try {
+            $db->buildStatement($this->query($parts), $model);
+            $this->fail('no finding');
+        } catch (SqlPortabilityException $e) {
+            $this->assertSame(SqlPortabilityException::UNGROUPED_COLUMN, $e->portabilityClass);
+            $this->assertSame('ShadowAttribute.type', $e->fragment);
+            $this->assertStringContainsString('class 2, in a ShadowAttribute query', $e->getMessage());
+            $this->assertStringContainsString('refuse ShadowAttribute.type in the ORDER BY', $e->getMessage());
+            $this->assertStringContainsString("'order' => false", $e->getMessage());
+        }
+    }
+
+    /**
+     * Captured from the value-intelligence code before and after the #11423
+     * fix; see the fixture's "about".
+     */
+    public function capturedShapes()
+    {
+        $shapes = json_decode(file_get_contents(__DIR__ . '/SqlPortability/grouping_shapes.json'), true);
+        $cases = array();
+        foreach (array('raise', 'pass') as $outcome) {
+            foreach ($shapes[$outcome] as $shape) {
+                $cases["$outcome: {$shape['label']}"] = array($shape['query'], $shape['finding'] ?? null);
+            }
+        }
+        return $cases;
+    }
+
+    /**
+     * @dataProvider capturedShapes
+     */
+    public function testCapturedValueStatementsBeforeAndAfterTheirFix(array $query, $finding)
+    {
+        $revive = function ($value) use (&$revive) {
+            if (!is_array($value)) {
+                return $value;
+            }
+            if (array_keys($value) === array('expression')) {
+                return new DboSqlFragment('expression', $value['expression']);
+            }
+            if (isset($value['model'], $value['primaryKey'])) {
+                $model = new SqlPortabilityTestModel($value['model'], array(), $value['table']);
+                $model->primaryKey = $value['primaryKey'];
+                return $model;
+            }
+            return array_map($revive, $value);
+        };
+        $model = $this->model($query['model']);
+        unset($query['model']);
+        $query = $revive($query);
+        foreach ($this->drivers() as $name => $db) {
+            $this->assertGroupingFinding($finding, function () use ($db, $query, $model) {
+                return $db->buildStatement($this->query($query), $model);
+            }, $name);
+        }
+    }
+
+    public function testNoGroupingCheckWithDebugOff()
+    {
+        Configure::write('debug', 0);
+        foreach ($this->drivers() as $db) {
+            $db->buildStatement($this->query(array('fields' => array('`Attribute`.`type`', 'COUNT(*) AS n'))), $this->model());
+        }
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @param array|null $finding [column, clause], or null for none
+     * @param callable $build Returns the SQL
+     * @param string $label
+     */
+    private function assertGroupingFinding($finding, callable $build, $label)
+    {
+        try {
+            $sql = $build();
+            $this->assertNull($finding, "$label: no finding in $sql");
+            $this->assertStringStartsWith('SELECT ', $sql, $label);
+        } catch (SqlPortabilityException $e) {
+            $this->assertSame(SqlPortabilityException::UNGROUPED_COLUMN, $e->portabilityClass, "$label: " . $e->getMessage());
+            $this->assertNotNull($finding, "$label: " . $e->getMessage());
+            $this->assertStringContainsString(
+                sprintf(' %s in the %s', $finding[0], $finding[1]),
+                $e->getMessage(),
+                $label
+            );
         }
     }
 
