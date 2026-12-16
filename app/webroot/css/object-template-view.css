@@ -1,0 +1,119 @@
+/* Object template view (Overmind): what only a template's Composition and
+   Most used cards draw (ObjectTemplates/Rail/composition and usage), and its
+   Elements tab (ObjectTemplateElements/ajax/view_elements, TemplateElement
+   helper). The frame, the bar, the rules and the chart are the shared
+   Composition, the ranking the shared Most used (rail-cards.css, .cmp-* and
+   .rnk-*), the index the shared card kit (index-cards.css, .dk-*). */
+
+/* the object colour, lifted on a dark page where it is too dark to read */
+[data-rail-card="template-composition"], [data-rail-card="template-usage"], .ote-index { --ot-ink: var(--bs-object); }
+[data-misp-mode="dark"] :is([data-rail-card="template-composition"], [data-rail-card="template-usage"], .ote-index) {
+    --ot-ink: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color));
+}
+.cmp-wrap.otc { --cmp-accent: var(--ot-ink); --cmp-first: 12rem; }
+
+/* chart labels are attribute types: they break after a separator, on two lines at most */
+.otc .cmp-clabels span {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    overflow-wrap: normal;
+}
+
+/* attributes: what an object needs of it, its name and type, its flags */
+.otc-rows { list-style: none; margin: 0; padding: 0; }
+.otc-row {
+    display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: 0 10px;
+    min-height: 42px; padding: 5px 0; cursor: default;
+}
+.otc-row + .otc-row { border-top: 1px solid var(--bs-border-color-translucent); }
+.otc-mark {
+    align-self: stretch; margin: 2px 0; border-radius: 2px;
+    background: color-mix(in srgb, var(--bs-secondary-color) 24%, var(--bs-body-bg));
+}
+.otc-mark.is-required { background: var(--cmp-accent); }
+.otc-mark.is-oneof { background: var(--bs-warning); }
+.otc-main { min-width: 0; }
+.otc-name {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .84rem; font-weight: 650; color: var(--bs-emphasis-color);
+}
+.otc-sub {
+    margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .74rem; color: var(--bs-tertiary-color);
+}
+.otc-sub code { font-size: .72rem; color: var(--bs-secondary-color); }
+.otc-end { display: flex; align-items: center; gap: 8px; font-size: .7rem; color: var(--bs-tertiary-color); }
+.otc-need {
+    padding: 0 7px; border: 1px solid; border-radius: 999px;
+    font-size: .66rem; font-weight: 600; line-height: 16px; white-space: nowrap;
+}
+.otc-need.is-required {
+    color: var(--bs-emphasis-color);
+    border-color: color-mix(in srgb, var(--ot-ink) 45%, transparent);
+    background: color-mix(in srgb, var(--ot-ink) 12%, transparent);
+}
+.otc-need.is-oneof {
+    color: var(--bs-warning-text-emphasis);
+    border-color: var(--bs-warning-border-subtle);
+    background: var(--bs-warning-bg-subtle);
+}
+.otc-need.is-optional { color: var(--bs-tertiary-color); border-color: var(--bs-border-color); }
+.otc-fold { margin-top: 6px; }
+
+/* Most used: the objects by template version, under the ranking */
+.otu-versions { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bs-border-color-translucent); }
+.otu-versions .rcard-stack { margin: 0 0 10px; }
+.otu-reach {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; margin-top: 10px;
+    font-size: .74rem; color: var(--bs-secondary-color);
+}
+.otu-reach b { font-weight: 650; color: var(--bs-emphasis-color); }
+
+/* ---------- Elements tab: the parts its table and cards share ---------- */
+
+.ote-name { display: block; font-weight: 650; color: var(--bs-emphasis-color); overflow-wrap: anywhere; }
+.ote-desc {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    margin-top: 1px; font-size: .78rem; line-height: 1.35; color: var(--bs-secondary-color);
+}
+.ote-type {
+    padding: 1px 6px; border-radius: 5px; border: 1px solid var(--bs-border-color-translucent);
+    background: var(--bs-tertiary-bg); font-size: .74rem; color: var(--bs-emphasis-color); white-space: nowrap;
+}
+.ote-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.ote-chip {
+    padding: 0 7px; border: 1px solid var(--bs-border-color); border-radius: 999px;
+    font-size: .7rem; line-height: 17px; color: var(--bs-secondary-color); white-space: nowrap;
+}
+.ote-chip.is-value { font-family: var(--bs-font-monospace); font-size: .68rem; color: var(--bs-emphasis-color); }
+.ote-chip.is-more { border-style: dashed; font-weight: 600; cursor: default; }
+.ote-default { font-size: .76rem; font-style: italic; color: var(--bs-tertiary-color); cursor: default; }
+.ote-values { display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.ote-values > i { flex: none; margin-top: 4px; font-size: .62rem; color: var(--bs-secondary-color); }
+.ote-values.is-suggested > i { color: var(--dk-amber-line); }
+.ote-flag { display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+.ote-flag i { font-size: .78rem; }
+.ote-flag.is-on i { color: var(--ot-ink); }
+.ote-flag.is-off { color: var(--bs-tertiary-color); }
+.ote-flag.is-off i { opacity: .5; }
+.ote-flag.is-warn i { color: var(--dk-amber-line); }
+.ote-prio { font-weight: 650; font-variant-numeric: tabular-nums; cursor: default; }
+.ote-prio.is-zero { font-weight: 400; color: var(--bs-tertiary-color); }
+
+/* ---------- Elements tab: table ---------- */
+
+.ote-index td.ote-c-pos { font-variant-numeric: tabular-nums; color: var(--bs-tertiary-color); }
+.ote-need-ico { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; cursor: default; font-size: .66rem; }
+.ote-need-ico.is-required { color: var(--ot-ink); background: color-mix(in srgb, var(--ot-ink) 14%, transparent); }
+.ote-need-ico.is-oneof { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.ote-need-ico.is-optional { color: var(--bs-tertiary-color); opacity: .6; }
+.ote-index td.ote-c-name { min-width: 16rem; max-width: 32rem; }
+.ote-index td.ote-c-values { min-width: 12rem; max-width: 24rem; }
+
+/* ---------- Elements tab: card view ---------- */
+
+.ote-card .dk-lead > .misp-icon { color: var(--bs-attribute, var(--dk-accent)); }
+.ote-kick-end { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ote-card .dk-ctx .ote-chips, .ote-card .dk-ctx .ote-values { flex-wrap: nowrap; overflow: hidden; }
+.ote-card .dk-ctx .ote-values > i { margin-top: 0; align-self: center; }
+.ote-card .dk-foot { gap: 14px; }
+.ote-foot-end { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; cursor: default; }

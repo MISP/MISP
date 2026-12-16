@@ -1,7 +1,7 @@
 /* Overmind events index — table view (the event_* field elements), on top of
    the shared ix-table look in index-table.css. Shared pieces (state, markings,
    org tile, chips, distribution, popover) are the card's dk- classes in
-   events-index-cards.css. */
+   index-cards.css. */
 
 .te-index { --te-top: 0px; }
 

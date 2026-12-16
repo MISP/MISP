@@ -1,0 +1,75 @@
+/* Organisations index (Overmind): the card view
+   (Elements/Organisations/index_card) on the events index's card
+   (index-cards.css) and grid, then the table, whose cells draw the
+   same pieces (OrgProfile helper). The tile and its grade come from
+   org-tile.css and org-grade.css. */
+
+.dk-index.ogk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.ogk-card { height: 100%; }
+.ogk-card .dk-lead > i { color: var(--dk-accent); font-size: .78rem; }
+
+.ogk-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg);
+}
+.ogk-state i { font-size: .6rem; }
+.ogk-state.is-local { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); }
+.ogk-state.is-mine { color: color-mix(in srgb, var(--dk-accent) 80%, var(--dk-ink)); background: color-mix(in srgb, var(--dk-accent) 13%, var(--dk-surface)); }
+
+/* head: the tile, its grade in the corner, the name and what it is */
+.ogk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.ogk-mark { z-index: 2; }
+.ogk-mark .dk-logo { width: 40px; height: 40px; border-radius: 8px; }
+.ogk-mark .dk-logo img { max-width: 40px; max-height: 40px; }
+.ogk-mark .dk-logo.is-mono { font-size: .95rem; }
+.ogk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ogk-card .dk-title { margin: 0; height: auto; }
+.ogk-card .dk-title a { -webkit-line-clamp: 1; }
+.ogk-profile {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: .76rem; color: var(--dk-ink2); cursor: default;
+}
+.ogk-profile.is-none { color: var(--dk-ink3); }
+
+.ogk-desc {
+    margin: 8px 0 0; font-size: .76rem; line-height: 1.4; color: var(--dk-ink2); cursor: default;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.dk-rows.ogk-rows { grid-template-columns: 6.6rem minmax(0, 1fr); margin: 9px 0 10px; }
+.ogk-rows dd { margin: 0; }
+.ogk-country { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: .78rem; cursor: default; }
+.ogk-country > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ogk-country img { flex: none; height: 12px !important; border-radius: 2px; }
+.ogk-country > i { font-size: .8rem; color: var(--dk-ink3); }
+.ogk-lane { flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.ogk-lane .dk-chip { flex: 0 1 auto; min-width: 0; max-width: none; }
+.ogk-lane .dk-chip.ogk-more { flex: none; }
+.ogk-contact { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; cursor: default; }
+.ogk-more { padding: 0 5px; font-size: .68rem; color: var(--dk-ink2); }
+
+/* foot */
+.ogk-users > i { color: var(--dk-accent); }
+a.ogk-users:hover b { color: var(--dk-accent); text-decoration: underline; }
+.ogk-card .dk-xtra { align-items: center; }
+.ogk-card .dk-xtra i { color: var(--dk-ink3); }
+.ogk-uuid {
+    position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
+    padding: 0 5px; border: 0; border-radius: 4px; background: none;
+    font-size: .7rem; font-weight: 600; line-height: 18px; color: var(--dk-ink2); cursor: pointer;
+}
+.ogk-uuid:hover { color: var(--dk-accent); background: var(--bs-tertiary-bg); }
+.ogk-uuid:hover i { color: var(--dk-accent); }
+.ogk-uuid:focus-visible { outline: 2px solid var(--dk-accent); }
+
+/* ---------- table view ---------- */
+.ogk-index td.idx-col-custom, .ogk-index td.idx-col-labeled_text { white-space: nowrap; }
+.ogk-index td .ogk-lane { display: inline-flex; max-width: 20rem; vertical-align: middle; }
+.ogk-index td .dk-n { min-width: 0; }
+.ogk-index td .ogk-country { font-size: inherit; }
+.ogk-index td.idx-col-organisation .org-id-desc { max-width: 20rem; }

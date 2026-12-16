@@ -37,22 +37,31 @@ use PHPUnit\Framework\TestCase;
 
 class ValueObservedChainTest extends TestCase
 {
-    const RECORDED = 'CASE WHEN Attribute.created > 0'
-        . ' AND Attribute.created <= Attribute.timestamp'
-        . ' THEN Attribute.created ELSE Attribute.timestamp END';
+    const RECORDED = 'CASE WHEN "Attribute".created > 0'
+        . ' AND "Attribute".created <= "Attribute".timestamp'
+        . ' THEN "Attribute".created ELSE "Attribute".timestamp END';
 
+    /**
+     * The alias is quoted by the datasource: PostgreSQL folds a bare
+     * `Attribute` to `attribute`, which names no table in the query.
+     */
     public function testTheChainsEndInTheRecordingDate()
     {
-        $value = new Value();
+        $value = new class extends Value {
+            protected function sqlName($name)
+            {
+                return '"' . $name . '"';
+            }
+        };
         $this->assertSame(
-            'COALESCE(FLOOR(Attribute.first_seen / 1000000),'
-                . ' FLOOR(Attribute.last_seen / 1000000), '
+            'COALESCE(FLOOR("Attribute".first_seen / 1000000),'
+                . ' FLOOR("Attribute".last_seen / 1000000), '
                 . self::RECORDED . ')',
             $value->observedFrom()
         );
         $this->assertSame(
-            'COALESCE(FLOOR(Attribute.last_seen / 1000000),'
-                . ' FLOOR(Attribute.first_seen / 1000000), '
+            'COALESCE(FLOOR("Attribute".last_seen / 1000000),'
+                . ' FLOOR("Attribute".first_seen / 1000000), '
                 . self::RECORDED . ')',
             $value->observedAt()
         );
@@ -61,7 +70,7 @@ class ValueObservedChainTest extends TestCase
     public function testTheRecordingDateTakesAnAlias()
     {
         $this->assertSame(
-            str_replace('Attribute.', 'A.', self::RECORDED),
+            str_replace('"Attribute".', 'A.', self::RECORDED),
             Value::recordedAt('A')
         );
     }

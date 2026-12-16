@@ -188,6 +188,64 @@ class SqlDialect
     }
 
     /**
+     * The calendar year of a datetime expression, as a number.
+     *
+     * @param string $expr An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function yearOf($expr)
+    {
+        if ($this->isMysql()) {
+            return sprintf('YEAR(%s)', $expr);
+        }
+        return sprintf('EXTRACT(YEAR FROM %s)', $expr);
+    }
+
+    /**
+     * Aggregate: `$value` from the group's row with the greatest `$order`.
+     *
+     * Ties resolve arbitrarily on both engines.
+     *
+     * @param string $value An SQL expression, already quoted by the caller.
+     * @param string $order An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function latestBy($value, $order)
+    {
+        if ($this->isMysql()) {
+            return sprintf(
+                "SUBSTRING_INDEX(GROUP_CONCAT(%s ORDER BY %s DESC), ',', 1)",
+                $value,
+                $order
+            );
+        }
+        return sprintf('(ARRAY_AGG(%s ORDER BY %s DESC))[1]', $value, $order);
+    }
+
+    /**
+     * Aggregate: how many distinct `($a, $b)` pairs the group holds,
+     * skipping a row where either is NULL, as MySQL's two-argument
+     * `COUNT(DISTINCT a, b)` does. PostgreSQL counts a row value with a
+     * NULL member, hence the CASE.
+     *
+     * @param string $a An SQL expression, already quoted by the caller.
+     * @param string $b An SQL expression, already quoted by the caller.
+     * @return string
+     */
+    public function countDistinctPair($a, $b)
+    {
+        if ($this->isMysql()) {
+            return sprintf('COUNT(DISTINCT %s, %s)', $a, $b);
+        }
+        return sprintf(
+            'COUNT(DISTINCT CASE WHEN %1$s IS NOT NULL AND %2$s IS NOT NULL'
+                . ' THEN ROW(%1$s, %2$s) END)',
+            $a,
+            $b
+        );
+    }
+
+    /**
      * A regular-expression match.
      *
      * The pattern is a value and is quoted here; the expression is SQL and is

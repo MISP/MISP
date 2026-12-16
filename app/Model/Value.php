@@ -160,10 +160,11 @@ class Value extends AppModel
      */
     public function observedAt()
     {
+        $a = $this->sqlName('Attribute');
         return 'COALESCE('
-            . 'FLOOR(Attribute.last_seen / 1000000),'
-            . ' FLOOR(Attribute.first_seen / 1000000), '
-            . self::recordedAt()
+            . "FLOOR($a.last_seen / 1000000),"
+            . " FLOOR($a.first_seen / 1000000), "
+            . self::recordedAt($a)
             . ')';
     }
 
@@ -174,10 +175,11 @@ class Value extends AppModel
      */
     public function observedFrom()
     {
+        $a = $this->sqlName('Attribute');
         return 'COALESCE('
-            . 'FLOOR(Attribute.first_seen / 1000000),'
-            . ' FLOOR(Attribute.last_seen / 1000000), '
-            . self::recordedAt()
+            . "FLOOR($a.first_seen / 1000000),"
+            . " FLOOR($a.last_seen / 1000000), "
+            . self::recordedAt($a)
             . ')';
     }
 
@@ -191,10 +193,10 @@ class Value extends AppModel
      * today. Rows from before MISP 3.0 have no `created` (0). Either
      * way the answer is never later than `timestamp`.
      *
-     * @param string $alias
+     * @param string $alias Quoted for the datasource
      * @return string
      */
-    public static function recordedAt($alias = 'Attribute')
+    public static function recordedAt($alias)
     {
         return "CASE WHEN $alias.created > 0"
             . " AND $alias.created <= $alias.timestamp"
@@ -274,6 +276,19 @@ class Value extends AppModel
             $this->attributeModel = ClassRegistry::init('MispAttribute');
         }
         return $this->attributeModel;
+    }
+
+    /**
+     * `Alias.column` quoted for the datasource, for a raw select
+     * expression: Cake quotes one there only as a bare `FUNC(Alias.col)`,
+     * and PostgreSQL folds an unquoted alias to lower case.
+     *
+     * @param string $name
+     * @return string
+     */
+    protected function sqlName($name)
+    {
+        return $this->attributes()->getDataSource()->name($name);
     }
 
     /**
@@ -584,7 +599,7 @@ class Value extends AppModel
             $parts[] = array(
                 'Attribute.id IN (SELECT old_id FROM '
                     . $db->fullTableName('shadow_attributes')
-                    . ' WHERE deleted = 0)',
+                    . ' WHERE deleted = FALSE)',
             );
         }
         return $parts;
@@ -738,6 +753,7 @@ class Value extends AppModel
                     'joins' => $joins,
                     'recursive' => -1,
                     'group' => array('Tag.id'),
+                    'order' => false,
                 ));
                 foreach ($rows as $row) {
                     $id = (int)$row['Tag']['id'];
@@ -821,7 +837,7 @@ class Value extends AppModel
         ) as $key => list($column, $scale)) {
             $day = sprintf(
                 'CASE WHEN %1$s > 0 THEN FLOOR((%1$s + %2$d) / %3$d) END',
-                $column,
+                $this->sqlName($column),
                 $offset * $scale,
                 86400 * $scale
             );
@@ -831,6 +847,7 @@ class Value extends AppModel
                 'joins' => $this->facetJoins(),
                 'recursive' => -1,
                 'group' => array($day),
+                'order' => false,
             ));
             $out[$key] = array('days' => array(), 'unset' => 0);
             foreach ($rows as $row) {
@@ -890,6 +907,41 @@ class Value extends AppModel
                 'conditions' => array('Object.id = Attribute.object_id'),
             ),
         );
+    }
+
+    /**
+     * Find options with Event and Object LEFT joined, as `buildConditions()`
+     * needs. Not `contain`: the key columns it adds and MispAttribute's
+     * default order break aggregates on PostgreSQL.
+     *
+     * @param array $params
+     * @return array
+     */
+    public function occurrenceQuery(array $params)
+    {
+        $db = $this->attributes()->getDataSource();
+        $params['recursive'] = -1;
+        $params['joins'] = array_merge(
+            isset($params['joins']) ? $params['joins'] : array(),
+            array(
+                array(
+                    'table' => $db->fullTableName('events', false, false),
+                    'alias' => 'Event',
+                    'type' => 'LEFT',
+                    'conditions' => array('Attribute.event_id = Event.id'),
+                ),
+                array(
+                    'table' => $db->fullTableName('objects', false, false),
+                    'alias' => 'Object',
+                    'type' => 'LEFT',
+                    'conditions' => array('Attribute.object_id = Object.id'),
+                ),
+            )
+        );
+        if (!array_key_exists('order', $params)) {
+            $params['order'] = false;
+        }
+        return $params;
     }
 
     /**
@@ -959,16 +1011,13 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
-        $row = $attributes->find('first', array(
+        $row = $attributes->find('first', $this->occurrenceQuery(array(
             'fields' => array(
                 'COUNT(DISTINCT Attribute.object_id) AS objects',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            // As occurrenceCountFor: buildConditions() names Event.* and
-            // Object.* directly, so both have to be joined.
-            'contain' => array('Event', 'Object'),
-        ));
+        )));
         return empty($row[0]['objects']) ? 0 : (int)$row[0]['objects'];
     }
 
@@ -1021,24 +1070,27 @@ class Value extends AppModel
         if (empty($options['with_deleted'])) {
             $conditions['AND'][] = array('Attribute.deleted' => 0);
         }
-        $row = $attributes->find('first', array(
+        $firstSeen = $this->sqlName('Attribute.first_seen');
+        $lastSeen = $this->sqlName('Attribute.last_seen');
+        $published = $this->sqlName('Event.published');
+        $eventId = $this->sqlName('Event.id');
+        $row = $attributes->find('first', $this->occurrenceQuery(array(
             'fields' => array(
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
                 'COUNT(DISTINCT Event.id) AS events',
                 'COUNT(DISTINCT Event.orgc_id) AS orgs',
                 'MIN(' . $this->observedFrom() . ') AS oldest',
                 'MAX(' . $this->observedAt() . ') AS newest',
-                'SUM(CASE WHEN Attribute.first_seen IS NOT NULL'
+                "SUM(CASE WHEN $firstSeen IS NOT NULL"
                     . ' THEN 1 ELSE 0 END) AS dated_from',
-                'SUM(CASE WHEN Attribute.last_seen IS NOT NULL'
+                "SUM(CASE WHEN $lastSeen IS NOT NULL"
                     . ' THEN 1 ELSE 0 END) AS dated_at',
-                'COUNT(DISTINCT CASE WHEN Event.published = 1'
-                    . ' THEN Event.id END) AS published',
+                "COUNT(DISTINCT CASE WHEN $published = TRUE"
+                    . " THEN $eventId END) AS published",
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
-        ));
+        )));
         $found = empty($row[0]) ? array() : $row[0];
         return array(
             'occurrences' => (int)($found['occurrences'] ?? 0),
@@ -1106,20 +1158,18 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Tag.id',
                 'Tag.name',
                 'Tag.colour',
                 'Tag.is_galaxy',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
-                'MIN(AttributeTag.local) AS local',
+                'MIN(CASE WHEN ' . $this->sqlName('AttributeTag.local')
+                    . ' = TRUE THEN 1 ELSE 0 END) AS local',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            // Both, as everywhere else here: the ACL is not expressible
-            // without them.
-            'contain' => array('Event', 'Object'),
             'joins' => array(
                 array(
                     'table' => 'attribute_tags',
@@ -1143,7 +1193,7 @@ class Value extends AppModel
                 'Tag.is_galaxy',
             ),
             'order' => array('occurrences DESC', 'Tag.name ASC'),
-        ));
+        )));
         $found = array('tags' => array(), 'galaxy' => array());
         $limits = array('tags' => (int)$limit, 'galaxy' => (int)$galaxyLimit);
         foreach ($rows as $row) {
@@ -1267,7 +1317,8 @@ class Value extends AppModel
                 'COUNT(DISTINCT EventTag.event_id) AS events',
                 // A tag is local only where every event carrying it has
                 // it local — `topTagsFor`'s rule, for its reason.
-                'MIN(EventTag.local) AS local',
+                'MIN(CASE WHEN ' . $this->sqlName('EventTag.local')
+                    . ' = TRUE THEN 1 ELSE 0 END) AS local',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
@@ -1363,12 +1414,15 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $rows = $attributes->find('all', array(
-            'fields' => array('DISTINCT Attribute.event_id AS event_id'),
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
+            'fields' => array(
+                'DISTINCT ' . $this->sqlName('Attribute.event_id')
+                    . ' AS event_id',
+            ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
-        ));
+            'order' => array('Attribute.event_id DESC'),
+        )));
         $ids = array();
         foreach ($rows as $row) {
             if (!empty($row[0]['event_id'])) {
@@ -1438,16 +1492,16 @@ class Value extends AppModel
         if (!empty($policy)) {
             $conditions['AND'][] = $policy;
         }
-        $row = $attributes->find('first', array(
+        $type = $this->sqlName('Sighting.type');
+        $row = $attributes->find('first', $this->occurrenceQuery(array(
             'fields' => array(
                 'COUNT(Sighting.id) AS total',
-                'SUM(CASE WHEN Sighting.type = 1 THEN 1 ELSE 0 END) AS fp',
-                'SUM(CASE WHEN Sighting.type = 2 THEN 1 ELSE 0 END)'
+                "SUM(CASE WHEN $type = 1 THEN 1 ELSE 0 END) AS fp",
+                "SUM(CASE WHEN $type = 2 THEN 1 ELSE 0 END)"
                     . ' AS expiration',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'joins' => array(
                 array(
                     'table' => 'sightings',
@@ -1458,7 +1512,7 @@ class Value extends AppModel
                     ),
                 ),
             ),
-        ));
+        )));
         $found = empty($row[0]) ? array() : $row[0];
         $total = (int)($found['total'] ?? 0);
         $fp = (int)($found['fp'] ?? 0);
@@ -1516,17 +1570,16 @@ class Value extends AppModel
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.value2' => $value);
         $conditions['AND'][] = array('Attribute.value1 !=' => $value);
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.type',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Attribute.type'),
             'order' => array('occurrences DESC'),
-        ));
+        )));
         $types = array();
         foreach ($rows as $row) {
             $types[] = array(
@@ -1570,33 +1623,38 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $params = array(
+        $firstSeen = $this->sqlName('Attribute.first_seen');
+        $lastSeen = $this->sqlName('Attribute.last_seen');
+        $created = $this->sqlName('Attribute.created');
+        $timestamp = $this->sqlName('Attribute.timestamp');
+        $published = $this->sqlName('Event.published');
+        $eventId = $this->sqlName('Event.id');
+        $params = $this->occurrenceQuery(array(
             'fields' => array(
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
-                'MIN(FLOOR(Attribute.first_seen / 1000000)) AS first_seen',
-                'MAX(FLOOR(Attribute.last_seen / 1000000)) AS last_seen',
-                'SUM(Attribute.first_seen IS NOT NULL) AS with_first_seen',
-                'SUM(Attribute.last_seen IS NOT NULL) AS with_last_seen',
+                "MIN(FLOOR($firstSeen / 1000000)) AS first_seen",
+                "MAX(FLOOR($lastSeen / 1000000)) AS last_seen",
+                'COUNT(Attribute.first_seen) AS with_first_seen',
+                'COUNT(Attribute.last_seen) AS with_last_seen',
                 'MIN(Attribute.timestamp) AS written_first',
                 'MAX(Attribute.timestamp) AS written_last',
-                'MIN(NULLIF(Attribute.created, 0)) AS created_first',
+                "MIN(NULLIF($created, 0)) AS created_first",
                 'MAX(Attribute.created) AS created_last',
-                'SUM(CASE WHEN Attribute.created > 0'
+                "SUM(CASE WHEN $created > 0"
                     . ' THEN 1 ELSE 0 END) AS with_created',
-                'SUM(CASE WHEN Attribute.created > 0'
-                    . ' AND Attribute.created <= Attribute.timestamp'
+                "SUM(CASE WHEN $created > 0"
+                    . " AND $created <= $timestamp"
                     . ' THEN 1 ELSE 0 END) AS recorded_created',
                 'MIN(Event.date) AS event_date_first',
                 'MAX(Event.date) AS event_date_last',
                 'MAX(Event.publish_timestamp) AS published_last',
-                'COUNT(DISTINCT CASE WHEN Event.published = 1'
-                    . ' THEN Event.id END) AS published_events',
+                "COUNT(DISTINCT CASE WHEN $published = TRUE"
+                    . " THEN $eventId END) AS published_events",
                 'COUNT(DISTINCT Event.id) AS events',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
-        );
+        ));
         $row = $attributes->find('first', $params);
         $found = empty($row[0]) ? array() : $row[0];
         $stamp = function ($key) use ($found) {
@@ -1659,22 +1717,22 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $row = $attributes->find('first', array(
+        $row = $attributes->find('first', $this->occurrenceQuery(array(
             'fields' => array(
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
                 'COUNT(DISTINCT Event.id) AS events',
                 'COUNT(DISTINCT Event.orgc_id) AS orgs',
                 'MIN(' . $this->observedFrom() . ') AS oldest',
                 'MAX(' . $this->observedAt() . ') AS newest',
-                'COUNT(DISTINCT CASE WHEN Event.published = 1'
-                    . ' THEN Event.id END) AS published',
-                'SUM(CASE WHEN Attribute.first_seen IS NOT NULL'
-                    . ' THEN 1 ELSE 0 END) AS dated',
+                'COUNT(DISTINCT CASE WHEN '
+                    . $this->sqlName('Event.published') . ' = TRUE THEN '
+                    . $this->sqlName('Event.id') . ' END) AS published',
+                'SUM(CASE WHEN ' . $this->sqlName('Attribute.first_seen')
+                    . ' IS NOT NULL THEN 1 ELSE 0 END) AS dated',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
-        ));
+        )));
         $found = empty($row[0]) ? array() : $row[0];
         return array(
             'occurrences' => (int)($found['occurrences'] ?? 0),
@@ -1725,13 +1783,14 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        return $attributes->find('all', array(
+        $toIds = $this->sqlName('Attribute.to_ids');
+        return $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Event.orgc_id',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
-                'SUM(CASE WHEN Attribute.to_ids = 1 THEN 1 ELSE 0 END)'
+                "SUM(CASE WHEN $toIds = TRUE THEN 1 ELSE 0 END)"
                     . ' AS to_ids_yes',
-                'SUM(CASE WHEN Attribute.to_ids = 0 THEN 1 ELSE 0 END)'
+                "SUM(CASE WHEN $toIds = FALSE THEN 1 ELSE 0 END)"
                     . ' AS to_ids_no',
                 'MAX(' . $this->observedAt() . ') AS newest',
                 /*
@@ -1742,8 +1801,9 @@ class Value extends AppModel
                  * statement, not against the sighting the statement
                  * was about.
                  */
-                'MAX(CASE WHEN Attribute.to_ids = 1'
-                    . ' THEN Attribute.timestamp END) AS newest_flagged',
+                "MAX(CASE WHEN $toIds = TRUE"
+                    . ' THEN ' . $this->sqlName('Attribute.timestamp')
+                    . ' END) AS newest_flagged',
                 /*
                  * When this organisation first held the value, which is
                  * the relevance clock's occurrence half: the most
@@ -1766,10 +1826,9 @@ class Value extends AppModel
              */
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Event.orgc_id'),
             'order' => array('occurrences DESC'),
-        ));
+        )));
     }
 
     /**
@@ -1797,7 +1856,8 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $rows = $attributes->find('all', array(
+        $dialect = $attributes->getSqlDialect();
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 /*
                  * A month in which the value was **observed**. On
@@ -1806,16 +1866,16 @@ class Value extends AppModel
                  * for a tag — and `lifecycle.continuity` scores this,
                  * so it reached the verdict.
                  */
-                'DATE_FORMAT(FROM_UNIXTIME(' . $this->observedAt() . "),"
-                    . " '%Y-%m') AS month",
+                $dialect->formatYearMonth(
+                    $dialect->fromUnixtime($this->observedAt())
+                ) . ' AS month',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('month'),
             'order' => array('month ASC'),
-        ));
+        )));
         $months = array();
         foreach ($rows as $row) {
             if (empty($row[0]['month'])) {
@@ -1961,9 +2021,10 @@ class Value extends AppModel
         $acl = $this->readConditions($user);
         $object = isset($options['unit'])
             && $options['unit'] === 'object';
-        $probeField = $object
-            ? 'Attribute.object_id AS probe_id'
-            : 'Attribute.event_id AS probe_id';
+        // buildStatement() leaves its fields as written
+        $probeField = $db->name(
+            $object ? 'Attribute.object_id' : 'Attribute.event_id'
+        ) . ' AS probe_id';
         $joins = array(
             array(
                 'table' => $db->fullTableName(ClassRegistry::init('Event')),
@@ -2135,7 +2196,7 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $sightings = ClassRegistry::init('Sighting');
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.id',
                 'Attribute.event_id',
@@ -2157,7 +2218,6 @@ class Value extends AppModel
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'joins' => array(array(
                 'table' => $sightings->table,
                 'alias' => 'ValueSighting',
@@ -2166,8 +2226,9 @@ class Value extends AppModel
                     'ValueSighting.attribute_id = Attribute.id',
                 ),
             )),
-            'group' => array('Attribute.id'),
-        ));
+            // orgc_id follows from Attribute.id; PostgreSQL wants it named
+            'group' => array('Attribute.id', 'Event.orgc_id'),
+        )));
         return self::keyById($rows);
     }
 
@@ -2398,7 +2459,7 @@ class Value extends AppModel
          * unset.
          */
         $conditions['AND'][] = array('Attribute.comment !=' => '');
-        $params = array(
+        $params = $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.comment',
                 'Event.orgc_id',
@@ -2426,22 +2487,24 @@ class Value extends AppModel
                  * this reads the head, so a group spanning a thousand
                  * events answers as exactly as one spanning two.
                  */
-                'SUBSTRING_INDEX(GROUP_CONCAT(Event.id ORDER BY '
-                    . 'Attribute.timestamp DESC), \',\', 1) AS event_id',
+                $attributes->getSqlDialect()->latestBy(
+                    $this->sqlName('Event.id'),
+                    $this->sqlName('Attribute.timestamp')
+                ) . ' AS event_id',
                 /*
                  * Whether *every* row carrying this sentence is
                  * soft-deleted. `MIN` and not `MAX`: a sentence still
                  * live on one occurrence is live, and the panel marks
                  * only the ones nothing carries any more.
                  */
-                'MIN(Attribute.deleted) AS deleted',
+                'MIN(CASE WHEN ' . $this->sqlName('Attribute.deleted')
+                    . ' = TRUE THEN 1 ELSE 0 END) AS deleted',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Attribute.comment', 'Event.orgc_id'),
             'order' => array('last_at DESC'),
-        );
+        ));
         if (isset($options['limit'])) {
             $params['limit'] = $options['limit'];
         }
@@ -2488,17 +2551,18 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.comment !=' => '');
-        $row = $attributes->find('first', array(
+        $row = $attributes->find('first', $this->occurrenceQuery(array(
             'fields' => array(
-                'COUNT(DISTINCT Attribute.comment, Event.orgc_id)'
-                    . ' AS comments',
+                $attributes->getSqlDialect()->countDistinctPair(
+                    $this->sqlName('Attribute.comment'),
+                    $this->sqlName('Event.orgc_id')
+                ) . ' AS comments',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
                 'COUNT(DISTINCT Event.id) AS events',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
-        ));
+        )));
         return array(
             'comments' => (int)($row[0]['comments'] ?? 0),
             'occurrences' => (int)($row[0]['occurrences'] ?? 0),
@@ -2559,9 +2623,9 @@ class Value extends AppModel
             ->resolveCi(array((string)$value))[(string)$value] ?? array();
         $first = empty($ids)
             ? '0'
-            : 'Attribute.value1_id IN ('
+            : $this->sqlName('Attribute.value1_id') . ' IN ('
                 . implode(', ', array_map('intval', $ids)) . ')';
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.type',
                 '(' . $first . ') AS first_half',
@@ -2569,9 +2633,8 @@ class Value extends AppModel
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Attribute.type', 'first_half'),
-        ));
+        )));
         $types = array();
         foreach ($rows as $row) {
             $type = $row['Attribute']['type'];
@@ -2707,19 +2770,20 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.deleted' => 0);
-        $params = array(
+        $params = $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.event_id',
                 'COUNT(DISTINCT Attribute.id) AS occurrences',
                 'MAX(Attribute.timestamp) AS last_seen',
-                'SUM(Attribute.to_ids) AS flagged',
+                'SUM(CASE WHEN ' . $this->sqlName('Attribute.to_ids')
+                    . ' = TRUE THEN 1 ELSE 0 END) AS flagged',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Attribute.event_id'),
-            'order' => array('last_seen DESC'),
-        );
+            // not the alias: PostgreSQL takes it for the column of that name
+            'order' => array('MAX(Attribute.timestamp) DESC'),
+        ));
         if (isset($options['limit'])) {
             $params['limit'] = $options['limit'];
         }
@@ -2794,7 +2858,7 @@ class Value extends AppModel
             'Attribute.event_id' => array_values($eventIds),
             'Attribute.deleted' => 0,
         );
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array(
                 'Tag.id',
                 'Tag.name',
@@ -2823,14 +2887,11 @@ class Value extends AppModel
                  * group stays what it was and no existing caller sees a
                  * row split in two.
                  */
-                'MIN(AttributeTag.local) AS local',
+                'MIN(CASE WHEN ' . $this->sqlName('AttributeTag.local')
+                    . ' = TRUE THEN 1 ELSE 0 END) AS local',
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            // Both, as everywhere else here: the ACL is not expressible
-            // without them. `Event` alone threw for every reader who was
-            // not a site admin, and took the whole panel down with it.
-            'contain' => array('Event', 'Object'),
             'joins' => array(
                 array(
                     'table' => 'attribute_tags',
@@ -2856,7 +2917,7 @@ class Value extends AppModel
                 'Tag.is_galaxy',
                 'Attribute.event_id',
             ),
-        ));
+        )));
         $found = array();
         foreach ($rows as $row) {
             $name = $row['Tag']['name'];
@@ -2915,11 +2976,10 @@ class Value extends AppModel
             'AttributeTag.tag_id' => array_values($tagIds),
             'AttributeTag.local' => 0,
         );
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'fields' => array('Attribute.event_id', 'AttributeTag.tag_id'),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'joins' => array(
                 array(
                     'table' => 'attribute_tags',
@@ -2931,7 +2991,7 @@ class Value extends AppModel
                 ),
             ),
             'group' => array('Attribute.event_id', 'AttributeTag.tag_id'),
-        ));
+        )));
         $found = array();
         foreach ($rows as $row) {
             $found[(int)$row['Attribute']['event_id']][] =
@@ -2969,7 +3029,7 @@ class Value extends AppModel
         $conditions = $this->readConditions($user);
         $conditions['AND'][] = $this->conditionsFor($value, $options);
         $conditions['AND'][] = array('Attribute.object_id >' => 0);
-        $params = array(
+        $params = $this->occurrenceQuery(array(
             'fields' => array(
                 'Attribute.object_id',
                 'MAX(Attribute.timestamp) AS last_seen',
@@ -2985,10 +3045,10 @@ class Value extends AppModel
             ),
             'conditions' => $conditions,
             'recursive' => -1,
-            'contain' => array('Event', 'Object'),
             'group' => array('Attribute.object_id'),
-            'order' => array('last_seen DESC'),
-        );
+            // not the alias: PostgreSQL takes it for the column of that name
+            'order' => array('MAX(Attribute.timestamp) DESC'),
+        ));
         if (isset($options['limit'])) {
             $params['limit'] = $options['limit'];
         }
@@ -3087,7 +3147,7 @@ class Value extends AppModel
                 'Attribute.deleted' => 0,
             );
             // ISO 8601 as MISP stores a datetime sorts the way it reads.
-            $rows = array_merge($rows, $attributes->find('all', array(
+            $found = $attributes->find('all', $this->occurrenceQuery(array(
                 'conditions' => $conditions,
                 'fields' => array(
                     'Attribute.object_relation',
@@ -3104,8 +3164,8 @@ class Value extends AppModel
                 )),
                 'group' => array('Attribute.object_relation'),
                 'recursive' => -1,
-                'contain' => array('Event', 'Object'),
             )));
+            $rows = array_merge($rows, $found);
         }
         foreach ($rows as $row) {
             $relation = $row['Attribute']['object_relation'];
@@ -3297,10 +3357,10 @@ class Value extends AppModel
             'Attribute.type' => self::DATE_TYPE,
             'Attribute.deleted' => 0,
         );
-        $rows = $attributes->find('all', array(
+        $rows = $attributes->find('all', $this->occurrenceQuery(array(
             'conditions' => $conditions,
             'fields' => array(
-                'LEFT(DateValue.value, 10) AS day',
+                'LEFT(' . $this->sqlName('DateValue.value') . ', 10) AS day',
                 'Attribute.object_relation',
                 'COUNT(*) AS n',
             ),
@@ -3313,10 +3373,7 @@ class Value extends AppModel
             'group' => array('day', 'Attribute.object_relation'),
             'order' => array('day' => 'ASC'),
             'recursive' => -1,
-            // Named for the ACL, exactly as the aggregate one screen up
-            // does: `buildConditions` spells both tables.
-            'contain' => array('Event', 'Object'),
-        ));
+        )));
         $out = $empty;
         foreach ($rows as $row) {
             $day = $row[0]['day'];
@@ -3370,7 +3427,7 @@ class Value extends AppModel
     public function occurrenceUuidsFor(array $user, $value,
         array $options = array()
     ) {
-        $params = array(
+        $params = $this->occurrenceQuery(array(
             'conditions' => $this->conditionsFor($value, $options),
             'fields' => array(
                 'Attribute.id',
@@ -3401,8 +3458,7 @@ class Value extends AppModel
                  */
                 'Object.name',
             ),
-            'contain' => array('Event', 'Object'),
-        );
+        ));
         foreach (array('limit', 'order') as $key) {
             if (isset($options[$key])) {
                 $params[$key] = $options[$key];

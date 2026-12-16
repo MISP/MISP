@@ -1,0 +1,58 @@
+/* Import regexp index (Overmind): the card view (Elements/Regexp/index_card)
+   on the events index's card (index-cards.css) and grid, then the
+   table, whose cells draw the same pieces (RegexpProfile helper). */
+
+.dk-index.rxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.rxk-card { height: 100%; }
+.rxk-card .dk-lead > i { color: var(--bs-info-text-emphasis); font-size: .78rem; }
+.rxk-card.is-block .dk-lead > i { color: var(--bs-danger-text-emphasis); }
+
+/* ---------- shared ---------- */
+
+.rxk-act, .rxk-issue {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+}
+.rxk-act i, .rxk-issue i { font-size: .6rem; }
+.rxk-act.is-rewrite { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+.rxk-act.is-block { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.rxk-issue.is-invalid { color: var(--bs-danger-text-emphasis); box-shadow: inset 0 0 0 1px var(--bs-danger-border-subtle); }
+.rxk-issue.is-dup { color: var(--dk-amber-ink); background: var(--dk-amber-bg); box-shadow: inset 0 0 0 1px var(--dk-amber-line); }
+
+.rxk-pat, .rxk-rep { font-family: var(--bs-font-monospace); color: var(--dk-ink); background: none; padding: 0; }
+.rxk-delim { color: var(--dk-ink3); }
+.rxk-drop { display: inline-flex; align-items: center; gap: 5px; color: var(--bs-danger-text-emphasis); white-space: nowrap; }
+.rxk-drop i { font-size: .7rem; }
+/* every type is the common case: muted, so that a single type stands out */
+.rxk-scope { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: default; color: var(--dk-ink3); }
+.rxk-scope .misp-icon { width: 13px; height: 13px; }
+
+/* ---------- card view ---------- */
+
+.rxk-expr {
+    margin-top: 10px; padding: 7px 9px; border-radius: 6px;
+    background: var(--bs-tertiary-bg); border: 1px solid var(--dk-line);
+}
+.rxk-expr .rxk-pat {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    min-height: 2.7em; font-size: .8rem; font-weight: 600; line-height: 1.35; word-break: break-all;
+}
+.dk-rows.rxk-rows { grid-template-columns: 6.4rem minmax(0, 1fr); margin: 10px 0 2px; }
+.rxk-rows dd { margin: 0; }
+.rxk-rows .rxk-rep { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; }
+.rxk-rows .rxk-drop, .rxk-rows .rxk-scope { font-size: .78rem; }
+.rxk-rows .rxk-scope .misp-icon { display: none; }
+
+/* ---------- table view ---------- */
+.rxk-index td.idx-col-custom { white-space: nowrap; }
+.rxk-cell { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+.rxk-index td .rxk-pat {
+    display: inline-block; max-width: 30rem; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+    font-size: .8rem; font-weight: 600;
+}
+.rxk-index td .rxk-rep { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; font-size: .8rem; }
+.rxk-index td .rxk-drop, .rxk-index td .rxk-scope { font-size: .82rem; }

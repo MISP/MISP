@@ -134,6 +134,7 @@ class SightingdbController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('data', $this->viewVars['data']);
+        $this->set('sightingdbOwners', $this->Sightingdb->ownerOrgs($this->viewVars['data']));
     }
 
     public function requestStatus($id)

@@ -29,6 +29,7 @@ class TaxiiServersController extends AppController
         if ($this->IndexFilter->isRest()) {
             return $this->restResponsePayload;
         }
+        $this->set('taxiiOwners', $this->TaxiiServer->ownerOrgs($this->viewVars['data'] ?? []));
         $this->set('menuData', array('menuList' => 'sync', 'menuItem' => 'list_taxii'));
     }
 

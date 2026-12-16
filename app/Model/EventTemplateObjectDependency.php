@@ -45,4 +45,42 @@ class EventTemplateObjectDependency extends AppModel
             'message' => 'minimum_version is required',
         ),
     );
+
+    /**
+     * The event templates the user can see that depend on an object
+     * template, by name.
+     *
+     * @param array $user
+     * @param string $objectTemplateUuid
+     * @return array each ['id', 'name', 'minimum_version']
+     */
+    public function dependents(array $user, $objectTemplateUuid)
+    {
+        $conditions = ['EventTemplateObjectDependency.object_template_uuid' => $objectTemplateUuid];
+        if (empty($user['Role']['perm_site_admin'])) {
+            $conditions['OR'] = [
+                'EventTemplate.org_id' => (int)$user['org_id'],
+                'EventTemplate.distribution' => 1,
+            ];
+        }
+        $rows = $this->find('all', [
+            'recursive' => -1,
+            'conditions' => $conditions,
+            'fields' => ['EventTemplateObjectDependency.minimum_version', 'EventTemplate.id', 'EventTemplate.name'],
+            'joins' => [[
+                'table' => 'event_templates',
+                'alias' => 'EventTemplate',
+                'type' => 'INNER',
+                'conditions' => ['EventTemplate.id = EventTemplateObjectDependency.event_template_id'],
+            ]],
+            'order' => ['EventTemplate.name' => 'ASC'],
+        ]);
+        return array_map(function ($row) {
+            return [
+                'id' => (int)$row['EventTemplate']['id'],
+                'name' => $row['EventTemplate']['name'],
+                'minimum_version' => (int)$row['EventTemplateObjectDependency']['minimum_version'],
+            ];
+        }, $rows);
+    }
 }

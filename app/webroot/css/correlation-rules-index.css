@@ -1,0 +1,56 @@
+/* Correlation rules index (Overmind): what is its own, the card
+   (Elements/CorrelationRules/index_card), the table and the modals'
+   list (CorrelationRules/rule_list) otherwise drawing the shared parts of
+   index-cards.css (CorrelationRuleProfile helper). */
+
+/* what it selects on: the add form's icon before the name */
+.crk-type { flex: none; width: 14px; text-align: center; font-size: .8em; color: var(--dk-ink3); cursor: default; }
+.crk-type.misp-icon { width: 13px; height: 13px; vertical-align: -1px; }
+
+/* its comment (Badges/comment), or the placeholder of a card without one */
+.crk-nocomment { font-size: .75rem; line-height: 1.35; }
+
+/* its selectors; an organisation or an event is drawn as everywhere else,
+   in a chip without chrome, its right padding the gap the lane counts */
+.dk-chip.crk-bare {
+    height: auto; max-width: 100%; padding: 0 7px 0 0; border: 0; border-radius: 0;
+    background: none; font-family: inherit; font-size: .78rem; line-height: 1.25;
+}
+.dk-chip.crk-bare > span { overflow: visible; }
+.crk-bare .org-id { gap: 6px; }
+.crk-bare .org-id-name { max-width: 12rem; }
+.crk-lane-org, .crk-lane-ev { overflow-x: clip; overflow-y: visible; }
+.crk-lane-org { height: 26px; }
+a.dk-chip.crk-sel { text-decoration: none; }
+.crk-wild { color: var(--bs-info-text-emphasis); font-weight: 700; }
+.crk-pop { width: 340px; }
+.crk-pop-chips { display: flex; flex-wrap: wrap; gap: 6px 4px; padding: 0 12px 10px; }
+.crk-pop-chips .dk-chip { max-width: 100%; }
+
+.crk-when { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 5px; cursor: default; white-space: nowrap; }
+.crk-when > i { font-size: .7rem; color: var(--dk-ink3); }
+
+/* ---------- card ---------- */
+.crk-title .crk-type { margin-right: 7px; font-size: .78em; }
+.crk-comment { margin-top: 3px; min-height: 1.35em; line-height: 1.35; }
+.dk-rows.crk-rows { margin: 10px 0 12px; }
+.crk-rows dd { margin: 0; }
+.crk-count { display: inline-flex; align-items: center; gap: 6px; min-width: 0; cursor: default; font-variant-numeric: tabular-nums; }
+.crk-count > i { flex: none; font-size: .74rem; color: var(--dk-ink3); }
+.crk-count > .misp-icon { width: 12px; height: 12px; }
+
+/* ---------- table ---------- */
+.crk-index td.crk-c-name { min-width: 14rem; }
+.crk-index td .te-ctx { display: flex; align-items: center; gap: 4px; width: 20rem; max-width: 20rem; height: 22px; overflow: hidden; min-width: 0; }
+.crk-index td .te-ctx.crk-lane-org { height: 28px; overflow-x: clip; overflow-y: visible; }
+.crk-index td .te-ctx.crk-lane-ev { overflow-x: clip; overflow-y: visible; }
+.crk-index td .te-ctx .dk-chip:not(.crk-bare) { height: 20px; max-width: 100%; }
+.crk-index td .crk-when { font-size: .82rem; color: var(--bs-body-color); }
+
+/* ---------- the rules a modal acts on (CorrelationRules/rule_list) ---------- */
+.crk-mrow-head { display: flex; align-items: center; min-width: 0; }
+.crk-mrow-head .crk-type { margin-right: 7px; }
+.crk-mrow-id { flex: none; margin-right: 8px; font-size: .74rem; font-weight: 600; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
+.crk-mrow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; font-weight: 600; }
+.crk-mrow-count { flex: none; margin-left: auto; padding-left: 10px; font-size: .74rem; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
+.om-comment.crk-mrow-comment { min-width: calc(100% - 3.2rem); margin: 2px 0 0 3.2rem; }

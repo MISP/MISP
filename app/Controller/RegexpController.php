@@ -77,6 +77,9 @@ class RegexpController extends AppController
     {
         $this->__searchConditions('quickFilter');
         $this->AdminCrud->adminIndex();
+        if (!$this->_isRest()) {
+            $this->set('regexpDuplicates', $this->Regexp->duplicates($this->viewVars['list'] ?? []));
+        }
     }
 
     private function __searchConditions($param)
@@ -229,7 +232,11 @@ class RegexpController extends AppController
     {
         $this->recursive = 0;
         $this->__searchConditions('value');
-        $this->set('list', $this->paginate());
+        $list = $this->paginate();
+        $this->set('list', $list);
+        if (!$this->_isRest()) {
+            $this->set('regexpDuplicates', $this->Regexp->duplicates($list));
+        }
     }
 
     public function admin_clean()

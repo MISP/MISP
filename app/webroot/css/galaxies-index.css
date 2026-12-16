@@ -1,10 +1,10 @@
 /* Galaxies index (Overmind), card view (Elements/Galaxies/index_card): the
-   events index's card (events-index-cards.css) and grid, as tall as what the
+   events index's card (index-cards.css) and grid, as tall as what the
    galaxy carries. */
 
 .dk-index.gxk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); }
 
-/* events-index-cards.css may load again further down the page, hence the
+/* index-cards.css may load again further down the page, hence the
    doubled class. */
 .dk-card.gxk-card { height: 100%; }
 .gxk-card .dk-lead > .misp-icon { color: var(--dk-gx); }
@@ -40,7 +40,6 @@
 /* org line: the library or the creator, namespace and version on the right */
 .gxk-card .dk-marks { align-items: center; min-width: 0; flex: 0 1 auto; }
 .gxk-card .dk-marks > * { position: relative; z-index: 2; }
-.gxk-card .dk-marks .badge { padding: 3px 7px !important; font-size: .68rem; }
 .dk-mk.gxk-ns { gap: 4px; align-items: center; min-width: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
 .dk-mk.gxk-ns i { flex: none; font-size: .64rem; font-style: normal; color: var(--dk-ink3); }
 

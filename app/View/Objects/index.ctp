@@ -248,7 +248,7 @@ if (!empty($valueTruncated)) {
 }
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['objects-index', 'attributes-index', 'events-index-cards', 'events-index-table'],
+    'css' => ['objects-index', 'attributes-index', 'index-cards', 'events-index-table'],
     'js' => ['objects-index', 'events-index-cards'],
 ]);
 

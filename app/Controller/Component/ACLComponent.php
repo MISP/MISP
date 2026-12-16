@@ -214,6 +214,8 @@ class ACLComponent extends Component
         ],
         'correlations' => [
             'eventCorrelations' => ['*'],
+            'excludeOverCorrelations' => [],
+            'excludeTopCorrelations' => [],
             'generateOccurrences' => [],
             'generateTopCorrelations' => [],
             'overCorrelations' => [],
@@ -619,6 +621,7 @@ class ACLComponent extends Component
         'galaxyClusterRelations' => array(
             'add' => array('perm_galaxy_editor'),
             'delete' => array('perm_galaxy_editor'),
+            'deleteSelection' => array('perm_galaxy_editor'),
             'edit' => array('perm_galaxy_editor'),
             'index' => array('*'),
             'view' => array('*'),
@@ -684,6 +687,7 @@ class ACLComponent extends Component
             'toggleEnable' => array(),
             'update' => array(),
             'view' => array('*'),
+            'notices' => array('*'),
             'preview_entries' => array('*')
         ),
         'objects' => array(

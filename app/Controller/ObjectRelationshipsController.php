@@ -38,10 +38,10 @@ class ObjectRelationshipsController extends AppController
         $allCounts = $this->ObjectRelationship->getUsage();
         $countsForTypes = [];
         foreach ($allCounts['object_reference'] as $type => $count) {
-            $countsForTypes[$type]['tag_relationship'] = intval($count);
+            $countsForTypes[$type]['object_reference'] = intval($count);
         }
         foreach ($allCounts['tag_relationship'] as $type => $count) {
-            $countsForTypes[$type]['object_reference'] = intval($count);
+            $countsForTypes[$type]['tag_relationship'] = intval($count);
         }
         foreach ($allCounts['analyst_relationship'] as $type => $count) {
             $countsForTypes[$type]['analyst_relationship'] = intval($count);
@@ -67,11 +67,7 @@ class ObjectRelationshipsController extends AppController
             } else {
                 $relationships[$i]['ObjectRelationship']['usage'] = null;
             }
-            if (!empty($allCounts['total'][$relationship['ObjectRelationship']['name']])) {
-                $relationships[$i]['ObjectRelationship']['usage_all'] = $allCounts['total'][$relationship['ObjectRelationship']['name']];
-            } else {
-                $allCounts['total'][$relationship['ObjectRelationship']['name']] = 0;
-            }
+            $relationships[$i]['ObjectRelationship']['usage_all'] = $allCounts['total'][$relationship['ObjectRelationship']['name']] ?? 0;
             $relationships[$i] = $relationships[$i]['ObjectRelationship'];
         }
 
@@ -79,11 +75,18 @@ class ObjectRelationshipsController extends AppController
             return $this->RestResponse->viewData($relationships, $this->response->type());
         }
 
+        // The table sorts each usage count on its own; the pager reads top-level keys only
+        foreach ($relationships as $i => $relationship) {
+            foreach (['object_reference', 'tag_relationship', 'analyst_relationship'] as $kind) {
+                $relationships[$i]['usage_' . $kind] = $relationship['usage'][$kind] ?? 0;
+            }
+        }
         App::uses('CustomPaginationTool', 'Tools');
         $customPagination = new CustomPaginationTool();
         $customPagination->truncateAndPaginate($relationships, $this->params, $this->modelClass, true);
 
         $this->set('data', $relationships);
+        $this->set('relationshipLibrary', $this->ObjectRelationship->library());
         $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('menuData', ['menuList' => 'objectTemplates', 'menuItem' => 'object_relationship_index']);
     }

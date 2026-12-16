@@ -1,0 +1,58 @@
+/* A user as the users index, the auth keys index and the user's page draw
+   one (UserProfile helper): an avatar of initials on a tint of the user's
+   own, the email beside it, and the states worth flagging. */
+
+.usk-avatar {
+    flex: none; width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: .86rem; font-weight: 700; letter-spacing: .02em; line-height: 1;
+    color: hsl(var(--uh, 210) 45% 30%); background: hsl(var(--uh, 210) 70% 93%);
+    border: 1px solid hsl(var(--uh, 210) 45% 82%);
+}
+[data-misp-mode="dark"] .usk-avatar {
+    color: hsl(var(--uh, 210) 70% 80%); background: hsl(var(--uh, 210) 28% 22%);
+    border-color: hsl(var(--uh, 210) 25% 32%);
+}
+.usk-avatar.is-off,
+[data-misp-mode="dark"] .usk-avatar.is-off {
+    color: var(--bs-tertiary-color); background: var(--bs-tertiary-bg); border-color: var(--bs-border-color);
+}
+
+/* in a card's owner line */
+.usk-avatar.is-sm { width: 20px; height: 20px; font-size: .55rem; letter-spacing: 0; }
+
+/* on the user's page: drawn large, over a wash of the same tint */
+.usk-avatar.is-lg { width: 110px; height: 110px; border-width: 2px; font-size: 2.6rem; letter-spacing: .03em; }
+.usk-aside { background: linear-gradient(180deg, hsl(var(--uh, 210) 70% 93%) 0%, transparent 90%); }
+[data-misp-mode="dark"] .usk-aside { background: linear-gradient(180deg, hsl(var(--uh, 210) 24% 17%) 0%, transparent 90%); }
+.usk-aside.is-off,
+[data-misp-mode="dark"] .usk-aside.is-off { background: linear-gradient(180deg, var(--bs-tertiary-bg) 0%, transparent 90%); }
+
+/* the user_identity index field: avatar, email, states */
+td.idx-col-user_identity { white-space: nowrap; }
+.usk-id-cell { display: flex; align-items: center; gap: 9px; }
+.usk-id-cell .usk-avatar { width: 30px; height: 30px; font-size: .72rem; }
+.usk-id-t { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.usk-id-mail {
+    display: inline-block; max-width: var(--usk-id-w, 16rem);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--dk-ink, var(--bs-body-color)); font-weight: 600; text-decoration: none;
+}
+.usk-id-mail:hover { color: var(--dk-accent, var(--bs-link-color)); text-decoration: underline; }
+.usk-id-cell.is-off .usk-id-mail { color: var(--dk-ink2, var(--bs-secondary-color)); }
+
+/* states worth flagging */
+.usk-flags { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.usk-state {
+    position: relative; z-index: 2; flex: none;
+    display: inline-flex; align-items: center; gap: 4px; max-width: 11rem; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+    color: var(--dk-ink2); background: var(--bs-tertiary-bg);
+}
+.usk-state > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.usk-state i { font-size: .6rem; }
+.usk-state.is-off { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.usk-state.is-self { color: color-mix(in srgb, var(--dk-accent) 80%, var(--dk-ink)); background: color-mix(in srgb, var(--dk-accent) 13%, var(--dk-surface)); }
+.usk-state.is-pw { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.usk-state.is-watch { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); }
+.usk-state.is-sync { flex: 0 1 auto; }

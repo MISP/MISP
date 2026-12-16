@@ -210,16 +210,15 @@ $fields = array_values(array_filter([
 ]));
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-table', 'events-index-cards', 'taxonomy-tags'],
+    'css' => ['events-index-table', 'index-cards', 'taxonomy-tags'],
     'js' => ['events-index-cards'],
 ]);
-// The events index's cards and grid (events-index-cards.css) hang off .dk-index
+// The events index's cards and grid (index-cards.css) hang off .dk-index
 echo '<div class="dk-index ttk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $entries,
-            'cards_per_row' => 1,
             'card_element' => 'Taxonomies/tag_card',
             'empty_message' => __('No tag matches these filters.'),
             'filter_bar' => [

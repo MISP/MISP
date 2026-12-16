@@ -135,6 +135,41 @@ class SqlDialectTest extends TestCase
         );
     }
 
+    public function testYearOf()
+    {
+        $this->assertSame('YEAR(d)', $this->mysql->yearOf('d'));
+        $this->assertSame('EXTRACT(YEAR FROM d)', $this->pgsql->yearOf('d'));
+    }
+
+    public function testLatestBy()
+    {
+        $this->assertSame(
+            "SUBSTRING_INDEX(GROUP_CONCAT(v ORDER BY o DESC), ',', 1)",
+            $this->mysql->latestBy('v', 'o')
+        );
+        $this->assertSame(
+            '(ARRAY_AGG(v ORDER BY o DESC))[1]',
+            $this->pgsql->latestBy('v', 'o')
+        );
+    }
+
+    /**
+     * MySQL's two-argument COUNT(DISTINCT) skips a row with a NULL member;
+     * a PostgreSQL row value with one is not NULL, so it would be counted.
+     */
+    public function testCountDistinctPairSkipsANullMemberOnBothEngines()
+    {
+        $this->assertSame(
+            'COUNT(DISTINCT a, b)',
+            $this->mysql->countDistinctPair('a', 'b')
+        );
+        $this->assertSame(
+            'COUNT(DISTINCT CASE WHEN a IS NOT NULL AND b IS NOT NULL'
+                . ' THEN ROW(a, b) END)',
+            $this->pgsql->countDistinctPair('a', 'b')
+        );
+    }
+
     /**
      * The expressions have to nest, because every real use in MISP is a
      * composition rather than a single call. These three are the shapes
@@ -275,6 +310,9 @@ class SqlDialectTest extends TestCase
             $this->pgsql->unixTimestamp('created'),
             $this->pgsql->fromUnixtime('t'),
             $this->pgsql->formatYearMonth('created'),
+            $this->pgsql->yearOf('created'),
+            $this->pgsql->latestBy('v', 'o'),
+            $this->pgsql->countDistinctPair('a', 'b'),
             $this->pgsql->regexpMatch('col', 'x'),
             $this->pgsql->binaryLiteral('x'),
             $this->pgsql->bytesOf('x'),

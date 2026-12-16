@@ -897,7 +897,8 @@ class Event extends AppModel
                 'fields' => array('ShadowAttribute.event_id', 'count(distinct(ShadowAttribute.id)) as count'),
                 'conditions' => array('event_id' => $eventIds, 'deleted' => 0),
                 'recursive' => -1,
-                'group' => array('event_id')
+                'group' => array('event_id'),
+                'order' => false,
         ));
         $proposals = Hash::combine($proposals, '{n}.ShadowAttribute.event_id', '{n}.0.count');
         foreach ($events as $key => $event) {

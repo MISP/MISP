@@ -2,7 +2,7 @@
 /*
  * One member in the card view of a collection's Elements tab, wired in
  * through `card_element` (see genericElementsBS5/IndexTable/index_card).
- * Built on the events index's card (events-index-cards.css): the kind's
+ * Built on the events index's card (index-cards.css): the kind's
  * icon gives way to the selection box, the menu shows on hover, then the
  * record drawn by its kind with why it is here (Fields/collection_member),
  * and when and by whom it was added.

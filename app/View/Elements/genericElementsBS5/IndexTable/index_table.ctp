@@ -142,14 +142,18 @@ foreach ($data['data'] as $k => $data_row) {
 
 <?php if ($dblclickUrl !== null): ?>
 <script>
-// Delegated once: the filter bar swaps tables in without running their scripts
+// Delegated once: the filter bar swaps tables in without running their scripts.
+// A row or a card opens its entry, unless the double click lands on a control.
 (function () {
     if (window.__ixRowDblclick) return;
     window.__ixRowDblclick = true;
+    var own = 'a, button, input, select, textarea, label, .dropdown, .dropdown-menu, .dk-sel, [data-on-demand]';
     document.addEventListener('dblclick', function (e) {
-        var tr = e.target.closest && e.target.closest('table[data-dblclick-url] > tbody > tr[data-view-url]');
-        if (!tr || e.target.closest('a, button, input, label, .dropdown, td:first-child')) return;
-        window.location.href = tr.dataset.viewUrl;
+        if (!e.target.closest) return;
+        var row = e.target.closest('table[data-dblclick-url] > tbody > tr[data-view-url]');
+        var item = row || e.target.closest('.idx-card-col[data-view-url]');
+        if (!item || e.target.closest(own) || (row && e.target.closest('td:first-child'))) return;
+        window.location.href = item.dataset.viewUrl;
     });
 }());
 </script>

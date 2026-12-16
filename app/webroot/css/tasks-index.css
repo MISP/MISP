@@ -1,0 +1,59 @@
+/* Scheduled tasks index (Overmind): what is its own, the card
+   (Elements/Tasks/index_card) and the table otherwise drawing the shared
+   parts of index-cards.css (TaskProfile helper). A task's last run is the
+   job state the jobs index shows; its user is drawn as the users index
+   draws one (user-identity.css). */
+
+/* its type: the icon the navigation gives what it works on, and the name */
+.tsk-kind { height: 18px; padding: 0 6px; font-size: .68rem; font-weight: 600; color: var(--dk-ink2); }
+.tsk-kind > i { color: var(--dk-ink3); }
+.dk-kick .tsk-kind { min-width: 0; max-width: none; flex: 0 1 auto; }
+.tsk-card.is-off .dk-lead > i { color: var(--dk-ink3); }
+
+/* what it works on, and how */
+.tsk-on { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+a.tsk-target { color: var(--dk-accent); text-decoration: none; }
+a.tsk-target:hover { text-decoration: underline; }
+.tsk-qual { font-family: var(--bs-font-monospace); font-size: .7rem; color: var(--dk-ink2); }
+
+/* who it runs as */
+.tsk-user { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: .78rem; }
+.tsk-user > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dk-accent); text-decoration: none; }
+.tsk-user > a:hover { text-decoration: underline; }
+
+/* its last run, and when it runs next */
+.tsk-last { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tsk-when { position: relative; z-index: 2; cursor: default; font-size: .76rem; color: var(--dk-ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tsk-warn { color: var(--dk-amber-ink); }
+.tsk-warn > i { margin-right: 5px; color: var(--dk-amber-line); }
+
+/* why the scheduler could not start it */
+.tsk-problem {
+    position: relative; z-index: 2; cursor: default; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+    font-size: .74rem; color: var(--dk-amber-ink);
+}
+.tsk-problem > i { flex: none; font-size: .7rem; color: var(--dk-amber-line); }
+.tsk-problem > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsk-problem-line { margin: 10px 0 0; min-width: 0; display: flex; }
+
+/* foot: how often, and the next run */
+.tsk-card .dk-foot { gap: 14px; }
+.tsk-foot-every, .tsk-foot-next { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tsk-foot-every > i, .tsk-foot-next > i { flex: none; font-size: .74rem; color: var(--dk-ink3); }
+.tsk-foot-every .dk-text { font-size: inherit; color: var(--dk-ink2); }
+.tsk-foot-next { margin-left: auto; }
+.tsk-foot-next .tsk-when, .tsk-foot-next .dk-none { font-size: inherit; }
+.dk-foot .tsk-warn > i { display: none; }
+:is(.tsk-foot-every, .tsk-foot-next):has(.tsk-warn) > i { color: var(--dk-amber-line); }
+
+/* ---------- the tasks a deletion removes (Tasks/delete_list) ---------- */
+.tsk-del-row .min-w-0 { min-width: 0; }
+.tsk-del-id { flex: none; font-size: .74rem; font-weight: 600; color: var(--dk-ink2); font-variant-numeric: tabular-nums; }
+.tsk-del-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 3px; padding-left: 2.1rem; font-size: .76rem; color: var(--dk-ink2); }
+.tsk-del-sep { color: var(--dk-ink3); }
+
+/* ---------- table ---------- */
+.tsk-index td.tsk-c-task { min-width: 14rem; }
+.tsk-index td.tsk-c-last { min-width: 10.5rem; }
+.tsk-index td .tsk-problem { max-width: 10rem; }
+.tsk-index td .tsk-next { white-space: nowrap; }

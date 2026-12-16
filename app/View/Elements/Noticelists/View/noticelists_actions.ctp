@@ -2,14 +2,7 @@
 $noticelistId = (int)$data['Noticelist']['id'];
 $enabled = !empty($data['Noticelist']['enabled']);
 
-$actions = [
-    [
-        'url' => "$baseurl/noticelists/preview_entries/$noticelistId",
-        'icon' => 'fas fa-eye',
-        'label' => __('Preview entries'),
-        'short' => __('Preview'),
-    ],
-];
+$actions = [];
 
 if ($this->Acl->canAccess('noticelists', $enabled ? 'massDisable' : 'massEnable')) {
     $toggleUrl = $baseurl . '/noticelists/' . ($enabled ? 'massDisable' : 'massEnable') . '/' . $noticelistId;
@@ -23,6 +16,13 @@ if ($this->Acl->canAccess('noticelists', $enabled ? 'massDisable' : 'massEnable'
         'success' => !$enabled,
     ];
 }
+
+$actions[] = [
+    'url' => "$baseurl/noticelists/view/$noticelistId.json",
+    'icon' => 'fas fa-download',
+    'label' => __('Download as JSON'),
+    'short' => __('Download'),
+];
 
 if ($isSiteAdmin) {
     $actions[] = [

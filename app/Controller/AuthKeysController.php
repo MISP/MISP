@@ -32,7 +32,10 @@ class AuthKeysController extends AppController
         $this->CRUD->index([
             'filters' => ['User.email', 'authkey_start', 'authkey_end', 'comment', 'User.id'],
             'quickFilters' => ['comment', 'authkey_start', 'authkey_end', 'User.email'],
-            'contain' => ['User.id', 'User.email'],
+            // The page greys out a disabled user's keys; the API keeps its shape.
+            'contain' => $this->IndexFilter->isRest()
+                ? ['User.id', 'User.email']
+                : ['User.id', 'User.email', 'User.disabled'],
             'conditions' => $conditions,
             'afterFind' => function (array $authKeys) use ($keyUsageEnabled) {
                 if ($keyUsageEnabled) {

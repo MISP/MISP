@@ -1,0 +1,132 @@
+/* Auth keys index (Overmind): the card view (Elements/AuthKeys/index_card)
+   on the events index's card (index-cards.css) and grid, then the
+   table, whose cells draw the same pieces (AuthKeyProfile helper). */
+
+.dk-index.akk-index .idx-card-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+
+/* index-cards.css may load again further down the page, hence the
+   doubled class. */
+.dk-card.akk-card { height: 100%; }
+.akk-card .dk-lead > i { color: var(--dk-amber-line); font-size: .78rem; }
+
+/* kicker: how close it is to its end */
+.akk-state {
+    position: relative; z-index: 2;
+    display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
+    font-size: .68rem; font-weight: 600; line-height: 18px; cursor: default; white-space: nowrap;
+}
+.akk-state i { font-size: .6rem; }
+.akk-state.is-soon { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+.akk-state.is-over { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.akk-state.is-ro { color: var(--dk-amber-ink); background: var(--dk-amber-bg); }
+
+/* head: the key's tile, the key as its start and end, its comment */
+.akk-head { display: flex; align-items: center; gap: 10px; margin-top: 8px; min-width: 0; }
+.akk-glyph {
+    flex: none; width: 38px; height: 38px; border-radius: 9px;
+    display: grid; place-items: center; font-size: 1rem;
+    color: var(--dk-amber-ink); background: var(--dk-amber-bg);
+    border: 1px solid color-mix(in srgb, var(--dk-amber-line) 45%, transparent);
+}
+:is(.akk-card, .akk-key-cell).is-over .akk-glyph { color: var(--dk-ink3); background: var(--bs-tertiary-bg); border-color: var(--dk-line); }
+.akk-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.akk-card .dk-title { margin: 0; height: auto; }
+.akk-card .dk-title a {
+    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--bs-font-monospace); font-size: .95rem; letter-spacing: .03em;
+}
+.akk-mask { color: var(--dk-ink3); letter-spacing: 0; margin: 0 1px; }
+.akk-card.is-over .dk-title a { color: var(--dk-ink2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dk-ink2) 50%, transparent); }
+.akk-name .om-comment { position: relative; z-index: 2; cursor: default; }
+.akk-nocomment { font-size: .75rem; line-height: 1.35; }
+
+/* owner */
+.akk-owner { font-size: .8rem; color: var(--dk-ink2); }
+.akk-owner > a {
+    position: relative; z-index: 2; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--dk-ink); font-weight: 600; text-decoration: none;
+}
+.akk-owner > a:hover { color: var(--dk-accent); text-decoration: underline; }
+.akk-owner.is-off > a { color: var(--dk-ink2); }
+
+/* lifetime: how much of it has run, from its creation to its expiration */
+.akk-life { margin-top: 10px; }
+.akk-life-bar { height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--dk-ink) 12%, transparent); }
+.akk-life-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--bs-success); }
+.akk-life.is-soon .akk-life-bar > span { background: var(--dk-amber-line); }
+.akk-life.is-over .akk-life-bar > span { background: var(--bs-danger); }
+/* open-ended: a dashed track, nothing running out */
+.akk-life.is-open .akk-life-bar {
+    background: repeating-linear-gradient(90deg,
+        color-mix(in srgb, var(--dk-ink) 22%, transparent) 0 8px, transparent 8px 12px);
+}
+.akk-life-t { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: .72rem; color: var(--dk-ink2); }
+.akk-life-t > span { position: relative; z-index: 2; cursor: default; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.akk-life-t i { margin-right: 4px; font-size: .9em; color: var(--dk-ink3); }
+.akk-life-end { margin-left: auto; flex: none; }
+.akk-life.is-soon .akk-life-end { color: var(--dk-amber-ink); font-weight: 600; }
+.akk-life.is-over .akk-life-end { color: var(--bs-danger-text-emphasis); font-weight: 600; }
+.akk-life.is-soon .akk-life-end i, .akk-life.is-over .akk-life-end i { color: inherit; }
+
+/* rows: where it may be used from, where it has been */
+.dk-rows.akk-rows { grid-template-columns: 6.7rem minmax(0, 1fr); margin: 9px 0 10px; }
+.akk-rows dd { margin: 0; }
+.akk-rows .dk-none i { font-size: .7rem; opacity: .8; }
+/* the mask makes a stacking context: the lane, not its chips, has to sit
+   above the card's link */
+.akk-lane {
+    position: relative; z-index: 2; flex: 1 1 auto;
+    display: flex; gap: 4px; min-width: 0; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+}
+.akk-lane .dk-chip { max-width: none; }
+.dk-chip.akk-ip.is-allowed {
+    color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+}
+.dk-chip.akk-ip-more { border-style: dashed; background: transparent; color: var(--dk-ink2); font-size: .7rem; font-weight: 600; padding: 0 6px; }
+
+/* foot: when it was last used, what it may do */
+.akk-used, .akk-mode { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 5px; cursor: default; }
+.akk-used { color: var(--dk-ink); font-weight: 600; font-size: .76rem; }
+.akk-used i { color: var(--dk-ink3); }
+.akk-used.is-never { color: var(--dk-ink3); font-weight: 500; }
+.akk-mode { margin-left: auto; color: var(--dk-ink2); }
+.akk-mode i { font-size: .68rem; color: var(--dk-ink3); }
+.akk-mode.is-ro { color: var(--dk-amber-ink); font-weight: 600; }
+.akk-mode.is-ro i { color: inherit; }
+
+/* ---------- table view ---------- */
+.akk-index td.idx-col-authkey,
+.akk-index td.idx-col-expiration,
+.akk-index td.idx-col-custom { white-space: nowrap; }
+
+/* the key, headed as on its card */
+.akk-key-cell { display: flex; align-items: center; gap: 9px; }
+.akk-key-cell .akk-glyph { width: 30px; height: 30px; border-radius: 7px; font-size: .78rem; }
+.akk-key-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.akk-key-line { display: inline-flex; align-items: center; gap: 7px; }
+.akk-key {
+    font-family: var(--bs-font-monospace); font-size: .86rem; font-weight: 600; letter-spacing: .03em;
+    color: var(--dk-ink); text-decoration: none;
+}
+a.akk-key:hover { color: var(--dk-accent); }
+.akk-key-cell.is-over .akk-key { color: var(--dk-ink2); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--dk-ink2) 50%, transparent); }
+.akk-key-t .om-comment.is-column { max-width: 15rem; }
+
+/* whose key it is: the users index's field (user-identity.css), narrower */
+.akk-index { --usk-id-w: 12rem; }
+
+/* lifetime: the bar over when it ends */
+.akk-life.akk-life-cell { margin-top: 0; min-width: 8.5rem; display: flex; flex-direction: column; gap: 5px; }
+.akk-life-cell .akk-life-bar { height: 4px; }
+.akk-life-cell .akk-life-end { margin-left: 0; font-size: .78rem; cursor: default; }
+.akk-life-cell .akk-life-end i { margin-right: 4px; font-size: .9em; color: var(--dk-ink3); }
+.akk-life-cell.is-open .akk-life-end { color: var(--dk-ink2); }
+
+/* addresses */
+.akk-ip-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 15rem; }
+.akk-ip-cell .dk-chip { max-width: 10rem; }
+.akk-index td .akk-used { font-size: .8rem; }

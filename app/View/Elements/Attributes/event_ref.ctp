@@ -1,14 +1,11 @@
 <?php
 /**
- * An event named by its id: the id opens the event, the event icon beside
- * it carries the title and facts in a popover (Attributes/event_peek).
+ * An event named by its id: the id and icon open the event, and on hover
+ * its peek (Events/peek_link).
  *
- * @var array $event id, info, and whatever event_peek reads
+ * @var array $event id and, optionally, info
  */
-$id = (int)($event['id'] ?? 0);
-if ($id === 0) {
-    return;
-}
-?>
-<span class="ev-ref"><a class="ev-ref-id" href="<?= h($baseurl . '/events/view/' . $id) ?>"
-   title="<?= h($event['info'] ?? '') ?>">#<?= $id ?></a><?= $this->element('Attributes/event_peek', array('event' => $event)) ?></span>
+echo $this->element('Events/peek_link', array(
+    'id' => $event['id'] ?? 0,
+    'info' => $event['info'] ?? null,
+));

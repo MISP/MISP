@@ -32,6 +32,15 @@ $headerActions[] = [
 
 $this->set('headerActions', $headerActions);
 
+$monitoring = !empty(Configure::read('Security.user_monitoring_enabled'));
+$security = [
+    'otp' => empty(Configure::read('Security.otp_disabled')),
+    'smime' => (bool)Configure::read('SMIME.enabled'),
+    'external' => (bool)Configure::read('Plugin.CustomAuth_enable'),
+    'external_name' => Configure::read('Plugin.CustomAuth_name') ?: __('External authentication'),
+];
+$up = $this->UserProfile;
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -44,82 +53,74 @@ $fields = [
         'data_path' => 'User.id',
         'element' => 'id',
         'url' => $baseurl . '/admin/users/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Email'),
+        'name' => __('User'),
         'sort' => 'User.email',
-        'data_path' => 'User.email',
-        'id_path' => 'User.id',
-        'element' => 'user_email',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
+        'data_path' => 'User',
+        'element' => 'user_identity',
+        'states' => ['me' => $me['id'] ?? null, 'monitoring' => $monitoring],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Organisation'),
         'sort' => 'User.org_id',
         'data_path' => 'Organisation',
         'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Role'),
         'sort' => 'User.role_id',
         'data_path' => 'Role',
         'element' => 'role',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('TOTP'),
-        'sort' => 'User.totp',
-        'data_path' => 'User.totp',
-        'element' => 'flag',
-        'requirement' => empty(Configure::read('Security.otp_disabled')),
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('PGP'),
-        'sort' => 'User.gpgkey',
-        'data_path' => 'User.gpgkey',
-        'element' => 'flag',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Last login'),
+        'name' => __('Signed in'),
+        'header_title' => __('Latest sign-in'),
         'sort' => 'User.current_login',
-        'data_path' => 'User.current_login',
-        'element' => 'datetime',
-        'empty' => __('Never'),
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'element' => 'custom',
+        'function' => function (array $row) use ($up, $me) {
+            return $up->signIn($row['User'], $me['id'] ?? null);
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Created'),
-        'sort' => 'User.date_created',
-        'data_path' => 'User.date_created',
-        'element' => 'datetime',
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'name' => __('API'),
+        'header_title' => __('Latest API call'),
+        'sort' => 'User.last_api_access',
+        'element' => 'custom',
+        'function' => function (array $row) use ($up) {
+            return $up->api($row['User'], $row['Role'] ?? []);
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Security'),
+        'header_title' => $security['otp'] ? __('Sorts by two-factor') : __('Sorts by PGP key'),
+        'sort' => $security['otp'] ? 'User.totp' : 'User.gpgkey',
+        'element' => 'custom',
+        'function' => function (array $row) use ($up, $security) {
+            return '<span class="usk-secs">' . $up->security($row['User'], $security) . '</span>';
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Status'),
         'sort' => 'User.disabled',
-        'data_path' => 'User.disabled',
-        'element' => 'user_status',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'element' => 'custom',
+        'function' => function (array $row) use ($up) {
+            return $up->status($row['User']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'User.id',
         'card_section' => 'extra',
-        'display_in' => ['table', 'card'],
         'actions' => [
             [
                 'type' => 'navigate',
@@ -218,11 +219,25 @@ $moreFilters[] = [
 ];
 
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'user-identity', 'users-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index
+echo '<div class="dk-index usk-index">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $users,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Users/index_card',
+            'card_params' => [
+                'meId' => $me['id'] ?? null,
+                'monitoring' => $monitoring,
+                'security' => $security,
+                'keyCounts' => $userKeyCounts ?? [],
+                'canSeeKeys' => !empty($me['Role']['perm_auth']),
+                'notificationKeys' => array_merge(['autoalert'], $periodic_notifications ?? []),
+            ],
             'primary_id_path' => 'User.id',
             'row_dblclick_url' => $baseurl . '/admin/users/view/%id%',
             'filter_bar' => [
@@ -245,4 +260,5 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/admin/users',
 ]);
+echo '</div>';
 ?>

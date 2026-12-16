@@ -68,6 +68,12 @@ $this->set('headerActions', $headerActions);
  * - enable_path     : Path to the enable value (toggle)
  */
 
+$wp = $this->WarninglistProfile;
+$searched = !empty($matchValues);
+$viewUrl = function (array $row) use ($baseurl) {
+    return $baseurl . '/warninglists/view/' . (int)$row['Warninglist']['id'];
+};
+
 $fields = [
     [
         'element' => 'checkbox',
@@ -81,62 +87,91 @@ $fields = [
         'data_path' => 'Warninglist.id',
         'element' => 'id',
         'url' => $baseurl . '/warninglists/view/%id%',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Name'),
         'sort' => 'Warninglist.name',
-        'data_path' => 'Warninglist.name, Warninglist.description',
-        'element' => 'name_description',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp, $viewUrl) {
+            return $wp->identity($row['Warninglist'], $viewUrl($row));
+        },
+        'display_in' => ['table'],
     ],
-    [
-        'name' => __('Version'),
-        'data_path' => 'Warninglist.version',
-        'element' => 'version',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
-    ],
+];
+if ($searched) {
+    $fields[] = [
+        'name' => __('Matched'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp, $matchValues) {
+            $hits = $wp->matches($row['Warninglist']['value_matches'] ?? [], count($matchValues) > 1);
+            return $hits === '' ? '<span class="text-muted">&mdash;</span>' : $hits;
+        },
+        'display_in' => ['table'],
+    ];
+}
+$fields = array_merge($fields, [
     [
         'name' => __('Category'),
         'sort' => 'Warninglist.category',
-        'data_path' => 'Warninglist.category',
-        'element' => 'category',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp) {
+            return $wp->category($row['Warninglist']);
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Type'),
+        'name' => __('Matching'),
         'sort' => 'Warninglist.type',
-        'data_path' => 'Warninglist.type',
-        'element' => 'type',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp) {
+            return $wp->matching($row['Warninglist']);
+        },
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Default'),
-        'sort' => 'Warninglist.default',
-        'data_path' => 'Warninglist.default',
-        'element' => 'default',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'name' => __('Checks'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp) {
+            $w = $row['Warninglist'];
+            $lane = $wp->typesLane($w);
+            if ($lane === '') {
+                return '<span class="text-muted">&mdash;</span>';
+            }
+            return sprintf(
+                '<div class="wlk-types" data-dk-root="1" data-dk-label="%s">%s%s</div>',
+                h(__('Attribute types of %s', $w['name'])),
+                $lane,
+                $wp->typesPopover($w)
+            );
+        },
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Version'),
+        'sort' => 'Warninglist.version',
+        'data_path' => 'Warninglist.version',
+        'element' => 'version',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Enabled'),
         'sort' => 'Warninglist.enabled',
         'data_path' => 'Warninglist.enabled',
         'element' => 'enabled',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Entries'),
-        'data_path' => 'Warninglist.warninglist_entry_count',
-        'element' => 'count',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card']
+        // Not sortable: it would count the entries of every list
+        'header_html' => '<span class="wlk-hicon"><i class="fas fa-list"></i></span>',
+        'header_title' => __('Entries'),
+        'element' => 'custom',
+        'function' => function (array $row) use ($wp, $viewUrl) {
+            return $wp->entryCount($row['Warninglist'], $viewUrl($row) . '#tab-entries');
+        },
+        'class' => 'wlk-num',
+        'header_class' => 'wlk-num',
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
@@ -179,7 +214,7 @@ $fields = [
                 'label_off' => __('Enable'),
                 'icon_on' => 'stop',
                 'icon_off' => 'play',
-                'url' => $baseurl . '/warninglists/toggleEnable/%id%', 
+                'url' => $baseurl . '/warninglists/toggleEnable/%id%',
                 'state_path' => 'Warninglist.enabled',
                 'action_on' => 'toggleEnable',
                 'action_off' => 'toggleEnable',
@@ -187,50 +222,24 @@ $fields = [
             ]
         ]
     ]
-];
+]);
 
-/**
- * When a value search is active, show what actually matched inside each list
- * (`$matchValues` / `Warninglist.value_matches` are set by the controller).
- */
-if (!empty($matchValues)) {
-    $matchField = [
-        'name' => __('Matched'),
-        'data_path' => 'Warninglist.value_matches',
-        'element' => 'warninglist_matches',
-        'show_searched' => count($matchValues) > 1,
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card']
-    ];
-    $insertAt = count($fields);
-    foreach ($fields as $index => $field) {
-        if (($field['element'] ?? '') === 'name_description') {
-            $insertAt = $index + 1;
-            break;
-        }
-    }
-    array_splice($fields, $insertAt, 0, [$matchField]);
-}
-
-
-/**
- * ==============================================================
- * Call the generic scaffold
- * ==============================================================
- *
- * Main parameters:
- *
- * - scaffold_data.data.data       : Main dataset
- * - scaffold_data.data.filter_bar    : Filter bar configuration
- * - scaffold_data.data.fields     : Column definitions
- * - index_url                     : Base URL for pagination / filters
- */
-
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'warninglists-index'],
+    'js' => ['events-index-cards'],
+]);
+// The events index's cards and grid (index-cards.css) hang off .dk-index;
+// .dk-lanes has events-index-cards.js fit the table's attribute type lanes
+echo '<div class="dk-index dk-lanes wlk-index' . ($searched ? ' wlk-searched' : '') . '">';
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $warninglists,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'Warninglists/index_card',
+            'card_params' => [
+                'warninglistFacts' => $warninglistFacts ?? [],
+                'matchValues' => $matchValues ?? [],
+            ],
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [
@@ -301,5 +310,4 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     ],
     'item_url' => '/warninglists'
 ]);
-
-?>
+echo '</div>';

@@ -637,7 +637,7 @@ a.rcard-row-label:hover { text-decoration: underline; }
 }
 
 /* ---------- element cards: a Composition (Galaxies/Rail/composition,
-   Taxonomies/Rail/vocabulary) ---------- */
+   Taxonomies/Rail/vocabulary, ObjectTemplates/Rail/composition) ---------- */
 /* A figure column, a chart, a list. The list drops under the first two when
    the card is mid-wide; everything stacks when it is narrow. Without a chart
    (.is-two) the list takes its column. --cmp-accent colours the figure,
@@ -689,6 +689,13 @@ a.rcard-row-label:hover { text-decoration: underline; }
 .cmp-legend .is-zero, .cmp-legend .is-zero b { color: var(--bs-tertiary-color); font-weight: 500; }
 .cmp-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; vertical-align: 0; }
 .cmp-legend .is-zero .cmp-dot { opacity: .35; }
+/* rules, under the legend */
+.cmp-rules {
+  list-style: none; margin: 10px 0 0; padding: 9px 0 0; display: flex; flex-direction: column; gap: 4px;
+  border-top: 1px dashed var(--bs-border-color); font-size: .76rem; color: var(--bs-secondary-color); cursor: default;
+}
+.cmp-rules li { display: grid; grid-template-columns: 1em minmax(0, 1fr); gap: 6px; align-items: baseline; }
+.cmp-rules i { text-align: center; font-size: .7rem; color: var(--bs-tertiary-color); }
 
 /* chart: one column per item, as tall as its --p (0-100); .is-split shows
    the --f share of it solid */
@@ -720,6 +727,8 @@ a.rcard-row-label:hover { text-decoration: underline; }
 .rnk-cov i { display: block; height: 100%; min-width: 3px; border-radius: inherit; background: var(--rnk-fg); }
 .rnk-sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: .74rem; color: var(--bs-secondary-color); }
 .rnk-sub b { font-weight: 650; color: var(--bs-emphasis-color); }
+.rnk-sub > span:first-child { flex: none; }
+.rnk-sub > span + span { text-align: right; }
 
 .rnk-list { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--bs-border-color-translucent); display: flex; flex-direction: column; gap: 7px; }
 /* Rows alone ($lede false): nothing above them to set them off from */

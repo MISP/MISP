@@ -426,6 +426,34 @@ class DatasourceCapabilitiesTest extends TestCase
     }
 
     /**
+     * MySQL takes a select-list alias before a column of the same name, so
+     * `MAX(News.date_created) AS date_created` ordered by `date_created`
+     * sorts by the aggregate. Qualified, it would sort by the column, which
+     * PostgreSQL rejects beside a GROUP BY that does not name it.
+     */
+    public function testOrderLeavesASelectAliasNamedLikeAColumnAlone()
+    {
+        $db = new DatasourceTestPostgresObserverExtended();
+        $News = new Model('News', array('id', 'date_created', 'user_id'));
+
+        $sql = $db->buildStatement(array(
+            'fields' => array('"News"."user_id"', 'MAX("News"."date_created") AS date_created'),
+            'table' => '"news"',
+            'alias' => 'News',
+            'conditions' => array(),
+            'joins' => array(),
+            'group' => array('News.user_id'),
+            'order' => array('date_created DESC'),
+            'limit' => null,
+            'offset' => null,
+        ), $News);
+        $this->assertStringContainsString('ORDER BY "date_created" DESC', $sql);
+
+        // The aliases are the statement's own, not the next one's.
+        $this->assertSame(' ORDER BY "News"."date_created" DESC', $db->order('date_created DESC', 'ASC', $News));
+    }
+
+    /**
      * DboSource::fields() unwraps an expression into its SQL; Postgres::fields()
      * quotes with preg_match() over every field and refused the object.
      */

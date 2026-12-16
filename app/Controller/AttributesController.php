@@ -2457,13 +2457,18 @@ class AttributesController extends AppController
                     continue;
                 }
                 if ($type === $attribute['type'] || in_array($type, $valid, true)) {
-                    $options[] = ['value' => $type, 'title' => ''];
+                    $options[] = [
+                        'value' => $type,
+                        'title' => $this->MispAttribute->typeDefinitions[$type]['desc'] ?? '',
+                    ];
                 }
             }
         }
+        $context = ['category' => 'type', 'type' => 'category'][$field] ?? null;
         return $this->RestResponse->viewData([
             'field' => $field,
             'current' => $attribute[$field],
+            'context' => $context === null ? null : $attribute[$context],
             'options' => $options,
         ], 'json');
     }

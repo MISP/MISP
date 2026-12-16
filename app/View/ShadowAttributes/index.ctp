@@ -10,6 +10,7 @@ $headerActions = [];
 $this->set('headerTitle', $headerTitle);
 $this->set('headerDescription', $headerDescription);
 $this->set('headerActions', $headerActions);
+$pp = $this->ProposalProfile;
 
 /**
  * ==============================================================
@@ -28,46 +29,7 @@ $fields = [
         'sort' => 'id',
         'data_path' => 'ShadowAttribute.id',
         'element' => 'id',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Proposed value'),
-        'sort' => 'value',
-        'data_path' => 'ShadowAttribute.value',
-        'card_section' => 'title',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Category'),
-        'sort' => 'category',
-        'data_path' => 'ShadowAttribute.category',
-        'element' => 'category',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Type'),
-        'sort' => 'type',
-        'data_path' => 'ShadowAttribute.type',
-        'element' => 'type',
-        'card_section' => 'attribute',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Proposal by'),
-        'data_path' => 'Org',
-        'element' => 'organisation',
-        'card_section' => 'meta',
-        'display_in' => ['table', 'card'],
-    ],
-    [
-        'name' => __('Change requested'),
-        'sort' => 'old_id',
-        'data_path' => 'ShadowAttribute.old_id',
-        'element' => 'flag',
-        'card_section' => 'top',
-        'display_in' => ['table', 'card'],
+        'display_in' => ['table'],
     ],
     // The event the proposal is for, a peek on hover.
     [
@@ -76,25 +38,48 @@ $fields = [
         'data_path' => 'Event.id, Event.info',
         'element' => 'event_peek',
         'header_class' => 'idx-col-event_peek',
-        'card_section' => 'links',
-        'display_in' => ['table', 'card']
+        'display_in' => ['table'],
     ],
     [
-        'name' => __('Created'),
-        'sort' => 'timestamp',
-        'data_path' => 'ShadowAttribute.timestamp',
-        'element' => 'datetime',
-        'mode' => 'created',
-        'class' => 'short',
-        'card_section' => 'meta',
-        'display_in' => ['card'],
+        'name' => __('Proposed value'),
+        'sort' => 'value',
+        'data_path' => 'ShadowAttribute.value',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Category'),
+        'sort' => 'category',
+        'data_path' => 'ShadowAttribute.category',
+        'element' => 'category',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Type'),
+        'sort' => 'type',
+        'data_path' => 'ShadowAttribute.type',
+        'element' => 'type',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Proposal by'),
+        'data_path' => 'Org',
+        'element' => 'organisation',
+        'display_in' => ['table'],
+    ],
+    [
+        'name' => __('Proposal'),
+        'sort' => 'old_id',
+        'element' => 'custom',
+        'function' => function (array $row) use ($pp) {
+            return $pp->kindPill($row['ShadowAttribute']);
+        },
+        'display_in' => ['table'],
     ],
     [
         'name' => __('Actions'),
         'element' => 'row_actions',
         'data_path' => 'ShadowAttribute.event_id',
         'card_section' => 'extra',
-        'display_in' => ['table', 'card'],
         'actions' => [
             [
                 'type' => 'navigate',
@@ -120,11 +105,21 @@ $fields = [
  * "Clear all" resets back to all events.
  */
 
+echo $this->element('genericElements/assetLoader', [
+    'css' => ['index-cards', 'attributes-index', 'proposals-index'],
+    'js' => ['events-index-cards'],
+]);
 echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $shadowAttributes,
-            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxxxl' => 3],
+            'card_element' => 'ShadowAttributes/index_card',
+            'card_params' => ['targets' => $proposalTargets ?? []],
+            'cards_per_row' => ['' => 1, 'lg' => 2, 'xxl' => 3, 'xxxxl' => 4],
+            'row_dblclick_url' => function (array $row) use ($baseurl) {
+                return $baseurl . '/events/view/' . (int)$row['ShadowAttribute']['event_id']
+                    . '/focus:' . rawurlencode((string)$row['ShadowAttribute']['uuid']);
+            },
             'filter_bar' => [
                 'pull' => 'right',
                 'children' => [

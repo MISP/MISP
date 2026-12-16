@@ -1,7 +1,7 @@
 /* Sharing group blueprints index (Overmind): its table cells
    (IndexTable/Fields/blueprint_*) and its card view
    (Elements/sharingGroupBlueprints/index_card), on the events index's card,
-   grid and sharing group chip (events-index-cards.css). */
+   grid and sharing group chip (index-cards.css). */
 
 /* Name over its rules in words */
 .sgbi-name { display: flex; flex-direction: column; gap: 3px; min-width: 14rem; }

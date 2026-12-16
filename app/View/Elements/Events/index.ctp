@@ -651,7 +651,7 @@ if ($dateStrip !== null) {
  */
 
 echo $this->element('genericElements/assetLoader', [
-    'css' => ['events-index-cards', 'events-index-table', 'intel-graph-thumbs'],
+    'css' => ['index-cards', 'events-index-table', 'intel-graph-thumbs'],
     'js' => array_merge(
         ['events-index-cards', 'events-index-table', 'intel-graph-thumb', 'intel-graph-thumbs'],
         $copyHtml !== '' ? ['events-index-copy'] : []
@@ -670,8 +670,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
     'scaffold_data' => [
         'data' => [
             'data' => $events,
-            // The grid itself is events-index-cards.css: auto-fill, 330px minimum.
-            'cards_per_row' => 1,
+            // No cards_per_row: as many cards on a row as fit (index-cards.css).
             'card_element' => 'Events/index_card',
             'card_params' => ['markingFilter' => $filterState],
             'before_filter_bar' => $statsHtml,

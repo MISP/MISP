@@ -67,22 +67,16 @@ class ObjectTemplatesController extends AppController
         $this->set('template', $this->viewVars['data']);
         $railCards = new ObjectTemplateRailCards();
         $template = $this->viewVars['data'];
+        $composition = $railCards->composition($template);
         $this->set('railCards', RailCard::byId([
             $railCards->slot('template-usage', $id),
-            $railCards->inventory($template),
-            $railCards->versions($template),
-            $railCards->requiredBy($this->Auth->user(), $template),
+            $composition,
         ]));
-        $this->set('templateElements', $this->ObjectTemplate->ObjectTemplateElement->find('all', [
-            'recursive' => -1,
-            'conditions' => ['ObjectTemplateElement.object_template_id' => $id],
-            'fields' => [
-                'ObjectTemplateElement.object_relation', 'ObjectTemplateElement.type',
-                'ObjectTemplateElement.multiple', 'ObjectTemplateElement.disable_correlation',
-                'ObjectTemplateElement.description', 'ObjectTemplateElement.ui-priority',
-            ],
-            'order' => ['ObjectTemplateElement.ui-priority DESC', 'ObjectTemplateElement.object_relation'],
-        ]));
+        $this->set('elementCount', $composition['data']['total']);
+        $this->set('requiredBy', ClassRegistry::init('EventTemplateObjectDependency')->dependents(
+            $this->Auth->user(),
+            $template['ObjectTemplate']['uuid']
+        ));
     }
 
     /**
@@ -151,6 +145,7 @@ class ObjectTemplatesController extends AppController
             return $this->restResponsePayload;
         }
         $this->set('list', $this->viewVars['data']);
+        $this->set('templateFacts', $this->ObjectTemplate->indexFacts($this->viewVars['data']));
         $this->set('passedArgs', JsonTool::encodeForScript($this->passedArgs));
         $this->set('passedArgsArray', []);
     }

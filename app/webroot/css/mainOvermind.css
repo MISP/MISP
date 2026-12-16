@@ -3672,6 +3672,168 @@ tr.evt-extension-row td:first-child { position: relative; }
     background: transparent;
 }
 
+/* PICKER LISTS — `.om-pick`: a list of named options, each with a line of
+   description, a check on the picked one, a filter box over them and a note
+   under them. The inline category / type picker draws it
+   (js/attribute-inline-edit.js); pickerTomSelect() draws a TomSelect's
+   dropdown with it (the attribute modal's category and type). */
+.om-pick {
+    padding: 6px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    color: var(--bs-body-color);
+    font-size: .82rem;
+}
+.om-pick-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 6px;
+}
+.om-pick-label {
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.om-pick-count {
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+}
+.om-pick-search {
+    position: relative;
+    margin-bottom: 4px;
+}
+.om-pick-search > i {
+    position: absolute;
+    top: 50%;
+    left: 9px;
+    z-index: 1;
+    transform: translateY(-50%);
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+.om-pick-search > input {
+    padding-left: 26px;
+}
+.om-pick-opts {
+    max-height: 18rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    overscroll-behavior: contain;
+}
+.om-pick-opts:focus {
+    outline: none;
+}
+.om-pick .om-pick-opt {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 8px 4px 6px;
+    border-radius: .35rem;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.om-pick .om-pick-opt.is-active,
+.om-pick .om-pick-opt.active {
+    background: var(--bs-tertiary-bg);
+    color: inherit;
+}
+.om-pick:focus-within .om-pick-opt.is-active,
+.om-pick:focus-within .om-pick-opt.active {
+    background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+}
+.om-pick-check {
+    flex: none;
+    width: 14px;
+    font-size: .7rem;
+    text-align: center;
+    color: transparent;
+}
+.om-pick-opt.is-current .om-pick-check,
+.om-pick-opt.selected .om-pick-check {
+    color: var(--bs-primary);
+}
+.om-pick-name {
+    flex: none;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bs-emphasis-color);
+}
+.om-pick.is-mono .om-pick-name {
+    font-family: var(--bs-font-monospace);
+    font-size: .93em;
+}
+.om-pick-opt.is-current .om-pick-name,
+.om-pick-opt.selected .om-pick-name {
+    font-weight: 600;
+}
+.om-pick-desc {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .9em;
+    color: var(--bs-secondary-color);
+}
+.om-pick .om-pick-none {
+    padding: 10px 8px;
+    font-size: .78rem;
+    color: var(--bs-secondary-color);
+    text-align: center;
+}
+.om-pick-foot {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 6px -6px -6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0 0 .5rem .5rem;
+    background: var(--bs-tertiary-bg);
+    font-size: .72rem;
+    line-height: 1.35;
+    color: var(--bs-secondary-color);
+}
+.om-pick-foot[hidden] {
+    display: none;
+}
+
+/* The same list as a TomSelect dropdown: TomSelect's own frame, padding and
+   option rows give way. */
+.ts-dropdown.om-pick {
+    margin-top: 4px;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+    font-size: .875rem;
+    line-height: 1.4;
+}
+.ts-dropdown.om-pick .ts-dropdown-content {
+    max-height: 18rem;
+    padding: 0;
+    overscroll-behavior: contain;
+}
+.ts-dropdown.om-pick .om-pick-search > input {
+    display: block;
+    width: 100%;
+}
+/* The filter box moved into the list: the control keeps its prompt while
+   the list is open and nothing is picked yet. */
+.ts-wrapper.dropdown-active:not(.has-items):has(> .ts-dropdown.om-pick) .items-placeholder {
+    display: inline-block !important;
+}
+
 /* `.ov-option-card` (Forms/option_card) is the attribute and tag modals'
    option: a bordered card that takes its tone once its checkbox is ticked. */
 .ov-option-card {
@@ -4606,7 +4768,7 @@ tr.evt-extension-row td:first-child { position: relative; }
     box-shadow: none;
 }
 
-/* The user view's identity card: the role's disc beside the field table, one
+/* The user view's identity card: the user's avatar beside the field table, one
    above the other once the page is too narrow for both. Bootstrap ships no
    responsive border utility, so the rule that separates the two has to move
    from the bottom edge to the right edge here rather than in the markup. */
