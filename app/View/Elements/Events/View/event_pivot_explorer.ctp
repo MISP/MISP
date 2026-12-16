@@ -73,18 +73,47 @@
     $labelPlan = $pivotLabels['plan'];
     $permitted = $pivotLabels['permitted'];
 
-    // Behaviour lives in webroot/js/pivot-explorer.js, which reads its
+    // A saved graph drawn here is edited as on its own page.
+    $canModify = !empty($me['Role']['perm_site_admin']) || !empty($me['Role']['perm_modify']);
+    $text = [
+        'structure' => __('Structure'),
+        'structureSub' => __('The event’s objects and how they reference each other'),
+        'savedHead' => __('Saved graphs on this event'),
+        'none' => __('None yet: Save as graph, on the canvas, keeps one.'),
+        'loading' => __('Loading…'),
+        'listFailed' => __('The saved graphs could not be listed.'),
+        'unsaved' => __('Unsaved changes to “%s” are dropped if you switch.'),
+        'dropUnsaved' => __('Drop the unsaved changes to “%s”?'),
+        'nodeOne' => __('%s node'),
+        'nodeMany' => __('%s nodes'),
+        'readOnly' => __('Read-only: only %s can change it'),
+        'openPage' => __('Open its page'),
+        'openPageTitle' => __('Rename, share, fork or delete it on its own page'),
+        'drawFailed' => __('The graph could not be drawn.'),
+        'tryAgain' => __('Try again'),
+    ];
+
+    // A reader with no navbar slot has no IntelGraph from the layout, nor the
+    // collection tab's head styles this tab's head shares.
+    $css = ['pivotick', 'pivot-explorer', 'pivot-sidebar', 'intel-graph-bar'];
+    if (empty($intelGraph)) {
+        echo $this->element('intel_graph_boot', ['intelGraph' => ['active' => null], 'withDock' => false]);
+        $css[] = 'intel-graph-working';
+    }
+    // Behaviour lives in webroot/js/event-pivot-explorer.js, which reads its
     // config from the data-pe-* attributes on #pe-card below.
     echo $this->element('genericElements/assetLoader', [
-        'js'  => ['pivotick.iife', 'misp-pivot-nodes', 'pivot-sidebar-model', 'pivot-sidebar-view', 'pivot-explorer'],
-        'css' => ['pivotick', 'pivot-explorer', 'pivot-sidebar'],
+        'js'  => ['pivotick.iife', 'misp-pivot-nodes', 'pivot-sidebar-model', 'pivot-sidebar-view', 'pivot-explorer', 'intel-graph-bar', 'event-pivot-explorer'],
+        'css' => $css,
     ]);
 ?>
 
 <div class="card shadow-sm mb-3" id="pe-card" data-tour="event-pivot-explorer"
      data-pe-event-id="<?= h($eventId) ?>"
+     data-pe-event-uuid="<?= h($data['Event']['uuid'] ?? '') ?>"
      data-pe-baseurl="<?= h($baseurl ?? '') ?>"
      data-pe-can-edit="<?= $canEdit ? '1' : '0' ?>"
+     data-pe-can-modify="<?= $canModify ? '1' : '0' ?>"
      data-pe-can-analyst="<?= $canAnalyst ? '1' : '0' ?>"
      data-pe-can-tag="<?= $canTag ? '1' : '0' ?>"
      data-pe-can-cluster="<?= $canCluster ? '1' : '0' ?>"
@@ -98,20 +127,42 @@
      data-pe-value-card="<?= Configure::read('MISP.value_hover_card') ? '1' : '0' ?>"
      data-pe-can-enrich="<?= $this->Acl->canAccess('values', 'enrichmentRun') ? '1' : '0' ?>"
      data-pe-lib-missing="<?= h(__('Graph library failed to load.')) ?>"
-     data-pe-load-failed="<?= h(__('Failed to load event graph.')) ?>">
+     data-pe-load-failed="<?= h(__('Failed to load event graph.')) ?>"
+     data-pe-text="<?= h(json_encode($text)) ?>">
 
-    <!-- BODY -->
-    <div class="position-relative" id="pe-stage">
-
-        <!-- Loader -->
-        <div id="pivot-explorer-loader" class="text-center py-5 text-muted">
-            <div class="misp-loader mb-2" role="status"></div>
-            <?= h(__('Building graph…')) ?>
+    <div class="igw-page-head pe-head" data-pe-head>
+        <div class="igw-page-what">
+            <i class="fas fa-circle-nodes" aria-hidden="true" data-pe-what-icon></i>
+            <div class="dropdown igw-pick">
+                <button type="button" class="btn btn-sm igw-pick-btn" data-bs-toggle="dropdown" aria-expanded="false"
+                        data-pe-pick title="<?= h(__('Draw the event’s structure or a graph saved on it')) ?>">
+                    <strong data-pe-pick-name><?= __('Structure') ?></strong><i class="fas fa-chevron-down" aria-hidden="true"></i>
+                </button>
+                <div class="dropdown-menu igw-pick-menu" data-pe-pick-menu></div>
+            </div>
+            <span class="igw-page-say" data-pe-say><?= h($text['structureSub']) ?></span>
         </div>
+        <div class="pe-head-bar" data-pe-bar hidden>
+            <?= $this->element('AnalystGraphs/graph_bar', ['barClass' => 'is-head']) ?>
+        </div>
+    </div>
 
-        <!-- Graph container (revealed after fetch) -->
-        <div id="pivot-explorer-graph"
-             style="width:100%;height:72vh;min-height:480px;display:none;"></div>
+    <div class="position-relative" id="pe-stage">
+        <div data-pe-structure>
+            <div id="pivot-explorer-loader" class="text-center py-5 text-muted">
+                <div class="misp-loader mb-2" role="status"></div>
+                <?= h(__('Building graph…')) ?>
+            </div>
+            <div id="pivot-explorer-graph"
+                 style="width:100%;height:72vh;min-height:480px;display:none;"></div>
+        </div>
+        <div data-pe-saved hidden>
+            <div class="text-center py-5 text-muted" data-pe-saved-loader>
+                <div class="misp-loader mb-2" role="status"></div>
+                <span data-pe-saved-loader-text><?= h(__('Building graph…')) ?></span>
+            </div>
+            <div data-pe-saved-graph style="width:100%;min-height:480px;display:none;"></div>
+        </div>
     </div>
 </div>
 

@@ -135,6 +135,14 @@
 }
 .eo-switch [data-eo-graph-mode]:disabled { opacity: .45; cursor: not-allowed; }
 .eo-switch [data-eo-graph-mode]:focus-visible { outline: 2px solid var(--bs-correlation); outline-offset: 1px; }
+/* The switch's last segment: opens what it shows in the Pivot Explorer tab */
+.eo-switch-sep { align-self: stretch; width: 1px; margin: 3px 1px; background: var(--bs-border-color); }
+.eo-graph-open {
+    display: inline-flex; align-items: center; justify-content: center; width: 1.95rem; border-radius: .4rem;
+    color: var(--bs-correlation); font-size: .72rem; text-decoration: none; transition: background-color .15s;
+}
+.eo-graph-open:hover { background: color-mix(in srgb, var(--bs-correlation) 12%, transparent); color: var(--bs-correlation); }
+.eo-graph-open:focus-visible { outline: 2px solid var(--bs-correlation); outline-offset: 1px; }
 .eo-graph-pick { min-width: 15rem; max-width: 22rem; padding: .35rem 0; font-size: .875rem; }
 .eo-graph-pick .dropdown-item { display: flex; align-items: center; gap: .55rem; padding: .45rem .9rem; }
 .eo-graph-pick .dropdown-item[aria-current="true"]:not(:hover):not(:focus):not(:active) {
