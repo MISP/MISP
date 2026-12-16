@@ -572,7 +572,7 @@
 
     function onInput(event) {
         var box = event.target;
-        if (!box.matches) {
+        if (!box.matches || box.matches('[data-ap-pick-topic]')) {
             return;
         }
         if (box.matches('[data-ap-live-filter]')) {
@@ -594,7 +594,7 @@
 
     function onChange(event) {
         var field = event.target;
-        if (!field.matches || field.matches('[data-ap-live-filter]')) {
+        if (!field.matches || field.matches('[data-ap-live-filter], [data-ap-pick-topic]')) {
             return;
         }
         if (field.matches('.wb-block[data-ap-live] .wb-field .wb-switch input[type="checkbox"]')) {

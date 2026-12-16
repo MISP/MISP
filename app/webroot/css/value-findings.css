@@ -237,6 +237,18 @@
     font-variant-numeric: tabular-nums;
 }
 
+.vp-ec-by {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .45rem .85rem;
+    border-bottom: 1px solid var(--vp-ef-divider);
+}
+
+.vp-ec-subject {
+    width: 15rem;
+}
+
 .vp-ec-acts {
     display: flex;
     align-items: center;

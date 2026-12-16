@@ -3,6 +3,7 @@ App::uses('AppController', 'Controller');
 App::uses('ValueUrlTool', 'Tools/ValueIntelligence');
 App::uses('AnalystProfileFormTool', 'Tools/AnalystProfile');
 App::uses('ModuleCredentials', 'Tools/AnalystProfile');
+App::uses('ModuleTopics', 'Tools');
 App::uses('OrgGradeTool', 'Tools/AnalystProfile');
 App::uses('ValueSignalLoader', 'Tools/ValueIntelligence');
 App::uses('ValueVerdictTool', 'Tools/ValueIntelligence');
@@ -2753,6 +2754,7 @@ class AnalystProfilesController extends AppController
                     ? ModuleCredentials::unsetFor($name, $declared)
                     : array(),
                 'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         ksort($catalogue);

@@ -59,7 +59,8 @@ $chosen = count($picked);
             : ValueEnrichmentTool::storedLook($stored['state']);
         ?>
         <div class="vp-e-railrow" data-vp-e-row="<?= h($module['name']) ?>"
-             data-vp-e-st="<?= h($stored === null ? 'never' : $stored['state']) ?>">
+             data-vp-e-st="<?= h($stored === null ? 'never' : $stored['state']) ?>"
+             data-vp-e-topics="<?= h(json_encode($module['topics'] ?? array())) ?>">
             <label class="vp-e-selbox d-none">
                 <input type="checkbox" class="form-check-input"
                        data-vp-e-select="<?= h($module['name']) ?>"

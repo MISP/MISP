@@ -12,6 +12,7 @@ App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
 App::uses('ValueEnrichmentBreakdownTool', 'Tools/ValueIntelligence');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 
 /**
  * The editor's mechanics: what each section of a profile looks like as a
@@ -3115,6 +3116,9 @@ class AnalystProfileFormTool
             $this->usableModules($catalogue),
             $byModule
         );
+        $topics = array_map(function ($facts) {
+            return $facts['topics'] ?? array();
+        }, $catalogue);
         $autoEntries = array();
         foreach ($byModule as $name => $states) {
             $autoEntries[] = $this->moduleEntry(
@@ -3227,6 +3231,10 @@ class AnalystProfileFormTool
                         'subs' => array_map(function ($facts) {
                             return (string)($facts['description'] ?? '');
                         }, $catalogue),
+                        'topics' => $topics,
+                        'topic_options' => ModuleTopics::narrowing(
+                            array_intersect_key($topics, array_flip($offered))
+                        ),
                     ),
                 ),
                 /*

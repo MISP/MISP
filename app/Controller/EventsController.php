@@ -10,6 +10,7 @@ App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventMatrixTool', 'Tools/EventOverview');
 App::uses('EventSeenTimelineTool', 'Tools/EventOverview');
 App::uses('GalaxyMatrixLayout', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('SyncTool', 'Tools');
 App::uses('StixImportOptions', 'Tools');
 App::uses('EventDateStrip', 'Tools');
@@ -8208,7 +8209,7 @@ class EventsController extends AppController
             if ($model === 'Attribute' || $model === 'ShadowAttribute') {
                 foreach ($enabledModules['modules'] as $module) {
                     if (in_array($attribute[0]['Attribute']['type'], $module['mispattributes']['input'])) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }
@@ -8219,7 +8220,7 @@ class EventsController extends AppController
                         in_array($object[0]['Object']['name'], $module['mispattributes']['input']) ||
                         in_array($object[0]['Object']['uuid'], $module['mispattributes']['input'])
                     ) {
-                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description']);
+                        $modules[] = array('name' => $module['name'], 'description' => $module['meta']['description'], 'topics' => ModuleTopics::of($module));
                     }
                 }
             }

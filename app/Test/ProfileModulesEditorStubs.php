@@ -23,6 +23,7 @@ foreach (glob(__DIR__ . '/../Model/ValueRenderers/*Renderer.php') as $rendererFi
     require_once $rendererFile;
 }
 require_once __DIR__ . '/../Lib/Tools/ModuleRole.php';
+require_once __DIR__ . '/../Lib/Tools/ModuleTopics.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueSignalLoader.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueRendererTool.php';
 require_once __DIR__ . '/../Lib/Tools/ValueIntelligence/ValueEnrichmentTool.php';

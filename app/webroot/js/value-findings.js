@@ -172,6 +172,7 @@
             canRun: panel.dataset.vpECanrun === '1',
             open: false,
             lastRun: null,
+            subject: '',
             state: null
         };
 
@@ -241,6 +242,7 @@
                     text: st ? st.textContent.replace(/\s+/g, ' ').trim() : '',
                     tone: st && st.classList.contains('is-warn') ? 'warn' : st && st.classList.contains('is-ok') ? 'ok' : '',
                     mine: !!row.querySelector('.vp-e-railrow-mine'),
+                    topics: JSON.parse(row.dataset.vpETopics || '[]'),
                     group: GROUP_OF[key] || 'other'
                 };
             });
@@ -296,9 +298,33 @@
             }
         }
 
+        // The modules the popover lists: all, or those on the subject picked.
+        function listed() {
+            return C.state.mods.filter(function (m) {
+                return C.subject === '' || m.topics.indexOf(C.subject) !== -1;
+            });
+        }
+
+        function picked(mods) {
+            return mods.filter(function (m) { return m.box && m.box.checked; }).length;
+        }
+
+        function subjectPicker() {
+            var pick = el('select', 'form-select form-select-sm vp-ec-subject');
+            pick.dataset.vpEcAct = 'subject';
+            pick.setAttribute('aria-label', S.subject);
+            pick.appendChild(new Option(S.anySubject, ''));
+            S.subjects.forEach(function (subject) {
+                pick.appendChild(new Option(subject, subject));
+            });
+            pick.value = C.subject;
+            return pick;
+        }
+
         function drawPop() {
             var st = C.state;
-            var mods = st.mods;
+            var mods = listed();
+            var chosen = picked(mods);
             var active = document.activeElement;
             var focused = active && pop.contains(active)
                 ? (active.dataset.vpEcMod || active.dataset.vpEcAct || '') : '';
@@ -307,19 +333,19 @@
             var head = el('div', 'vp-ec-head');
             var title = el('div', 'vp-ec-title');
             title.append(el('span', 'vp-ec-name', S.modules),
-                el('span', 'vp-ec-sel', fmt(S.popSelected, num(st.selected), num(mods.length))));
+                el('span', 'vp-ec-sel', fmt(S.popSelected, num(st.selected), num(st.mods.length))));
             head.appendChild(title);
             var acts = el('div', 'vp-ec-acts');
             var every = el('label', 'vp-ec-act');
             var all = el('input', 'form-check-input');
             all.type = 'checkbox';
             all.dataset.vpEcAct = 'every';
-            all.checked = st.selected > 0 && st.selected === mods.length;
-            all.indeterminate = st.selected > 0 && st.selected < mods.length;
+            all.checked = chosen > 0 && chosen === mods.length;
+            all.indeterminate = chosen > 0 && chosen < mods.length;
             all.disabled = st.running || !C.canRun || !mods.some(function (m) { return m.box && !m.box.disabled; });
-            every.append(all, el('span', null, S.selectEvery));
+            every.append(all, el('span', null, C.subject === '' ? S.selectEvery : S.selectListed));
             acts.appendChild(every);
-            var mine = mods.filter(function (m) { return m.mine; });
+            var mine = st.mods.filter(function (m) { return m.mine; });
             if (mine.length) {
                 var prof = button('vp-ec-act');
                 prof.dataset.vpEcAct = 'profile';
@@ -331,6 +357,14 @@
             }
             head.appendChild(acts);
             pop.appendChild(head);
+            if (S.subjects && S.subjects.length) {
+                var by = el('div', 'vp-ec-by');
+                by.appendChild(subjectPicker());
+                if (st.selected > chosen) {
+                    by.appendChild(el('span', 'vp-ec-sel', fmt(S.selectedElsewhere, num(st.selected - chosen))));
+                }
+                pop.appendChild(by);
+            }
 
             var body = el('div', 'vp-ec-body');
             GROUPS.forEach(function (g) {
@@ -503,8 +537,12 @@
                 }
                 refresh();
             } else if (t.dataset.vpEcAct === 'every') {
-                var on = C.state.selected !== C.state.mods.length;
-                C.state.mods.forEach(function (m) { setBox(m.box, on); });
+                var mods = listed();
+                var on = picked(mods) !== mods.length;
+                mods.forEach(function (m) { setBox(m.box, on); });
+                refresh();
+            } else if (t.dataset.vpEcAct === 'subject') {
+                C.subject = t.value;
                 refresh();
             }
         });

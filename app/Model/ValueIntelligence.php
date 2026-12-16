@@ -34,6 +34,7 @@ App::uses('ValueContextTool', 'Tools/ValueIntelligence');
 App::uses('EventContextTool', 'Tools/EventOverview');
 App::uses('EventReportDigestTool', 'Tools');
 App::uses('ModuleRole', 'Tools');
+App::uses('ModuleTopics', 'Tools');
 App::uses('WarninglistCategory', 'Tools');
 App::uses('GalaxyCategory', 'Tools');
 App::uses('ValueLabelPriority', 'Tools/ValueIntelligence');
@@ -15522,6 +15523,7 @@ class ValueIntelligence extends AppModel
                 'description' => isset($module['meta']['description'])
                     ? $module['meta']['description']
                     : null,
+                'topics' => ModuleTopics::of($module),
             );
             $inputs = isset($module['mispattributes']['input'])
                 ? (array)$module['mispattributes']['input']
@@ -16601,6 +16603,7 @@ class ValueIntelligence extends AppModel
                     ? array()
                     : array_values($module['meta']['config']),
                 'declares' => ValueRendererTool::declares($module),
+                'topics' => ModuleTopics::of($module),
             );
         }
         usort($rows, function ($a, $b) {

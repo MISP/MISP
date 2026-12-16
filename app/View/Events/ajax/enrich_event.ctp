@@ -7,14 +7,20 @@
  *                    $modules['modules'] is a list of ['name' => …, …]
  */
 
-$available = $modules['modules'] ?? [];
+App::uses('ModuleTopics', 'Tools');
+
+$available = array_map(function ($module) {
+    return [
+        'name' => $module['name'],
+        'description' => $module['meta']['description'] ?? '',
+        'topics' => ModuleTopics::of($module),
+    ];
+}, $modules['modules'] ?? []);
 /* enrichEvent() passes only the module list, so the id comes from the URL. */
 $eventId = $this->request->params['pass'][0] ?? ($id ?? null);
 
 $uid = 'evt-enrich-' . dechex(mt_rand());
 $hasModules = !empty($available);
-/* Instances with a full misp-modules deployment list dozens of them. */
-$filterable = count($available) > 8;
 
 echo $this->Form->create('Event', [
     'id' => 'PromptForm',
@@ -45,19 +51,16 @@ echo $this->Form->create('Event', [
                     'badge' => (string)count($available),
                 ]) ?>
 
-                <?php if ($filterable): ?>
-                    <input type="text" class="form-control form-control-sm mb-2"
-                           id="<?= h($uid) ?>-filter"
-                           placeholder="<?= __('Filter modules…') ?>"
-                           autocomplete="off">
-                <?php endif; ?>
+                <?= $this->element('Modules/list_filter', ['listId' => $uid . '-list', 'modules' => $available]) ?>
 
                 <div class="border rounded-2 px-3 py-2"
                      id="<?= h($uid) ?>-list"
                      style="max-height:15rem; overflow-y:auto;">
                     <?php foreach ($available as $module): ?>
-                        <div class="form-check mb-1 enrich-module"
-                             data-name="<?= h(strtolower($module['name'])) ?>">
+                        <div class="form-check mb-1" data-module-row
+                             title="<?= h($module['description']) ?>"
+                             data-text="<?= h(mb_strtolower($module['name'] . ' ' . $module['description'])) ?>"
+                             data-topics="<?= h(json_encode($module['topics'])) ?>">
                             <?= $this->Form->checkbox($module['name'], [
                                 'class' => 'form-check-input',
                                 'id' => $uid . '-mod-' . h($module['name']),
@@ -69,7 +72,7 @@ echo $this->Form->create('Event', [
                         </div>
                     <?php endforeach; ?>
                     <div class="text-body-secondary fst-italic d-none"
-                         id="<?= h($uid) ?>-empty" style="font-size:.8rem;">
+                         data-module-none style="font-size:.8rem;">
                         <?= __('No module matches.') ?>
                     </div>
                 </div>
@@ -117,27 +120,6 @@ echo $this->Form->create('Event', [
     }
     list.addEventListener('change', syncSubmit);
     syncSubmit();
-
-    var filter = document.getElementById('<?= $uid ?>-filter');
-    var empty = document.getElementById('<?= $uid ?>-empty');
-    if (!filter) {
-        return;
-    }
-    filter.addEventListener('input', function () {
-        var needle = filter.value.trim().toLowerCase();
-        var shown = 0;
-        list.querySelectorAll('.enrich-module').forEach(function (row) {
-            var match = needle === '' || row.dataset.name.indexOf(needle) !== -1;
-            // .d-none rather than style.display: the utility carries !important
-            row.classList.toggle('d-none', !match);
-            if (match) {
-                shown++;
-            }
-        });
-        if (empty) {
-            empty.classList.toggle('d-none', shown !== 0);
-        }
-    });
 })();
 </script>
 <?php endif; ?>
