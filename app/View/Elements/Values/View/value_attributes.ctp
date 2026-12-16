@@ -4,7 +4,7 @@ $fields = [
         'name' => __('Event'),
         'data_path' => 'Event.id',
         'element' => 'id',
-        'url' => $baseurl . '/events/view2/%id%',
+        'url' => $baseurl . '/events/view/%id%',
     ],
     [
         'name' => __('Event info'),
@@ -67,7 +67,7 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'data' => $data['Attribute'],
             'paginatorOptions' => ['url' => [$data['Value']['id']]],
             'primary_id_path' => 'Event.id',
-            'row_dblclick_url' => $baseurl . '/events/view2/%id%',
+            'row_dblclick_url' => $baseurl . '/events/view/%id%',
             'fields' => $fields,
         ],
     ],
