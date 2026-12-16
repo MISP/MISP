@@ -1537,6 +1537,7 @@ class EventsController extends AppController
             ],
             'conditions' => ['ShadowAttribute.event_id' => $eventIds, 'ShadowAttribute.deleted' => 0],
             'group' => ['ShadowAttribute.event_id', 'ShadowAttribute.org_id'],
+            'order' => ['ShadowAttribute.org_id' => 'ASC'],
             'recursive' => -1,
             'callbacks' => false,
         ]);
