@@ -82,8 +82,7 @@ Download the book as a [PDF](https://circl.lu/doc/misp/book.pdf) or [EPUB](https
 
 ## Website / Support
 
-Visit the [MISP project website](https://www.misp-project.org/) for community resources and [project news](https://www.misp-project.org/news/). Ask questions on [Gitter](https://gitter.im/MISP/MISP) or follow MISP on [Mastodon](https://misp-community.org/@misp) and [X](https://twitter.com/MISPProject).
-
+Visit the [MISP project website](https://www.misp-project.org/) for community resources and [project news](https://www.misp-project.org/news/). Ask questions on [Gitter](https://gitter.im/MISP/MISP) or follow MISP on [Mastodon](https://misp-community.org/@misp).
 ## Privacy
 
 MISP is software that organisations operate in their own environments. Privacy
