@@ -100,6 +100,12 @@
         return nav ? nav.offsetHeight : 0;
     }
 
+    // Where the tab strip ends now: lower than stickTop() until a scroll sticks it.
+    function stripBottom() {
+        var tabs = document.querySelector('.ov-view-tabs');
+        return Math.max(stickTop(), tabs ? tabs.getBoundingClientRect().bottom : 0);
+    }
+
     function pickedBarHeight() {
         var bar = document.querySelector('[data-vp-ne-bar]');
         return bar && document.body.classList.contains('vp-ne-bar-shown') ? bar.offsetHeight : 0;
@@ -171,6 +177,7 @@
         var C = panel.vpEc = {
             canRun: panel.dataset.vpECanrun === '1',
             open: false,
+            opening: false,
             lastRun: null,
             subject: '',
             state: null
@@ -212,7 +219,9 @@
             btn.setAttribute('aria-expanded', 'true');
             pop.hidden = false;
             openMenus.push(menu);
+            C.opening = true;
             refresh();
+            C.opening = false;
             pop.focus({preventScroll: true});
         }
         panel.vpEcOpen = function () {
@@ -438,7 +447,7 @@
             var padX = 0.7 * rem;
             var margin = 10;
             var floor = window.innerHeight - pickedBarHeight() - margin;
-            var ceiling = stickTop() + margin;
+            var ceiling = stripBottom() + margin;
             var anchor = wrap.getBoundingClientRect();
             var room = anchor.right - Math.max(panel.getBoundingClientRect().left, 0) - margin;
             var maxCols = Math.max(1, Math.floor((room - padX + gap) / (colW + gap)));
@@ -470,6 +479,15 @@
                 }
             }
             h = layout(maxCols, false);
+            // A list opening too tall scrolls the page as far as the strip gives room.
+            if (C.opening && h > floor - ceiling) {
+                window.scrollBy({
+                    top: Math.min(Math.ceil(h - (floor - ceiling)), stripBottom() - stickTop()),
+                    behavior: 'instant'
+                });
+                ceiling = stripBottom() + margin;
+                anchor = wrap.getBoundingClientRect();
+            }
             function place() {
                 pop.style.top = (Math.max(ceiling, floor - h) - anchor.top) + 'px';
             }
