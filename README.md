@@ -16,6 +16,20 @@ A MISP **event** brings a report and its evidence together. For example, an anal
 
 ## MISP 3.0
 
+### Follow connections with Pivot Explorer
+
+How can you tell when three reports describe the same threat actor under different names? In this example, **Pivot Explorer** connects a domain from ThreatFox to a CIRCL report. That report and two others share the same **Callisto** galaxy cluster.
+
+![Pivot Explorer graph linking a ThreatFox domain to a report and the Callisto cluster shared by three reports](INSTALL/screenshots/pivot-explorer.png)
+
+You can also start from the cluster itself. Choose **Events with this tag** to list the three reports in the **Review** table, then select which ones to add to the graph.
+
+![Callisto cluster graph with three events from CIRCL and CUDESO in the Review table](INSTALL/screenshots/pivot-explorer-callisto.png)
+
+*Pivot Explorer screenshots from [Follow the lead: investigating across all your sources with the Pivot Explorer](https://www.misp-project.org/2026/12/15/pivot-explorer.html/) by the MISP Project team ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)).*
+
+### Review events and values
+
 The **Overmind** interface puts the event report, distribution, sightings and publication status on the General tab. Switch tabs to inspect objects and attributes, follow correlations or review the timeline.
 
 ![MISP 3.0 event overview showing a training report, its distribution, sightings and indicator inventory](INSTALL/screenshots/event-view.png)
@@ -24,7 +38,9 @@ The **Overmind** interface puts the event report, distribution, sightings and pu
 
 ![Value Intelligence showing the same URL in three events, including one where it appears only in a comment](INSTALL/screenshots/value-intelligence.png)
 
-*Both screenshots come from the MISP book’s [event](https://circl.lu/doc/misp/using-the-system/) and [Value Intelligence](https://circl.lu/doc/misp/value-intelligence/) walkthroughs and use fictional training data.*
+*These two screenshots use fictional training data from the MISP book’s [event](https://circl.lu/doc/misp/using-the-system/) and [Value Intelligence](https://circl.lu/doc/misp/value-intelligence/) walkthroughs.*
+
+### Tools for analysts
 
 - **Assess the evidence.** [Analyst Profiles](https://circl.lu/doc/misp/analyst-profiles/) let you choose how much weight to give each signal and see how it contributes to an assessment.
 - **Work across events.** Use a [collection as your workspace](docs/workspace-and-saved-graphs.md) to gather records and values as you browse. Trace relationships in **Pivot Explorer**, save a graph for a colleague or turn selected findings into a new event.
