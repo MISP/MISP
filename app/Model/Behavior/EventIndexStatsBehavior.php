@@ -47,9 +47,10 @@ class EventIndexStatsBehavior extends ModelBehavior
      */
     public function aggregate(Model $model, $conditions)
     {
-        $alias = $model->alias;
+        // Quoted, as PostgreSQL lowercases an unquoted alias and the FROM clause quotes it
+        $alias = $model->getDataSource()->name($model->alias);
         $weekAgo = time() - self::WEEK;
-        $lastLogin = (int)$this->settings[$alias]['lastLogin'];
+        $lastLogin = (int)$this->settings[$model->alias]['lastLogin'];
         $sum = function ($condition) {
             return 'SUM(CASE WHEN ' . $condition . ' THEN 1 ELSE 0 END)';
         };
