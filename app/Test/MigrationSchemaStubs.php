@@ -144,6 +144,8 @@ require_once CAKE . 'Model/Datasource/Database/Postgres.php';
 // integers rather than quoting them. Loaded so the tests can pin what the
 // driver MISP actually runs renders, not only the base contract.
 require_once __DIR__ . '/../Model/Datasource/Database/CurrentColumnListTrait.php';
+require_once __DIR__ . '/../Model/Datasource/Database/SqlPortabilityException.php';
+require_once __DIR__ . '/../Model/Datasource/Database/SqlPortabilityCheckTrait.php';
 require_once __DIR__ . '/../Model/Datasource/Database/MysqlExtended.php';
 
 // -------- the classes under test --------

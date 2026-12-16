@@ -1,6 +1,7 @@
 <?php
 App::uses('Mysql', 'Model/Datasource/Database');
 App::uses('CurrentColumnListTrait', 'Model/Datasource/Database');
+App::uses('SqlPortabilityCheckTrait', 'Model/Datasource/Database');
 
 /**
  * Overrides the default MySQL database implementation to support the following features:
@@ -9,6 +10,7 @@ App::uses('CurrentColumnListTrait', 'Model/Datasource/Database');
 class MysqlExtended extends Mysql
 {
     use CurrentColumnListTrait;
+    use SqlPortabilityCheckTrait;
 
     /**
      * What this driver can be asked to do, read through
@@ -110,6 +112,9 @@ class MysqlExtended extends Mysql
      */
     public function fields(Model $Model, $alias = null, $fields = array(), $quote = true)
     {
+        if ($quote) {
+            $this->checkFieldsPortability($Model, $fields);
+        }
         if (!empty($fields) || $this->cacheMethods === false) {
             return parent::fields($Model, $alias, $fields, $quote);
         }
@@ -149,6 +154,7 @@ class MysqlExtended extends Mysql
     public function buildStatement($query, Model $Model)
     {
         $query = array_merge($this->_queryDefaults, $query);
+        $this->checkStatementPortability($query, $Model);
 
         $isReverseJoin = false;
         if (!empty($query['joins'])) {
