@@ -317,14 +317,6 @@
     align-items: flex-start;
     margin-right: 0;
 }
-/* A smaller chip than the table's, centred on the two lines beside it. */
-.oi-tile-head .ov-obj-dist {
-    width: 1.75rem;
-    height: 1.75rem;
-    margin-top: .25rem;
-    border-radius: .5rem;
-    font-size: .8rem;
-}
 /* The card's attributes button carries the count, and the last change shows
    as an age. */
 .oi-tile-head .ov-obj-count,
@@ -397,9 +389,10 @@
 .idx-card-grid:has(.oi-tile-sel input:checked) .oi-tile-sel {
     opacity: 1;
 }
-.idx-card:hover .oi-tile-lead > .misp-icon,
-.idx-card:focus-within .oi-tile-lead > .misp-icon,
-.idx-card-grid:has(.oi-tile-sel input:checked) .oi-tile-lead > .misp-icon {
+/* Only where a box takes its place: a card with none keeps its icon. */
+.idx-card:hover .oi-tile-lead:has(> .oi-tile-sel) > .misp-icon,
+.idx-card:focus-within .oi-tile-lead:has(> .oi-tile-sel) > .misp-icon,
+.idx-card-grid:has(.oi-tile-sel input:checked) .oi-tile-lead:has(> .oi-tile-sel) > .misp-icon {
     visibility: hidden;
 }
 
@@ -456,6 +449,10 @@
     min-width: 0;
     min-height: 1.6rem;
     margin: 0;
+}
+.oi-tile-dist {
+    gap: .4rem;
+    color: var(--bs-secondary-color);
 }
 
 .oi-tile-foot {
