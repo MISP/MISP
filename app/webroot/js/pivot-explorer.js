@@ -5900,6 +5900,7 @@
         }
 
         function eventOptions(opts, event) {
+            if (eventId) opts.exportName = 'event-' + eventId;
             opts.UI.emptyState = emptyStateOption((event && event.Event) || {});
             opts.UI.extraPanels = [sharedPanel()];
             // Only an event with something to show gets the panel. A canvas
