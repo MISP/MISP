@@ -11779,5 +11779,256 @@ class SameOrgEventModifyRights(unittest.TestCase):
         self._run('tag_remove', self.restricted_api, self.restricted_api, True)
 
 
+class ImportPathsMixin:
+    """Shared request builders and readers for the tag-on-import classes: the four paths
+    that attach whatever tags the payload carries. Holds no tests itself."""
+
+    API = None
+
+    @classmethod
+    def _setup_common(cls, *, custom_role):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = cls.API(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs, cls.created_users = [], []
+        cls.event_ids, cls.role_ids, cls.tag_ids = [], [], []
+        stock = None
+        for entry in send(cls.admin, 'GET', 'roles'):
+            role = entry['Role'] if 'Role' in entry else entry
+            if role['name'] == 'User':
+                stock = role
+        if stock is None or not int(stock.get('perm_tagger', 0) or 0) \
+                or not int(stock.get('perm_add', 0) or 0):
+            raise unittest.SkipTest('no stock User role with perm_tagger and perm_add')
+        cls.stock_role = int(stock['id'])
+        cls.org = make_org(cls.admin, 'regression import-tags org')
+        cls.created_orgs = [cls.org]
+        cls.tagger = make_user(cls.admin, cls.org.id, cls.stock_role)
+        cls.created_users = [cls.tagger]
+        cls.tagger_api = cls.API(url, cls.tagger.authkey)
+        cls.tagger_api.global_pythonify = True
+        if custom_role:
+            body = {'name': 'regression import-tags %s' % random(), 'permission': 1}
+            body.update({perm: 1 for perm in ('perm_add', 'perm_modify', 'perm_modify_org',
+                                              'perm_auth')})
+            made = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = made.json() if made.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the custom role')
+            cls.role_ids.append(int(created['id']))
+            for perm in ('perm_tagger', 'perm_tag_editor', 'perm_sync', 'perm_site_admin',
+                         'perm_admin'):
+                if int(created.get(perm, 0) or 0):
+                    raise unittest.SkipTest('the custom role holds %s' % perm)
+            cls.plain = make_user(cls.admin, cls.org.id, cls.role_ids[0])
+            cls.created_users.append(cls.plain)
+            cls.plain_api = cls.API(url, cls.plain.authkey)
+            cls.plain_api.global_pythonify = True
+
+    @classmethod
+    def _make_tag(cls, label, local_only=False):
+        made = send(cls.admin, 'POST', 'tags/add', data={
+            'name': 'regression-import-%s-%s' % (label, random()),
+            'local_only': 1 if local_only else 0})
+        tag_id = int(made['Tag']['id'] if 'Tag' in made else made['id'])
+        cls.tag_ids.append(tag_id)
+        return tag_id, (made['Tag'] if 'Tag' in made else made)['name']
+
+    @classmethod
+    def _teardown_common(cls):
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for tag_id in getattr(cls, 'tag_ids', []):
+            cls.admin._prepare_request('POST', 'tags/delete/%s' % tag_id)
+        for role_id in getattr(cls, 'role_ids', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+
+    @staticmethod
+    def _link(item):
+        return item if isinstance(item, dict) else {'tag_id': item}
+
+    def _own_event(self, api):
+        event = make_event(api, 'regression import-tags event')
+        type(self).event_ids.append(int(event.id))
+        return int(event.id)
+
+    def _links(self, event_id):
+        """(scope, tag id, local) for every tag link of the event, its attributes and its
+        object attributes, as the admin sees them."""
+        view = self.admin._prepare_request('GET', 'events/view/%s' % event_id).json()['Event']
+        out = [('event', int(row['id']), bool(int(row.get('local', 0) or 0)))
+               for row in view.get('Tag', [])]
+        attributes = list(view.get('Attribute', []))
+        for obj in view.get('Object', []):
+            attributes.extend(obj.get('Attribute', []))
+        for attribute in attributes:
+            out.extend(('attribute', int(row['id']), bool(int(row.get('local', 0) or 0)))
+                       for row in attribute.get('Tag', []))
+        return out
+
+    def _post_event_add(self, api, event_tags, attribute_tags, event_tag_names=(),
+                        attribute_tag_names=()):
+        body = {'info': 'regression import-tags add %s' % random(), 'distribution': 0,
+                'Tag': event_tags, 'EventTag': [{'Tag': {'name': n}} for n in event_tag_names],
+                'Attribute': [{'type': 'domain', 'category': 'Network activity',
+                               'value': 'add-%s.example.com' % random(), 'distribution': 0,
+                               'Tag': attribute_tags,
+                               'AttributeTag': [{'Tag': {'name': n}}
+                                                for n in attribute_tag_names]}]}
+        response = api._prepare_request('POST', 'events/add', data={'Event': body})
+        sent = response.json() if response.status_code == 200 else {}
+        event_id = int(sent.get('Event', {}).get('id', 0) or 0)
+        if event_id:
+            type(self).event_ids.append(event_id)
+        return event_id, response.status_code
+
+    def _post_attribute_add(self, api, event_id, tags, tag_ids=()):
+        body = {'type': 'domain', 'category': 'Network activity', 'distribution': 0,
+                'value': 'attr-%s.example.com' % random(), 'Tag': tags,
+                'AttributeTag': [self._link(i) for i in tag_ids]}
+        return api._prepare_request('POST', 'attributes/add/%s' % event_id, data=body).status_code
+
+    def _post_freetext(self, api, event_id, tag_names):
+        row = {'type': 'domain', 'category': 'Network activity', 'to_ids': False,
+               'value': 'free-%s.example.com' % random(), 'tags': ','.join(tag_names)}
+        response = requests.post(
+            '%s/events/saveFreeText/%d' % (url, event_id),
+            data=json.dumps({'Attribute': {'JsonObject': json.dumps([row]),
+                                           'default_comment': ''}}),
+            headers={'Authorization': api.key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json'}, allow_redirects=False)
+        return response.status_code
+
+    def _post_module_results(self, api, event_id, event_tags, attribute_tags, object_tags):
+        template = self.template()
+        resolved = {
+            'Tag': event_tags,
+            'Attribute': [{'type': 'domain', 'category': 'Network activity', 'distribution': 0,
+                           'value': 'mod-%s.example.com' % random(), 'Tag': attribute_tags}],
+            'Object': [{'name': template['name'], 'meta-category': template['meta-category'],
+                        'template_uuid': template['uuid'],
+                        'template_version': template['version'], 'distribution': 0,
+                        'Attribute': [{'type': 'domain', 'object_relation': 'domain',
+                                       'category': 'Network activity', 'distribution': 0,
+                                       'value': 'modobj-%s.example.com' % random(),
+                                       'Tag': object_tags}]}]}
+        response = api._prepare_request(
+            'POST', 'events/handleModuleResults/%d' % event_id,
+            data={'Event': {'JsonObject': json.dumps(resolved), 'data': '{}',
+                            'default_comment': ''}})
+        if self.admin_setting('MISP.background_jobs'):
+            for _ in range(30):
+                time.sleep(1)
+                view = self.admin._prepare_request(
+                    'GET', 'events/view/%s' % event_id).json()['Event']
+                if view.get('Attribute') and view.get('Object'):
+                    time.sleep(2)
+                    break
+            else:
+                self.skipTest('the module results were queued and no worker processed them')
+        return response.status_code
+
+    @classmethod
+    def admin_setting(cls, name):
+        return send(cls.admin, 'GET', 'servers/getSetting/%s' % name).get('value')
+
+    @classmethod
+    def template(cls):
+        if not hasattr(cls, '_template'):
+            found = [t['ObjectTemplate'] for t in send(cls.admin, 'GET', 'objectTemplates/index')
+                     if t['ObjectTemplate']['name'] == 'domain-ip']
+            if not found:
+                raise unittest.SkipTest('no domain-ip object template on this instance')
+            cls._template = found[0]
+        return cls._template
+
+
+class ImportTagsNeedTagger(ImportPathsMixin, unittest.TestCase):
+    """Bulk and import paths attach the tags a payload carries, so a role without perm_tagger
+    could tag through events/add, attributes/add, the freetext import and module results.
+
+    The non-tagger's data is saved without the tags; the tagger (stock User) keeps them."""
+
+    API = PyMISP
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls._setup_common(custom_role=True)
+            cls.ev, cls.ev_name = cls._make_tag('ev')
+            cls.evt, cls.evt_name = cls._make_tag('evt')
+            cls.at, cls.at_name = cls._make_tag('at')
+            cls.att, cls.att_name = cls._make_tag('att')
+            cls.ob, cls.ob_name = cls._make_tag('ob')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._teardown_common()
+
+    def _tag_ids_in(self, event_id):
+        return {tag_id for _, tag_id, _ in self._links(event_id)}
+
+    def _check_add(self, api, expect):
+        event_id, status = self._post_event_add(
+            api, [{'name': self.ev_name}], [{'name': self.at_name}],
+            event_tag_names=[self.evt_name], attribute_tag_names=[self.att_name])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        found = self._tag_ids_in(event_id) & {self.ev, self.evt, self.at, self.att}
+        self.assertEqual({self.ev, self.evt, self.at, self.att} if expect else set(), found)
+        self.assertEqual(200, status)
+
+    def test_events_add_without_tagger(self):
+        self._check_add(self.plain_api, False)
+
+    def test_events_add_with_tagger(self):
+        self._check_add(self.tagger_api, True)
+
+    def _check_attribute_add(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_attribute_add(api, event_id, [{'name': self.at_name}],
+                                          tag_ids=[self.att])
+        found = self._tag_ids_in(event_id) & {self.at, self.att}
+        self.assertEqual({self.at, self.att} if expect else set(), found)
+        self.assertEqual(200, status)
+
+    def test_attributes_add_without_tagger(self):
+        self._check_attribute_add(self.plain_api, False)
+
+    def test_attributes_add_with_tagger(self):
+        self._check_attribute_add(self.tagger_api, True)
+
+    def _check_freetext(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_freetext(api, event_id, [self.at_name])
+        self.assertEqual({self.at} if expect else set(), self._tag_ids_in(event_id) & {self.at})
+        self.assertLess(status, 500)
+
+    def test_freetext_without_tagger(self):
+        self._check_freetext(self.plain_api, False)
+
+    def test_freetext_with_tagger(self):
+        self._check_freetext(self.tagger_api, True)
+
+    def _check_module_results(self, api, expect):
+        event_id = self._own_event(api)
+        status = self._post_module_results(api, event_id, [{'name': self.ev_name}],
+                                           [{'name': self.at_name}], [{'name': self.ob_name}])
+        expected = {self.ev, self.at, self.ob}
+        self.assertEqual(expected if expect else set(), self._tag_ids_in(event_id) & expected)
+        self.assertLess(status, 500)
+
+    def test_module_results_without_tagger(self):
+        self._check_module_results(self.plain_api, False)
+
+    def test_module_results_with_tagger(self):
+        self._check_module_results(self.tagger_api, True)
+
+
 if __name__ == '__main__':
     unittest.main()

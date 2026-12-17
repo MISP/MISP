@@ -229,6 +229,19 @@ class Tag extends AppModel
     }
 
     /**
+     * Whether a user's imported data may carry tags: the roles canModifyTag() accepts.
+     *
+     * @param array $user
+     * @return bool
+     */
+    public static function userCanAttachTags(array $user)
+    {
+        return !empty($user['Role']['perm_site_admin']) ||
+            !empty($user['Role']['perm_tagger']) ||
+            !empty($user['Role']['perm_sync']);
+    }
+
+    /**
      * Tags among $tagIds that $user may attach, restricted tags included only for their org/user.
      *
      * @param array $user
