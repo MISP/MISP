@@ -141,7 +141,8 @@ class SharingGroup extends AppModel
         }
 
         if ($id) {
-            if (!in_array($id, $authorizedIds)) {
+            $id = self::idFromInput($id);
+            if ($id === false || !in_array($id, array_map('intval', $authorizedIds), true)) {
                 return []; // user is not authorized to see that sharing group
             }
             $conditions['SharingGroup.id'] = $id;
@@ -525,7 +526,9 @@ class SharingGroup extends AppModel
      */
     public function canUse(array $user, $id)
     {
-        if (empty($id)) {
+        // A JSON true would match any authorised list loosely and read as group 1
+        $id = self::idFromInput($id);
+        if ($id === false) {
             return false;
         }
         return !empty($this->fetchAllAuthorised($user, 'name', true, $id));
