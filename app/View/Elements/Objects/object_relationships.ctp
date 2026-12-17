@@ -102,7 +102,7 @@ $addUrl = $baseurl . '/objectReferences/add/' . (int)$objId;
             <?php if ($count): ?><li><hr class="dropdown-divider"></li><?php endif; ?>
             <li>
                 <a class="dropdown-item d-flex align-items-center gap-2" href="<?= h($addUrl) ?>"
-                   onclick="event.preventDefault(); openModal('<?= h($addUrl) ?>', 'lg');">
+                   onclick="event.preventDefault(); openModal('<?= h($addUrl) ?>', 'xl');">
                     <i class="fas fa-plus text-object"></i><?= __('Add relationship') ?>
                 </a>
             </li>

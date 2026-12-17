@@ -282,54 +282,12 @@ if (!empty($groupSource)) {
 
         <!-- ═══ 3 · RELATIONSHIPS ═══ -->
         <section class="ov-wiz-pane" data-wiz-pane="relationships" hidden>
-            <div class="ov-wiz-card ov-rel-composer">
-                <div class="ov-wiz-card-title"><?= __('New relationship') ?></div>
-                <p class="ov-rel-intro">
-                    <?= __('Point this object at another object or attribute of the event. It is created once the object itself is saved.') ?>
-                </p>
-                <div class="ov-rel-sentence">
-                    <div class="ov-rel-slot is-source">
-                        <?= $this->element('genericElementsBS5/Forms/section_label', [
-                            'accent' => 'object',
-                            'label' => __('This object'),
-                        ]) ?>
-                        <div class="ov-rel-source" id="objRelSource"></div>
-                    </div>
-                    <i class="fas fa-arrow-right-long ov-rel-arrow" aria-hidden="true"></i>
-                    <div class="ov-rel-slot is-type">
-                        <?= $this->element('genericElementsBS5/Forms/section_label', [
-                            'accent' => 'object',
-                            'label' => __('Relationship'),
-                            'required' => true,
-                            'for' => 'objRelType',
-                        ]) ?>
-                        <select id="objRelType" aria-describedby="objRelTypeDesc"></select>
-                        <div class="ov-rel-help" id="objRelTypeDesc"></div>
-                    </div>
-                    <i class="fas fa-arrow-right-long ov-rel-arrow" aria-hidden="true"></i>
-                    <div class="ov-rel-slot is-target">
-                        <?= $this->element('genericElementsBS5/Forms/section_label', [
-                            'accent' => 'object',
-                            'label' => __('Target'),
-                            'required' => true,
-                            'for' => 'objRelTarget',
-                        ]) ?>
-                        <select id="objRelTarget" aria-describedby="objRelTargetHint"></select>
-                        <div class="ov-rel-help" id="objRelTargetHint"></div>
-                    </div>
-                </div>
-                <div class="ov-tpl-popular ov-rel-suggested" id="objRelSuggested" hidden>
-                    <span class="ov-tpl-popular-label"><?= __('Suggested') ?></span>
-                </div>
-                <div class="ov-rel-foot">
-                    <input type="text" id="objRelComment" class="form-control form-control-sm"
-                           placeholder="<?= h(__('Comment (optional)')) ?>"
-                           aria-label="<?= h(__('Comment')) ?>">
-                    <button type="button" class="btn btn-sm btn-object text-white" id="objRelAddBtn" disabled>
-                        <i class="fas fa-plus me-1"></i><?= __('Add relationship') ?>
-                    </button>
-                </div>
-            </div>
+            <?= $this->element('Objects/relationship_composer', [
+                'idPrefix' => 'objRel',
+                'title' => __('New relationship'),
+                'intro' => __('Point this object at another object or attribute of the event. It is created once the object itself is saved.'),
+                'addButton' => true,
+            ]) ?>
 
             <div>
                 <div class="d-flex align-items-center gap-2 mb-2">
@@ -483,14 +441,6 @@ $usageRank = array_flip(array_keys($templateUsage ?? []));
         'relationshipsSub' => __('%s to create'),
         'relationshipsSubRemove' => __('%s to remove'),
         'noRelationship' => __('Optional'),
-        'relTypePlaceholder' => __('Pick or type a relationship…'),
-        'relTypeCustom' => __('Use “%s”'),
-        'relTypeOwn' => __('Not in the vocabulary: it is saved as typed.'),
-        'relHighlighted' => __('Highlighted by an administrator'),
-        'relTargetPlaceholder' => __('Search an object or attribute, or paste a UUID'),
-        'relTargetHint' => __('Type at least 3 characters, or paste a UUID.'),
-        'relTargetWindowed' => __('Only the newest objects and attributes of the event were searched: paste the UUID of an older one.'),
-        'relUseUuid' => __('Use this UUID'),
         'relDuplicate' => __('This relationship is already listed.'),
         'relNew' => __('New'),
         'relNewTitle' => __('Created once the object is saved'),
@@ -498,8 +448,6 @@ $usageRank = array_flip(array_keys($templateUsage ?? []));
         'relRemoved' => __('Removed'),
         'relRemovedTitle' => __('Deleted once the object is saved'),
         'relRestore' => __('Keep this relationship'),
-        'relKind' => ['object' => __('Object'), 'attribute' => __('Attribute'), 'uuid' => __('UUID')],
-        'relChoicesFailed' => __('Could not load the relationship choices.'),
     ],
 ], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 

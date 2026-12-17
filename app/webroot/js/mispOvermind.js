@@ -3454,6 +3454,383 @@ function referenceTargetSearch(targetsUrl, filter, onResponse) {
     };
 }
 
+/*
+ * A cross at the right of a field empties it. A text field shows it through
+ * :placeholder-shown, so a value set from code needs no sync; a select or a
+ * file input through .has-value.
+ */
+function makeClearable(field, label) {
+    if (!field || field.closest('.ov-clearable')) { return; }
+    var isText = field.tagName === 'TEXTAREA'
+        || (field.tagName === 'INPUT' && field.type !== 'file');
+    if (isText && !field.hasAttribute('placeholder')) { field.setAttribute('placeholder', ' '); }
+    var wrap = document.createElement('span');
+    wrap.className = 'ov-clearable' + (field.tagName === 'TEXTAREA' ? ' is-multiline' : '')
+        + (field.tagName === 'SELECT' ? ' is-select' : '');
+    field.parentNode.insertBefore(wrap, field);
+    wrap.appendChild(field);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ov-clear';
+    btn.tabIndex = -1;
+    btn.title = label || 'Clear';
+    btn.setAttribute('aria-label', btn.title);
+    btn.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+    wrap.appendChild(btn);
+    var sync = function () { wrap.classList.toggle('has-value', field.value !== ''); };
+    if (!isText) {
+        field.addEventListener('change', sync);
+        sync();
+    }
+    /* Keeps the focus, and the caret, in the field. */
+    btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
+    btn.addEventListener('click', function () {
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        if (field.type !== 'file') { field.focus(); }
+    });
+}
+
+/* TomSelect's own clear button, drawn as the fields' cross. Pressing it
+ * empties the field without opening its list. */
+function clearButtonPlugin(label) {
+    return {
+        clear_button: {
+            title: label || 'Clear',
+            html: function (o) {
+                return '<div class="clear-button ov-clear" title="' + escapeHtml(o.title) + '"'
+                    + ' role="button" aria-label="' + escapeHtml(o.title) + '">'
+                    + '<i class="fas fa-xmark" aria-hidden="true"></i></div>';
+            }
+        }
+    };
+}
+
+function quietClearButton(ts) {
+    var btn = ts && ts.control ? ts.control.querySelector('.clear-button') : null;
+    if (btn) {
+        btn.addEventListener('mousedown', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        });
+    }
+}
+
+/*
+ * What a relationship points at: the kind, the label, then its context. An
+ * object leads with its main attribute, as its header line does, its template
+ * going to the context: an event's file objects differ only by their values.
+ *
+ * @param {object} item       kind, label, context, headline, comment
+ * @param {object} kinds      kind => its name, for screen readers
+ * @param {function} [escape]
+ * @param {boolean} [inline]  on one line, without the comment
+ */
+function relationshipTargetHtml(item, kinds, escape, inline) {
+    var esc = escape || escapeHtml;
+    var icon = item.kind === 'uuid'
+        ? '<i class="fas fa-fingerprint ov-rel-kind" aria-hidden="true"></i>'
+        : '<i class="misp-icon misp-icon-' + (item.kind === 'object' ? 'object' : 'attribute')
+            + ' misp-simple ov-rel-kind" aria-hidden="true"></i>';
+    var head = item.kind === 'object' ? item.headline : null;
+    var label = esc(head ? head.value : item.label);
+    if (head && head.relation) {
+        label = '<span class="ov-obj-first-rel">' + esc(head.relation)
+            + '</span>' + label;
+    }
+    var where = head
+        ? [item.context, item.label].filter(Boolean).join('/')
+        : item.context;
+    var context = [where, inline ? '' : item.comment]
+        .filter(Boolean).join(' · ');
+    return '<span class="visually-hidden">' + esc((kinds || {})[item.kind] || '') + '</span>' + icon
+        + '<span class="ov-rel-target' + (inline ? ' is-inline' : '') + '">'
+        + '<span class="ov-rel-label' + (item.kind === 'uuid' ? ' font-monospace' : '') + '">'
+        + label + '</span>'
+        + (context ? '<span class="ov-rel-context">' + esc(context) + '</span>' : '')
+        + '</span>';
+}
+
+/**
+ * The relationship composer of Elements/Objects/relationship_composer: the
+ * relationship, picked from the vocabulary or typed, and the target, searched
+ * in the event. Its choices are fetched by load(), until that succeeds once.
+ *
+ * @param {Element} root
+ * @param {object} cfg  targetsUrl; selfUuid, never offered as a target;
+ *                      onChange(); onError(message); onCommentEnter(), else
+ *                      Enter in the comment is left to the form
+ * @return {object} load(), value() {type, uuid, option, comment},
+ *                  setTargetHelp(text, warn), clearTarget(), reset(), texts
+ */
+function initRelationshipComposer(root, cfg) {
+    function part(name) {
+        return root.querySelector('[data-rel-part="' + name + '"]');
+    }
+    var typeEl = part('type');
+    var typeHelpEl = part('type-help');
+    var targetEl = part('target');
+    var targetHelpEl = part('target-help');
+    var commentEl = part('comment');
+    var suggestedEl = part('suggested');
+    var textsEl = root.querySelector('script[data-rel-texts]');
+    var txt = textsEl ? JSON.parse(textsEl.textContent) : {};
+    var kinds = txt.kind || {};
+    var self = String(cfg.selfUuid || '').toLowerCase();
+    /* name => {name, description, highlighted}, from the object-relationship table */
+    var vocabulary = {};
+    var targetHint = txt.targetHint || '';
+    var loading = null;
+    var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    function selectValue(el) {
+        if (!el) { return ''; }
+        return String((el.tomselect ? el.tomselect.getValue() : el.value) || '').trim();
+    }
+
+    function withoutSelf(targets) {
+        return (targets || []).filter(function (t) {
+            return !self || String(t.uuid).toLowerCase() !== self;
+        });
+    }
+
+    function setTargetHelp(text, warn) {
+        if (!targetHelpEl) { return; }
+        targetHelpEl.textContent = text;
+        targetHelpEl.classList.toggle('is-warn', !!warn);
+    }
+
+    function sync() {
+        var type = selectValue(typeEl);
+        if (typeHelpEl) {
+            var known = vocabulary[type];
+            typeHelpEl.textContent = !type ? '' : (known ? known.description : txt.typeOwn);
+        }
+        if (suggestedEl) {
+            suggestedEl.querySelectorAll('[data-rel-type]').forEach(function (chip) {
+                var on = chip.dataset.relType === type;
+                chip.classList.toggle('is-on', on);
+                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        }
+        setTargetHelp(targetHint, false);
+        if (cfg.onChange) { cfg.onChange(); }
+    }
+
+    /* Free text with suggestions, as the tag relationship picker: a type
+     * missing from the table is saved as typed. */
+    function initTypeSelect(list, suggested) {
+        var options = [];
+        list.forEach(function (rel) {
+            var entry = {
+                name: String(rel.name),
+                description: rel.description || '',
+                highlighted: !!rel.highlighted
+            };
+            vocabulary[entry.name] = entry;
+            options.push(entry);
+        });
+        suggested = suggested.map(String);
+        suggested.forEach(function (name) {
+            if (!vocabulary[name]) {
+                options.push({ name: name, description: '', highlighted: false });
+            }
+        });
+        var ts = new TomSelect(typeEl, {
+            plugins: clearButtonPlugin(txt.clear),
+            valueField: 'name',
+            labelField: 'name',
+            searchField: ['name', 'description'],
+            options: options,
+            maxOptions: null,
+            persist: false,
+            /* The list is local: filtered at once, Enter right after typing
+             * takes what was typed rather than the relationship before. */
+            refreshThrottle: 0,
+            placeholder: txt.typePlaceholder,
+            create: function (input) {
+                input = input.trim();
+                return input ? { name: input, description: '', highlighted: false } : false;
+            },
+            createFilter: function (input) { return input.trim() !== ''; },
+            render: {
+                option: function (item, escape) {
+                    return '<div class="ov-rel-type-option"><div>'
+                        + (item.highlighted
+                            ? '<i class="fas fa-highlighter ov-rel-hl" title="' + escape(txt.highlighted) + '"></i>'
+                            : '')
+                        + escape(item.name) + '</div>'
+                        + (item.description ? '<div class="small text-muted">' + escape(item.description) + '</div>' : '')
+                        + '</div>';
+                },
+                item: function (item, escape) {
+                    return '<div><span class="badge bg-object">' + escape(item.name) + '</span></div>';
+                },
+                option_create: function (item, escape) {
+                    return '<div class="create">'
+                        + escape(String(txt.typeCustom || '').replace('%s', item.input)) + '</div>';
+                }
+            },
+            onChange: sync
+        });
+        quietClearButton(ts);
+        if (vocabulary['related-to']) {
+            ts.setValue('related-to', true);
+        } else {
+            ts.clear(true);
+        }
+
+        if (suggestedEl && suggested.length) {
+            suggestedEl.insertAdjacentHTML('beforeend', suggested.map(function (name) {
+                var rel = vocabulary[name];
+                return '<button type="button" class="ov-tpl-chip" data-rel-type="' + escapeHtml(name) + '"'
+                    + ' aria-pressed="false" title="' + escapeHtml(rel && rel.description ? rel.description : name) + '">'
+                    + (rel && rel.highlighted ? '<i class="fas fa-highlighter ov-rel-hl" aria-hidden="true"></i>' : '')
+                    + escapeHtml(name) + '</button>';
+            }).join(''));
+            suggestedEl.hidden = false;
+        }
+    }
+
+    /* Typing searches the event server-side - the list is capped, so a big
+     * event is found by searching rather than by scrolling. */
+    function initTargetSelect(initial) {
+        var ts = new TomSelect(targetEl, Object.assign({
+            plugins: clearButtonPlugin(txt.clear),
+            valueField: 'uuid',
+            labelField: 'label',
+            searchField: ['label', 'context', 'uuid', 'headline.value'],
+            nesting: true,
+            options: initial,
+            persist: false,
+            /* Focused again after each add: open it only once asked to. */
+            openOnFocus: false,
+            placeholder: txt.targetPlaceholder,
+            /* An older target than the search window reaches, by its uuid. */
+            create: function (input) {
+                input = input.trim();
+                return { uuid: input.toLowerCase(), label: input, kind: 'uuid', context: '' };
+            },
+            createFilter: function (input) {
+                input = input.trim();
+                return UUID.test(input) && input.toLowerCase() !== self;
+            }
+        }, referenceTargetSearch(cfg.targetsUrl, withoutSelf, function (res) {
+            targetHint = res.windowed ? txt.targetWindowed : txt.targetHint;
+            setTargetHelp(targetHint, false);
+        }), {
+            render: {
+                option: function (item, escape) {
+                    return '<div class="ov-rel-target-option">'
+                        + relationshipTargetHtml(item, kinds, escape) + '</div>';
+                },
+                item: function (item, escape) {
+                    return '<div class="ov-rel-target-item">'
+                        + relationshipTargetHtml(item, kinds, escape, true) + '</div>';
+                },
+                option_create: function (item, escape) {
+                    return '<div class="create"><i class="fas fa-fingerprint me-1" aria-hidden="true"></i>'
+                        + escape(txt.useUuid) + ': <code>' + escape(item.input) + '</code></div>';
+                }
+            },
+            onChange: sync
+        }));
+        quietClearButton(ts);
+    }
+
+    function load() {
+        if (loading) { return loading; }
+        if (!cfg.targetsUrl || !typeEl || !targetEl) { return Promise.resolve(); }
+        loading = fetch(cfg.targetsUrl, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+            .then(function (r) {
+                if (!r.ok) { throw new Error('HTTP ' + r.status); }
+                return r.json();
+            })
+            .then(function (res) {
+                var list = res.vocabulary || (res.relationships || [])
+                    .filter(function (name) { return name !== 'custom'; })
+                    .map(function (name) { return { name: name }; });
+                if (typeof TomSelect === 'undefined') {
+                    list.forEach(function (rel) { typeEl.add(new Option(rel.name, rel.name)); });
+                    withoutSelf(res.targets).forEach(function (target) {
+                        targetEl.add(new Option(target.label, target.uuid));
+                    });
+                } else {
+                    initTypeSelect(list, res.suggested || []);
+                    initTargetSelect(withoutSelf(res.targets));
+                }
+                targetHint = res.windowed ? txt.targetWindowed : txt.targetHint;
+                sync();
+            })
+            .catch(function () {
+                loading = null;
+                if (cfg.onError) { cfg.onError(txt.choicesFailed); }
+            });
+        return loading;
+    }
+
+    function clearTarget() {
+        if (targetEl && targetEl.tomselect) {
+            targetEl.tomselect.clear();
+        } else if (targetEl) {
+            targetEl.value = '';
+        }
+        sync();
+    }
+
+    if (typeEl) { typeEl.addEventListener('change', sync); }
+    if (targetEl) { targetEl.addEventListener('change', sync); }
+    if (commentEl) {
+        makeClearable(commentEl, txt.clear);
+        if (cfg.onCommentEnter) {
+            commentEl.addEventListener('keydown', function (event) {
+                if (event.key !== 'Enter') { return; }
+                event.preventDefault();
+                cfg.onCommentEnter();
+            });
+        }
+    }
+    if (suggestedEl) {
+        suggestedEl.addEventListener('click', function (event) {
+            var chip = event.target.closest('[data-rel-type]');
+            if (!chip || !typeEl.tomselect) { return; }
+            if (chip.dataset.relType === selectValue(typeEl)) {
+                typeEl.tomselect.clear();
+                return;
+            }
+            typeEl.tomselect.setValue(chip.dataset.relType);
+            if (targetEl.tomselect && !selectValue(targetEl)) { targetEl.tomselect.focus(); }
+        });
+    }
+
+    return {
+        texts: txt,
+        load: load,
+        value: function () {
+            var uuid = selectValue(targetEl);
+            var ts = targetEl ? targetEl.tomselect : null;
+            return {
+                type: selectValue(typeEl),
+                uuid: uuid,
+                option: uuid && ts ? ts.options[uuid] || null : null,
+                comment: commentEl ? commentEl.value.trim() : ''
+            };
+        },
+        setTargetHelp: setTargetHelp,
+        clearTarget: clearTarget,
+        /* Ready for the next one: the relationship picked stays. */
+        reset: function () {
+            if (commentEl) { commentEl.value = ''; }
+            clearTarget();
+            if (targetEl && targetEl.tomselect) { targetEl.tomselect.focus(); }
+        }
+    };
+}
+
 document.addEventListener('click', function (e) {
     var btn = e.target.closest('.ov-obj-rel-delete');
     if (!btn) { return; }
@@ -8215,67 +8592,6 @@ function initObjectWizard(container, payloadEl) {
         if (errorBox) { errorBox.classList.add('d-none'); }
     }
 
-    /* A cross at the right of a field empties it. A text field shows it
-     * through :placeholder-shown, so a value set from code needs no sync; a
-     * select or a file input through .has-value. */
-    function makeClearable(field) {
-        if (!field || field.closest('.ov-clearable')) { return; }
-        var isText = field.tagName === 'TEXTAREA'
-            || (field.tagName === 'INPUT' && field.type !== 'file');
-        if (isText && !field.hasAttribute('placeholder')) { field.setAttribute('placeholder', ' '); }
-        var wrap = document.createElement('span');
-        wrap.className = 'ov-clearable' + (field.tagName === 'TEXTAREA' ? ' is-multiline' : '')
-            + (field.tagName === 'SELECT' ? ' is-select' : '');
-        field.parentNode.insertBefore(wrap, field);
-        wrap.appendChild(field);
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'ov-clear';
-        btn.tabIndex = -1;
-        btn.title = txt.clear || 'Clear';
-        btn.setAttribute('aria-label', btn.title);
-        btn.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
-        wrap.appendChild(btn);
-        var sync = function () { wrap.classList.toggle('has-value', field.value !== ''); };
-        if (!isText) {
-            field.addEventListener('change', sync);
-            sync();
-        }
-        /* Keeps the focus, and the caret, in the field. */
-        btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
-        btn.addEventListener('click', function () {
-            field.value = '';
-            field.dispatchEvent(new Event('input', { bubbles: true }));
-            field.dispatchEvent(new Event('change', { bubbles: true }));
-            if (field.type !== 'file') { field.focus(); }
-        });
-    }
-
-    /* TomSelect's own clear button, drawn as the fields' cross. Pressing it
-     * empties the field without opening its list. */
-    function clearButtonPlugin() {
-        return {
-            clear_button: {
-                title: txt.clear || 'Clear',
-                html: function (o) {
-                    return '<div class="clear-button ov-clear" title="' + escapeHtml(o.title) + '"'
-                        + ' role="button" aria-label="' + escapeHtml(o.title) + '">'
-                        + '<i class="fas fa-xmark" aria-hidden="true"></i></div>';
-                }
-            }
-        };
-    }
-
-    function quietClearButton(ts) {
-        var btn = ts && ts.control ? ts.control.querySelector('.clear-button') : null;
-        if (btn) {
-            btn.addEventListener('mousedown', function (event) {
-                event.preventDefault();
-                event.stopPropagation();
-            });
-        }
-    }
-
     /* ---- steps ---------------------------------------------------------- */
 
     function stepIndex(name) {
@@ -8413,7 +8729,7 @@ function initObjectWizard(container, payloadEl) {
         }
         if (name === 'relationships') {
             renderRelationshipSource();
-            loadRelationshipChoices();
+            if (relComposer) { relComposer.load(); }
         }
         if (name === 'review') { enterReview(); }
         renderSteps();
@@ -9611,28 +9927,20 @@ function initObjectWizard(container, payloadEl) {
 
     /* ---- relationships (optional step) ---------------------------------- */
 
-    var relationshipsLoaded = false;
-    var relTypeEl = container.querySelector('#objRelType');
-    var relTypeHelpEl = container.querySelector('#objRelTypeDesc');
-    var relTargetEl = container.querySelector('#objRelTarget');
-    var relTargetHelpEl = container.querySelector('#objRelTargetHint');
-    var relCommentEl = container.querySelector('#objRelComment');
-    var relAddBtn = container.querySelector('#objRelAddBtn');
     var relListEl = container.querySelector('#objRelList');
     var relEmptyEl = container.querySelector('#objRelEmpty');
     var relCountEl = container.querySelector('#objRelCount');
     var relSourceEl = container.querySelector('#objRelSource');
-    var relSuggestedEl = container.querySelector('#objRelSuggested');
-    /* name => {name, description, highlighted}, from the object-relationship table */
-    var relVocabulary = {};
-    var relTargetHint = txt.relTargetHint || '';
-    var relKinds = txt.relKind || {};
-    var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    function selectValue(el) {
-        if (!el) { return ''; }
-        return String((el.tomselect ? el.tomselect.getValue() : el.value) || '').trim();
-    }
+    var relAddBtn = container.querySelector('#objRelAddBtn');
+    var relComposerEl = container.querySelector('[data-rel-composer]');
+    var relComposer = relComposerEl ? initRelationshipComposer(relComposerEl, {
+        targetsUrl: data.relationshipTargetsUrl,
+        selfUuid: data.objectUuid,
+        onChange: syncRelAdd,
+        onError: showError,
+        onCommentEnter: addRelationship
+    }) : null;
+    var relKinds = relComposer ? relComposer.texts.kind : {};
 
     function relationshipKey(rel) {
         return rel.type + '|' + String(rel.uuid).toLowerCase();
@@ -9647,56 +9955,10 @@ function initObjectWizard(container, payloadEl) {
             : '';
     }
 
-    function setTargetHelp(text, warn) {
-        if (!relTargetHelpEl) { return; }
-        relTargetHelpEl.textContent = text;
-        relTargetHelpEl.classList.toggle('is-warn', !!warn);
-    }
-
-    function syncRelComposer() {
-        var type = selectValue(relTypeEl);
-        if (relTypeHelpEl) {
-            var known = relVocabulary[type];
-            relTypeHelpEl.textContent = !type ? '' : (known ? known.description : txt.relTypeOwn);
-        }
-        if (relSuggestedEl) {
-            relSuggestedEl.querySelectorAll('[data-rel-type]').forEach(function (chip) {
-                var on = chip.dataset.relType === type;
-                chip.classList.toggle('is-on', on);
-                chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-            });
-        }
-        setTargetHelp(relTargetHint, false);
-        if (relAddBtn) { relAddBtn.disabled = !(type && selectValue(relTargetEl)); }
-    }
-
-    /* What a relationship points at, as the objects index's relationship
-     * menu names it: the kind, the label, then its context. An object leads
-     * with its main attribute, as its header line does, its template going
-     * to the context: an event's file objects differ only by their values. */
-    function relationshipTarget(item, escape, inline) {
-        var esc = escape || escapeHtml;
-        var icon = item.kind === 'uuid'
-            ? '<i class="fas fa-fingerprint ov-rel-kind" aria-hidden="true"></i>'
-            : '<i class="misp-icon misp-icon-' + (item.kind === 'object' ? 'object' : 'attribute')
-                + ' misp-simple ov-rel-kind" aria-hidden="true"></i>';
-        var head = item.kind === 'object' ? item.headline : null;
-        var label = esc(head ? head.value : item.label);
-        if (head && head.relation) {
-            label = '<span class="ov-obj-first-rel">' + esc(head.relation)
-                + '</span>' + label;
-        }
-        var where = head
-            ? [item.context, item.label].filter(Boolean).join('/')
-            : item.context;
-        var context = [where, inline ? '' : item.comment]
-            .filter(Boolean).join(' · ');
-        return '<span class="visually-hidden">' + esc(relKinds[item.kind] || '') + '</span>' + icon
-            + '<span class="ov-rel-target' + (inline ? ' is-inline' : '') + '">'
-            + '<span class="ov-rel-label' + (item.kind === 'uuid' ? ' font-monospace' : '') + '">'
-            + label + '</span>'
-            + (context ? '<span class="ov-rel-context">' + esc(context) + '</span>' : '')
-            + '</span>';
+    function syncRelAdd() {
+        if (!relAddBtn || !relComposer) { return; }
+        var picked = relComposer.value();
+        relAddBtn.disabled = !(picked.type && picked.uuid);
     }
 
     function isRemoved(rel) {
@@ -9715,7 +9977,7 @@ function initObjectWizard(container, payloadEl) {
             + ' data-rel-key="' + escapeHtml(relationshipKey(rel)) + '">'
             + '<span class="badge bg-object ov-rel-type">' + escapeHtml(rel.type) + '</span>'
             + '<i class="fas fa-arrow-right-long ov-rel-row-arrow" aria-hidden="true"></i>'
-            + relationshipTarget(rel)
+            + relationshipTargetHtml(rel, relKinds)
             + (flag
                 ? '<span class="ov-rel-flag" title="' + escapeHtml(flag[1]) + '">' + escapeHtml(flag[0]) + '</span>'
                 : '')
@@ -9785,170 +10047,11 @@ function initObjectWizard(container, payloadEl) {
         });
     }
 
-    function withoutSelf(targets) {
-        return (targets || []).filter(function (t) {
-            return !data.objectUuid || t.uuid !== data.objectUuid;
-        });
-    }
-
-    /* Free text with suggestions, as the tag relationship picker: a type
-     * missing from the table is saved as typed. */
-    function initRelationshipTypeSelect(vocabulary, suggested) {
-        var options = [];
-        vocabulary.forEach(function (rel) {
-            var entry = {
-                name: String(rel.name),
-                description: rel.description || '',
-                highlighted: !!rel.highlighted
-            };
-            relVocabulary[entry.name] = entry;
-            options.push(entry);
-        });
-        suggested = suggested.map(String);
-        suggested.forEach(function (name) {
-            if (!relVocabulary[name]) {
-                options.push({ name: name, description: '', highlighted: false });
-            }
-        });
-        var ts = new TomSelect(relTypeEl, {
-            plugins: clearButtonPlugin(),
-            valueField: 'name',
-            labelField: 'name',
-            searchField: ['name', 'description'],
-            options: options,
-            maxOptions: null,
-            persist: false,
-            placeholder: txt.relTypePlaceholder,
-            create: function (input) {
-                input = input.trim();
-                return input ? { name: input, description: '', highlighted: false } : false;
-            },
-            createFilter: function (input) { return input.trim() !== ''; },
-            render: {
-                option: function (item, escape) {
-                    return '<div class="ov-rel-type-option"><div>'
-                        + (item.highlighted
-                            ? '<i class="fas fa-highlighter ov-rel-hl" title="' + escape(txt.relHighlighted) + '"></i>'
-                            : '')
-                        + escape(item.name) + '</div>'
-                        + (item.description ? '<div class="small text-muted">' + escape(item.description) + '</div>' : '')
-                        + '</div>';
-                },
-                item: function (item, escape) {
-                    return '<div><span class="badge bg-object">' + escape(item.name) + '</span></div>';
-                },
-                option_create: function (item, escape) {
-                    return '<div class="create">' + escape(fmt(txt.relTypeCustom, item.input)) + '</div>';
-                }
-            },
-            onChange: syncRelComposer
-        });
-        quietClearButton(ts);
-        if (relVocabulary['related-to']) {
-            ts.setValue('related-to', true);
-        } else {
-            ts.clear(true);
-        }
-
-        if (relSuggestedEl && suggested.length) {
-            relSuggestedEl.insertAdjacentHTML('beforeend', suggested.map(function (name) {
-                var rel = relVocabulary[name];
-                return '<button type="button" class="ov-tpl-chip" data-rel-type="' + escapeHtml(name) + '"'
-                    + ' aria-pressed="false" title="' + escapeHtml(rel && rel.description ? rel.description : name) + '">'
-                    + (rel && rel.highlighted ? '<i class="fas fa-highlighter ov-rel-hl" aria-hidden="true"></i>' : '')
-                    + escapeHtml(name) + '</button>';
-            }).join(''));
-            relSuggestedEl.hidden = false;
-        }
-    }
-
-    /* Typing searches the event server-side - the list is capped, so a big
-     * event is found by searching rather than by scrolling. */
-    function initRelationshipTargetSelect(initial) {
-        var ts = new TomSelect(relTargetEl, Object.assign({
-            plugins: clearButtonPlugin(),
-            valueField: 'uuid',
-            labelField: 'label',
-            searchField: ['label', 'context', 'uuid', 'headline.value'],
-            nesting: true,
-            options: initial,
-            persist: false,
-            /* Focused again after each add: open it only once asked to. */
-            openOnFocus: false,
-            placeholder: txt.relTargetPlaceholder,
-            /* An older target than the search window reaches, by its uuid. */
-            create: function (input) {
-                input = input.trim();
-                return { uuid: input.toLowerCase(), label: input, kind: 'uuid', context: '' };
-            },
-            createFilter: function (input) {
-                input = input.trim();
-                return UUID_PATTERN.test(input) && input.toLowerCase() !== String(data.objectUuid).toLowerCase();
-            }
-        }, referenceTargetSearch(data.relationshipTargetsUrl, withoutSelf, function (res) {
-            relTargetHint = res.windowed ? txt.relTargetWindowed : txt.relTargetHint;
-            setTargetHelp(relTargetHint, false);
-        }), {
-            render: {
-                option: function (item, escape) {
-                    return '<div class="ov-rel-target-option">' + relationshipTarget(item, escape) + '</div>';
-                },
-                item: function (item, escape) {
-                    return '<div class="ov-rel-target-item">' + relationshipTarget(item, escape, true) + '</div>';
-                },
-                option_create: function (item, escape) {
-                    return '<div class="create"><i class="fas fa-fingerprint me-1" aria-hidden="true"></i>'
-                        + escape(txt.relUseUuid) + ': <code>' + escape(item.input) + '</code></div>';
-                }
-            },
-            onChange: syncRelComposer
-        }));
-        relTargetEl.tomselect = ts;
-        quietClearButton(ts);
-    }
-
-    /* The choices are fetched the first time the step is opened: an event's
-     * objects and attributes are none of the form's business until then. */
-    function loadRelationshipChoices() {
-        if (relationshipsLoaded || !data.relationshipTargetsUrl || !relTypeEl || !relTargetEl) {
-            return;
-        }
-        relationshipsLoaded = true;
-        fetch(data.relationshipTargetsUrl, {
-            credentials: 'same-origin',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' }
-        })
-            .then(function (r) {
-                if (!r.ok) { throw new Error('HTTP ' + r.status); }
-                return r.json();
-            })
-            .then(function (res) {
-                var vocabulary = res.vocabulary || (res.relationships || [])
-                    .filter(function (name) { return name !== 'custom'; })
-                    .map(function (name) { return { name: name }; });
-                if (typeof TomSelect === 'undefined') {
-                    vocabulary.forEach(function (rel) { relTypeEl.add(new Option(rel.name, rel.name)); });
-                    withoutSelf(res.targets).forEach(function (target) {
-                        relTargetEl.add(new Option(target.label, target.uuid));
-                    });
-                } else {
-                    initRelationshipTypeSelect(vocabulary, res.suggested || []);
-                    initRelationshipTargetSelect(withoutSelf(res.targets));
-                }
-                relTargetHint = res.windowed ? txt.relTargetWindowed : txt.relTargetHint;
-                syncRelComposer();
-            })
-            .catch(function () {
-                relationshipsLoaded = false;
-                showError(txt.relChoicesFailed);
-            });
-    }
-
     function addRelationship() {
-        var type = selectValue(relTypeEl);
-        var uuid = selectValue(relTargetEl);
-        if (!type || !uuid) { return; }
-        var rel = { type: type, uuid: uuid };
+        if (!relComposer) { return; }
+        var picked = relComposer.value();
+        if (!picked.type || !picked.uuid) { return; }
+        var rel = { type: picked.type, uuid: picked.uuid };
         var key = relationshipKey(rel);
         var removedTwin = savedRelationships.find(function (other) {
             return isRemoved(other) && relationshipKey(other) === key;
@@ -9959,8 +10062,7 @@ function initObjectWizard(container, payloadEl) {
             });
             renderRelationships();
             flashRelationship(key);
-            if (relTargetEl.tomselect) { relTargetEl.tomselect.clear(); }
-            syncRelComposer();
+            relComposer.clearTarget();
             return;
         }
         var listed = savedRelationships.concat(pendingRelationships).some(function (other) {
@@ -9968,48 +10070,22 @@ function initObjectWizard(container, payloadEl) {
         });
         if (listed) {
             flashRelationship(key);
-            setTargetHelp(txt.relDuplicate, true);
+            relComposer.setTargetHelp(txt.relDuplicate, true);
             return;
         }
-        var option = relTargetEl.tomselect ? relTargetEl.tomselect.options[uuid] : null;
+        var option = picked.option;
         rel.kind = option ? option.kind : 'uuid';
-        rel.label = option ? option.label : uuid;
+        rel.label = option ? option.label : picked.uuid;
         rel.context = option ? (option.context || '') : '';
         rel.headline = option ? (option.headline || null) : null;
-        rel.comment = relCommentEl ? relCommentEl.value.trim() : '';
+        rel.comment = picked.comment;
         pendingRelationships.push(rel);
         renderRelationships();
         flashRelationship(key);
-        if (relCommentEl) { relCommentEl.value = ''; }
-        if (relTargetEl.tomselect) {
-            relTargetEl.tomselect.clear();
-            relTargetEl.tomselect.focus();
-        }
-        syncRelComposer();
+        relComposer.reset();
     }
 
-    if (relTypeEl) { relTypeEl.addEventListener('change', syncRelComposer); }
     if (relAddBtn) { relAddBtn.addEventListener('click', addRelationship); }
-    if (relCommentEl) {
-        makeClearable(relCommentEl);
-        relCommentEl.addEventListener('keydown', function (event) {
-            if (event.key !== 'Enter') { return; }
-            event.preventDefault();
-            addRelationship();
-        });
-    }
-    if (relSuggestedEl) {
-        relSuggestedEl.addEventListener('click', function (event) {
-            var chip = event.target.closest('[data-rel-type]');
-            if (!chip || !relTypeEl.tomselect) { return; }
-            if (chip.dataset.relType === selectValue(relTypeEl)) {
-                relTypeEl.tomselect.clear();
-                return;
-            }
-            relTypeEl.tomselect.setValue(chip.dataset.relType);
-            if (relTargetEl.tomselect && !selectValue(relTargetEl)) { relTargetEl.tomselect.focus(); }
-        });
-    }
 
     /* Posted one by one once the object has an id. A reference that fails is
      * reported rather than swallowed: the object itself is already saved. */
@@ -10220,7 +10296,7 @@ function initObjectWizard(container, payloadEl) {
 
     /* ---- start ----------------------------------------------------------- */
 
-    makeClearable(form.querySelector('#ObjectComment'));
+    makeClearable(form.querySelector('#ObjectComment'), txt.clear);
 
     if (pane.querySelector('.ov-obj-step-attrs')) {
         bindAttributesPane();

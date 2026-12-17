@@ -5810,12 +5810,14 @@ tr.evt-extension-row td:first-child { position: relative; }
     --ov-wiz-accent: var(--bs-primary);
 }
 
-.ov-wiz.is-object {
+.ov-wiz.is-object,
+.ov-rel-composer {
     --ov-wiz-accent: var(--bs-object);
 }
 
 /* The entity colours are too dark to read on a dark background. */
-[data-misp-mode="dark"] .ov-wiz.is-object {
+[data-misp-mode="dark"] .ov-wiz.is-object,
+[data-misp-mode="dark"] .ov-rel-composer {
     --ov-wiz-accent: color-mix(in srgb, var(--bs-object) 55%, var(--bs-body-color));
 }
 
