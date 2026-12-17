@@ -75,7 +75,8 @@ class RestSearchComponent extends Component
             'minimum_ttl',
             'ttl',
             'hash_type',
-            'escape_formulas_literal'
+            'escape_formulas_literal',
+            'exclude_crafted'
         ],
         'Event' => [
             'returnFormat',
@@ -160,7 +161,8 @@ class RestSearchComponent extends Component
             'galaxy.*',
             'attackGalaxy',
             'hash_type',
-            'escape_formulas_literal'
+            'escape_formulas_literal',
+            'exclude_crafted'
         ],
         'Object' => [
             'returnFormat',
