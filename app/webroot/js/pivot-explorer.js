@@ -5778,6 +5778,7 @@
                     },
                     simplify: simplifyOption(),
                     topBar: { actions: graphSwitchActions().concat(saveGraphActions()) },
+                    export: { enabled: true },
                     mainHeader: { render: sidebarHeader },
                     neighborsPanel: { graph: neighborsGraph() },
                     propertiesPanel: {
