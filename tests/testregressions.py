@@ -11797,5 +11797,57 @@ class LocalOnlyTagStaysLocal(ImportPathsMixin, unittest.TestCase):
         self.assertLess(status, 500)
 
 
+class AuthKeyCreatedIsServerSet(unittest.TestCase):
+    """A new auth key's created time is set by the server, so the validity cap cannot be moved."""
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.admin.global_pythonify = False
+        cls.created_keys = []
+        use_setting(cls, 'Security.advanced_authkeys_validity', 30)
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in cls.created_keys:
+            cls.admin._prepare_request('POST', 'authKeys/delete/%s' % key_id)
+
+    def _add(self, auth_key):
+        response = self.admin._prepare_request('POST', 'authKeys/add/me', data={'AuthKey': auth_key})
+        if response.status_code < 300:
+            key = response.json()['AuthKey']
+            type(self).created_keys.append(int(key['id']))
+            return key
+        return None
+
+    def _stored(self, key_id):
+        return send(self.admin, 'GET', 'authKeys/view/%s' % key_id)['AuthKey']
+
+    def test_future_created_cannot_lift_the_cap(self):
+        now = int(time.time())
+        fake = now + 10 * 365 * 86400
+        self._add({'created': fake, 'expiration': fake + 86400})
+        keys = send(self.admin, 'GET', 'authKeys/index')
+        self.assertFalse([k for k in keys if int(k['AuthKey']['expiration']) == fake + 86400],
+                         'a key expiring beyond the validity cap was stored')
+
+    def test_future_created_is_replaced_by_the_server_time(self):
+        now = int(time.time())
+        key = self._add({'created': now + 10 * 365 * 86400})
+        self.assertIsNotNone(key, 'the key was refused')
+        stored = self._stored(key['id'])
+        self.assertAlmostEqual(int(stored['created']), now, delta=300, msg='created was taken from the request')
+        self.assertAlmostEqual(int(stored['expiration']), now + 30 * 86400, delta=300,
+                               msg='expiration is not created + the cap')
+
+    def test_plain_add_stores_the_server_time(self):
+        now = int(time.time())
+        key = self._add({'expiration': now + 10 * 86400})
+        self.assertIsNotNone(key, 'the key was refused')
+        stored = self._stored(key['id'])
+        self.assertAlmostEqual(int(stored['created']), now, delta=300, msg='created is not the server time')
+
+
 if __name__ == '__main__':
     unittest.main()

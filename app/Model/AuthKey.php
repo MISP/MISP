@@ -42,6 +42,8 @@ class AuthKey extends AppModel
     public function beforeValidate($options = array())
     {
         if (empty($this->data['AuthKey']['id'])) {
+            // The validity cap counts from here, never from a client-supplied value
+            $this->data['AuthKey']['created'] = time();
             if (empty($this->data['AuthKey']['uuid'])) {
                 $this->data['AuthKey']['uuid'] = CakeText::uuid();
             }
