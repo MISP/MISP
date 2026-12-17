@@ -1,6 +1,7 @@
 <?php
 
 App::uses('AppModel', 'Model');
+App::uses('Tag', 'Model');
 App::uses('Folder', 'Utility');
 App::uses('File', 'Utility');
 App::uses('FinancialTool', 'Tools');
@@ -3616,7 +3617,8 @@ class MispAttribute extends AppModel
         if (!$savedAttribute) {
             $this->logDropped($user, $attribute);
         } else {
-            if (!empty($attribute['AttributeTag']) && is_array($attribute['AttributeTag'])) {
+            $mayTag = Tag::userCanAttachTags($user);
+            if ($mayTag && !empty($attribute['AttributeTag']) && is_array($attribute['AttributeTag'])) {
                 $toSave = [];
                 foreach ($attribute['AttributeTag'] as $at) {
                     $tagId = isset($at['tag_id']) ? $this->AttributeTag->tagIdFromInput($at['tag_id']) : false;
@@ -3641,7 +3643,7 @@ class MispAttribute extends AppModel
                     }
                 }
             }
-            if (isset($attribute['Tag'])) {
+            if ($mayTag && isset($attribute['Tag'])) {
                 if (!empty($attribute['Tag']['name'])) {
                     $attribute['Tag'] = array($attribute['Tag']);
                 }

@@ -8146,6 +8146,9 @@ class Event extends AppModel
         $event_tag_ids = array();
         $capturedTags = []; // cache captured tag
         $eventTags = [];
+        if (!Tag::userCanAttachTags($user)) {
+            unset($event['EventTag'], $event['Tag']);
+        }
         if (isset($event['EventTag'])) {
             if (isset($event['EventTag']['id'])) {
                 $event['EventTag'] = array($event['EventTag']);
@@ -8227,6 +8230,12 @@ class Event extends AppModel
      */
     private function __captureAttributeTags(array $attributes, array $user, array &$capturedTags)
     {
+        if (!Tag::userCanAttachTags($user)) {
+            foreach ($attributes as $k => $a) {
+                unset($attributes[$k]['AttributeTag'], $attributes[$k]['Tag']);
+            }
+            return $attributes;
+        }
         foreach ($attributes as $k => $a) {
             $attributeTags = [];
             if (isset($a['AttributeTag'])) {
@@ -11611,7 +11620,7 @@ class Event extends AppModel
                     if ($saved_attribute) {
                         $results[] = $saved_attribute;
                         // If Tags, attach each tags to attribute
-                        if (!empty($attribute['tags'])) {
+                        if (!empty($attribute['tags']) && Tag::userCanAttachTags($user)) {
                             foreach (explode(",", $attribute['tags']) as $tagName) {
                                 $tagId = $this->Attribute->AttributeTag->Tag->captureTag(array('name' => trim($tagName)), $user);
                                 if ($tagId === false) {
@@ -11838,7 +11847,7 @@ class Event extends AppModel
                 $items_count += count($resolved_data[$feature]);
             }
         }
-        if (!empty($resolved_data['Tag'])) {
+        if (!empty($resolved_data['Tag']) && Tag::userCanAttachTags($user)) {
             foreach ($resolved_data['Tag'] as $tag) {
                 $tag_id = $this->EventTag->Tag->captureTag($tag, $user);
                 if ($tag_id) {
@@ -11880,7 +11889,7 @@ class Event extends AppModel
                 unset($attribute[$this->Attribute->alias]);
                 if ($this->Attribute->save($attribute)) {
                     $saved_attributes++;
-                    if (!empty($attribute['Tag'])) {
+                    if (!empty($attribute['Tag']) && Tag::userCanAttachTags($user)) {
                         foreach ($attribute['Tag'] as $tag) {
                             $tag_id = $this->Attribute->AttributeTag->Tag->captureTag($tag, $user);
                             if ($tag_id) {
@@ -11900,7 +11909,7 @@ class Event extends AppModel
                     );
                     if (!empty($original_uuid)) {
                         $recovered_uuids[$attribute['uuid']] = $original_uuid['uuid'];
-                        if (!empty($attribute['Tag'])) {
+                        if (!empty($attribute['Tag']) && Tag::userCanAttachTags($user)) {
                             foreach ($attribute['Tag'] as $tag) {
                                 $tag_id = $this->Attribute->AttributeTag->Tag->captureTag($tag, $user);
                                 if ($tag_id) {
@@ -12385,7 +12394,7 @@ class Event extends AppModel
         unset($attribute[$this->Attribute->alias]);
         $attribute_save = $this->Attribute->save($attribute, ['parentEvent' => $event]);
         if ($attribute_save) {
-            if (!empty($attribute['Tag'])) {
+            if (!empty($attribute['Tag']) && Tag::userCanAttachTags($user)) {
                 foreach ($attribute['Tag'] as $tag) {
                     $tag_id = $this->Attribute->AttributeTag->Tag->captureTag($tag, $user);
                     $relationship_type = empty($tag['relationship_type']) ? false : $tag['relationship_type'];
