@@ -698,6 +698,7 @@ class ACLComponent extends Component
             'get_row' => array('perm_add'),
             'index' => array('*'),
             'indexCard' => array('*'),
+            'peek' => ['*'],
             'queryDescribe' => array('perm_complex_query'),
             'editField' => array('perm_add'),
             'fetchEditForm' => array('perm_add'),

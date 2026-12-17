@@ -117,6 +117,13 @@ function objectView(reply) {
             module: null,
             template_uuid: o.template_uuid || null,
             template_version: o.template_version || null,
+            id: o.id || null,
+            uuid: o.uuid,
+            event_id: o.event_id || null,
+            meta_category: o['meta-category'] || null,
+            distribution: o.distribution === undefined ? null : o.distribution,
+            timestamp: o.timestamp || null,
+            comment: o.comment || null,
             attributes: attributes.map(function (a) {
                 return { relation: a.object_relation, type: a.type, value: a.value };
             }),

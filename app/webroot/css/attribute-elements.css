@@ -100,10 +100,11 @@
 [data-bs-theme=dark] .attr-object-name {
     --ao-ink: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color));
 }
-.attr-object-name:hover {
+.attr-object-name:is(:hover, .is-open) {
     border-color: var(--ao-ink);
     color: var(--ao-ink);
 }
+.attr-object-name.is-loading { cursor: progress; }
 .attr-object-name > i {
     font-size: .8rem;
 }

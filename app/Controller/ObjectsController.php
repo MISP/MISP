@@ -111,6 +111,26 @@ class ObjectsController extends AppController
     }
 
     /**
+     * An object's peek, the popover an attribute index opens on the chip of
+     * the object holding a row (Fields/attribute_object): fetched on the
+     * first hover.
+     *
+     * @param int $id
+     */
+    public function peek($id)
+    {
+        $this->__htmlOnly();
+        $this->request->allowMethod(['get']);
+        $row = $this->MispObject->fetchPeek($this->_closeSession(), (int)$id);
+        if ($row === null) {
+            throw new NotFoundException(__('Invalid object.'));
+        }
+        $this->set('row', $row);
+        $this->layout = false;
+        $this->render('/Elements/Objects/peek');
+    }
+
+    /**
      * The index and its card are HTML only; a REST or extension request
      * would reach a render with no theme and no view.
      */

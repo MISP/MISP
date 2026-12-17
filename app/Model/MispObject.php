@@ -20,6 +20,9 @@ class MispObject extends AppModel
 
     const INDEX_SORTS = ['timestamp', 'id', 'name', 'first_seen', 'last_seen'];
 
+    // Attributes an object's peek lists before folding the rest into +N.
+    const PEEK_ATTRIBUTES = 8;
+
     public $name = 'Object';
     public $alias = 'Object';
 
@@ -832,6 +835,10 @@ class MispObject extends AppModel
         $and = ['Object.deleted' => 0];
         $truncated = false;
 
+        if (!empty($filters['id'])) {
+            $and[] = ['Object.id' => (int)$filters['id']];
+        }
+
         $names = $filters['template'] ?? ['in' => [], 'out' => []];
         if (!empty($names['in'])) {
             $and['Object.name'] = $names['in'];
@@ -1023,6 +1030,38 @@ class MispObject extends AppModel
         unset($row);
 
         return ['rows' => $rows, 'nextPage' => $nextPage, 'valueTruncated' => $truncated];
+    }
+
+    /**
+     * One object as its peek (Elements/Objects/peek) shows it: its objects
+     * index row, with its first attributes in the template's order.
+     *
+     * @param array $user
+     * @param int $id
+     * @return array|null
+     */
+    public function fetchPeek(array $user, $id)
+    {
+        $rows = $this->fetchIndexPage($user, ['id' => (int)$id])['rows'];
+        if (empty($rows)) {
+            return null;
+        }
+        $row = $rows[0];
+        $attributes = $this->Attribute->fetchAttributesSimple($user, [
+            'conditions' => [
+                'Attribute.object_id' => (int)$id,
+                'Attribute.deleted' => 0,
+            ],
+            'fields' => [
+                'Attribute.id', 'Attribute.uuid', 'Attribute.object_relation',
+                'Attribute.type', 'Attribute.value',
+            ],
+            'order' => ['Attribute.object_relation' => 'ASC', 'Attribute.id' => 'ASC'],
+        ]);
+        $objects = [$row['Object'] + ['Attribute' => array_column($attributes, 'Attribute')]];
+        $this->sortAttributesByTemplate($objects);
+        $row['Attribute'] = array_slice($objects[0]['Attribute'], 0, self::PEEK_ATTRIBUTES);
+        return $row;
     }
 
     /**

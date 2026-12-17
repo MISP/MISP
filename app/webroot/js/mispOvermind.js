@@ -3196,14 +3196,15 @@ function initSharingGroupForm(container) {
 })();
 
 /*******************************
- * Event peeks (Events/peek_link.ctp)
- * An event's peek, fetched from /events/peek/<id> on the first hover and
- * kept for the page. It stays open while the pointer is on it, so its links
- * and the UUID's copy button can be reached; moving to another event's id
- * swaps it at once.
+ * Event and object peeks (Events/peek_link.ctp, Fields/attribute_object.ctp)
+ * A peek, fetched from its data-ev-peek-url on the first hover and kept for
+ * the page. It stays open while the pointer is on it, so its links and the
+ * UUID's copy button can be reached; moving to another ref swaps it at once.
+ * A ref's data-ev-peek-mark highlights the peek's row of the same
+ * data-peek-mark.
  *******************************/
 (function () {
-    var REF = '.ev-ref[data-ev-peek]';
+    var REF = '[data-ev-peek-url]';
     var POP = '.ev-peek-popover';
     var OPEN_DELAY = 120;
     var CLOSE_DELAY = 200;
@@ -3212,12 +3213,12 @@ function initSharingGroupForm(container) {
     var pending = null;     // the ref waiting out OPEN_DELAY
     var openTimer = null;
     var closeTimer = null;
-    var peeks = {};         // event id => promise of its <template>, or of null
+    var peeks = {};         // peek url => promise of its <template>, or of null
 
     function load(ref) {
-        var id = ref.dataset.evPeek;
-        if (!peeks[id]) {
-            peeks[id] = fetch(ref.dataset.evPeekUrl, {
+        var url = ref.dataset.evPeekUrl;
+        if (!peeks[url]) {
+            peeks[url] = fetch(url, {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
             }).then(function (response) {
@@ -3229,11 +3230,11 @@ function initSharingGroupForm(container) {
                 var root = tpl.content.firstElementChild;
                 return root && root.classList.contains('ev-pop') ? tpl : null;
             }, function () {
-                delete peeks[id];
+                delete peeks[url];
                 return null;
             });
         }
-        return peeks[id];
+        return peeks[url];
     }
 
     function open(ref) {
@@ -3261,7 +3262,16 @@ function initSharingGroupForm(container) {
             container: 'body',
             customClass: 'ev-peek-popover',
             // An element is placed as is, past the sanitizer: it is the server's markup.
-            content: function () { return tpl.content.firstElementChild.cloneNode(true); },
+            content: function () {
+                var pop = tpl.content.firstElementChild.cloneNode(true);
+                var mark = ref.dataset.evPeekMark;
+                if (mark) {
+                    pop.querySelectorAll('[data-peek-mark]').forEach(function (row) {
+                        row.classList.toggle('is-mark', row.dataset.peekMark === mark);
+                    });
+                }
+                return pop;
+            },
         });
         current = ref;
         ref.classList.add('is-open');

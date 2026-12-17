@@ -1,6 +1,7 @@
 /* An event in an index whose rows come from any event (Events/peek_link): its id
    and icon, and on hover its peek (Events/peek), drawn with the events index
-   card's chips and markings (index-cards.css, which peek_link loads). */
+   card's chips and markings (index-cards.css, which peek_link loads). An
+   object's peek (Objects/peek) is drawn in the same frame, in its colour. */
 .ev-ref {
     display: inline-flex;
     align-items: center;
@@ -69,6 +70,7 @@
     to { opacity: 1; }
 }
 .ev-pop {
+    --evp-accent: var(--bs-event);
     display: flex;
     flex-direction: column;
 }
@@ -82,7 +84,7 @@
     gap: 11px;
     padding: 12px 14px 11px;
     border-radius: 11px 11px 0 0;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--bs-event) 7%, transparent), transparent);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--evp-accent) 7%, transparent), transparent);
 }
 .ev-pop-ic {
     flex: none;
@@ -91,8 +93,8 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--bs-event) 14%, transparent);
-    color: var(--bs-event);
+    background: color-mix(in srgb, var(--evp-accent) 14%, transparent);
+    color: var(--evp-accent);
 }
 .ev-pop-ic .misp-icon { width: 17px; height: 17px; }
 .ev-pop-heading {
@@ -114,7 +116,7 @@
     overflow-wrap: anywhere;
 }
 .ev-pop-title:hover {
-    color: var(--bs-event);
+    color: var(--evp-accent);
     text-decoration: underline;
 }
 .ev-pop-meta {
@@ -339,3 +341,111 @@ a.ev-pop-n:hover b { color: var(--bs-link-color); }
 .ev-pop-copy.is-done { color: var(--bs-success); }
 /* The arrow takes the colour of the band it leaves from. */
 .ev-peek-popover.bs-popover-top > .popover-arrow::after { border-top-color: var(--bs-tertiary-bg); }
+
+/* An object's peek (Objects/peek), and the workspace's object popover
+   (intel-graph-working.js): the template's glyph, meta-category / template,
+   the distribution at the top right, the event holding it and its
+   attributes, the hovered row's own marked. */
+.ev-pop.is-object { --evp-accent: var(--bs-object); }
+[data-bs-theme=dark] .ev-pop.is-object {
+    --evp-accent: color-mix(in srgb, var(--bs-object) 45%, var(--bs-emphasis-color));
+}
+.ev-pop-ic .ov-obj-icon {
+    font-size: 20px;
+    color: inherit;
+}
+.ev-pop.is-object .ev-pop-heading { flex: 1; }
+.ob-pop-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    min-width: 0;
+    font-size: .92rem;
+    line-height: 1.28;
+}
+.ob-pop-family {
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--bs-secondary-color);
+}
+.ob-pop-family i {
+    margin-right: 5px;
+    font-size: .8em;
+    color: var(--bs-tertiary-color);
+}
+.ob-pop-sep { color: var(--bs-tertiary-color); }
+.ob-pop-name .ev-pop-title { min-width: 0; }
+.ev-pop-heading .om-comment { margin-top: 2px; }
+.ev-pop-meta .oi-seen-dash {
+    margin: 0 3px;
+    opacity: .6;
+}
+/* Badges/version, at the height of the meta line. */
+.ev-pop-meta .misp-version {
+    padding: 1px 6px !important;
+    font-size: .66rem;
+    line-height: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.ob-pop-aside {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    align-self: flex-start;
+    max-width: 45%;
+}
+.ob-pop-aside .ev-pop-pill { min-width: 0; }
+.ev-pop-org .ev-peek {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+}
+.ev-pop-org .ev-peek .misp-icon { width: 15px; height: 15px; }
+.ob-pop-attrs {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 8px 10px;
+}
+.ob-pop-attr {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    gap: 8px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    line-height: 20px;
+}
+.ob-pop-attr.is-mark {
+    background: color-mix(in srgb, var(--evp-accent) 12%, transparent);
+    box-shadow: inset 2px 0 0 var(--evp-accent);
+}
+.ob-pop-rel,
+.ob-pop-val {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.ob-pop-rel {
+    font-size: .69rem;
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+}
+.ob-pop-val {
+    font-family: var(--bs-font-monospace);
+    font-size: .72rem;
+    color: var(--bs-body-color);
+}
+.ob-pop-attrs .ev-pop-none { padding: 0 4px; }
+.ob-pop-more {
+    align-self: flex-start;
+    margin: 2px 4px 0;
+    font-size: .72rem;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+}
+.ob-pop-more:hover {
+    color: var(--bs-link-color);
+    text-decoration: underline;
+}
