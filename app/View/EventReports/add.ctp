@@ -75,9 +75,6 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
                 'rows'        => 10,
                 'placeholder' => __('Write the report content in Markdown…'),
             ]) ?>
-            <?= $this->element('genericElementsBS5/Forms/field_hint', [
-                'text' => __('Supports Markdown and MISP element references (e.g. @[attribute](uuid)).'),
-            ]) ?>
         </div>
 
         <?= $this->Form->hidden('event_id', ['value' => $event_id]) ?>
@@ -88,7 +85,20 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
         'accent' => 'report',
         'isEdit' => $isEdit,
         'meta' => [['label' => __('Event'), 'id' => $event_id]],
-        'submit' => ['label' => $isEdit ? __('Save Changes') : __('Add Report')],
+        // Add Report comes first so that Enter in the name field picks it.
+        'secondary' => $isEdit ? [] : [[
+            'label' => __('Add Report'),
+            'icon' => 'fas fa-circle-plus',
+            'class' => 'btn-secondary',
+            'type' => 'submit',
+            'attrs' => ['data-tour' => 'modal-submit'],
+        ]],
+        'submit' => $isEdit ? [] : [
+            'id' => 'EventReportSaveAndEdit',
+            'label' => __('Save & Edit'),
+            'icon' => 'fas fa-pen',
+            'attrs' => ['data-tour' => 'modal-submit-edit'],
+        ],
     ]) ?>
 
 </div>
@@ -192,6 +202,7 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
     }
 
     name.form.addEventListener('submit', function (e) {
+        var thenEdit = !!e.submitter && e.submitter.id === 'EventReportSaveAndEdit';
         var firstInvalid = null;
         if (!name.value.trim()) {
             flag(true);
@@ -224,6 +235,11 @@ echo $this->Form->create('EventReport', ['novalidate' => true]);
 <?php if ($isEdit): ?>
                 window.location.href = baseurl + '/event_reports/view/' + <?= json_encode((string)$id) ?>;
 <?php else: ?>
+                if (thenEdit && data && data.EventReport) {
+                    window.location.href = baseurl + '/event_reports/view/'
+                        + encodeURIComponent(data.EventReport.id) + '#tab-content';
+                    return;
+                }
                 returnToEventView(<?= json_encode((string)$event_id) ?>);
 <?php endif; ?>
             },

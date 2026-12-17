@@ -348,8 +348,8 @@ function keepTabOnFormReturn(container) {
  */
 function submitFormInPlace(form, options) {
     options = options || {};
-    const submit = form.querySelector('[type="submit"]');
-    if (submit) { submit.disabled = true; }
+    const submits = form.querySelectorAll('[type="submit"]');
+    submits.forEach(function (button) { button.disabled = true; });
     return fetch(form.action, {
         method: 'POST',
         credentials: 'same-origin',
@@ -370,7 +370,7 @@ function submitFormInPlace(form, options) {
         if (options.done) { options.done(data); }
         return data;
     }).catch(function (data) {
-        if (submit) { submit.disabled = false; }
+        submits.forEach(function (button) { button.disabled = false; });
         const reasons = [];
         (function walk(v) {
             if (Array.isArray(v)) { v.forEach(walk); }
