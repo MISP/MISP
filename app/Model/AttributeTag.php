@@ -35,6 +35,12 @@ class AttributeTag extends AppModel
         ),
     );
 
+    public function beforeSave($options = array())
+    {
+        $this->Tag->enforceLocalOnly($this);
+        return parent::beforeSave($options);
+    }
+
     public function afterSave($created, $options = array())
     {
         $pubToZmq = Configure::read('Plugin.ZeroMQ_enable') && Configure::read('Plugin.ZeroMQ_tag_notifications_enable');
