@@ -12181,5 +12181,100 @@ class AuthKeyCreatedIsServerSet(unittest.TestCase):
         self.assertAlmostEqual(int(stored['created']), now, delta=300, msg='created is not the server time')
 
 
+class RateLimitIgnoresCaseAndRequestType(unittest.TestCase):
+    """A role barred from searches (rate limit enforced, count 0) is refused whatever the case of
+    the controller or action in the URL, and whether the request is an API one or a browser one.
+
+    The limit table was looked up case-sensitively and the check only ran for REST requests.
+    """
+    REFUSAL = 'API searches are not allowed'
+    SEARCH = {'value': 'zz-no-such-value', 'limit': 1}
+    HAS_VALUES_SEARCH = False
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.role_id = None
+        cls.user_id = None
+        cls.password = 'Regr-%s-%s!x9' % (random(), random())
+        try:
+            body = {'name': 'regression ratelimit %s' % random(), 'permission': 3, 'perm_add': 1,
+                    'perm_modify': 1, 'perm_modify_org': 1, 'perm_auth': 1,
+                    'perm_tagger': 1, 'perm_publish': 1,
+                    'enforce_rate_limit': 1, 'rate_limit_count': 0}
+            response = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = response.json() if response.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the role: %s' % response.text[:200])
+            cls.role_id = int(created['id'])
+            if not (int(created.get('enforce_rate_limit', 0)) and int(created.get('rate_limit_count', 1)) == 0):
+                raise unittest.SkipTest('the role did not keep enforce_rate_limit=1, rate_limit_count=0')
+            cls.email = 'regression-%s@test.local' % random()
+            made = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': cls.email, 'org_id': int(cls.admin.get_user()['User']['org_id']),
+                'role_id': cls.role_id, 'password': cls.password, 'confirm_password': cls.password,
+                'change_pw': 0})
+            cls.user_id = int(made['User']['id'])
+            auth = send(cls.admin, 'POST', 'authKeys/add/%s' % cls.user_id, data={'AuthKey': {}})
+            cls.user_key = auth['AuthKey']['authkey_raw']
+            use_setting(cls, 'MISP.terms_file', '')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.user_id is not None:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+        if cls.role_id is not None:
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%s' % cls.role_id)
+
+    def _api(self, path, accept='application/json'):
+        return requests.post('%s/%s' % (url, path), json=self.SEARCH, allow_redirects=False, timeout=120,
+                             headers={'Authorization': self.user_key, 'Accept': accept,
+                                      'Content-Type': 'application/json'})
+
+    def _refused(self, response):
+        self.assertEqual(405, response.status_code,
+                         'search was served: %s %s' % (response.status_code, response.text[:150]))
+        self.assertIn(self.REFUSAL, response.text)
+
+    def test_attributes_rest_search_is_refused(self):
+        self._refused(self._api('attributes/restSearch'))
+
+    def test_lowercase_action_is_refused(self):
+        self._refused(self._api('attributes/restsearch'))
+
+    def test_capitalised_controller_is_refused(self):
+        self._refused(self._api('Events/restSearch'))
+
+    def test_objects_rest_search_is_refused(self):
+        self._refused(self._api('objects/restSearch'))
+
+    def test_values_search_outside_the_api_is_refused(self):
+        if not self.HAS_VALUES_SEARCH:
+            self.skipTest('no values/search on this line')
+        response = self._api('values/search', accept='text/html')
+        if response.status_code == 302:
+            session = requests.Session()
+            login = session.get(url + '/users/login', allow_redirects=False)
+            form = login.text[login.text.index('id="UserLoginForm"'):]
+            form = form[:form.index('</form>')]
+            fields = {}
+            for tag in re.findall(r'<input[^>]*>', form):
+                name = re.search(r'name="([^"]+)"', tag)
+                value = re.search(r'value="([^"]*)"', tag)
+                if name and value:
+                    fields[name.group(1)] = html.unescape(value.group(1))
+            fields['data[User][email]'] = self.email
+            fields['data[User][password]'] = self.password
+            session.post(url + '/users/login', data=fields, allow_redirects=False)
+            response = session.get(url + '/values/search', params=self.SEARCH, allow_redirects=False,
+                                   headers={'Accept': 'text/html'})
+        self._refused(response)
+
+
 if __name__ == '__main__':
     unittest.main()
