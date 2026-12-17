@@ -6,7 +6,8 @@
  * and refuses what the edit form locks; attributes/editField saves.
  * A new value or type can change how the row reads (rendering, correlations,
  * warning lists), so the tab reloads after it; a new category only rewrites
- * the chip.
+ * the chip. A chip of a form (Badges/category given `select`) offers the
+ * options of that form's <select> and only sets it.
  */
 (function () {
     'use strict';
@@ -284,9 +285,21 @@
         var field = pick.field;
         var unchanged = option.value === pick.data.current;
         closePick(true);
-        if (!unchanged) {
-            savePick(chip, field, option.value);
+        if (unchanged) {
+            return;
         }
+        var select = localSelect(chip);
+        if (select) {
+            select.value = option.value;
+            select.dispatchEvent(new Event('change', {bubbles: true}));
+            var text = chip.querySelector('.om-category, .om-type');
+            if (text) {
+                text.textContent = option.value;
+            }
+            flash(chip);
+            return;
+        }
+        savePick(chip, field, option.value);
     }
 
     // Without a filter box, a letter jumps to the next option starting with it.
@@ -347,7 +360,8 @@
             + (filter ? '' : ' tabindex="0"') + '></ul>'
             + (data.context ? '<div class="om-pick-foot"><i class="fas fa-circle-info" aria-hidden="true"></i>'
                 + '<span>' + esc(NOTES[field](data.context)) + '</span></div>' : '');
-        document.body.appendChild(pop);
+        // Inside a modal, or its focus trap takes the focus back from the list.
+        (chip.closest('.modal') || document.body).appendChild(pop);
 
         pick = {
             chip: chip,
@@ -390,6 +404,24 @@
         }
     }
 
+    function localSelect(chip) {
+        var id = chip.dataset.aiSelect;
+        if (!id) {
+            return null;
+        }
+        var scope = chip.closest('form') || document;
+        var select = scope.querySelector('#' + CSS.escape(id));
+        return select && select.tagName === 'SELECT' ? select : null;
+    }
+
+    function localOptions(select) {
+        return Array.prototype.filter.call(select.options, function (option) {
+            return option.value !== '';
+        }).map(function (option) {
+            return {value: option.value, title: option.title || ''};
+        });
+    }
+
     function openSelect(chip) {
         if (pick && pick.chip === chip) {
             closePick(true);
@@ -399,6 +431,15 @@
             return;
         }
         closePick(false);
+        var select = localSelect(chip);
+        if (select) {
+            buildPick(chip, {
+                current: select.value,
+                options: localOptions(select),
+                context: chip.dataset.aiContext || ''
+            });
+            return;
+        }
         chip.classList.add('is-loading');
         busyHint(chip, true);
         start(chip.dataset.aiId, chip.dataset.aiField)

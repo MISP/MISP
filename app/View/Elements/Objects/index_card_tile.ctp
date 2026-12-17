@@ -3,12 +3,14 @@
  * One object in the card view of the objects index and of the event's Objects
  * tab, wired in through `card_element` (see genericElementsBS5/IndexTable/index_card).
  *
- * Handled as the attribute indexes' cards (Attributes/index_card_tile): the
- * object icon leads and gives way to the selection box on hover, the menu
- * shows on hover. The header line is Objects/object_header, with the last
- * change as the page header gives it. The analyst badges and the action menu
- * are the scaffold's ($sections['analyst'] / ['actions']). Event and creator
- * org show when the row carries them, which the event's own tab does not.
+ * Laid out as a table row: the object icon, which gives way to the selection
+ * box on hover, then the header line (Objects/object_header) led by the
+ * template's icon, with the last change as the page header gives it. The
+ * distribution is a fact after the references, as its column follows theirs;
+ * `distribution` false (through `card_params`) leaves it out where the table
+ * has none. The analyst badges and the action menu are the scaffold's
+ * ($sections['analyst'] / ['actions']). Event and creator org show when the
+ * row carries them, which the event's own tab does not.
  *
  * The attributes open inside the card. The objects index fetches them from the
  * same endpoint as its table's expanded row. The event tab hands them over as
@@ -25,6 +27,8 @@ $count = (int)($object['attribute_count'] ?? 0);
 $timestamp = (int)($object['timestamp'] ?? 0);
 $attributes = $sections['attributes'] ?? [];
 $open = !empty($row['open']) && !empty($attributes);
+$showDistribution = ($distribution ?? true) && isset($object['distribution']);
+$sharingGroup = $row['SharingGroup']['name'] ?? ($object['SharingGroup']['name'] ?? null);
 $modified = $timestamp > 0
     ? '<span class="oi-tile-modified">' . $this->element('genericElementsBS5/Badges/timestamp_pill', [
         'record' => ['timestamp' => $timestamp],
@@ -46,6 +50,8 @@ $modified = $timestamp > 0
                 'deleted' => !empty($object['deleted']),
                 'firstValue' => $headline === null ? '' : (string)$headline['value'],
                 'firstRelation' => $headline === null ? '' : (string)$headline['relation'],
+                'distribution' => false,
+                'icon' => true,
             ],
             'asideHtml' => $modified,
         ]) ?>
@@ -82,6 +88,17 @@ $modified = $timestamp > 0
                 ]) ?>
             <?php endif; ?>
         </dd>
+        <?php if ($showDistribution): ?>
+            <dt><?= __('Distribution') ?></dt>
+            <dd class="oi-tile-dist">
+                <?= $this->element('genericElementsBS5/Badges/distribution', [
+                    'distribution' => (int)$object['distribution'],
+                ]) ?>
+                <?php if ((int)$object['distribution'] === 4 && $sharingGroup !== null): ?>
+                    <span class="text-truncate" title="<?= h($sharingGroup) ?>"><?= h($sharingGroup) ?></span>
+                <?php endif; ?>
+            </dd>
+        <?php endif; ?>
         <?php if (!empty($object['first_seen']) || !empty($object['last_seen'])): ?>
             <dt><?= __('Seen') ?></dt>
             <dd><?= $this->element('Objects/index_seen', ['object' => $object]) ?></dd>
