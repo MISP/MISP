@@ -6535,6 +6535,11 @@ tr.evt-extension-row td:first-child { position: relative; }
     min-width: 0;
 }
 
+.ov-rel-label > .ov-obj-first-rel {
+    margin-right: .4rem;
+    color: var(--bs-secondary-color);
+}
+
 .ov-rel-context {
     font-size: .75rem;
     color: var(--bs-secondary-color);

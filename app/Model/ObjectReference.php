@@ -478,14 +478,45 @@ class ObjectReference extends AppModel
     }
 
     /**
+     * The attribute each object leads with, as its header line shows it.
+     *
+     * @param array $user
+     * @param array $objects Object rows, with id and template_uuid
+     * @return array object id => ['relation' => string, 'value' => string]
+     */
+    public function targetHeadlines(array $user, array $objects)
+    {
+        $ids = array_map('intval', Hash::extract($objects, '{n}.Object.id'));
+        if (empty($ids)) {
+            return [];
+        }
+        $headlines = [];
+        $leads = $this->Object->indexHeadlines($user, $objects, $ids);
+        foreach ($leads as $id => $lead) {
+            if ($lead['headline'] !== null) {
+                $headlines[$id] = [
+                    'relation' => (string)$lead['headline']['relation'],
+                    'value' => (string)$lead['headline']['value'],
+                ];
+            }
+        }
+        return $headlines;
+    }
+
+    /**
      * Name what each reference points at, as far as the user may see it.
      *
      * @param array $user
      * @param array $references ObjectReference rows (referenced_uuid, referenced_type)
-     * @return array referenced_uuid => [kind, id, event_id, label, context]
+     * @param bool $headlines each object's leading attribute too
+     * @return array referenced_uuid => [kind, id, event_id, label, context],
+     *     and headline for an object when asked
      */
-    public function describeTargets(array $user, array $references)
-    {
+    public function describeTargets(
+        array $user,
+        array $references,
+        $headlines = false
+    ) {
         $uuids = ['object' => [], 'attribute' => []];
         foreach ($references as $reference) {
             $kind = (int)$reference['referenced_type'] === 1 ? 'object' : 'attribute';
@@ -495,8 +526,12 @@ class ObjectReference extends AppModel
         if (!empty($uuids['object'])) {
             $objects = $this->Object->fetchObjectSimple($user, [
                 'conditions' => ['Object.uuid' => array_keys($uuids['object'])],
-                'fields' => ['Object.id', 'Object.uuid', 'Object.event_id', 'Object.name', 'Object.meta-category'],
+                'fields' => [
+                    'Object.id', 'Object.uuid', 'Object.event_id', 'Object.name',
+                    'Object.meta-category', 'Object.template_uuid',
+                ],
             ]);
+            $leads = $headlines ? $this->targetHeadlines($user, $objects) : [];
             foreach ($objects as $row) {
                 $object = $row['Object'];
                 $targets[$object['uuid']] = [
@@ -506,6 +541,10 @@ class ObjectReference extends AppModel
                     'label' => $object['name'],
                     'context' => $object['meta-category'],
                 ];
+                if ($headlines) {
+                    $targets[$object['uuid']]['headline'] =
+                        $leads[(int)$object['id']] ?? null;
+                }
             }
         }
         if (!empty($uuids['attribute'])) {

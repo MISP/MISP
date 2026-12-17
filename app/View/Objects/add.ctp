@@ -435,14 +435,16 @@ $usageRank = array_flip(array_keys($templateUsage ?? []));
     'relationshipDeleteUrl' => $baseurl . '/objectReferences/delete/',
     'existingRelationships' => array_map(function ($row) use ($referenceTargets) {
         $reference = $row['ObjectReference'];
+        $target = $referenceTargets[$reference['referenced_uuid']] ?? [];
         return [
             'id' => $reference['id'],
             'type' => $reference['relationship_type'],
             'uuid' => $reference['referenced_uuid'],
             'kind' => (int)$reference['referenced_type'] === 1 ? 'object' : 'attribute',
-            'label' => $referenceTargets[$reference['referenced_uuid']]['label']
+            'label' => $target['label']
                 ?? substr((string)$reference['referenced_uuid'], 0, 8),
-            'context' => $referenceTargets[$reference['referenced_uuid']]['context'] ?? '',
+            'context' => $target['context'] ?? '',
+            'headline' => $target['headline'] ?? null,
             'comment' => $reference['comment'],
         ];
     }, array_values($existingReferences ?? [])),

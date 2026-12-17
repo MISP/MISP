@@ -9671,18 +9671,30 @@ function initObjectWizard(container, payloadEl) {
     }
 
     /* What a relationship points at, as the objects index's relationship
-     * menu names it: the kind, the label, then its context. */
+     * menu names it: the kind, the label, then its context. An object leads
+     * with its main attribute, as its header line does, its template going
+     * to the context: an event's file objects differ only by their values. */
     function relationshipTarget(item, escape, inline) {
         var esc = escape || escapeHtml;
         var icon = item.kind === 'uuid'
             ? '<i class="fas fa-fingerprint ov-rel-kind" aria-hidden="true"></i>'
             : '<i class="misp-icon misp-icon-' + (item.kind === 'object' ? 'object' : 'attribute')
                 + ' misp-simple ov-rel-kind" aria-hidden="true"></i>';
-        var context = [item.context, inline ? '' : item.comment].filter(Boolean).join(' · ');
+        var head = item.kind === 'object' ? item.headline : null;
+        var label = esc(head ? head.value : item.label);
+        if (head && head.relation) {
+            label = '<span class="ov-obj-first-rel">' + esc(head.relation)
+                + '</span>' + label;
+        }
+        var where = head
+            ? [item.context, item.label].filter(Boolean).join('/')
+            : item.context;
+        var context = [where, inline ? '' : item.comment]
+            .filter(Boolean).join(' · ');
         return '<span class="visually-hidden">' + esc(relKinds[item.kind] || '') + '</span>' + icon
             + '<span class="ov-rel-target' + (inline ? ' is-inline' : '') + '">'
             + '<span class="ov-rel-label' + (item.kind === 'uuid' ? ' font-monospace' : '') + '">'
-            + esc(item.label) + '</span>'
+            + label + '</span>'
             + (context ? '<span class="ov-rel-context">' + esc(context) + '</span>' : '')
             + '</span>';
     }
@@ -9857,7 +9869,8 @@ function initObjectWizard(container, payloadEl) {
             plugins: clearButtonPlugin(),
             valueField: 'uuid',
             labelField: 'label',
-            searchField: ['label', 'context', 'uuid'],
+            searchField: ['label', 'context', 'uuid', 'headline.value'],
+            nesting: true,
             options: initial,
             persist: false,
             /* Focused again after each add: open it only once asked to. */
@@ -9962,6 +9975,7 @@ function initObjectWizard(container, payloadEl) {
         rel.kind = option ? option.kind : 'uuid';
         rel.label = option ? option.label : uuid;
         rel.context = option ? (option.context || '') : '';
+        rel.headline = option ? (option.headline || null) : null;
         rel.comment = relCommentEl ? relCommentEl.value.trim() : '';
         pendingRelationships.push(rel);
         renderRelationships();

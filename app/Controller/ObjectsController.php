@@ -1199,7 +1199,9 @@ class ObjectsController extends AppController
         ]);
         $this->set('existingReferences', $existingReferences);
         $this->set('referenceTargets', $this->MispObject->ObjectReference->describeTargets(
-            $this->Auth->user(), array_column($existingReferences, 'ObjectReference')
+            $this->Auth->user(),
+            array_column($existingReferences, 'ObjectReference'),
+            true
         ));
         $this->render('add');
     }

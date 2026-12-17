@@ -331,11 +331,30 @@ class ObjectReferencesController extends AppController
             }
             $windowed = $objectFloor !== null || $attributeFloor !== null;
             $like = '%' . $search . '%';
-            $objectConditions[] = ['OR' => [
+            // Objects are found by their attributes' values too.
+            $ownerConditions = $attributeConditions;
+            $ownerConditions['Attribute.object_id !='] = 0;
+            $ownerConditions[] = ['OR' => [
+                'Attribute.value1 LIKE' => $like,
+                'Attribute.value2 LIKE' => $like,
+            ]];
+            $Attribute = $this->ObjectReference->Object->Attribute;
+            $owners = $Attribute->find('column', [
+                'conditions' => $ownerConditions,
+                'fields' => ['Attribute.object_id'],
+                'unique' => true,
+                'order' => ['Attribute.object_id' => 'desc'],
+                'limit' => $limit,
+            ]);
+            $objectMatch = [
                 'Object.name LIKE' => $like,
                 'Object.uuid LIKE' => $like,
                 'Object.comment LIKE' => $like,
-            ]];
+            ];
+            if (!empty($owners)) {
+                $objectMatch['Object.id'] = $owners;
+            }
+            $objectConditions[] = ['OR' => $objectMatch];
             $attributeConditions[] = ['OR' => [
                 'Attribute.value1 LIKE' => $like,
                 'Attribute.value2 LIKE' => $like,
@@ -346,10 +365,12 @@ class ObjectReferencesController extends AppController
         $objects = $this->ObjectReference->Object->find('all', [
             'recursive' => -1,
             'conditions' => $objectConditions,
-            'fields' => ['Object.uuid', 'Object.name', 'Object.meta-category'],
+            'fields' => ['Object.id', 'Object.uuid', 'Object.name',
+                         'Object.meta-category', 'Object.template_uuid'],
             'order' => ['Object.id' => 'desc'],
             'limit' => $limit,
         ]);
+        $headlines = $this->ObjectReference->targetHeadlines($user, $objects);
         $attributes = $this->ObjectReference->Object->Attribute->find('all', [
             'recursive' => -1,
             'conditions' => $attributeConditions,
@@ -366,6 +387,7 @@ class ObjectReferencesController extends AppController
                 'kind' => 'object',
                 'label' => $row['Object']['name'],
                 'context' => $row['Object']['meta-category'],
+                'headline' => $headlines[(int)$row['Object']['id']] ?? null,
             ];
         }
         foreach ($attributes as $row) {
