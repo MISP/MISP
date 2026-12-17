@@ -12276,5 +12276,105 @@ class RateLimitIgnoresCaseAndRequestType(unittest.TestCase):
         self._refused(response)
 
 
+class RowActionsRemoteIdEscaping(unittest.TestCase):
+    """A remote feed's manifest key reaches the row-action handlers of the feed preview: the
+    handler must carry it as a JSON string literal, so a quote in it cannot leave the string.
+
+    The handlers were single-quoted JS strings escaped for HTML only; the browser decodes the
+    attribute before compiling it, so a quote in the key ended the string.
+    """
+    CRAFTED = "x');window.__t01=1;('"
+    HANDLER = re.compile(r'^event\.preventDefault\(\);\s*(\w[\w.]*)\((.*)\);?\s*$', re.S)
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.user_id = None
+        cls.feed_id = None
+        cls.directory = None
+        try:
+            use_setting(cls, 'Security.disable_local_feed_access', False)
+            role = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                entry = entry['Role'] if 'Role' in entry else entry
+                if int(entry['perm_site_admin']):
+                    role = int(entry['id'])
+                    break
+            if role is None:
+                raise unittest.SkipTest('no site admin role')
+            host_org = int(send(cls.admin, 'GET', 'users/view/me')['User']['org_id'])
+            cls.password = 'Rg%s-%sAa1!' % (random(), random())
+            cls.email = 'regression-%s@test.local' % random()
+            made = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': cls.email, 'org_id': host_org, 'role_id': role,
+                'password': cls.password, 'confirm_password': cls.password, 'change_pw': 0})
+            cls.user_id = int(made['User']['id'])
+            check_response(cls.admin.update_user({'termsaccepted': 1}, cls.user_id))
+            send(cls.admin, 'POST', 'userSettings/setSetting/%s/ui_theme' % cls.user_id,
+                 data={'value': 'Overmind'})
+            tmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'tmp')
+            cls.directory = tempfile.mkdtemp(prefix='regression-feed-', dir=tmp)
+            os.chmod(cls.directory, 0o755)
+            manifest = os.path.join(cls.directory, 'manifest.json')
+            with open(manifest, 'w') as handle:
+                json.dump({cls.CRAFTED: {
+                    'Orgc': {'name': 'regression org', 'uuid': str(uuidlib.uuid4())},
+                    'Tag': [], 'info': 'regression feed event', 'date': '2020-01-01',
+                    'analysis': '0', 'threat_level_id': '1', 'timestamp': '1577836800'}}, handle)
+            os.chmod(manifest, 0o644)
+            added = send(cls.admin, 'POST', 'feeds/add', data={'Feed': {
+                'name': 'regression feed %s' % random(), 'provider': 'regression',
+                'url': cls.directory, 'source_format': 'misp', 'input_source': 'local',
+                'enabled': 1, 'distribution': 0}})
+            cls.feed_id = int(added['Feed']['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.feed_id is not None:
+            cls.admin._prepare_request('POST', 'feeds/delete/%s' % cls.feed_id)
+        if cls.directory is not None:
+            shutil.rmtree(cls.directory, ignore_errors=True)
+        if cls.user_id is not None:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+
+    def _preview(self):
+        session = requests.Session()
+        login = session.get(url + '/users/login', allow_redirects=False)
+        form = login.text[login.text.index('id="UserLoginForm"'):]
+        form = form[:form.index('</form>')]
+        fields = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            value = re.search(r'value="([^"]*)"', tag)
+            if name and value:
+                fields[name.group(1)] = html.unescape(value.group(1))
+        fields['data[User][email]'] = self.email
+        fields['data[User][password]'] = self.password
+        session.post(url + '/users/login', data=fields, allow_redirects=False)
+        response = session.get('%s/feeds/previewIndex/%s' % (url, self.feed_id), allow_redirects=False,
+                               timeout=120)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return response.text
+
+    def test_modal_action_carries_the_manifest_key_as_a_string_literal(self):
+        page = self._preview()
+        self.assertIn('checkbox-actions-wrapper', page, 'the page is not the BS5 row-actions table')
+        handlers = [html.unescape(h) for h in re.findall(r'\sonclick="([^"]*)"', page)]
+        handlers = [h for h in handlers if 'openModal' in h and 'window.__t01' in h]
+        self.assertTrue(handlers, 'no modal action carries the manifest key')
+        for handler in handlers:
+            parsed = self.HANDLER.match(handler)
+            self.assertIsNotNone(parsed, 'unexpected handler shape: %s' % handler)
+            try:
+                args = json.loads('[' + parsed.group(2) + ']')
+            except ValueError:
+                self.fail('the arguments are not JSON literals: %s' % handler)
+            self.assertTrue(args[0].endswith(self.CRAFTED), handler)
+
+
 if __name__ == '__main__':
     unittest.main()
