@@ -5996,11 +5996,6 @@ tr.evt-extension-row td:first-child { position: relative; }
     font-size: .8rem;
 }
 
-/* Its own line under the step note, whatever room the footer has. */
-.ov-wiz-classified {
-    flex: 1 0 100%;
-}
-
 .ov-wiz-note:empty {
     display: none;
 }

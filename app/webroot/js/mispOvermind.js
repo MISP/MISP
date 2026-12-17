@@ -9393,14 +9393,7 @@ function initObjectWizard(container, payloadEl) {
         return el ? String(el.value || '').trim() : '';
     }
 
-    function syncClassifiedWarning() {
-        var distEl = container.querySelector('#ObjectDistribution');
-        var warn = container.querySelector('#objWarningMessage');
-        if (warn && distEl) { warn.classList.toggle('d-none', parseInt(distEl.value, 10) < 3); }
-    }
-
     function enterReview() {
-        syncClassifiedWarning();
         loadPreview();
         fetchSimilar();
         checkValues();
@@ -10161,8 +10154,6 @@ function initObjectWizard(container, payloadEl) {
 
     /* ---- start ----------------------------------------------------------- */
 
-    var objDist = container.querySelector('#ObjectDistribution');
-    if (objDist) { objDist.addEventListener('change', syncClassifiedWarning); }
     makeClearable(form.querySelector('#ObjectComment'));
 
     if (pane.querySelector('.ov-obj-step-attrs')) {

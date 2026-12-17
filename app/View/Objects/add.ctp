@@ -364,11 +364,7 @@ if (!empty($groupSource)) {
     <div id="objFormError" class="alert alert-danger mx-4 mt-3 mb-0 d-none" role="alert"></div>
 
     <?php
-    $footerMeta = '<span class="ov-wiz-note" id="objStepNote"></span>'
-        . '<span id="objWarningMessage" class="ov-wiz-classified text-danger fw-bold d-none">'
-        . '<i class="fas fa-triangle-exclamation me-1"></i>'
-        . h(__('You are about to share data of a classified nature. Make sure that you are authorised to.'))
-        . '</span>';
+    $footerMeta = '<span class="ov-wiz-note" id="objStepNote"></span>';
     echo $this->element('genericElementsBS5/Forms/modal_footer', [
         'accent' => 'object',
         'isEdit' => $isEdit,
