@@ -92,6 +92,9 @@ class Module_tag_attached_after_save extends WorkflowBaseTriggerModule
         }
 
         $event = parent::normalizeData($event);
+
+        $event['_justAttachedTag'] = $data['Tag'];
+
         return $event;
     }
 
