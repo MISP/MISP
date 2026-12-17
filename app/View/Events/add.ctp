@@ -86,20 +86,17 @@ echo $this->Form->create('Event', ['id' => 'EventForm', 'novalidate' => true]);
         <!-- ── EVENT INFO (+ EXTENDS, ITS SUB-FIELD) ─────────── -->
         <div class="w-100">
             <div class="ov-form-group">
-                <?= $this->element('genericElementsBS5/Forms/section_label', [
-                    'accent' => 'primary',
+                <?= $this->element('genericElementsBS5/Forms/title_field', [
+                    'field' => 'info',
+                    'id' => 'EventInfo',
                     'label' => __('Event Info'),
-                    'required' => true,
-                    'for' => 'EventInfo',
-                ]) ?>
-                <?= $this->Form->textarea('info', [
-                    'class'             => 'ov-form-line fs-5',
-                    'rows'              => 2,
-                    'placeholder'       => __('Describe the threat event in precise terms…'),
-                    'id'                => 'EventInfo',
-                    'data-required-msg' => __('Please provide a name for the event.'),
-                    'data-max-bytes'    => 65535,
-                    'data-max-bytes-msg' => __('Event info is too long: %s bytes at most (about %s characters of plain text).', 65535, 65535),
+                    'type' => 'textarea',
+                    'placeholder' => __('Describe the threat event in precise terms…'),
+                    'requiredMsg' => __('Please provide a name for the event.'),
+                    'inputAttrs' => [
+                        'data-max-bytes' => 65535,
+                        'data-max-bytes-msg' => __('Event info is too long: %s bytes at most (about %s characters of plain text).', 65535, 65535),
+                    ],
                 ]) ?>
             </div>
 

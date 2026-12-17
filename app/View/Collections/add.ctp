@@ -51,27 +51,14 @@ echo $this->Form->create('Collection', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 ">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                            text-uppercase"
-                     style="font-size:.65rem; letter-spacing:.1em;">
-                    <?= __('Collection Name') ?>
-                    <span class="badge bg-primary"
-                          style="font-size:.55rem; opacity:.8; font-weight:700;">
-                        <?= __('REQUIRED') ?>
-                    </span>
-                </div>
-                <span class="text-muted" id="collectionNameCounter"
-                      style="font-size:.7rem;">0/60</span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'CollectionName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
-                'maxlength' => 60,
+                'label' => __('Collection Name'),
                 'placeholder' => __('e.g. APTX phishing campaign assets'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the collection.'),
+                'inputAttrs' => ['maxlength' => 60],
+                'aside' => '<span class="text-muted" id="collectionNameCounter" style="font-size:.7rem;">0/60</span>',
             ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('Keep it short but descriptive — 60 characters at most.'),
@@ -230,7 +217,6 @@ echo $this->Form->create('Collection', [
 (function () {
     var TYPE_ICONS = <?= json_encode($typeIcons, JSON_FORCE_OBJECT
         | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-    var NAME_REQUIRED = <?= json_encode(__('Please provide a name for the collection.')) ?>;
     var TYPE_REQUIRED = <?= json_encode(__('Please choose a type for the collection.')) ?>;
 
     function renderType(data, escape, compact) {
@@ -281,9 +267,8 @@ echo $this->Form->create('Collection', [
     /* Block the submit while the name or the type is empty: the model refuses
        both, and a refused save leaves the modal. */
     var form = document.getElementById('collectionForm');
-    // The field's own edge turns red; `restore` is its colour once filled.
-    var showError = function (id, edge, prop, anchor, text) {
-        edge.style.setProperty(prop, 'var(--misp-tone-red-solid, #dc3545)', 'important');
+    var showError = function (id, edge, anchor, text) {
+        edge.style.setProperty('border-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
         if (document.getElementById(id)) {
             return;
         }
@@ -298,12 +283,8 @@ echo $this->Form->create('Collection', [
         msg.appendChild(document.createTextNode(text));
         anchor.parentNode.insertBefore(msg, anchor.nextSibling);
     };
-    var clearError = function (id, edge, prop, restore) {
-        if (restore) {
-            edge.style.setProperty(prop, restore, 'important');
-        } else {
-            edge.style.removeProperty(prop);
-        }
+    var clearError = function (id, edge) {
+        edge.style.removeProperty('border-color');
         var msg = document.getElementById(id);
         if (msg) { msg.remove(); }
     };
@@ -318,11 +299,11 @@ echo $this->Form->create('Collection', [
         form.addEventListener('submit', function (e) {
             var firstEmpty = null;
             if (!nameEl.value.trim()) {
-                showError('collectionNameError', nameEl, 'border-bottom-color', nameEl, NAME_REQUIRED);
+                markFieldInvalid(nameEl);
                 firstEmpty = nameEl;
             }
             if (typeEl && !typeEl.value) {
-                showError('collectionTypeError', typeEdge(), 'border-color', typeAnchor(), TYPE_REQUIRED);
+                showError('collectionTypeError', typeEdge(), typeAnchor(), TYPE_REQUIRED);
                 firstEmpty = firstEmpty || (typeEl.tomselect ? typeEl.tomselect.control_input : typeEl);
             }
             if (firstEmpty) {
@@ -332,12 +313,9 @@ echo $this->Form->create('Collection', [
             }
         });
 
-        nameEl.addEventListener('input', function () {
-            if (nameEl.value.trim()) { clearError('collectionNameError', nameEl, 'border-bottom-color', 'var(--misp-field-line, #d8dde3)'); }
-        });
         if (typeEl) {
             typeEl.addEventListener('change', function () {
-                if (typeEl.value) { clearError('collectionTypeError', typeEdge(), 'border-color'); }
+                if (typeEl.value) { clearError('collectionTypeError', typeEdge()); }
             });
         }
     }

@@ -296,11 +296,32 @@ function renderModal(html, size) {
             initSharingGroupForm(container);
             initObjectForm(container);
             initDeleteConfirmations(container);
+            focusEmptyTitle(container);
 
     // Reuse the single instance for #mainModal — calling openModal again
     // while a modal is already open must not spawn a second Bootstrap.Modal instance
     let modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('mainModal'));
     modal.show();
+}
+
+/**
+ * Open an add form with the cursor in its title (Forms/title_field). An edit
+ * form's is filled already, and keeps the focus where Bootstrap puts it.
+ *
+ * @param {ParentNode} container the modal body
+ */
+function focusEmptyTitle(container) {
+    const title = container.querySelector('.ov-title-input');
+    const modalEl = title && title.closest('.modal');
+    if (!modalEl || title.value) { return; }
+    if (modalEl.classList.contains('show')) {
+        title.focus();
+        return;
+    }
+    // Bootstrap moves the focus to the modal itself once it is shown.
+    modalEl.addEventListener('shown.bs.modal', () => {
+        if (title.isConnected) { title.focus(); }
+    }, { once: true });
 }
 
 /**
@@ -4152,60 +4173,70 @@ function installJsonSubmitGuard() {
 }
 
 /**
+ * A refused field: `.is-invalid` on it, the red of the box around it, and one
+ * `.ov-field-error` line under that box, worded by `message` or by the field's
+ * `data-required-msg`. It clears as the user types.
+ */
+function fieldBox(field) {
+    return field.closest('.input-group, .ov-form-field')
+        || (field.tomselect && field.tomselect.wrapper)
+        || field;
+}
+
+function fieldErrorLine(field) {
+    var next = fieldBox(field).nextElementSibling;
+    return next && next.classList.contains('ov-field-error') ? next : null;
+}
+
+function markFieldValid(field) {
+    field.classList.remove('is-invalid');
+    fieldBox(field).classList.remove('is-invalid', 'is-invalid-field');
+    var msg = fieldErrorLine(field);
+    if (msg) { msg.remove(); }
+}
+
+function markFieldInvalid(field, message) {
+    var box = fieldBox(field);
+    var text = message || field.dataset.requiredMsg || 'This field is required.';
+    field.classList.add('is-invalid');
+    if (field.tomselect) { field.tomselect.wrapper.classList.add('is-invalid'); }
+    if (box.classList.contains('ov-form-field')) { box.classList.add('is-invalid-field'); }
+
+    var msg = fieldErrorLine(field);
+    if (msg) {
+        (msg.querySelector('span') || msg).textContent = text;
+        return;
+    }
+    msg = document.createElement('div');
+    msg.className = 'ov-field-error';
+    var icon = document.createElement('i');
+    icon.className = 'fas fa-circle-exclamation';
+    var line = document.createElement('span');
+    line.textContent = text;
+    msg.appendChild(icon);
+    msg.appendChild(line);
+    box.parentNode.insertBefore(msg, box.nextSibling);
+
+    function onEdit() {
+        if (!String(field.value).trim()) { return; }
+        markFieldValid(field);
+        field.removeEventListener('input', onEdit);
+        field.removeEventListener('change', onEdit);
+    }
+    field.addEventListener('input', onEdit);
+    field.addEventListener('change', onEdit);
+}
+
+/**
  * The refusal of an empty `required` field, for a form marked
- * `data-required-guard`. Forms are `novalidate`, so the browser says nothing:
- * this flags the field with `.is-invalid` and one `.ov-field-error` line
- * (worded by `data-required-msg`) that clears as the user types. Installed
- * once on the document in the capture phase, like installJsonSubmitGuard,
- * whose boxes it leaves alone.
+ * `data-required-guard`. Forms are `novalidate`, so the browser says nothing.
+ * Installed once on the document in the capture phase, like
+ * installJsonSubmitGuard, whose boxes it leaves alone.
  */
 var requiredFieldGuardInstalled = false;
 function installRequiredFieldGuard() {
     if (requiredFieldGuardInstalled) { return; }
     requiredFieldGuardInstalled = true;
-
-    function anchorOf(field) {
-        return field.closest('.input-group')
-            || (field.tomselect && field.tomselect.wrapper)
-            || field;
-    }
-
-    function errorOf(field) {
-        var next = anchorOf(field).nextElementSibling;
-        return next && next.classList.contains('ov-field-error') ? next : null;
-    }
-
-    function clear(field) {
-        field.classList.remove('is-invalid');
-        anchorOf(field).classList.remove('is-invalid');
-        var msg = errorOf(field);
-        if (msg) { msg.remove(); }
-    }
-
-    function flag(field) {
-        field.classList.add('is-invalid');
-        if (field.tomselect) { field.tomselect.wrapper.classList.add('is-invalid'); }
-        if (errorOf(field)) { return; }
-        var msg = document.createElement('div');
-        msg.className = 'ov-field-error';
-        var icon = document.createElement('i');
-        icon.className = 'fas fa-circle-exclamation';
-        var text = document.createElement('span');
-        text.textContent = field.dataset.requiredMsg || 'This field is required.';
-        msg.appendChild(icon);
-        msg.appendChild(text);
-        var anchor = anchorOf(field);
-        anchor.parentNode.insertBefore(msg, anchor.nextSibling);
-
-        function onEdit() {
-            if (!String(field.value).trim()) { return; }
-            clear(field);
-            field.removeEventListener('input', onEdit);
-            field.removeEventListener('change', onEdit);
-        }
-        field.addEventListener('input', onEdit);
-        field.addEventListener('change', onEdit);
-    }
 
     document.addEventListener('submit', function (e) {
         var form = e.target;
@@ -4217,10 +4248,10 @@ function installRequiredFieldGuard() {
             if (field.disabled || field.closest('[data-json-field], [data-date-field]')) { return; }
             if (field.type === 'checkbox' || field.type === 'radio') { return; }
             if (String(field.value).trim()) {
-                clear(field);
+                markFieldValid(field);
                 return;
             }
-            flag(field);
+            markFieldInvalid(field);
             if (!first) { first = field; }
         });
         if (first) {
@@ -4267,7 +4298,7 @@ function installLengthGuards() {
         var kept = el.value.length - ((el.selectionEnd || 0) - (el.selectionStart || 0));
         if (kept + pasted <= el.maxLength) { return; }
 
-        var anchor = el.closest('.input-group') || el;
+        var anchor = fieldBox(el);
         var next = anchor.nextElementSibling;
         if (next && next.classList.contains('ov-length-notice')) { next.remove(); }
         var msg = document.createElement('div');
@@ -6018,7 +6049,7 @@ function initAttributeForm(currentDist, isEdit, prefix) {
  *   - the extends-event preview
  *   - required-field validation, and a submit that cannot fire twice
  *
- * The field look — the underline, the box, the invalid state — lives in
+ * The field look — the box, the invalid state — lives in
  * mainOvermind.css under `.ov-form-*`; nothing here writes a style.
  *******************************/
 function initEventForm(container) {
@@ -6040,7 +6071,7 @@ function initEventForm(container) {
     }
 
     function markInvalid(el, message) {
-        (el.closest('.ov-form-box') || el).classList.add('is-invalid-field');
+        (el.closest('.ov-form-box, .ov-title-field') || el).classList.add('is-invalid-field');
         var group = fieldGroup(el);
         var msg = group.querySelector('.ov-field-error');
         if (!msg) {
@@ -6057,7 +6088,7 @@ function initEventForm(container) {
     }
 
     function markValid(el) {
-        (el.closest('.ov-form-box') || el).classList.remove('is-invalid-field');
+        (el.closest('.ov-form-box, .ov-title-field') || el).classList.remove('is-invalid-field');
         var msg = fieldGroup(el).querySelector('.ov-field-error');
         if (msg) { msg.remove(); }
     }

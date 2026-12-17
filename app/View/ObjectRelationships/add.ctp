@@ -5,6 +5,7 @@ $relationship = $this->request->data['ObjectRelationship'] ?? [];
 echo $this->Form->create('ObjectRelationship', [
     'id' => 'objectRelationshipForm',
     'novalidate' => true,
+    'data-required-guard' => true,
 ]);
 
 echo $this->element('genericElementsBS5/Forms/modal_header', [
@@ -23,24 +24,14 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'object',
-                'label' => __('Name'),
-                'required' => true,
-            ]) ?>
-            <?php
-            /* Form->text(), not Form->control(): the latter is CakePHP 3 API and
-             * fell through FormHelper::__call(), which silently dropped the
-             * class and the placeholder. */
-            echo $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'ObjectRelationshipName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important; outline:none;',
+                'label' => __('Name'),
+                'accent' => 'object',
                 'placeholder' => __('e.g. downloaded-from'),
-                'autocomplete' => 'off',
-                'required' => true,
-            ]);
-            ?>
+                'requiredMsg' => __('Please provide a name for the relationship.'),
+            ]) ?>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('Lowercase and hyphenated, by convention.'),
             ]) ?>

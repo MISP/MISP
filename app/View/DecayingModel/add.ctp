@@ -41,6 +41,7 @@ $curveParams = [
 echo $this->Form->create('DecayingModel', [
     'id' => 'decayingModelForm',
     'novalidate' => true,
+    'data-required-guard' => true,
 ]);
 
 echo $this->element('genericElementsBS5/Forms/modal_header', [
@@ -67,17 +68,12 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
             <!-- ── IDENTITY ────────────────────────────────────── -->
             <div class="w-100 px-2">
-                <?= $this->element('genericElementsBS5/Forms/section_label', [
-                    'label' => __('Name'),
-                    'required' => true,
-                ]) ?>
-                <?= $this->Form->text('name', [
+                <?= $this->element('genericElementsBS5/Forms/title_field', [
+                    'field' => 'name',
                     'id' => 'DecayingModelName',
-                    'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                    'style' => 'border-bottom:1px solid #d8dde3 !important; outline:none;',
+                    'label' => __('Name'),
                     'placeholder' => __('e.g. Fast-decaying phishing URLs'),
-                    'autocomplete' => 'off',
-                    'required' => true,
+                    'requiredMsg' => __('Please provide a name for the model.'),
                     'value' => $data['name'] ?? '',
                 ]) ?>
             </div>

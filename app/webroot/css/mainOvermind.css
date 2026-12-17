@@ -3395,32 +3395,16 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 /* ═══════════════════════════════════════════════════════════
    FORM FIELDS — the chrome-less inputs the add/edit screens use
-   `.ov-form-line` is the underlined field (an event's name),
-   `.ov-form-box` the bordered box and `.ov-form-bare` the input
-   sitting inside it 
+   `.ov-form-box` is the bordered box and `.ov-form-bare` the input
+   sitting inside it
    `.ov-form-group` marks the block a field and its error share.
    ═══════════════════════════════════════════════════════════ */
-.ov-form-line,
 .ov-form-bare {
     width: 100%;
     border: 0;
     background: transparent;
     outline: none;
     color: var(--bs-body-color);
-}
-
-.ov-form-line {
-    padding: .25rem 0;
-    resize: none;
-    border-bottom: 1px solid var(--bs-border-color);
-    transition: border-color .15s ease;
-}
-
-.ov-form-line:focus {
-    border-bottom-color: var(--bs-primary);
-}
-
-.ov-form-bare {
     padding: 0;
     font-size: .925rem;
 }
@@ -3436,9 +3420,6 @@ tr.evt-extension-row td:first-child { position: relative; }
     border-color: var(--bs-primary);
 }
 
-/* Invalid: the same red on whichever of the two shapes the field wears. */
-.ov-form-line.is-invalid-field,
-.ov-form-line.is-invalid,
 .ov-form-box.is-invalid-field {
     border-color: var(--bs-danger);
 }
@@ -3551,6 +3532,72 @@ tr.evt-extension-row td:first-child { position: relative; }
 
 .ov-form-field.is-locked {
     background: var(--bs-tertiary-bg);
+}
+
+/* `.ov-title-field` (Forms/title_field): that box at title size. A required one
+   is marked in the accent for as long as it is empty, in red when refused. */
+.ov-title-field {
+    gap: .75rem;
+    padding: .5rem .75rem .5rem 1rem;
+    cursor: text;
+}
+
+.ov-title-input {
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+textarea.ov-title-input {
+    max-height: 12rem;
+    resize: none;
+    field-sizing: content;
+}
+
+@supports not (field-sizing: content) {
+    textarea.ov-title-input {
+        height: 3.75rem;
+    }
+}
+
+.ov-title-field::before {
+    content: '';
+    position: absolute;
+    inset: -1px auto -1px -1px;
+    width: 5px;
+    border-radius: var(--bs-border-radius) 0 0 var(--bs-border-radius);
+    background: var(--ov-title-mark, transparent);
+    transition: background-color .15s ease;
+}
+
+.ov-title-field.is-required:has(> :placeholder-shown) {
+    --ov-title-mark: var(--ov-form-accent);
+}
+
+.ov-title-field.is-required.is-invalid-field {
+    --ov-title-mark: var(--bs-danger);
+}
+
+.ov-title-field.is-required:not(.is-invalid-field, :focus-within):has(> :placeholder-shown) {
+    border-color: color-mix(in srgb, var(--ov-form-accent) 60%, var(--bs-border-color));
+}
+
+.ov-title-flag {
+    display: none;
+    flex: none;
+    align-items: center;
+    gap: .35rem;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--ov-title-mark);
+}
+
+.ov-title-flag.is-done {
+    color: var(--bs-success);
+}
+
+.ov-title-field:has(> :placeholder-shown) > .is-todo,
+.ov-title-field:not(.is-invalid-field, :has(> :placeholder-shown)) > .is-done {
+    display: inline-flex;
 }
 
 .ov-form-glyph {
