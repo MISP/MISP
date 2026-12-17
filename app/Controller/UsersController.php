@@ -2380,6 +2380,12 @@ class UsersController extends AppController
         $user_id = $user['id'];
 
         if ($this->request->is('post') && isset($this->request->data['User']['otp'])) {
+            // Per account as in otp(): many source addresses must not share out guesses at one code
+            if (!$this->Bruteforce->claimOtpAttempt($user_id)) {
+                $redis->del('misp:otp:' . $user_id);
+                $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+                throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
+            }
             $submitted_otp = $this->request->data['User']['otp'];
             $stored_otp = $redis->get('misp:otp:' . $user_id);
             if (
@@ -2387,6 +2393,7 @@ class UsersController extends AppController
                 // only the request whose delete removed the code may use it
                 $redis->del('misp:otp:' . $user_id) === 1
             ) {
+                $this->Bruteforce->clearOtpAttempts($user_id);
                 $this->Session->delete('email_otp_user');
                 // We login the user with CakePHP
                 $this->Auth->login($user);
