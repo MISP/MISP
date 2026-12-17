@@ -619,7 +619,7 @@
             // saved graph lays it out.
             opts.exportName = function () {
                 var c = state.payload.Collection;
-                return c ? 'collection-' + c.id : 'graph-' + state.uuid;
+                return c ? 'collection-' + c.id : state.payload.Graph.name || 'graph-' + state.uuid;
             };
             opts.UI.extraPanels = [kit.sharedPanel()];
             if (!canEditGraph() && opts.UI.editors) {
