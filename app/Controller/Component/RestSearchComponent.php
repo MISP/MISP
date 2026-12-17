@@ -82,7 +82,8 @@ class RestSearchComponent extends Component
             'hash_type',
             'escape_formulas_literal',
             'attribute_created',
-            'query'
+            'query',
+            'exclude_crafted'
         ],
         'Event' => [
             'returnFormat',
@@ -170,7 +171,8 @@ class RestSearchComponent extends Component
             'attackGalaxy',
             'hash_type',
             'escape_formulas_literal',
-            'query'
+            'query',
+            'exclude_crafted'
         ],
         'Object' => [
             'returnFormat',

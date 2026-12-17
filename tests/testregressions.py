@@ -12041,6 +12041,83 @@ class RowActionsRemoteIdEscaping(unittest.TestCase):
                 self.fail('the arguments are not JSON literals: %s' % handler)
             self.assertTrue(args[0].endswith(self.CRAFTED), handler)
 
+class NidsObjectHeaderAndExcludeCrafted(unittest.TestCase):
+    """The NIDS export writes object values into the rule header only after validating them,
+    and exclude_crafted leaves the hand-written snort attributes out."""
+
+    INJECTED = ('tcp any any -> any any (sid:1; rev:1;)\n'
+                'pass ip any any -> any any (msg:"t05-injected"; sid:7000002; rev:1;)\n#')
+    CRAFTED = 'alert tcp any any -> any any (msg:"t05-crafted"; content:"t05"; sid:7000003; rev:1;)'
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.session = requests.Session()
+        cls.session.headers.update({'Authorization': key, 'Accept': 'application/json',
+                                    'Content-Type': 'application/json'})
+        cls.event_id = None
+
+        def obj(proto, extra):
+            attributes = [{'object_relation': 'layer4-protocol', 'type': 'text', 'value': proto,
+                           'to_ids': True}]
+            for relation, type_, value in extra:
+                attributes.append({'object_relation': relation, 'type': type_, 'value': value,
+                                   'to_ids': True})
+            return {'name': 'network-connection', 'meta-category': 'network',
+                    'template_uuid': 'af16764b-f8e5-4603-9de1-de34d272f80b',
+                    'template_version': '1', 'Attribute': attributes}
+
+        event = {'Event': {
+            'info': 'regression nids object header %s' % random(), 'distribution': 0,
+            'threat_level_id': 2, 'analysis': 0,
+            'Attribute': [{'type': 'snort', 'category': 'Network activity', 'value': cls.CRAFTED,
+                           'to_ids': True}],
+            'Object': [
+                obj(cls.INJECTED, [('ip-src', 'ip-src', '192.0.2.77')]),
+                obj('tcp', [('ip-src', 'ip-src', '192.0.2.10'), ('ip-dst', 'ip-dst', '198.51.100.20'),
+                            ('dst-port', 'port', '443')]),
+            ]}}
+        try:
+            response = cls.session.post(url + '/events/add', json=event, verify=False)
+            created = check_response(response.json())
+            cls.event_id = int(created['Event']['id'])
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.event_id is not None:
+            cls.session.post(url + '/events/delete/%s' % cls.event_id, verify=False)
+
+    def _export(self, endpoint, fmt, **extra):
+        body = {'returnFormat': fmt, 'eventid': self.event_id, 'published': [0, 1]}
+        body.update(extra)
+        response = self.session.post('%s/%s/restSearch' % (url, endpoint), json=body, verify=False)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return response.text
+
+    def test_injected_protocol_writes_no_extra_rule(self):
+        for fmt in ('snort', 'suricata'):
+            lines = self._export('events', fmt).splitlines()
+            self.assertEqual([], [l for l in lines if 't05-injected' in l], fmt)
+            self.assertEqual([], [l for l in lines if l.startswith('pass ')], fmt)
+
+    def test_valid_object_still_yields_its_rule(self):
+        for fmt in ('snort', 'suricata'):
+            lines = self._export('events', fmt).splitlines()
+            self.assertTrue([l for l in lines if l.startswith('alert tcp 192.0.2.10 any -> 198.51.100.20 443 ')],
+                            fmt)
+
+    def test_exclude_crafted_on_events(self):
+        for fmt in ('snort', 'suricata'):
+            self.assertIn('t05-crafted', self._export('events', fmt), fmt)
+            self.assertNotIn('t05-crafted', self._export('events', fmt, exclude_crafted=1), fmt)
+
+    def test_exclude_crafted_on_attributes(self):
+        self.assertIn('t05-crafted', self._export('attributes', 'snort'))
+        self.assertNotIn('t05-crafted', self._export('attributes', 'snort', exclude_crafted=1))
+
 
 if __name__ == '__main__':
     unittest.main()

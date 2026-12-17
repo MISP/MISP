@@ -5810,6 +5810,8 @@ components:
           $ref: "#/components/schemas/IncludeContextRestSearchFlag"
         headerless:
           $ref: "#/components/schemas/HeaderlessRestSearchFlag"
+        exclude_crafted:
+          $ref: "#/components/schemas/ExcludeCraftedRestSearchFlag"
         includeWarninglistHits:
           $ref: "#/components/schemas/IncludeWarninglistHitsRestSearchFlag"
         attackGalaxy:
@@ -9027,6 +9029,11 @@ components:
       nullable: true
       type: boolean
 
+    ExcludeCraftedRestSearchFlag:
+      description: "Snort and Suricata exports only: leave out the rules contributors wrote themselves (snort attributes), keeping only the rules MISP generates from indicators"
+      nullable: true
+      type: boolean
+
     IncludeWarninglistHitsRestSearchFlag:
       nullable: true
       type: boolean
@@ -10616,6 +10623,8 @@ components:
                 $ref: "#/components/schemas/IncludeContextRestSearchFlag"
               headerless:
                 $ref: "#/components/schemas/HeaderlessRestSearchFlag"
+              exclude_crafted:
+                $ref: "#/components/schemas/ExcludeCraftedRestSearchFlag"
               includeWarninglistHits:
                 $ref: "#/components/schemas/IncludeWarninglistHitsRestSearchFlag"
               attackGalaxy:
