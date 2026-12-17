@@ -11232,5 +11232,220 @@ class OtpAttemptsPerAccount(unittest.TestCase):
                          % response.status_code)
 
 
+class SameOrgEventModifyRights(unittest.TestCase):
+    """Changing an event follows canModifyEvent(): a role without perm_modify_org changes
+    only the events it created itself, not a co-worker's event in the same organisation.
+
+    upload_analysis_file (mactime objects), cryptographic_keys add/delete and the global-tag
+    attach/remove only compared the organisation with the event's creator organisation.
+    Control rows (modifier, own event) must pass before and after the fix."""
+
+    ACTIONS = ('mactime', 'key_add', 'key_delete', 'tag_attach', 'tag_remove')
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = CachedPyMISP(url, key)
+        cls.admin.global_pythonify = True
+        cls.created_orgs = []
+        cls.created_users = []
+        cls.event_ids = []
+        cls.role_ids = []
+        cls.tag_ids = []
+        cls.key_ids = []
+        cls.gnupg_homes = []
+        try:
+            stock = None
+            for entry in send(cls.admin, 'GET', 'roles'):
+                role = entry['Role'] if 'Role' in entry else entry
+                if role['name'] == 'User':
+                    stock = role
+            if stock is None or not int(stock.get('perm_modify_org', 0) or 0):
+                raise unittest.SkipTest('no stock User role with perm_modify_org')
+            wanted = ('perm_add', 'perm_modify', 'perm_tagger', 'perm_auth')
+            body = {'name': 'regression same-org %s' % random(), 'permission': 1}
+            body.update({perm: 1 for perm in wanted})
+            made = cls.admin._prepare_request('POST', 'admin/roles/add', data={'Role': body})
+            created = made.json() if made.status_code == 200 else {}
+            created = created.get('Role', created)
+            if not created.get('id'):
+                raise unittest.SkipTest('could not create the custom role')
+            cls.role_ids.append(int(created['id']))
+            for perm in ('perm_modify_org', 'perm_site_admin', 'perm_admin', 'perm_sync',
+                         'perm_publish'):
+                if int(created.get(perm, 0) or 0):
+                    raise unittest.SkipTest('the custom role holds %s' % perm)
+            cls.org = make_org(cls.admin, 'regression same-org org')
+            cls.created_orgs = [cls.org]
+            cls.creator = make_user(cls.admin, cls.org.id, int(stock['id']))
+            cls.modifier = make_user(cls.admin, cls.org.id, int(stock['id']))
+            cls.restricted = make_user(cls.admin, cls.org.id, cls.role_ids[0])
+            cls.created_users = [cls.creator, cls.modifier, cls.restricted]
+            cls.creator_api = CachedPyMISP(url, cls.creator.authkey)
+            cls.modifier_api = CachedPyMISP(url, cls.modifier.authkey)
+            cls.restricted_api = CachedPyMISP(url, cls.restricted.authkey)
+            for api in (cls.creator_api, cls.modifier_api, cls.restricted_api):
+                api.global_pythonify = True
+            cls.pgp = [cls._make_pgp_key() for _ in range(2)]
+            if not all(cls.pgp):
+                raise unittest.SkipTest('could not generate a PGP key')
+            cls.tag_add = cls._make_tag('add')
+            cls.tag_keep = cls._make_tag('keep')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def _make_tag(cls, label):
+        made = send(cls.admin, 'POST', 'tags/add',
+                    data={'name': 'regression-same-org-%s-%s' % (label, random())})
+        tag_id = int(made['Tag']['id'] if 'Tag' in made else made['id'])
+        cls.tag_ids.append(tag_id)
+        return tag_id
+
+    @classmethod
+    def _make_pgp_key(cls):
+        base = os.environ.get('REGRESSION_TMP') or tempfile.gettempdir()
+        home = tempfile.mkdtemp(prefix='regression-gnupg-', dir=base)
+        cls.gnupg_homes.append(home)
+        os.chmod(home, 0o700)
+        env = dict(os.environ, GNUPGHOME=home)
+        try:
+            subprocess.run(['gpg', '--batch', '--passphrase', '', '--quick-generate-key',
+                            'regression-%s@test.local' % random(), 'ed25519', 'sign', '10d'],
+                           env=env, check=True, capture_output=True, timeout=120)
+            return subprocess.run(['gpg', '--batch', '--armor', '--export'], env=env,
+                                  check=True, capture_output=True, timeout=30).stdout.decode()
+        except Exception:
+            return None
+
+    @classmethod
+    def tearDownClass(cls):
+        for key_id in getattr(cls, 'key_ids', []):
+            cls.admin._prepare_request('POST', 'cryptographic_keys/delete/%s' % key_id)
+        for event_id in getattr(cls, 'event_ids', []):
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id, data={'hard': 1})
+        drop_fixtures(cls.admin, getattr(cls, 'created_orgs', []),
+                      getattr(cls, 'created_users', []))
+        for tag_id in getattr(cls, 'tag_ids', []):
+            cls.admin._prepare_request('POST', 'tags/delete/%s' % tag_id)
+        for role_id in getattr(cls, 'role_ids', []):
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%d' % role_id)
+        for home in getattr(cls, 'gnupg_homes', []):
+            shutil.rmtree(home, ignore_errors=True)
+
+    def _stored(self, event_id):
+        view = self.admin._prepare_request('GET', 'events/view/%s' % event_id).json()
+        return view['Event']
+
+    def _key_rows(self, event_id):
+        return [k for k in self._stored(event_id).get('CryptographicKey', [])]
+
+    def _event(self, owner_api):
+        """An event of the owner with a global tag (keep) and one signing key attached."""
+        event = make_event(owner_api, 'regression same-org event')
+        type(self).event_ids.append(int(event.id))
+        send(owner_api, 'POST', 'tags/attachTagToObject',
+             data={'uuid': event.uuid, 'tag': self.tag_keep, 'local': 0})
+        made = send(owner_api, 'POST', 'cryptographic_keys/add/Event/%s' % event.id,
+                    data={'CryptographicKey': {'type': 'pgp', 'key_data': self.pgp[0]}})
+        stored = self._stored(event.id)
+        keys = stored.get('CryptographicKey', [])
+        self.assertEqual(1, len(keys), 'the fixture key was not stored: %s' % str(made)[:200])
+        type(self).key_ids.append(int(keys[0]['id']))
+        self.assertIn(self.tag_keep, [int(t['id']) for t in stored.get('Tag', [])
+                                      if not int(t.get('local', 0) or 0)])
+        return event, int(keys[0]['id'])
+
+    def _global_tags(self, event_id):
+        return [int(t['id']) for t in self._stored(event_id).get('Tag', [])
+                if not int(t.get('local', 0) or 0)]
+
+    def _do(self, action, api, event, key_id):
+        """Run one action as api; returns (the change took effect, the status code)."""
+        if action == 'mactime':
+            data = json.dumps([{'filepath': '/tmp/regression', 'time_accessed': '2020-01-01 00:00:00',
+                                'file_size': '1', 'activity_type': 'm', 'permissions': 'rw'}])
+            response = api._prepare_request('POST', 'events/upload_analysis_file/%s' % event.id,
+                data={'SelectedData': {'mactime_data': data, 'mactime_file_name': 'regression.txt',
+                                       'mactime_file_content': 'regression'}})
+            names = [o['name'] for o in self._stored(event.id).get('Object', [])]
+            return 'mactime-timeline-analysis' in names, response.status_code
+        if action == 'key_add':
+            response = api._prepare_request('POST', 'cryptographic_keys/add/Event/%s' % event.id,
+                data={'CryptographicKey': {'type': 'pgp', 'key_data': self.pgp[1]}})
+            rows = self._key_rows(event.id)
+            for row in rows:
+                if int(row['id']) not in type(self).key_ids:
+                    type(self).key_ids.append(int(row['id']))
+            return len(rows) > 1, response.status_code
+        if action == 'key_delete':
+            response = api._prepare_request('POST', 'cryptographic_keys/delete/%d' % key_id)
+            return key_id not in [int(k['id']) for k in self._key_rows(event.id)], \
+                response.status_code
+        if action == 'tag_attach':
+            response = api._prepare_request('POST', 'tags/attachTagToObject',
+                data={'uuid': event.uuid, 'tag': self.tag_add, 'local': 0})
+            return self.tag_add in self._global_tags(event.id), response.status_code
+        response = api._prepare_request('POST', 'tags/removeTagFromObject',
+            data={'uuid': event.uuid, 'tag': self.tag_keep})
+        return self.tag_keep not in self._global_tags(event.id), response.status_code
+
+    def _run(self, action, actor_api, owner_api, allowed):
+        event, key_id = self._event(owner_api)
+        changed, status = self._do(action, actor_api, event, key_id)
+        if allowed:
+            self.assertTrue(changed, '%s was refused (status %s)' % (action, status))
+            self.assertEqual(200, status)
+        else:
+            self.assertFalse(changed, '%s went through (status %s)' % (action, status))
+            self.assertIn(status, (403, 404, 405), 'status %s' % status)
+
+    def test_restricted_role_on_coworker_event_mactime(self):
+        self._run('mactime', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_key_add(self):
+        self._run('key_add', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_key_delete(self):
+        self._run('key_delete', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_tag_attach(self):
+        self._run('tag_attach', self.restricted_api, self.creator_api, False)
+
+    def test_restricted_role_on_coworker_event_tag_remove(self):
+        self._run('tag_remove', self.restricted_api, self.creator_api, False)
+
+    def test_org_wide_modifier_on_coworker_event_mactime(self):
+        self._run('mactime', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_key_add(self):
+        self._run('key_add', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_key_delete(self):
+        self._run('key_delete', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_tag_attach(self):
+        self._run('tag_attach', self.modifier_api, self.creator_api, True)
+
+    def test_org_wide_modifier_on_coworker_event_tag_remove(self):
+        self._run('tag_remove', self.modifier_api, self.creator_api, True)
+
+    def test_restricted_role_on_own_event_mactime(self):
+        self._run('mactime', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_key_add(self):
+        self._run('key_add', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_key_delete(self):
+        self._run('key_delete', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_tag_attach(self):
+        self._run('tag_attach', self.restricted_api, self.restricted_api, True)
+
+    def test_restricted_role_on_own_event_tag_remove(self):
+        self._run('tag_remove', self.restricted_api, self.restricted_api, True)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -723,12 +723,8 @@ class TagsController extends AppController
                 throw new NotFoundException(__('Invalid Target.'));
             }
         }
-        if (
-            $scope !== 'view' &&
-            !$this->_isSiteAdmin() &&
-            $object['Event']['orgc_id'] != $this->Auth->user('org_id')
-        ) {
-            $message = __('Cannot alter the tags of this data, only the organisation that has created the data (orgc) can modify global tags.');
+        if ($scope !== 'view' && !$this->__canModifyTag($object)) {
+            $message = __('Cannot alter the global tags of this data: you need the right to modify it.');
             if ((int)$this->Auth->user('org_id') === (int)Configure::read('MISP.host_org_id')) {
                 $message .= ' ' . __('Please consider using local tags if you are in the host organisation of the instance.');
             }
