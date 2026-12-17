@@ -165,6 +165,10 @@ if (!empty($groupSource)) {
                                role="combobox" aria-autocomplete="list" aria-expanded="false"
                                aria-controls="objTemplateResults">
                         <kbd class="ov-tpl-search-kbd" title="<?= h(__('Press / to search')) ?>">/</kbd>
+                        <button type="button" class="ov-clear ov-tpl-search-clear" id="objTemplateSearchClear"
+                                title="<?= h(__('Clear')) ?>" aria-label="<?= h(__('Clear')) ?>">
+                            <i class="fas fa-xmark" aria-hidden="true"></i>
+                        </button>
                     </div>
                     <div id="objTemplateResults" class="ov-tpl-results" role="listbox"
                          aria-label="<?= h(__('Templates')) ?>" hidden></div>
@@ -188,7 +192,7 @@ if (!empty($groupSource)) {
                     <div id="objTemplateSwap" class="ov-wiz-warning mt-2 d-none" role="alert">
                         <i class="fas fa-triangle-exclamation"></i>
                         <span class="flex-grow-1" data-swap-text></span>
-                        <button type="button" class="btn btn-sm btn-warning" data-swap="confirm"><?= __('Change the template') ?></button>
+                        <button type="button" class="btn btn-sm btn-warning" data-swap="confirm"></button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" data-swap="cancel"></button>
                     </div>
                     <?php /* The pieces the JS draws a template with, from the shared elements; __V__ is the value. */ ?>
@@ -261,19 +265,19 @@ if (!empty($groupSource)) {
 
         <!-- ═══ 2 · ATTRIBUTES ═══ -->
         <section class="ov-wiz-pane" data-wiz-pane="attributes" hidden>
+            <?php
+            $noTemplate = '<div class="ov-wiz-empty">'
+                . '<i class="fas fa-shapes" aria-hidden="true"></i>'
+                . '<div>' . h(__('Choose a template first: it decides which attributes the object holds.')) . '</div>'
+                . '<button type="button" class="btn btn-sm btn-outline-object" data-wiz-go="template">'
+                . h(__('Choose a template')) . '</button>'
+                . '</div>';
+            ?>
             <div id="objAttributesPane">
-                <?php if ($hasTemplate): ?>
-                    <?= $this->element('Objects/add_attributes_step') ?>
-                <?php else: ?>
-                    <div class="ov-wiz-empty">
-                        <i class="fas fa-shapes" aria-hidden="true"></i>
-                        <div><?= __('Choose a template first: it decides which attributes the object holds.') ?></div>
-                        <button type="button" class="btn btn-sm btn-outline-object" data-wiz-go="template">
-                            <?= __('Choose a template') ?>
-                        </button>
-                    </div>
-                <?php endif; ?>
+                <?= $hasTemplate ? $this->element('Objects/add_attributes_step') : $noTemplate ?>
             </div>
+            <?php /* What the pane goes back to once the template is unpicked. */ ?>
+            <template id="objAttributesNone"><?= $noTemplate ?></template>
         </section>
 
         <!-- ═══ 3 · RELATIONSHIPS ═══ -->
@@ -464,6 +468,10 @@ $usageRank = array_flip(array_keys($templateUsage ?? []));
         'templateFailed' => __('The attributes of this template could not be loaded.'),
         'swapLoses' => __('Changing the template drops the %s value(s) entered on the Attributes step.'),
         'swapKeep' => __('Keep %s'),
+        'swapConfirm' => __('Change the template'),
+        'dropLoses' => __('Removing the template drops the %s value(s) entered on the Attributes step.'),
+        'dropConfirm' => __('Remove the template'),
+        'clear' => __('Clear'),
         'searchCount' => __('%s template(s) match'),
         'searchFirst' => __('%s templates match, the first 50 are shown'),
         'searchNone' => __('No template matches this search.'),

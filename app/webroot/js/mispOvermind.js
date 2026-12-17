@@ -8205,6 +8205,67 @@ function initObjectWizard(container, payloadEl) {
         if (errorBox) { errorBox.classList.add('d-none'); }
     }
 
+    /* A cross at the right of a field empties it. A text field shows it
+     * through :placeholder-shown, so a value set from code needs no sync; a
+     * select or a file input through .has-value. */
+    function makeClearable(field) {
+        if (!field || field.closest('.ov-clearable')) { return; }
+        var isText = field.tagName === 'TEXTAREA'
+            || (field.tagName === 'INPUT' && field.type !== 'file');
+        if (isText && !field.hasAttribute('placeholder')) { field.setAttribute('placeholder', ' '); }
+        var wrap = document.createElement('span');
+        wrap.className = 'ov-clearable' + (field.tagName === 'TEXTAREA' ? ' is-multiline' : '')
+            + (field.tagName === 'SELECT' ? ' is-select' : '');
+        field.parentNode.insertBefore(wrap, field);
+        wrap.appendChild(field);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ov-clear';
+        btn.tabIndex = -1;
+        btn.title = txt.clear || 'Clear';
+        btn.setAttribute('aria-label', btn.title);
+        btn.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+        wrap.appendChild(btn);
+        var sync = function () { wrap.classList.toggle('has-value', field.value !== ''); };
+        if (!isText) {
+            field.addEventListener('change', sync);
+            sync();
+        }
+        /* Keeps the focus, and the caret, in the field. */
+        btn.addEventListener('mousedown', function (event) { event.preventDefault(); });
+        btn.addEventListener('click', function () {
+            field.value = '';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+            if (field.type !== 'file') { field.focus(); }
+        });
+    }
+
+    /* TomSelect's own clear button, drawn as the fields' cross. Pressing it
+     * empties the field without opening its list. */
+    function clearButtonPlugin() {
+        return {
+            clear_button: {
+                title: txt.clear || 'Clear',
+                html: function (o) {
+                    return '<div class="clear-button ov-clear" title="' + escapeHtml(o.title) + '"'
+                        + ' role="button" aria-label="' + escapeHtml(o.title) + '">'
+                        + '<i class="fas fa-xmark" aria-hidden="true"></i></div>';
+                }
+            }
+        };
+    }
+
+    function quietClearButton(ts) {
+        var btn = ts && ts.control ? ts.control.querySelector('.clear-button') : null;
+        if (btn) {
+            btn.addEventListener('mousedown', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            });
+        }
+    }
+
     /* ---- steps ---------------------------------------------------------- */
 
     function stepIndex(name) {
@@ -8611,14 +8672,51 @@ function initObjectWizard(container, payloadEl) {
         }
         var filled = savedRows().length;
         if (template && filled && swapBox) {
-            pendingSwap = id;
-            swapBox.querySelector('[data-swap-text]').textContent = fmt(txt.swapLoses, filled);
-            swapBox.querySelector('[data-swap="cancel"]').textContent = fmt(txt.swapKeep, template.name);
-            swapBox.classList.remove('d-none');
-            renderSteps();
+            askSwap(id, fmt(txt.swapLoses, filled), txt.swapConfirm);
             return;
         }
         loadTemplate(id);
+    }
+
+    /* `id` is the template to load once confirmed, '' for none. */
+    function askSwap(id, text, confirmLabel) {
+        pendingSwap = id;
+        swapBox.querySelector('[data-swap-text]').textContent = text;
+        swapBox.querySelector('[data-swap="confirm"]').textContent = confirmLabel;
+        swapBox.querySelector('[data-swap="cancel"]').textContent = fmt(txt.swapKeep, template.name);
+        swapBox.classList.remove('d-none');
+        renderSteps();
+    }
+
+    /* A Most used chip pressed again: back to no template, once confirmed
+     * when values would go with it. */
+    function unpickTemplate() {
+        hideSwap();
+        clearError();
+        var filled = template ? savedRows().length : 0;
+        if (filled && swapBox) {
+            setPicked('');
+            askSwap('', fmt(txt.dropLoses, filled), txt.dropConfirm);
+            return;
+        }
+        dropTemplate();
+    }
+
+    function dropTemplate() {
+        ++loadSeq;
+        loadingTemplate = false;
+        attributesLeft = false;
+        pane.querySelectorAll('.attribute_row').forEach(destroyRow);
+        template = null;
+        valueState = 'unchecked';
+        valueProblems = [];
+        if (templateIdField) { templateIdField.value = ''; }
+        var none = container.querySelector('#objAttributesNone');
+        pane.innerHTML = none ? none.innerHTML : '';
+        setPicked('');
+        var title = container.querySelector('#objTitleName');
+        if (title) { title.textContent = ''; }
+        renderSteps();
     }
 
     if (swapBox) {
@@ -8627,8 +8725,8 @@ function initObjectWizard(container, payloadEl) {
             if (!btn) { return; }
             var id = pendingSwap;
             hideSwap();
-            if (btn.dataset.swap === 'confirm' && id) {
-                loadTemplate(id);
+            if (btn.dataset.swap === 'confirm' && id !== null) {
+                if (id) { loadTemplate(id); } else { dropTemplate(); }
             } else {
                 setPicked(template ? template.id : '');
                 renderSteps();
@@ -8742,7 +8840,21 @@ function initObjectWizard(container, payloadEl) {
         if (popularBox) {
             popularBox.addEventListener('click', function (event) {
                 var chip = event.target.closest('[data-template-id]');
-                if (chip) { chooseTemplate(chip.dataset.templateId); }
+                if (!chip) { return; }
+                if (chip.classList.contains('is-on') && !data.isEdit) {
+                    unpickTemplate();
+                } else {
+                    chooseTemplate(chip.dataset.templateId);
+                }
+            });
+        }
+        var searchClear = container.querySelector('#objTemplateSearchClear');
+        if (searchClear) {
+            searchClear.addEventListener('mousedown', function (event) { event.preventDefault(); });
+            searchClear.addEventListener('click', function () {
+                searchInput.value = '';
+                renderResults();
+                searchInput.focus();
             });
         }
         document.addEventListener('keydown', onSlashKey);
@@ -8931,6 +9043,10 @@ function initObjectWizard(container, payloadEl) {
                 noteField.focus();
             });
         }
+
+        /* After the row's own listeners, which may rewrite a pasted value. */
+        row.querySelectorAll('.Attribute_value, .Attribute_value_select, .Attribute_attachment, .ov-obj-row-comment')
+            .forEach(makeClearable);
 
         var dist = row.querySelector('.Attribute_distribution_select');
         var sgWrap = row.querySelector('.ov-obj-sg-wrap');
@@ -9638,6 +9754,7 @@ function initObjectWizard(container, payloadEl) {
             }
         });
         var ts = new TomSelect(relTypeEl, {
+            plugins: clearButtonPlugin(),
             valueField: 'name',
             labelField: 'name',
             searchField: ['name', 'description'],
@@ -9669,6 +9786,7 @@ function initObjectWizard(container, payloadEl) {
             },
             onChange: syncRelComposer
         });
+        quietClearButton(ts);
         if (relVocabulary['related-to']) {
             ts.setValue('related-to', true);
         } else {
@@ -9691,6 +9809,7 @@ function initObjectWizard(container, payloadEl) {
      * event is found by searching rather than by scrolling. */
     function initRelationshipTargetSelect(initial) {
         var ts = new TomSelect(relTargetEl, Object.assign({
+            plugins: clearButtonPlugin(),
             valueField: 'uuid',
             labelField: 'label',
             searchField: ['label', 'context', 'uuid'],
@@ -9727,6 +9846,7 @@ function initObjectWizard(container, payloadEl) {
             onChange: syncRelComposer
         }));
         relTargetEl.tomselect = ts;
+        quietClearButton(ts);
     }
 
     /* The choices are fetched the first time the step is opened: an event's
@@ -9812,6 +9932,7 @@ function initObjectWizard(container, payloadEl) {
     if (relTypeEl) { relTypeEl.addEventListener('change', syncRelComposer); }
     if (relAddBtn) { relAddBtn.addEventListener('click', addRelationship); }
     if (relCommentEl) {
+        makeClearable(relCommentEl);
         relCommentEl.addEventListener('keydown', function (event) {
             if (event.key !== 'Enter') { return; }
             event.preventDefault();
@@ -9822,6 +9943,10 @@ function initObjectWizard(container, payloadEl) {
         relSuggestedEl.addEventListener('click', function (event) {
             var chip = event.target.closest('[data-rel-type]');
             if (!chip || !relTypeEl.tomselect) { return; }
+            if (chip.dataset.relType === selectValue(relTypeEl)) {
+                relTypeEl.tomselect.clear();
+                return;
+            }
             relTypeEl.tomselect.setValue(chip.dataset.relType);
             if (relTargetEl.tomselect && !selectValue(relTargetEl)) { relTargetEl.tomselect.focus(); }
         });
@@ -10038,6 +10163,7 @@ function initObjectWizard(container, payloadEl) {
 
     var objDist = container.querySelector('#ObjectDistribution');
     if (objDist) { objDist.addEventListener('change', syncClassifiedWarning); }
+    makeClearable(form.querySelector('#ObjectComment'));
 
     if (pane.querySelector('.ov-obj-step-attrs')) {
         bindAttributesPane();

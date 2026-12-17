@@ -6090,6 +6090,105 @@ tr.evt-extension-row td:first-child { position: relative; }
     display: none;
 }
 
+/* Our cross replaces the browser's own. */
+.ov-tpl-search-input::-webkit-search-cancel-button {
+    display: none;
+    -webkit-appearance: none;
+}
+
+.ov-tpl-search-clear {
+    position: absolute;
+    right: .75rem;
+}
+
+.ov-tpl-search-input:placeholder-shown ~ .ov-tpl-search-clear {
+    display: none;
+}
+
+/* -- object wizard: the cross that empties a field ------------------------ */
+
+/* Drawn by makeClearable() around a field, or by TomSelect's clear_button. */
+.ov-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--bs-border-radius-sm);
+    background: transparent;
+    color: var(--bs-secondary-color);
+    font-size: .8rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.ov-clear:hover {
+    background: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
+}
+
+.ov-clearable {
+    position: relative;
+    display: block;
+}
+
+/* A field hidden by its row hides its cross with it. */
+.ov-clearable:has(> .d-none) {
+    display: none;
+}
+
+.ov-clearable > .ov-clear {
+    position: absolute;
+    top: 50%;
+    right: .35rem;
+    display: none;
+    transform: translateY(-50%);
+}
+
+/* At the first line of a text box, which can be made taller. */
+.ov-clearable.is-multiline > .ov-clear {
+    top: .3rem;
+    transform: none;
+}
+
+/* Left of the select's arrow. */
+.ov-clearable.is-select > .ov-clear {
+    right: 2.1rem;
+}
+
+.ov-clearable > :is(input, textarea):not(:placeholder-shown):not([readonly]):not(:disabled) ~ .ov-clear,
+.ov-clearable.has-value > .ov-clear {
+    display: inline-flex;
+}
+
+.ov-wiz .ov-clearable > :is(input, textarea) {
+    padding-right: 2.1rem;
+}
+
+.ov-wiz .ov-clearable.is-select > select {
+    padding-right: 3.9rem;
+}
+
+.ov-wiz .plugin-clear_button {
+    --ts-pr-clear-button: 1.75rem;
+}
+
+.ov-wiz .plugin-clear_button .clear-button.ov-clear {
+    display: inline-flex;
+    opacity: 1;
+    transition: none;
+}
+
+.ov-wiz .plugin-clear_button .clear-button.ov-clear:hover {
+    background: var(--bs-secondary-bg) !important;
+}
+
+.ov-wiz .plugin-clear_button:not(.has-items) .clear-button {
+    display: none;
+}
+
 .ov-tpl-results {
     max-height: 22rem;
     scroll-padding-top: 2rem;
@@ -6252,7 +6351,8 @@ tr.evt-extension-row td:first-child { position: relative; }
 }
 
 /* The version pill at the height of the name it follows. */
-.ov-obj-template-card .misp-version {
+.ov-obj-template-card .misp-version,
+.ov-tpl-option .misp-version {
     padding: .15rem .5rem !important;
     font-size: .7rem;
 }
@@ -6340,7 +6440,8 @@ tr.evt-extension-row td:first-child { position: relative; }
     border-top: 1px solid var(--bs-border-color);
 }
 
-.ov-rel-foot > input {
+.ov-rel-foot > input,
+.ov-rel-foot > .ov-clearable {
     flex: 1 1 auto;
 }
 
