@@ -6637,6 +6637,8 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
             cls._add_user(role, cls.key_b)
             use_setting(cls, cls.HEADER_SETTING, 'X_MISP_REGRESSION_EXT')
             use_setting(cls, 'Plugin.CustomAuth_enable', True)
+            use_setting(cls, 'Security.otp_disabled', False)
+            use_setting(cls, 'MISP.terms_file', '')
         except BaseException:
             cls.tearDownClass()
             raise
@@ -6704,6 +6706,25 @@ class CustomAuthBrowserSessionOtp(unittest.TestCase):
         after = self._get(session, 'events/index')
         self.assertEqual(302, after.status_code, 'session still logged in without the header')
         self.assertFalse(after.headers.get('Location', '').endswith('events/index'))
+
+
+    def _api_shaped_login(self):
+        session = requests.Session()
+        response = self._get(session, 'users/view/me.json', self.key_a, self.API)
+        self.assertEqual(200, response.status_code, response.text[:200])
+        return session
+
+    def test_api_shaped_login_does_not_open_a_browser_session(self):
+        session = self._api_shaped_login()
+        response = self._get(session, 'events/index', self.key_a)
+        self.assertTrue(self._held(response), 'browser served after an API-shaped login: %s %s' % (
+            response.status_code, response.headers.get('Location')))
+
+    def test_api_shaped_login_cookie_refused_without_header(self):
+        session = self._api_shaped_login()
+        response = self._get(session, 'events/index')
+        self.assertNotEqual(200, response.status_code, 'cookie from an API-shaped login opened a browser session')
+        self.assertFalse(response.headers.get('Location', '').endswith('events/index'))
 
 
 class FeedHeadersRedacted(unittest.TestCase):

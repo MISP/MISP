@@ -392,6 +392,9 @@ class AppController extends Controller
             if (isset($user['logged_by_authkey']) && $user['logged_by_authkey'] && !($this->_isRest() || $this->_isAutomation())) {
                 throw new ForbiddenException("When user is authenticated by authkey, just REST request can be processed.");
             }
+            if ($this->Session->read('CustomAuth.otp_skipped') && !($this->_isRest() || $this->_isAutomation())) {
+                throw new ForbiddenException("This session was opened without the one-time password, just REST request can be processed.");
+            }
 
             // Put token expiration time to response header that can be processed by automation tool
             if (isset($user['authkey_expiration']) && $user['authkey_expiration']) {
@@ -1631,14 +1634,22 @@ class AppController extends Controller
                     // each one, which is what 26ad0ef60 disabled it for in 2023. Compare
                     // the id alone: updateLoginTimes() below mutates the user array.
                     $sessionUser = $this->Session->read(AuthComponent::$sessionKey);
-                    if (empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id']) {
+                    $newLogin = empty($sessionUser['id']) || (int)$sessionUser['id'] !== (int)$user['id'];
+                    if ($newLogin || $this->Session->read('CustomAuth.otp_skipped')) {
                         // A browser session passes MISP's OTP when one is due; API callers rely on the front end
-                        if (!$this->_isRest() && !$this->_isAutomation() && $this->__otpActionFor($user) !== null) {
-                            $this->Session->delete(AuthComponent::$sessionKey);
-                            $this->_pluginLoginRequiresOtp($user);
-                            return false;
+                        if ($this->__otpActionFor($user) !== null) {
+                            if (!$this->_isRest() && !$this->_isAutomation()) {
+                                $this->Session->delete('CustomAuth.otp_skipped');
+                                $this->Session->delete(AuthComponent::$sessionKey);
+                                $this->_pluginLoginRequiresOtp($user);
+                                return false;
+                            }
+                            // The session still owes the OTP to any browser request that reuses it
+                            $this->Session->write('CustomAuth.otp_skipped', true);
                         }
-                        $this->Session->renew();
+                        if ($newLogin) {
+                            $this->Session->renew();
+                        }
                     }
                     $this->User->updateLoginTimes($user);
                     $this->Session->write(AuthComponent::$sessionKey, $user);
