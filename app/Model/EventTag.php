@@ -26,6 +26,12 @@ class EventTag extends AppModel
         'Tag'
     );
 
+    public function beforeSave($options = array())
+    {
+        $this->Tag->enforceLocalOnly($this);
+        return parent::beforeSave($options);
+    }
+
     public function afterSave($created, $options = array())
     {
         parent::afterSave($created, $options);

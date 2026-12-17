@@ -228,6 +228,40 @@ class Tag extends AppModel
         return $tagId['Tag']['id'];
     }
 
+    /** @var array<int, int>|null Tag ids with local_only set, loaded once */
+    private $localOnlyIds = null;
+
+    /**
+     * A local_only tag is only ever attached as local, whichever path saves the link.
+     *
+     * @param Model $link AttributeTag, EventTag or EventReportTag, from its beforeSave()
+     * @return void
+     */
+    public function enforceLocalOnly(Model $link)
+    {
+        $data = isset($link->data[$link->alias]) ? $link->data[$link->alias] : [];
+        if (!empty($data['local'])) {
+            return;
+        }
+        if (isset($data['tag_id'])) {
+            $tagId = $data['tag_id'];
+        } elseif (array_key_exists('local', $data) && !empty($link->id)) {
+            $tagId = $link->field('tag_id');
+        } else {
+            return;
+        }
+        if ($this->localOnlyIds === null) {
+            $ids = $this->find('column', [
+                'conditions' => ['Tag.local_only' => 1],
+                'fields' => ['Tag.id'],
+            ]);
+            $this->localOnlyIds = array_flip(array_map('intval', $ids));
+        }
+        if (is_numeric($tagId) && isset($this->localOnlyIds[(int)$tagId])) {
+            $link->data[$link->alias]['local'] = 1;
+        }
+    }
+
     /**
      * Whether a user's imported data may carry tags: the roles canModifyTag() accepts.
      *

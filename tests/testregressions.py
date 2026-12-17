@@ -12030,5 +12030,83 @@ class ImportTagsNeedTagger(ImportPathsMixin, unittest.TestCase):
         self._check_module_results(self.tagger_api, True)
 
 
+class LocalOnlyTagStaysLocal(ImportPathsMixin, unittest.TestCase):
+    """A tag with local_only may only be attached as a local tag; the import paths stored
+    whatever local the payload asked for. The link is stored local on every path, and an
+    ordinary tag sent with local 0 stays global."""
+
+    API = PyMISP
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            cls._setup_common(custom_role=False)
+            cls.lo, cls.lo_name = cls._make_tag('localonly', local_only=True)
+            cls.ord, cls.ord_name = cls._make_tag('ordinary')
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._teardown_common()
+
+    def _assert_locality(self, event_id, expect_scopes):
+        links = self._links(event_id)
+        for scope in expect_scopes:
+            self.assertIn((scope, self.lo, True), links, 'local_only tag not local at %s: %s'
+                          % (scope, links))
+            self.assertNotIn((scope, self.lo, False), links)
+            self.assertIn((scope, self.ord, False), links,
+                          'ordinary tag not global at %s: %s' % (scope, links))
+
+    def test_events_add(self):
+        event_id, status = self._post_event_add(
+            self.tagger_api,
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}],
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertEqual(200, status)
+
+    def test_events_add_local_absent(self):
+        event_id, status = self._post_event_add(
+            self.tagger_api, [{'name': self.lo_name}, {'name': self.ord_name}],
+            [{'name': self.lo_name}, {'name': self.ord_name}])
+        self.assertTrue(event_id, 'the event was not created (status %s)' % status)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertEqual(200, status)
+
+    def test_attributes_add(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_attribute_add(
+            self.tagger_api, event_id,
+            [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertEqual(200, status)
+
+    def test_attributes_add_by_tag_id(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_attribute_add(
+            self.tagger_api, event_id, [],
+            tag_ids=[{'tag_id': self.lo, 'local': 0}, {'tag_id': self.ord, 'local': 0}])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertEqual(200, status)
+
+    def test_freetext(self):
+        event_id = self._own_event(self.tagger_api)
+        status = self._post_freetext(self.tagger_api, event_id,
+                                     [self.lo_name, self.ord_name])
+        self._assert_locality(event_id, ['attribute'])
+        self.assertLess(status, 500)
+
+    def test_module_results(self):
+        event_id = self._own_event(self.tagger_api)
+        both = [{'name': self.lo_name, 'local': 0}, {'name': self.ord_name, 'local': 0}]
+        status = self._post_module_results(self.tagger_api, event_id, both, both, both)
+        self._assert_locality(event_id, ['event', 'attribute'])
+        self.assertLess(status, 500)
+
+
 if __name__ == '__main__':
     unittest.main()
