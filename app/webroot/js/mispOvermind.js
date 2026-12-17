@@ -8401,6 +8401,7 @@ function initObjectWizard(container, payloadEl) {
         if ((step === 'attributes' && name !== 'attributes') || stepIndex(name) > stepIndex('attributes')) {
             attributesLeft = true;
         }
+        if (name !== step) { restorePick(); }
         step = name;
         visited[name] = true;
         wizard.querySelectorAll('[data-wiz-pane]').forEach(function (section) {
@@ -8482,6 +8483,8 @@ function initObjectWizard(container, payloadEl) {
     /* The template shown as chosen: ahead of `template` while the Attributes
      * step of a new pick loads or a swap waits for an answer. */
     var pickedId = '';
+    /* Whether the search holds what was typed rather than the picked name. */
+    var searching = false;
     var resultIds = [];
     var activeIndex = -1;
     var MAX_RESULTS = 50;
@@ -8608,7 +8611,7 @@ function initObjectWizard(container, payloadEl) {
 
     function renderResults() {
         if (!searchInput || !resultsBox) { return; }
-        var query = searchInput.value.trim();
+        var query = searching ? searchInput.value.trim() : '';
         var open = query !== '';
         resultsBox.hidden = !open;
         searchInput.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -8658,13 +8661,22 @@ function initObjectWizard(container, payloadEl) {
                 chip.setAttribute('aria-pressed', on ? 'true' : 'false');
             });
         }
+        if (searchInput) {
+            searching = false;
+            searchInput.value = t ? t.name : '';
+            renderResults();
+        }
     }
 
     function chooseTemplate(id) {
         if (!templatesById[id]) { return; }
-        searchInput.value = '';
-        renderResults();
         onTemplatePicked(id);
+        if (document.activeElement === searchInput) { searchInput.select(); }
+    }
+
+    /* A search left without a pick puts the picked name back. */
+    function restorePick() {
+        if (searchInput && searching && pickedId) { setPicked(pickedId); }
     }
 
     function hideSwap() {
@@ -8698,8 +8710,8 @@ function initObjectWizard(container, payloadEl) {
         renderSteps();
     }
 
-    /* A Most used chip pressed again: back to no template, once confirmed
-     * when values would go with it. */
+    /* The search's cross, or a Most used chip pressed again: back to no
+     * template, once confirmed when values would go with it. */
     function unpickTemplate() {
         hideSwap();
         clearError();
@@ -8820,7 +8832,23 @@ function initObjectWizard(container, payloadEl) {
         if (!searchInput || !resultsBox) { return; }
         setPicked(template ? template.id : '');
 
-        searchInput.addEventListener('input', renderResults);
+        searchInput.addEventListener('input', function () {
+            searching = true;
+            renderResults();
+        });
+        /* The first click selects the picked name, so typing replaces it. */
+        var hadFocus = false;
+        searchInput.addEventListener('mousedown', function () {
+            hadFocus = document.activeElement === searchInput;
+        });
+        searchInput.addEventListener('click', function () {
+            if (!hadFocus && !searching && pickedId) { searchInput.select(); }
+        });
+        /* Off to another field or button; a click in the list is not. */
+        searchInput.addEventListener('blur', function (event) {
+            var to = event.relatedTarget;
+            if (to && to.tabIndex >= 0 && !resultsBox.contains(to)) { restorePick(); }
+        });
         searchInput.addEventListener('keydown', function (event) {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 if (!resultIds.length) { return; }
@@ -8831,11 +8859,19 @@ function initObjectWizard(container, payloadEl) {
                 event.preventDefault();
                 if (activeIndex >= 0) { chooseTemplate(resultIds[activeIndex]); }
             } else if (event.key === 'Escape' && searchInput.value !== '') {
-                /* Kept from the modal, which would take it for a dismissal. */
+                /* Kept from the modal, which would take it for a dismissal,
+                 * and from the browser, which would empty the field. */
                 event.preventDefault();
                 event.stopPropagation();
-                searchInput.value = '';
-                renderResults();
+                if (!searching) { return; }
+                if (pickedId) {
+                    restorePick();
+                    searchInput.select();
+                } else {
+                    searching = false;
+                    searchInput.value = '';
+                    renderResults();
+                }
             }
         });
         resultsBox.addEventListener('click', function (event) {
@@ -8861,9 +8897,15 @@ function initObjectWizard(container, payloadEl) {
         var searchClear = container.querySelector('#objTemplateSearchClear');
         if (searchClear) {
             searchClear.addEventListener('mousedown', function (event) { event.preventDefault(); });
+            /* With a template picked, the cross takes it away. */
             searchClear.addEventListener('click', function () {
-                searchInput.value = '';
-                renderResults();
+                if (pickedId) {
+                    unpickTemplate();
+                } else {
+                    searching = false;
+                    searchInput.value = '';
+                    renderResults();
+                }
                 searchInput.focus();
             });
         }
