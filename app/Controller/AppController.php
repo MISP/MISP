@@ -1829,7 +1829,22 @@ class AppController extends Controller
         if (Configure::read('Security.auth_enforced')) {
             unset($this->Auth->authenticate['Form']);
         }
-        if ($this->Auth->startup($this)) {
+        // Plugins authenticate here, before UsersController::login() can count the attempt
+        $loginEmail = $this->__pluginLoginAttemptEmail();
+        $Bruteforce = $loginEmail === null ? null : ClassRegistry::init('Bruteforce');
+        if ($Bruteforce && $Bruteforce->isBlocklisted($loginEmail)) {
+            $expire = Configure::check('SecureAuth.expire') ? Configure::read('SecureAuth.expire') : 300;
+            throw new ForbiddenException('You have reached the maximum number of login attempts. Please wait ' . $expire . ' seconds and try again.');
+        }
+        try {
+            $started = $this->Auth->startup($this);
+        } catch (Exception $e) {
+            if ($Bruteforce) {
+                $Bruteforce->insert($loginEmail);
+            }
+            throw $e;
+        }
+        if ($started) {
             $user = $this->Auth->user();
             if ($user) {
                 // A user authenticated by an authentication plugin (e.g. LDAP) gets
@@ -1847,6 +1862,20 @@ class AppController extends Controller
                 $this->Session->write(AuthComponent::$sessionKey, $user);
             }
         }
+    }
+
+    /**
+     * The username of a login form submission, or null for any other request
+     *
+     * @return string|null
+     */
+    private function __pluginLoginAttemptEmail()
+    {
+        if ($this->request->is('get') || !$this->_isControllerAction(['users' => ['login']])) {
+            return null;
+        }
+        $email = $this->request->data['User']['email'] ?? null;
+        return is_string($email) && $email !== '' ? $email : null;
     }
 
     /**
