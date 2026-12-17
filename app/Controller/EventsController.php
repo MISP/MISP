@@ -9358,17 +9358,12 @@ class EventsController extends AppController
             }
         //$result = $this->Event->upload_mactime($this->Auth->user(), );
         } elseif ($this->request->is('post') && $this->request['data']['SelectedData']['mactime_data']) {
-            // Find the event that is to be updated
-            if (Validation::uuid($eventId)) {
-                $eventFindParams['conditions']['Event.uuid'] = $eventId;
-            } elseif (is_numeric($eventId)) {
-                $eventFindParams['conditions']['Event.id'] = $eventId;
-            } else {
+            $event = $this->Event->fetchSimpleEvent($this->Auth->user(), $eventId);
+            if (empty($event)) {
                 throw new NotFoundException(__('Invalid event.'));
             }
-            $event = $this->Event->find('first', $eventFindParams);
-            if (empty($event) || (!$this->_isSiteAdmin() && $event['Event']['orgc_id'] != $this->Auth->user('org_id'))) {
-                throw new NotFoundException(__('Invalid event.'));
+            if (!$this->__canModifyEvent($event)) {
+                throw new ForbiddenException(__('You do not have permission to do that.'));
             }
             $this->Event->assertNotProtectedFromSyncUser($this->Auth->user(), $event);
             $eventId = $event['Event']['id'];

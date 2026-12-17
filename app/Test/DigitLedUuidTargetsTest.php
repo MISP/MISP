@@ -530,6 +530,12 @@ class DigitLedUuidTargetsTest extends TestCase
         $controller->CryptographicKey = new stdClass();
         $controller->CryptographicKey->Event = $event;
         $controller->CRUD = $crud;
+        $controller->ACL = new class {
+            public function canModifyEvent($user, $event)
+            {
+                return true;
+            }
+        };
         $controller->restResponsePayload = 'done';
         $controller->Auth = new class {
             public function user($field = null)
