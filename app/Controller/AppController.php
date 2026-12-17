@@ -446,7 +446,8 @@ class AppController extends Controller
         }
 
         $this->ACL->checkAccess($user, Inflector::variable($controller), $action);
-        if ($user && $this->_isRest()) {
+        // Every request shape: a limited action stays limited when asked for as HTML
+        if ($user) {
             $this->__rateLimitCheck($user);
         }
         if ($this->modelClass !== 'CakeError') {

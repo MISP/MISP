@@ -5,10 +5,13 @@ class RateLimitComponent extends Component
 {
     const LIMITED_FUNCTIONS = array(
         'attributes' => array(
-            'restSearch' => 1
+            'restsearch' => 1
         ),
         'events' => array(
-            'restSearch' => 1
+            'restsearch' => 1
+        ),
+        'objects' => array(
+            'restsearch' => 1
         ),
         'values' => array(
             'search' => 1
@@ -24,6 +27,9 @@ class RateLimitComponent extends Component
      */
     public function check(array $user, $controller, $action)
     {
+        // Dispatch and the ACL ignore case, so the lookup must too
+        $controller = strtolower($controller);
+        $action = strtolower($action);
         if (!isset(self::LIMITED_FUNCTIONS[$controller][$action])) {
             return null; // no limit enforced for this controller action
         }
