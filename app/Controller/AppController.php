@@ -388,7 +388,7 @@ class AppController extends Controller
             $this->set('mispVersionFull', $this->mispVersion);
             $this->set('me', $user);
             $role = $user['Role'];
-            $this->set('isAdmin', $role['perm_admin']);
+            $this->set('isAdmin', $role['perm_admin'] || $role['perm_site_admin']);
             $this->set('isSiteAdmin', $role['perm_site_admin']);
             $this->set('hostOrgUser', $user['org_id'] == Configure::read('MISP.host_org_id'));
             $this->set('isAclAdd', $role['perm_add']);
