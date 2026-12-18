@@ -148,6 +148,7 @@
         return function (opts, kit, seed) {
             var centre = kit.clusterNodeId(seed.raw.cluster);
             opts.render.fitAnchor = centre;
+            opts.exportName = 'cluster-' + config.clusterId;
             opts.UI.extraPanels = [kit.sharedPanel()];
             if (kit.eventHasAnalystData(seed.raw.cluster)) opts.UI.extraPanels.push(kit.analystPanel());
             var dbclick = opts.callbacks.onNodeDbclick;

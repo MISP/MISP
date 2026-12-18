@@ -409,6 +409,62 @@ class ObjectReference extends AppModel
         return !empty($targetEventFromExtension) && $targetEventFromExtension['Event']['id'] == $targetEventID;
     }
 
+    /**
+     * How often each relationship type was used by the newest references:
+     * a window of the id range rather than the whole table, cached an hour.
+     *
+     * @param int $window how many of the newest reference ids to read
+     * @return array relationship_type => uses, most used first
+     */
+    public function recentRelationshipUsage($window = 20000)
+    {
+        $key = 'misp:object_references:recent_relationship_usage';
+        $redis = null;
+        try {
+            $redis = RedisTool::init();
+            $cached = $redis->get($key);
+            if (is_string($cached)) {
+                return JsonTool::decode($cached);
+            }
+        } catch (Exception $e) {
+            $redis = null;
+        }
+
+        $last = $this->find('first', [
+            'fields' => ['MAX(ObjectReference.id) AS last_id'],
+            'recursive' => -1,
+        ]);
+        $lastId = (int)($last[0]['last_id'] ?? 0);
+        $usage = [];
+        if ($lastId > 0) {
+            $rows = $this->find('all', [
+                'fields' => ['ObjectReference.relationship_type', 'COUNT(*) AS uses'],
+                'conditions' => [
+                    'ObjectReference.id >' => $lastId - $window,
+                    'ObjectReference.deleted' => 0,
+                ],
+                'group' => ['ObjectReference.relationship_type'],
+                'recursive' => -1,
+            ]);
+            foreach ($rows as $row) {
+                $type = trim((string)$row['ObjectReference']['relationship_type']);
+                if ($type !== '') {
+                    $usage[$type] = ($usage[$type] ?? 0) + (int)$row[0]['uses'];
+                }
+            }
+            arsort($usage);
+        }
+
+        if ($redis) {
+            try {
+                $redis->setex($key, 3600, JsonTool::encode((object)$usage));
+            } catch (Exception $e) {
+                // ignore
+            }
+        }
+        return $usage;
+    }
+
     public function countForObject(): array
     {
         $this->virtualFields['reference_count'] = 'COUNT(ObjectReference.id)';
@@ -422,14 +478,45 @@ class ObjectReference extends AppModel
     }
 
     /**
+     * The attribute each object leads with, as its header line shows it.
+     *
+     * @param array $user
+     * @param array $objects Object rows, with id and template_uuid
+     * @return array object id => ['relation' => string, 'value' => string]
+     */
+    public function targetHeadlines(array $user, array $objects)
+    {
+        $ids = array_map('intval', Hash::extract($objects, '{n}.Object.id'));
+        if (empty($ids)) {
+            return [];
+        }
+        $headlines = [];
+        $leads = $this->Object->indexHeadlines($user, $objects, $ids);
+        foreach ($leads as $id => $lead) {
+            if ($lead['headline'] !== null) {
+                $headlines[$id] = [
+                    'relation' => (string)$lead['headline']['relation'],
+                    'value' => (string)$lead['headline']['value'],
+                ];
+            }
+        }
+        return $headlines;
+    }
+
+    /**
      * Name what each reference points at, as far as the user may see it.
      *
      * @param array $user
      * @param array $references ObjectReference rows (referenced_uuid, referenced_type)
-     * @return array referenced_uuid => [kind, id, event_id, label, context]
+     * @param bool $headlines each object's leading attribute too
+     * @return array referenced_uuid => [kind, id, event_id, label, context],
+     *     and headline for an object when asked
      */
-    public function describeTargets(array $user, array $references)
-    {
+    public function describeTargets(
+        array $user,
+        array $references,
+        $headlines = false
+    ) {
         $uuids = ['object' => [], 'attribute' => []];
         foreach ($references as $reference) {
             $kind = (int)$reference['referenced_type'] === 1 ? 'object' : 'attribute';
@@ -439,8 +526,12 @@ class ObjectReference extends AppModel
         if (!empty($uuids['object'])) {
             $objects = $this->Object->fetchObjectSimple($user, [
                 'conditions' => ['Object.uuid' => array_keys($uuids['object'])],
-                'fields' => ['Object.id', 'Object.uuid', 'Object.event_id', 'Object.name', 'Object.meta-category'],
+                'fields' => [
+                    'Object.id', 'Object.uuid', 'Object.event_id', 'Object.name',
+                    'Object.meta-category', 'Object.template_uuid',
+                ],
             ]);
+            $leads = $headlines ? $this->targetHeadlines($user, $objects) : [];
             foreach ($objects as $row) {
                 $object = $row['Object'];
                 $targets[$object['uuid']] = [
@@ -450,6 +541,10 @@ class ObjectReference extends AppModel
                     'label' => $object['name'],
                     'context' => $object['meta-category'],
                 ];
+                if ($headlines) {
+                    $targets[$object['uuid']]['headline'] =
+                        $leads[(int)$object['id']] ?? null;
+                }
             }
         }
         if (!empty($uuids['attribute'])) {

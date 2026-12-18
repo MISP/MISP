@@ -45,6 +45,21 @@ class ObjectTemplateProfileHelper extends AppHelper
     }
 
     /**
+     * Every known meta-category's icon and label, for a client that draws
+     * them (the workspace's object popover).
+     *
+     * @return array<string, string[]> meta-category => [icon, label]
+     */
+    public function metaCategories()
+    {
+        $out = [];
+        foreach (array_keys(self::META_ICONS) as $meta) {
+            $out[$meta] = [$this->metaIcon($meta), $this->metaLabel($meta)];
+        }
+        return $out;
+    }
+
+    /**
      * The meta-category's icon and label (Elements/Objects/meta_category).
      */
     public function family($meta)

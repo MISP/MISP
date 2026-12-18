@@ -39,6 +39,7 @@
  * @var array $valueIntelligence
  * @var string $valueB64
  */
+App::uses('ModuleTopics', 'Tools');
 $profile = $valueIntelligence;
 $enrichment = $profile['enrichment'];
 $service = $enrichment['service'];
@@ -412,7 +413,14 @@ $headerExtra .= $service['reachable']
                     'runNone' => __('Choose modules to run first'),
                     'noRun' => $noRun,
                     'popSelected' => __('%1$s of %2$s selected'),
+                    'selectedElsewhere' => __('%s more selected on other subjects'),
                     'selectEvery' => __('Select every module'),
+                    'selectListed' => __('Select those listed'),
+                    'subject' => __('Subject'),
+                    'anySubject' => __('Any subject'),
+                    'subjects' => ModuleTopics::narrowing(array_map(function ($module) {
+                        return $module['topics'] ?? array();
+                    }, $enrichment['modules'])),
                     'profileChoice' => __('Your profile’s choice'),
                     'profileChoiceTitle' => __('Select the %s modules your Analyst Profile preselects'),
                     'profileTag' => __('profile'),

@@ -43,6 +43,7 @@
     function tagOptions(config) {
         return function (opts, kit) {
             opts.render.fitAnchor = kit.tagNodeId(config.tag);
+            opts.exportName = 'tag-' + config.tag.id;
             opts.UI.extraPanels = [kit.sharedPanel()];
             var dbclick = opts.callbacks.onNodeDbclick;
             opts.callbacks.onNodeDbclick = function (e, node) {

@@ -16,25 +16,24 @@ $idsOn = !empty($element['to_ids']);
 $help = $offer['help'] ?? '';
 $description = (string)($element['description'] ?? '');
 ?>
-<div class="ov-obj-row card mb-2 shadow-sm etd-row<?= $offer === null ? ' is-out' : '' ?>">
-    <div class="card-header ov-obj-row-header d-flex align-items-start gap-2 py-2 px-3">
-        <div class="flex-fill min-w-0">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="ov-obj-row-name text-uppercase"><?= h(Inflector::humanize($relation)) ?></span>
-                <?php if ($required): ?>
-                    <i class="fas fa-asterisk text-danger ov-obj-required" title="<?= __('Required by the object template') ?>"></i>
-                <?php endif; ?>
-                <span class="badge rounded-pill bg-secondary fw-normal ov-obj-row-type"><?= h($element['type']) ?></span>
-                <?php if (!empty($element['multiple'])): ?>
-                    <i class="fas fa-layer-group ov-obj-pick-multi" title="<?= __('Can be added more than once') ?>"></i>
-                <?php endif; ?>
-            </div>
+<div class="ov-obj-row card mb-2 etd-row<?= $offer === null ? ' is-out' : '' ?>">
+    <div class="card-header ov-obj-row-header">
+        <div class="ov-obj-row-title">
+            <?= $this->element('genericElementsBS5/Badges/category', ['category' => $element['default_category'] ?? '']) ?>
+            <?= $this->element('genericElementsBS5/Badges/object_relation', ['relation' => $relation]) ?>
+            <?php if ($required): ?>
+                <i class="fas fa-asterisk ov-obj-required" title="<?= __('Required by the object template') ?>"></i>
+            <?php endif; ?>
+            <?= $this->element('genericElementsBS5/Badges/type', ['type' => $element['type']]) ?>
+            <?php if (!empty($element['multiple'])): ?>
+                <i class="fas fa-layer-group ov-obj-pick-multi" title="<?= __('Can be added more than once') ?>"></i>
+            <?php endif; ?>
             <?php if ($description !== ''): ?>
-                <div class="ov-obj-row-desc text-muted lh-sm mt-1"><?= h($description) ?></div>
+                <span class="ov-obj-row-desc" title="<?= h($description) ?>"><?= h($description) ?></span>
             <?php endif; ?>
         </div>
     </div>
-    <div class="card-body py-2 px-3 etd-row-form">
+    <div class="card-body ov-obj-row-body etd-row-form">
         <?php if ($offer === null): ?>
             <span class="text-warning-emphasis"><i class="fas fa-triangle-exclamation me-1"></i><?= __('Not in the form: the reporter cannot fill it in.') ?></span>
         <?php else: ?>
@@ -50,8 +49,7 @@ $description = (string)($element['description'] ?? '');
             <?php endif; ?>
         <?php endif; ?>
     </div>
-    <div class="card-footer ov-obj-row-footer py-2 px-3 d-flex flex-wrap align-items-center gap-2">
-        <span class="badge text-bg-light border fw-normal" title="<?= h(__('Default category')) ?>"><?= h($element['default_category'] ?? '') ?></span>
+    <div class="card-footer ov-obj-row-footer">
         <span class="ov-obj-toggle ov-obj-toggle-ids<?= $idsOn ? ' is-on' : '' ?>" title="<?= h($idsOn ? __('Sent to IDS by default') : __('Not sent to IDS by default')) ?>">
             <i class="fas fa-shield-halved"></i><span><?= __('IDS') ?></span>
         </span>

@@ -210,6 +210,16 @@ $reportSub = function (array $row) use ($extensionEvents, $data, $eventId) {
                             title="<?= h(__('Show how the objects reference each other')) ?>">
                         <i class="fas fa-sitemap"></i><?= __('Structure') ?>
                     </button>
+                    <?php if ($graph === null && $eventId > 0): ?>
+                        <span class="eo-switch-sep" aria-hidden="true"></span>
+                        <a class="eo-graph-open" href="#tab-pivot-explorer" data-eo-graph-open
+                           data-eo-title-structure="<?= h(__('Open the structure in the Pivot Explorer')) ?>"
+                           data-eo-title-saved="<?= h(__('Open “%s” in the Pivot Explorer')) ?>"
+                           title="<?= h(__('Open the structure in the Pivot Explorer')) ?>"
+                           aria-label="<?= h(__('Open the structure in the Pivot Explorer')) ?>">
+                            <i class="fas fa-up-right-from-square" aria-hidden="true"></i>
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="eo-graph-stage">

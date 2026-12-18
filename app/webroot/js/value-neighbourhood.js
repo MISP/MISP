@@ -521,6 +521,7 @@
             // read, on the value, and leave the rest to the minimap.
             opts.render.minFitScale = CARD_ZOOM;
             opts.render.fitAnchor = valueNodeId(seed.raw.value.b64);
+            opts.exportName = 'value-' + seed.raw.value.value;
             // The tree places every node; the physics only settles it.
             opts.simulation.cooldownTime = 1000;
             // What is not drawn yet is the value's rim count, shown from the start.

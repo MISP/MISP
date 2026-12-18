@@ -154,9 +154,10 @@ if ($inEventView) {
     ];
 }
 
-// Object attributes listed among the standalone ones say which object holds
-// them: a column of an event's flattened tab; on the instance-wide index, with
-// no room for one, a chip leading the value.
+// Object attributes listed among the standalone ones (the instance-wide
+// index, an event's flattened tab) say which object holds them: a chip leading
+// the value, opening the object's peek, and the relation after the category,
+// as the objects index lists them. A card has a slot of its own for both.
 $flattened = $inEventView && !empty($flatten);
 $objectField = [
     'name' => __('Object'),
@@ -197,15 +198,13 @@ $fields = array_merge($fields, [
         'show_distribution' => false,
         // The one cell that wraps, up to about two lines.
         'value_cap' => 128,
-        'object' => empty($show_event_id) ? null : $objectField + ['compact' => true],
+        'object' => $flattened || !empty($show_event_id) ? $objectField + ['compact' => true] : null,
         'card_section' => 'value',
         'display_in' => ['table', 'card']
     ],
 ]);
 
-if ($flattened) {
-    $fields[] = $objectField + ['display_in' => ['table', 'card']];
-} elseif (!empty($show_event_id)) {
+if ($flattened || !empty($show_event_id)) {
     $fields[] = $objectField + ['display_in' => ['card']];
 }
 
@@ -215,6 +214,7 @@ $fields = array_merge($fields, [
         'sort' => $path('category'),
         'data_path' => $path('category'),
         'element' => 'category',
+        'relation_path' => $path('object_relation'),
         'edit' => $_inlineEdit,
         'card_section' => 'category',
         'display_in' => ['table', 'card']

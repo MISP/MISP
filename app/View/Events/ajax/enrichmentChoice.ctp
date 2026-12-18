@@ -32,7 +32,8 @@ usort($modules, function ($a, $b) {
             <?= __('No enabled module is compatible with this data.') ?>
         </div>
     <?php else: ?>
-        <div class="d-flex flex-column gap-2">
+        <?= $this->element('Modules/list_filter', ['listId' => 'enrichment-choice', 'modules' => $modules]) ?>
+        <div class="d-flex flex-column gap-2" id="enrichment-choice">
             <?php foreach ($modules as $module): ?>
                 <?php
                     $resultUrl = sprintf(
@@ -44,6 +45,9 @@ usort($modules, function ($a, $b) {
                 ?>
                 <button type="button"
                         class="btn btn-light border text-start d-flex align-items-start gap-3 p-3 enrichment-module-choice"
+                        data-module-row
+                        data-text="<?= h(mb_strtolower($module['name'] . ' ' . $module['description'])) ?>"
+                        data-topics="<?= h(json_encode($module['topics'])) ?>"
                         data-result-url="<?= $resultUrl ?>"
                         title="<?= h($module['description']) ?>">
                     <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
@@ -59,6 +63,9 @@ usort($modules, function ($a, $b) {
                     <i class="fas fa-chevron-right text-muted align-self-center"></i>
                 </button>
             <?php endforeach; ?>
+            <div class="text-body-secondary fst-italic small d-none" data-module-none>
+                <?= __('No module matches.') ?>
+            </div>
         </div>
     <?php endif; ?>
 </div>

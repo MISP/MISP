@@ -146,22 +146,11 @@ echo $this->Form->create('Feed', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 ">
-            <div class="d-flex align-items-center gap-2 text-accent fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Feed Name') ?>
-                <span class="badge bg-primary"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'FeedName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+                'label' => __('Feed Name'),
                 'placeholder' => __('e.g. CIRCL OSINT feed'),
-                'autocomplete' => 'off',
             ]) ?>
         </div>
 
@@ -803,23 +792,26 @@ echo $this->Form->create('Feed', [
     var form = el('feedForm');
     if (form) {
         var required = [
-            { el: el('FeedName'), message: L.nameRequired, underlined: true },
-            { el: el('FeedProvider'), message: L.providerRequired, underlined: false },
-            { el: el('FeedUrl'), message: L.sourceRequired, underlined: false }
+            { el: el('FeedName'), message: L.nameRequired, isTitle: true },
+            { el: el('FeedProvider'), message: L.providerRequired },
+            { el: el('FeedUrl'), message: L.sourceRequired }
         ];
 
         function fieldError(entry, show) {
             var target = entry.el;
             if (!target) { return; }
+            if (entry.isTitle) {
+                if (show) { markFieldInvalid(target, entry.message); } else { markFieldValid(target); }
+                return;
+            }
             var errorId = target.id + 'Error';
             var existing = el(errorId);
-            var property = entry.underlined ? 'border-bottom-color' : 'border-color';
             if (!show) {
-                target.style.setProperty(property, 'var(--misp-field-line, #d8dde3)', 'important');
+                target.style.setProperty('border-color', 'var(--misp-field-line, #d8dde3)', 'important');
                 if (existing) { existing.remove(); }
                 return;
             }
-            target.style.setProperty(property, 'var(--misp-tone-red-solid, #dc3545)', 'important');
+            target.style.setProperty('border-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
             if (existing) { return; }
             var msg = document.createElement('div');
             msg.id = errorId;

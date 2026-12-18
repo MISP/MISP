@@ -78,6 +78,13 @@ foreach ($elements as $element) {
             'name' => $object['name'],
             'template_uuid' => $object['template_uuid'] ?? null,
             'template_version' => $object['template_version'] ?? null,
+            'id' => $object['id'] ?? null,
+            'uuid' => $object['uuid'] ?? null,
+            'event_id' => $object['event_id'] ?? null,
+            'meta_category' => $object['meta-category'] ?? null,
+            'distribution' => $object['distribution'] ?? null,
+            'timestamp' => $object['timestamp'] ?? null,
+            'comment' => $object['comment'] ?? null,
             'attributes' => array_map(function ($attribute) {
                 return ['relation' => $attribute['object_relation'], 'type' => $attribute['type'] ?? '', 'value' => $attribute['value']];
             }, $object['Attribute'] ?? []),
@@ -309,14 +316,15 @@ $addUrl = $baseurl . '/CollectionElements/add/' . $collection['id'];
                 .filter(Boolean).join(' ').toLowerCase();
         });
 
-        // A standalone object has no page: it opens in the working view's popover
+        // An object opens in the working view's popover
         function openObject(row, anchor) {
             if (!row.record || !window.IntelGraphWorking || !window.IntelGraphWorking.openObject) {
                 return;
             }
             window.IntelGraphWorking.openObject({
                 key: row.key, value: row.title, record: row.record, origin: row.origin,
-                who: row.who, when: row.when, why: row.desc
+                who: row.who, when: row.when, why: row.desc,
+                event: row.rid !== null ? { id: row.rid } : null
             }, anchor, null);
         }
 

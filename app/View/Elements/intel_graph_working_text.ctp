@@ -59,8 +59,16 @@ $text = [
     'openObject' => __('Open'),
     'openObjectOf' => __('Open %s'),
     'close' => __('Close'),
-    'madeFrom' => __('made from the %s template'),
     'templateVersion' => __('v%s'),
+    'templateVersionTitle' => __('Template version'),
+    'metaCategory' => __('Meta-category: %s'),
+    'lastChange' => __('Last change %s'),
+    'distributionOf' => __('Distribution: %s'),
+    'relationType' => __('%s (%s)'),
+    'noAttributes' => __('No attributes'),
+    'uuid' => __('UUID'),
+    'copyUuid' => __('Copy UUID'),
+    'uuidCopied' => __('UUID copied to clipboard'),
     'addedBy' => __('Added by'),
     'moreMembers' => __('More actions on the members'),
     'newObject' => __('New object from a template…'),
@@ -186,6 +194,12 @@ $text = [
         __('%s found by asking about a value that, in MISP, only events shared more narrowly than this collection hold.'),
         __('%s found by asking about values that, in MISP, only events shared more narrowly than this collection hold.'),
     ],
+];
+// Not words: what the object popover draws a template and a meta-category
+// with, as the object peek (Objects/peek) does.
+$text['objectPop'] = [
+    'glyphs' => $this->Icon->objectGlyphs(),
+    'meta' => $this->ObjectTemplateProfile->metaCategories(),
 ];
 ?>
 <script type="application/json" id="ig-working-text"><?= json_encode($text, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>

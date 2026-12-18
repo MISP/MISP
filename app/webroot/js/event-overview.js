@@ -396,6 +396,7 @@
         var savedHandle = null;
         var savedToken = 0;
         var pick = card.querySelector('[data-eo-graph-pick]');
+        var open = card.querySelector('[data-eo-graph-open]');
         var strip = card.parentElement.querySelector('[data-eo-graph-strip]');
         var reportCol = document.querySelector('[data-eo-col="report"]');
         var structureEmpty = card.getAttribute('data-eo-structure-empty') === '1';
@@ -447,8 +448,37 @@
                     + ' · ' + nodeCount(saved.node_count || 0)
                     + (savedCount > 1 ? ' · ' + fmt(card.getAttribute('data-eo-text-saved-count'), [savedCount]) : '')
                 : structureSub;
+            sub.title = sub.textContent;
             if (mode === 'saved') mountSaved();
+            pointOpen();
         }
+
+        // Opens the graph shown here in this page's Pivot Explorer tab.
+        function pointOpen() {
+            if (!open) return;
+            var url = new URL(window.location.href);
+            if (mode === 'saved' && saved) {
+                url.searchParams.set('graph', saved.uuid);
+                open.title = fmt(open.getAttribute('data-eo-title-saved'), [saved.name || saved.uuid]);
+            } else {
+                url.searchParams.delete('graph');
+                open.title = open.getAttribute('data-eo-title-structure');
+            }
+            url.hash = 'tab-pivot-explorer';
+            open.href = url.toString();
+            open.setAttribute('aria-label', open.title);
+        }
+
+        if (open) {
+            open.addEventListener('click', function (e) {
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                var uuid = mode === 'saved' && saved ? saved.uuid : null;
+                if (window.MispEventPivot) window.MispEventPivot.open(uuid);
+                else showTab('pivot-explorer');
+            });
+        }
+        pointOpen();
 
         function nodeCount(n) {
             return fmt(card.getAttribute(n === 1 ? 'data-eo-text-node-one' : 'data-eo-text-node-count'), [n]);
@@ -543,7 +573,7 @@
                 return;
             }
             structureSub = fmt(card.getAttribute('data-eo-text-counts'), [objects.length, refs]);
-            if (!saved) sub.textContent = structureSub;
+            if (!saved) sub.textContent = sub.title = structureSub;
             if (!window.MispPivotExplorer || typeof window.Pivotick !== 'function') {
                 say(card.getAttribute('data-eo-text-failed'));
                 return;

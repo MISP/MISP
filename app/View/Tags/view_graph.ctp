@@ -65,6 +65,7 @@ if ($canAnalyst) {
 }
 
 $seedTag = [
+    'id' => (int)$tag['id'],
     'name' => $tag['name'],
     'colour' => $tag['colour'],
     'local' => !empty($tag['local_only']),

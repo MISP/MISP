@@ -4,7 +4,8 @@
  * version, then what the surface adds.
  *
  * Parameters:
- *   object    array   the Object, with its uuid, name and template_version
+ *   object    array   the Object, with its uuid, name and template_version;
+ *                     an object not saved yet has no uuid to show
  *   taxonomy  bool    add its tags and galaxies (Objects/object_taxonomy)
  *   origin    bool    add the event it comes from, in an extended view
  *   content   string  optional raw HTML appended last. Escape it yourself.
@@ -13,6 +14,7 @@ $uuid = (string)($object['uuid'] ?? '');
 $version = (string)($object['template_version'] ?? '');
 ?>
 <div class="oi-card-foot">
+    <?php if ($uuid !== ''): ?>
     <span class="oi-card-uuid">
         <i class="fas fa-fingerprint"></i>
         <code class="user-select-all"><?= h($uuid) ?></code>
@@ -23,6 +25,7 @@ $version = (string)($object['template_version'] ?? '');
             <i class="fas fa-copy"></i>
         </button>
     </span>
+    <?php endif; ?>
     <?php if ($version !== ''): ?>
         <span class="oi-card-version"
               title="<?= h(__('Template %s, version %s', $object['name'] ?? '', $version)) ?>">

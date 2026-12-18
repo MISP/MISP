@@ -175,7 +175,7 @@ Three JSON actions on `ValuesController`, ACL `perm_add` (E11), each resolving t
 engine with no new engine code:
 
 - `GET /values/enrichmentTypes.json` → `{types: {<type>: [module names]}, modules: {<name>:
-  {format, description}}, profile: {ticked: {<type>: [names]}, never: {<type>: [names]}}}`.
+  {format, description, topics}}, profile: {ticked: {<type>: [names]}, never: {<type>: [names]}}}`.
   Expansion modules only (E2), `ModuleRole` applied (E7), `auto` folded into `ticked` (E12). One
   `getEnabledModules` per page.
 - `POST /values/enrichmentStored.json` with `{items: [{value, type}]}` → for each item, per module,
@@ -193,7 +193,9 @@ engine with no new engine code:
     appliesTo: nodes => canRun ? nodes.filter(n => typesOf(n).some(t => typeMap[t])) : [],
     summarize: async (nodes, narrowing) => /* enrichmentStored for the origin */ ({
         total: /* stored totals of the ticked modules */,
-        facets: [{ key: 'module', label: 'Module', type: 'multiselect',
+        facets: [/* past 8 modules: { key: 'subject', type: 'select' }, misp-modules' `topics`,
+                    narrowing the modules below and what is asked */
+                 { key: 'module', label: 'Module', type: 'multiselect',
                    options: /* eligible, minus `never`; label = name + stored-state suffix,
                                count = stored total */,
                    default: /* profile ticked/auto + fresh stored */ }]

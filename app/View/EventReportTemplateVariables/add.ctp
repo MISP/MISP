@@ -25,22 +25,13 @@ echo $this->Form->create('EventReportTemplateVariable', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100 px-2">
-            <div class="d-flex align-items-center gap-2 text-report fw-bold
-                        text-uppercase mb-2"
-                 style="font-size:.65rem; letter-spacing:.1em;">
-                <?= __('Variable Name') ?>
-                <span class="badge bg-report"
-                      style="font-size:.55rem; opacity:.8; font-weight:700;">
-                    <?= __('REQUIRED') ?>
-                </span>
-            </div>
-            <?= $this->Form->text('name', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'name',
                 'id' => 'TemplateVariableName',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important;'
-                    . ' outline:none;',
+                'label' => __('Variable Name'),
+                'accent' => 'report',
                 'placeholder' => __('e.g. incident_summary'),
-                'autocomplete' => 'off',
+                'requiredMsg' => __('Please provide a name for the variable.'),
             ]) ?>
             <div class="d-flex align-items-center gap-2 mt-2 text-muted"
                  style="font-size:.75rem;">
@@ -93,7 +84,6 @@ echo $this->Form->create('EventReportTemplateVariable', [
 
 <script>
 (function () {
-    var NAME_REQUIRED = <?= json_encode(__('Please provide a name for the variable.')) ?>;
     var NAME_EMPTY = <?= json_encode(__('variable_name')) ?>;
 
     var nameEl = document.getElementById('TemplateVariableName');
@@ -111,41 +101,13 @@ echo $this->Form->create('EventReportTemplateVariable', [
     }
 
     if (form && nameEl) {
-        var errorId = 'templateVariableNameError';
-
-        var showError = function () {
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-tone-red-solid, #dc3545)', 'important');
-            if (!document.getElementById(errorId)) {
-                var msg = document.createElement('div');
-                msg.id = errorId;
-                msg.className = 'text-danger d-flex align-items-center gap-1';
-                msg.style.fontSize = '.75rem';
-                msg.style.marginTop = '.35rem';
-                var icon = document.createElement('i');
-                icon.className = 'fas fa-circle-exclamation';
-                msg.appendChild(icon);
-                msg.appendChild(document.createTextNode(NAME_REQUIRED));
-                nameEl.parentNode.insertBefore(msg, nameEl.nextSibling);
-            }
-        };
-
-        var clearError = function () {
-            nameEl.style.setProperty('border-bottom-color', 'var(--misp-field-line, #d8dde3)', 'important');
-            var msg = document.getElementById(errorId);
-            if (msg) { msg.remove(); }
-        };
-
         form.addEventListener('submit', function (e) {
             if (!nameEl.value.trim()) {
                 e.preventDefault();
                 e.stopPropagation();
-                showError();
+                markFieldInvalid(nameEl);
                 nameEl.focus();
             }
-        });
-
-        nameEl.addEventListener('input', function () {
-            if (nameEl.value.trim()) { clearError(); }
         });
     }
 })();

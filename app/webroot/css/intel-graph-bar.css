@@ -1,0 +1,13 @@
+/* The bar over a saved graph's canvas (AnalystGraphs/graph_bar.ctp, intel-graph-bar.js). */
+.ig-bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 2.25rem; }
+.ig-bar-status { margin-right: auto; color: var(--bs-secondary-color); }
+.ig-bar [data-ig-bar-conflict]:not([hidden]) { margin-top: .5rem; }
+.ig-bar-hidden-menu { width: min(32rem, calc(100vw - 2rem)); max-height: 22rem; overflow-y: auto; }
+.ig-bar-size-menu { width: min(26rem, calc(100vw - 2rem)); max-height: 26rem; overflow-y: auto; }
+.ig-bar-size-menu .progress { height: 0.5rem; }
+.ig-bar-size-group { min-width: 0; }
+
+/* In a Pivot Explorer tab's head (event-pivot-explorer.js): the head's size and tone. */
+.ig-bar.is-head .ig-bar-row { min-height: 0; gap: .4rem; }
+.ig-bar.is-head .ig-bar-status { font-size: inherit; color: inherit; }
+.ig-bar.is-head .btn { padding: .15rem .55rem; font-size: .8rem; }

@@ -244,29 +244,22 @@
 .igw-origin > i { margin-right: .35rem; font-size: .65rem; }
 .igw-open { flex: 0 0 auto; width: 1.25rem; height: 1.25rem; font-size: .65rem; }
 
-/* A standalone object, opened */
+/* An object, opened: its peek (event-peek.css .ev-pop.is-object) in a frame of its own */
 .igw-pop {
-    position: fixed; z-index: 1086; width: min(26rem, calc(100vw - 16px)); padding: .75rem .9rem .8rem; font-size: .8125rem;
-    background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg); box-shadow: var(--bs-box-shadow); overflow-wrap: anywhere;
+    position: fixed; z-index: 1086; width: min(400px, calc(100vw - 16px)); font-size: .8rem;
+    background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .08);
 }
 .igw-pop:focus { outline: 0; }
 .igw-pop-open .pvt-node-focus .pvt-node-card, .igw-pop-open .pvt-tooltip { display: none !important; }
-.igw-pop-head { display: flex; align-items: flex-start; gap: .6rem; margin-bottom: .55rem; }
-.igw-pop-title { flex: 1 1 auto; min-width: 0; line-height: 1.25; }
-.igw-pop-title strong { display: block; font-size: .9375rem; color: var(--bs-emphasis-color); }
-.igw-pop-sub { color: var(--bs-secondary-color); font-size: .78rem; }
-.igw-pop-x { flex: 0 0 auto; margin: -.2rem -.3rem 0 0; }
-.igw-pop-from { margin: 0 0 .5rem; }
-.igw-pop-from > i { color: var(--bs-secondary-color); margin-right: .35rem; }
-.igw-pop-attrs { width: 100%; border-collapse: collapse; margin-bottom: .55rem; color: var(--bs-body-color); }
-.igw-pop-attrs th, .igw-pop-attrs td { padding: .2rem .5rem .2rem 0; vertical-align: top; border-top: 1px solid var(--bs-border-color-translucent); }
-.igw-pop-attrs th { width: 6.5rem; font-weight: 600; color: var(--bs-secondary-color); }
-.igw-pop-attrs td.igw-pop-type { width: 4.5rem; color: var(--bs-secondary-color); }
-.igw-pop-attrs td:last-child { padding-right: 0; }
-.igw-pop-meta { display: grid; grid-template-columns: auto 1fr; gap: .1rem .6rem; margin: 0; }
-.igw-pop-meta dt { font-weight: 600; color: var(--bs-secondary-color); }
-.igw-pop-meta dd { margin: 0; }
+.ob-pop-x { flex: none; width: .65rem; height: .65rem; padding: .3rem; margin: -2px -4px 0 2px; background-size: .65rem; }
+/* Every attribute, its value whole */
+.ob-pop-attrs.is-all { max-height: min(20rem, 45vh); overflow-y: auto; }
+.ob-pop-attrs.is-all .ob-pop-val { white-space: normal; overflow-wrap: anywhere; }
+/* Who added it to the collection, and why */
+.ob-pop-added { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 2px 8px; margin: 0; padding: 8px 14px; font-size: .74rem; }
+.ob-pop-added dt { font-size: .69rem; font-weight: 600; line-height: 1.6; color: var(--bs-secondary-color); }
+.ob-pop-added dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
 /* New object from a template…, unfolded above the rows */
 .igw-newobj { padding: .6rem .75rem .7rem 1rem; background: var(--bs-tertiary-bg); border-bottom: 1px solid var(--bs-border-color); cursor: auto; }

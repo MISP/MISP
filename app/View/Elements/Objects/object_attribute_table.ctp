@@ -23,6 +23,10 @@
  *                             type come from the template and stay as they are
  *   distribution       bool   the distribution column (default true); the
  *                             objects index leaves it out
+ *   unsaved            bool   attributes not saved yet (the object form's
+ *                             review): readonly, and only the columns the
+ *                             form fills, no tags, correlations, feed hits,
+ *                             sightings or analyst data
  *
  * Read from the view: $baseurl, $me.
  */
@@ -32,16 +36,17 @@ $canTag = !empty($canTag) && !$locked;
 $mayGraph = !empty($mayGraph) && !$locked;
 $enrichmentEnabled = !empty($enrichmentEnabled);
 $cortexEnabled = !empty($cortexEnabled);
-$readonly = !empty($readonly) || $locked;
+$unsaved = !empty($unsaved);
+$readonly = !empty($readonly) || $locked || $unsaved;
 $remote = !empty($remote);
 $inlineEdit = !empty($inlineEdit) && $canEdit && !$readonly && !$remote;
 $showDistribution = $distribution ?? true;
+App::uses('MispAttribute', 'Model');
 $attachmentTypes = array_merge(MispAttribute::ZIPPED_DEFINITION, MispAttribute::UPLOAD_DEFINITIONS);
 
 // An attribute's labels as the events index's lanes; adding one goes through
 // the + ending the classification lane.
 App::uses('AttributeLanes', 'Tools/EventOverview');
-App::uses('MispAttribute', 'Model');
 $attrs = AttributeLanes::attach($attrs ?? [], $me);
 $ei = $this->EventIndex;
 $lanes = [
@@ -67,15 +72,19 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                 <th><?= __('Value') ?></th>
                 <th><?= __('Category') ?></th>
                 <th><?= __('Type') ?></th>
+                <?php if (!$unsaved): ?>
                 <?php foreach ($lanes as $key => [$lane, $title]): ?>
                 <th class="te-lane te-c-<?= $key ?>"><span class="te-lanecap"<?= $title ? ' title="' . h($title) . '"' : '' ?>><?= $ei->laneIcon($lane) ?><span><?= h($ei->laneLabel($lane)) ?></span></span></th>
                 <?php endforeach; ?>
-                <th><?= __('IDS') ?></th>
-                <th><?= __('Correlate') ?></th>
+                <?php endif; ?>
+                <th class="text-center"><?= __('IDS') ?></th>
+                <th class="text-center"><?= __('Correlate') ?></th>
+                <?php if (!$unsaved): ?>
                 <th><?= __('Related Events') ?></th>
                 <th><?= __('Feed hits') ?></th>
                 <th><?= __('Sightings') ?></th>
                 <th><?= __('Analyst data') ?></th>
+                <?php endif; ?>
                 <?php if (!$readonly): ?>
                 <th class="me-2"><?= __('Actions') ?></th>
                 <?php endif; ?>
@@ -162,6 +171,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                     ); ?>
                 </td>
 
+                <?php if (!$unsaved): ?>
                 <?php foreach ($lanes as $key => [$lane, $title]): ?>
                 <td class="te-lane te-c-<?= $key ?>">
                     <?= $this->element('genericElementsBS5/IndexTable/Fields/event_lane', [
@@ -170,6 +180,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                     ]) ?>
                 </td>
                 <?php endforeach; ?>
+                <?php endif; ?>
 
                 <!-- IDS (interactive via ids.ctp) -->
                 <td class="text-center">
@@ -193,6 +204,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                     ); ?>
                 </td>
 
+                <?php if (!$unsaved): ?>
                 <!-- Related Events -->
                 <td>
                     <?php echo $this->element(
@@ -249,6 +261,7 @@ $laneAdd = function ($attr) use ($canTag, $baseurl) {
                         ]
                     ) ?>
                 </td>
+                <?php endif; ?>
 
                 <?php if (!$readonly): ?>
                 <!-- Actions (3-dots dropdown) -->

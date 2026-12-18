@@ -98,8 +98,8 @@ if (empty($intelGraph)) {
     echo $this->element('intel_graph_boot', ['intelGraph' => ['active' => null], 'withDock' => false]);
 }
 echo $this->element('genericElements/assetLoader', [
-    'js' => ['intel-graph-page'],
-    'css' => ['intel-graph-page'],
+    'js' => ['intel-graph-bar', 'intel-graph-page'],
+    'css' => ['intel-graph-bar'],
 ]);
 ?>
 <script type="application/json" id="ig-page-config"><?= json_encode($config, $jsonFlags) ?></script>
@@ -121,37 +121,7 @@ echo $this->element('genericElements/assetLoader', [
         </div>
     <?php endif; ?>
 
-    <div class="ig-page-bar d-flex flex-wrap align-items-center gap-2 mb-2" data-ig-page-bar data-tour="graph-bar">
-        <div class="ig-page-status me-auto small text-body-secondary" data-ig-page-status role="status" aria-live="polite"></div>
-        <div class="dropdown" data-ig-page-size-wrap hidden>
-            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
-                    data-bs-auto-close="outside" aria-expanded="false" data-ig-page-size-toggle
-                    title="<?= __('The size of the graph you would save, against what a save can carry') ?>">
-                <i class="fas fa-weight-hanging me-1" aria-hidden="true"></i><span data-ig-page-size-label></span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end ig-page-size-menu" data-ig-page-size-menu></div>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-ig-page-keep hidden
-                title="<?= __('Nodes a pivot brought onto the canvas stay out of the graph until kept') ?>">
-            <i class="fas fa-thumbtack me-1"></i><span data-ig-page-keep-label></span>
-        </button>
-        <div class="dropdown" data-ig-page-hidden-wrap hidden>
-            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
-                    data-bs-auto-close="outside" aria-expanded="false" data-ig-page-hidden-toggle>
-                <i class="fas fa-eye-slash me-1"></i><span data-ig-page-hidden-label></span>
-            </button>
-            <div class="dropdown-menu dropdown-menu-end ig-page-hidden-menu" data-ig-page-hidden-menu></div>
-        </div>
-        <?php if ($canEdit): ?>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-ig-page-discard hidden>
-                <?= __('Discard') ?>
-            </button>
-            <button type="button" class="btn btn-sm btn-primary" data-ig-page-save disabled>
-                <i class="fas fa-floppy-disk me-1"></i><?= __('Save') ?>
-            </button>
-        <?php endif; ?>
-    </div>
-    <div class="alert alert-danger py-2" data-ig-page-conflict hidden role="alert"></div>
+    <?= $this->element('AnalystGraphs/graph_bar', ['barClass' => 'mb-2', 'tour' => 'graph-bar']) ?>
 
     <div class="card shadow-sm" id="ig-page-card" data-tour="graph-canvas">
         <div class="position-relative">

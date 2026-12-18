@@ -81,22 +81,14 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
         <!-- ── NAME ────────────────────────────────────────────── -->
         <div class="w-100">
-            <?= $this->element('genericElementsBS5/Forms/section_label', [
-                'accent' => 'galaxy',
-                'label' => __('Name'),
-                'required' => true,
-            ]) ?>
-            <?= $this->Form->text('value', [
+            <?= $this->element('genericElementsBS5/Forms/title_field', [
+                'field' => 'value',
                 'id' => 'GalaxyClusterValue',
-                'class' => 'w-100 border-0 bg-transparent fs-5 py-1',
-                'style' => 'border-bottom:1px solid var(--misp-field-line, #d8dde3) !important; outline:none;',
+                'label' => __('Name'),
+                'accent' => 'galaxy',
                 'placeholder' => __('e.g. APT28'),
-                'autocomplete' => 'off',
-                'data-om-required' => 'true',
+                'requiredMsg' => __('A name is required.'),
             ]) ?>
-            <div class="invalid-feedback">
-                <?= __('A name is required.') ?>
-            </div>
             <?= $this->element('genericElementsBS5/Forms/field_hint', [
                 'text' => __('What the cluster is known as — this is the value the tag carries.'),
             ]) ?>
@@ -218,21 +210,11 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
     var authorsEl = document.getElementById('GalaxyClusterAuthors');
 
-    var required = Array.prototype.slice.call(
-        form.querySelectorAll('[data-om-required]')
-    );
+    var nameEl = document.getElementById('GalaxyClusterValue');
 
     var flag = function (el, invalid) {
         el.classList.toggle('is-invalid', invalid);
     };
-
-    required.forEach(function (el) {
-        el.addEventListener('input', function () {
-            if (String(el.value || '').trim()) {
-                flag(el, false);
-            }
-        });
-    });
 
     /* The elements are a json_field, which reports and refuses a broken
        document on its own. Authors reach the controller as JSON too, but they
@@ -267,13 +249,10 @@ echo $this->element('genericElementsBS5/Forms/modal_header', [
 
     form.addEventListener('submit', function (e) {
         var firstInvalid = null;
-        required.forEach(function (el) {
-            var empty = !String(el.value || '').trim();
-            flag(el, empty);
-            if (empty && !firstInvalid) {
-                firstInvalid = el;
-            }
-        });
+        if (!nameEl.value.trim()) {
+            markFieldInvalid(nameEl);
+            firstInvalid = nameEl;
+        }
         if (!checkAuthors() && !firstInvalid) {
             firstInvalid = authorsEl;
         }

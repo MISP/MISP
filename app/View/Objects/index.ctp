@@ -261,6 +261,8 @@ echo $this->element('genericElementsBS5/IndexTable/scaffold', [
             'primary_id_path' => 'Object.id',
             'table_class' => 'oi-table',
             'card_element' => 'Objects/index_card_tile',
+            // The table has no distribution column.
+            'card_params' => ['distribution' => false],
             'cards_per_row' => ['' => 1, 'lg' => 2, 'xxl' => 3],
             'empty_message' => empty($filterState->filters())
                 ? __('No objects in any event you can see.')

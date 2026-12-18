@@ -7,7 +7,8 @@ const attr = (relation, type, value, extra) => Object.assign({ object_relation: 
 describe('objectView', () => {
     test("an object's record, as the workspace's popover reads it", () => {
         const v = objectView({ Object: {
-            uuid: 'AB-12', name: 'domain-ip', template_uuid: 't-1', template_version: '9',
+            id: '7', uuid: 'AB-12', event_id: '3', name: 'domain-ip', 'meta-category': 'network',
+            template_uuid: 't-1', template_version: '9', distribution: '5', timestamp: '1700000000', comment: 'seen',
             Attribute: [attr('ip', 'ip-dst', '192.0.2.1'), attr('domain', 'domain', 'circl.lu')],
         } });
         assert.deepEqual(v, {
@@ -15,6 +16,8 @@ describe('objectView', () => {
             value: 'circl.lu',
             record: {
                 name: 'domain-ip', module: null, template_uuid: 't-1', template_version: '9',
+                id: '7', uuid: 'AB-12', event_id: '3', meta_category: 'network', distribution: '5',
+                timestamp: '1700000000', comment: 'seen',
                 attributes: [
                     { relation: 'ip', type: 'ip-dst', value: '192.0.2.1' },
                     { relation: 'domain', type: 'domain', value: 'circl.lu' },
