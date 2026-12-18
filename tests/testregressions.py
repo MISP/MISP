@@ -12553,5 +12553,70 @@ class UserSettingDeleteSelectionHidesOthers(unittest.TestCase):
         self.assertIn('<strong>%s (%s)</strong>' % (self.OWN[0], self.caller_email), self._modal())
 
 
+class KafkaPushNeedsVisibleEvent(unittest.TestCase):
+    """POST /events/pushEventToKafka/<id> answers 404 for an event the caller cannot see.
+
+    The event was loaded without an access check, so any caller holding the Kafka
+    publish permission could trigger a republish of an event of another organisation.
+    Kafka stays disabled: a visible event gets the plain "not enabled" answer.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        warnings.simplefilter("ignore", ResourceWarning)
+        cls.admin = PyMISP(url, key)
+        cls.event_ids = []
+        cls.user_id = cls.role_id = cls.org_id = None
+        try:
+            org = make_org(cls.admin, 'kafka push org')
+            cls.org_id = int(org['Organisation']['id'])
+            role = send(cls.admin, 'POST', 'admin/roles/add', data={
+                'name': 'kafka push role %s' % random(), 'perm_auth': 1,
+                'perm_publish_kafka': 1})
+            cls.role_id = int(role['Role']['id'])
+            user = send(cls.admin, 'POST', 'admin/users/add', data={
+                'email': 'kafka-push-%s@example.invalid' % random(),
+                'org_id': cls.org_id, 'role_id': cls.role_id, 'notify': 0,
+                'termsaccepted': 1, 'change_pw': 0})['User']
+            cls.user_id = int(user['id'])
+            cls.user_key = send(cls.admin, 'POST', 'auth_keys/add/%s' % cls.user_id,
+                                data={'comment': 'kafka push'})['AuthKey']['authkey_raw']
+            for distribution in (0, 3):
+                event = MISPEvent()
+                event.info = 'kafka push %s' % random()
+                event.distribution = distribution
+                created = check_response(cls.admin.add_event(event))
+                cls.event_ids.append(int(created['Event']['id']))
+            cls.hidden, cls.visible = cls.event_ids
+        except BaseException:
+            cls.tearDownClass()
+            raise
+
+    @classmethod
+    def tearDownClass(cls):
+        for event_id in cls.event_ids:
+            cls.admin._prepare_request('POST', 'events/delete/%s' % event_id)
+        if cls.user_id:
+            cls.admin._prepare_request('POST', 'admin/users/delete/%s' % cls.user_id)
+        if cls.role_id:
+            cls.admin._prepare_request('POST', 'admin/roles/delete/%s' % cls.role_id)
+        if cls.org_id:
+            cls.admin._prepare_request('POST', 'admin/organisations/delete/%s' % cls.org_id)
+
+    def _push(self, event_id):
+        return requests.post(
+            '%s/events/pushEventToKafka/%s' % (url, event_id), data='{}',
+            headers={'Authorization': self.user_key, 'Accept': 'application/json',
+                     'Content-Type': 'application/json'}, verify=False)
+
+    def test_invisible_event_is_not_found(self):
+        response = self._push(self.hidden)
+        self.assertEqual(response.status_code, 404, response.text[:200])
+
+    def test_visible_event_reaches_the_kafka_check(self):
+        response = self._push(self.visible)
+        self.assertEqual(response.status_code, 200, response.text[:200])
+
+
 if __name__ == '__main__':
     unittest.main()
